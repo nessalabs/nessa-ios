@@ -69,7 +69,7 @@ struct AgentDetailsView: View {
 
   private var content: some View {
     VStack(alignment: .leading, spacing: NessaSpacing.lg) {
-      if let conversation, conversation.truncated {
+      if let conversation, conversation.hasUndisplayedContent {
         Text("Showing the conversation history supplied by Nessa. Earlier items may be missing.")
           .font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
       }

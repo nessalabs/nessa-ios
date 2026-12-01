@@ -176,7 +176,7 @@ struct NessaThreadView: View {
             Text("Message \(name) to get started.").font(MessagesStyle.caption).foregroundStyle(
               MessagesStyle.secondary)
           }
-          if current?.truncated == true {
+          if current?.hasUndisplayedContent == true {
             Text("Showing recent messages").font(MessagesStyle.caption).foregroundStyle(
               MessagesStyle.secondary)
           }
