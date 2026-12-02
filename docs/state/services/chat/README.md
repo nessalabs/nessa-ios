@@ -27,6 +27,7 @@ things. Clearing the field does not by itself prove the remote agent finished.
 - [Stop the selected turn](stop.md): a saved Stop request is separate from completion.
 - [Permission requests](permissions.md): read a review, choose its offered answer.
 - [Replies, reactions and reading](reading.md): transcript behavior and local marks.
+- [Older turns and retried messages](earlier-turns.md): scrolling back reads what came before, and a retried message shows once.
 - [Archive and delete](archive-delete.md): remote action versus local disappearance.
 
 The gateway owns actual agent execution and remote authorization. Phone tests
