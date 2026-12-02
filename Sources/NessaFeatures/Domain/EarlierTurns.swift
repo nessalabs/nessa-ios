@@ -185,3 +185,20 @@ public struct EarlierTurns: Sendable, Equatable {
     return result
   }
 }
+
+/// Whether what is shown now starts before where it started: a page was put above. Either the
+/// old first turn is still there further down, or the same turn now starts earlier in itself.
+/// A view that moved on drops its first turn instead.
+public enum ThreadStart {
+  public static func prepended(
+    old: NessaConversationPoint, new: NessaConversationPoint, in turns: [NessaTurn]
+  ) -> Bool {
+    guard old != new else { return false }
+    if old.executionId == new.executionId {
+      guard let was = old.at else { return false }
+      guard let now = new.at else { return true }
+      return (now.part, now.byte) < (was.part, was.byte)
+    }
+    return turns.dropFirst().contains { $0.executionId == old.executionId }
+  }
+}

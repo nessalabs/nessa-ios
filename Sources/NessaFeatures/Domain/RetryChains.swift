@@ -60,10 +60,13 @@ public struct RetryFold: Sendable, Equatable {
       }
       var turn = first
       // Each try's parts keep their order, after the tries before it.
+      // Each part stays named by its own try, so loading an earlier try in front of a chain
+      // keeps its replies' reactions and reply links.
       turn.parts = chain.enumerated().flatMap { index, attempt in
         attempt.parts.map {
           NessaPart(
-            offset: index << 32 | $0.offset, kind: $0.kind, text: $0.text, messageId: $0.messageId)
+            offset: index << 32 | $0.ownOffset, kind: $0.kind, text: $0.text,
+            messageId: $0.messageId, owner: attempt.executionId)
         }
       }
       turn.status = latest.status

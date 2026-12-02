@@ -122,3 +122,39 @@ struct RetryFoldTests {
     }
   }
 }
+
+struct RetryFoldIdentityTests {
+  /// A reply keeps its name whether its try is shown alone or folded behind an earlier try
+  /// read later, so reactions and reply links stay on it.
+  @Test func repliesKeepTheirTrysName() {
+    let alone = [attempt("b", from: "a", number: 1, status: "completed", text: "done")]
+    let folded = [
+      attempt("a", status: "failed", error: "e", text: "half"),
+      attempt("b", from: "a", number: 1, status: "completed", text: "done"),
+    ]
+    func ids(_ turns: [NessaTurn]) -> Set<String> {
+      let fold = RetryFold(turns, serverNowMs: nil, receivedAt: now)
+      return Set(
+        ConversationReplies(turns: fold.turns, targets: [:], agentName: "A").messages
+          .filter { !$0.outgoing }.map(\.id))
+    }
+    #expect(ids(alone) == ["b:b:0"])
+    #expect(ids(folded) == ["a:a:0", "b:b:0"])
+  }
+}
+
+struct ThreadStartTests {
+  @Test func pageAboveIsSeenEvenInsideTheFirstTurn() {
+    let turns = [NessaTurn(executionId: "t1", userText: "", status: "completed", parts: []),
+      NessaTurn(executionId: "t2", userText: "", status: "completed", parts: [])]
+    let partway = NessaConversationPoint(executionId: "t2", at: .init(part: 1, byte: 3))
+    #expect(ThreadStart.prepended(old: partway, new: .init(executionId: "t2"), in: turns))
+    #expect(
+      ThreadStart.prepended(
+        old: partway, new: .init(executionId: "t2", at: .init(part: 0, byte: 9)), in: turns))
+    #expect(ThreadStart.prepended(old: .init(executionId: "t2"), new: .init(executionId: "t1"), in: turns))
+    // A view that moved on dropped its first turn: nothing was put above.
+    #expect(!ThreadStart.prepended(old: .init(executionId: "t0"), new: .init(executionId: "t1"), in: turns))
+    #expect(!ThreadStart.prepended(old: .init(executionId: "t2"), new: partway, in: turns))
+  }
+}

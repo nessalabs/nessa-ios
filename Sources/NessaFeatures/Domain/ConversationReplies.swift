@@ -71,7 +71,7 @@ public struct ConversationReplies: Sendable {
       for fragment in turn.displayBubbles {
         messages.append(
           ConversationMessage(
-            id: turn.id + ":" + fragment.id, turnID: turn.id, author: agentName, outgoing: false,
+            id: fragment.turnID(in: turn) + ":" + fragment.id, turnID: turn.id, author: agentName, outgoing: false,
             content: .text(fragment.text)))
       }
     }

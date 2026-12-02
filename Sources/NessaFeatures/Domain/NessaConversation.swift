@@ -134,6 +134,7 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
     var result: [MessageFragment] = []
     var previousID: String?
     var previousKind: String?
+    var previousOwner: String?
     for part in parts.sorted(by: { $0.offset < $1.offset }) {
       guard part.kind == "text" || part.kind == "local_notice" else {
         previousID = nil
@@ -141,14 +142,18 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
         continue
       }
       if part.kind == "text", let identity = part.messageId,
-        previousID == identity, previousKind == "text", !result.isEmpty
+        previousID == identity, previousKind == "text", previousOwner == part.owner,
+        !result.isEmpty
       {
         result[result.count - 1].text += part.text
       } else {
         result.append(
-          MessageFragment(id: "\(part.messageId ?? "part"):\(part.offset)", text: part.text))
+          MessageFragment(
+            id: "\(part.messageId ?? "part"):\(part.ownOffset)", owner: part.owner,
+            text: part.text))
       }
       previousID = part.messageId
+      previousOwner = part.owner
       previousKind = part.kind
     }
     return result.filter { !$0.text.isEmpty }
@@ -160,6 +165,12 @@ public struct NessaPart: Codable, Sendable, Equatable {
   public let kind: String
   public let text: String
   public let messageId: String?
+  /// Set only on a turn folded from several tries: the try this part came from, which keeps
+  /// naming its messages however many tries are folded in front of it. Never on the wire.
+  public var owner: String? = nil
+  /// Where the part sits in its own try.
+  public var ownOffset: Int { owner == nil ? offset : offset & 0xFFFF_FFFF }
+  private enum CodingKeys: String, CodingKey { case offset, kind, text, messageId }
 }
 
 public struct NessaPermission: Codable, Identifiable, Sendable, Equatable {
@@ -186,5 +197,10 @@ public struct NessaRuntime: Codable, Sendable, Equatable {
 
 public struct MessageFragment: Identifiable, Sendable, Equatable {
   public let id: String
+  /// The try this fragment came from, when its turn was folded from several; its messages
+  /// are named by that try, so folding more tries in front never renames them.
+  public var owner: String? = nil
   public var text: String
+  /// The turn id a message made of this fragment is named under.
+  public func turnID(in turn: NessaTurn) -> String { owner ?? turn.id }
 }

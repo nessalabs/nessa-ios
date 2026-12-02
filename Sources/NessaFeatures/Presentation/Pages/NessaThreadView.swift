@@ -305,10 +305,11 @@ struct NessaThreadView: View {
           hasLoadedHistory = loaded
         }
         // A page arrived above: the next growth is it, not a new message.
-        .onChange(of: current?.messages.first?.id) { old, _ in
-          // Only when what was first is still there, further down; a view that moved on drops
-          // its first turn instead.
-          if let old, current?.messages.dropFirst().contains(where: { $0.id == old }) == true {
+        .onChange(of: current?.messages.first.map(NessaConversationPoint.init(startOf:))) {
+          old, new in
+          if let old, let new,
+            ThreadStart.prepended(old: old, new: new, in: current?.messages ?? [])
+          {
             layoutClock.prepended = true
           }
         }
