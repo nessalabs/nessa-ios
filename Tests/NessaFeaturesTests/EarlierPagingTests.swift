@@ -145,9 +145,7 @@ struct EarlierPagingTests {
     var stale: [EarlierPaging.Request] = []
     let size = 1 + random.next(6)
 
-    let debug = ProcessInfo.processInfo.environment["PAGING_DEBUG"] == "\(seed)"
     func take(_ request: EarlierPaging.Request?) {
-      if debug { print("  -> request", request.map { "\($0.token) \($0.read)" } ?? "none", "held:", paging.held.map { reading($0.messages) + ["end \($0.end)", "more \($0.more)"] } ?? []) }
       if let request {
         #expect(pending.isEmpty, "two reads at once")
         pending.append(request)
@@ -189,9 +187,7 @@ struct EarlierPagingTests {
 
     take(paging.viewArrived(history.view(from: start)))
     for _ in 0..<40 {
-      let event = random.next(9)
-      if debug { print("event", event, "start", start) }
-      switch event {
+      switch random.next(9) {
       case 0, 1:
         // The agent answers: a turn is added and the view's start may move on.
         history.turns.append(newTurn(history.turns.count, &random))
