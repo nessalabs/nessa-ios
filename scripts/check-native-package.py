@@ -6,6 +6,7 @@ revision, the lockfile and the generated text files (Swift sources, headers,
 module maps, plists, Package.swift) must match. Every vendored file must still
 hash to what its own SOURCE.json records.
 """
+import difflib
 import hashlib
 import json
 import pathlib
@@ -28,6 +29,12 @@ if generated(mine['files']) != generated(fresh['files']):
     for name in sorted(set(generated(mine['files'])) | set(generated(fresh['files']))):
         if mine['files'].get(name) != fresh['files'].get(name):
             problems.append(f'{name}: differs from the build of {fresh["commit"]}')
+            mine_file, fresh_file = vendored / name, built / name
+            if mine_file.is_file() and fresh_file.is_file():
+                sys.stdout.writelines(difflib.unified_diff(
+                    mine_file.read_text(errors='replace').splitlines(True),
+                    fresh_file.read_text(errors='replace').splitlines(True),
+                    'vendored/' + name, 'built/' + name))
 if problems:
     print('Vendored native package does not match its revision:', *problems, sep='\n  ')
     sys.exit(1)

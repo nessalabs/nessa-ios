@@ -126,12 +126,13 @@ phone's document picker.
 The phone's strict wire grammar and its native package come from one gateway
 revision, the `commit` in `Vendor/NessaNative/SOURCE.json`; the generator reads
 its pin from there and the phone-file workflow checks out that revision. To
-refresh both, run the **Native package** workflow with the new nessa-agent commit
-(it builds on macOS and uploads the package), replace `Vendor/NessaNative` with
-its output, then run `scripts/generate-gateway-pairing.py` against a checkout of
-that exact commit. Use `--check` to verify the output; do not edit generated
-limits by hand. On a pull request that touches the package, the same workflow
-rebuilds the recorded revision and checks the vendored generated sources match.
+refresh both, set `commit` and `cargoLockSHA256` in SOURCE.json to the new
+nessa-agent revision and push a pull request: the **Native package** workflow
+builds the package on macOS and commits it to the branch (push again to check
+it). Then run `scripts/generate-gateway-pairing.py` against a checkout of that
+exact commit. Use `--check` to verify the output; do not edit generated limits
+by hand. The same workflow fails a pull request whose vendored generated sources
+are not what the recorded revision produces.
 The ready-catalogue boundary tests retain both valid-at-limit admission and
 over-limit refusal.
 
