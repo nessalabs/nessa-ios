@@ -1,0 +1,100 @@
+name: Native package
+# Builds the phone's native package (Vendor/NessaNative) from one nessa-agent
+# revision on macOS, so a refresh needs no one's Mac. A pull request that
+# touches the package rebuilds the revision named in SOURCE.json and checks the
+# vendored generated sources are what that revision produces. When they are
+# not, the job commits the built package to the pull request's branch and
+# fails: push again to run every check on the refreshed package. To refresh,
+# change only `commit` (and `cargoLockSHA256`) in SOURCE.json and push. A
+# dispatch does the same for a given revision and branch.
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: nessa-agent commit to package
+        required: true
+      branch:
+        description: Branch to commit the package to (never main)
+        required: true
+  pull_request:
+    paths:
+      - Vendor/NessaNative/**
+      - scripts/package-native-device.sh
+      - scripts/publish-native-package.py
+      - scripts/check-native-package.py
+      - verification/sync/test_native_package_check.py
+      - .github/workflows/native-package.yml
+permissions:
+  contents: write
+concurrency:
+  group: native-package-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    name: Build the native package
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: phone
+          ref: ${{ inputs.branch || github.head_ref }}
+      - name: Test the package check
+        run: python3 -B -m unittest discover -s phone/verification/sync -p test_native_package_check.py
+      - name: Choose the gateway revision
+        id: gateway
+        env:
+          REQUESTED: ${{ inputs.revision }}
+        run: |
+          revision=${REQUESTED:-$(jq -er .commit phone/Vendor/NessaNative/SOURCE.json)}
+          echo "commit=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: nessalabs/nessa-agent
+          ref: ${{ steps.gateway.outputs.commit }}
+          path: gateway
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gateway
+          key: native-package
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build and wrap the package
+        run: |
+          revision=$(git -C gateway rev-parse HEAD)
+          phone/scripts/package-native-device.sh gateway "$revision" "$RUNNER_TEMP/NessaNative"
+      - name: Check the vendored package against the build
+        id: check
+        run: python3 phone/scripts/check-native-package.py phone/Vendor/NessaNative "$RUNNER_TEMP/NessaNative"
+      - name: Commit the built package to the branch
+        if: failure() && steps.check.outcome == 'failure' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          BRANCH: ${{ inputs.branch || github.head_ref }}
+          REVISION: ${{ steps.gateway.outputs.commit }}
+        run: |
+          test "$BRANCH" != main
+          rm -rf phone/Vendor/NessaNative
+          cp -R "$RUNNER_TEMP/NessaNative" phone/Vendor/NessaNative
+          cd phone
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Vendor/NessaNative
+          git commit -m "Vendor the native package built from nessa-agent $REVISION"
+          git push origin "HEAD:$BRANCH"
+          echo "::error::Committed the package built from $REVISION to $BRANCH; push again to check it."
+      - name: Bundle the package
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/NessaNative" ]; then
+            tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/NessaNative.tar.gz" NessaNative
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NessaNative-${{ steps.gateway.outputs.commit }}
+          path: ${{ runner.temp }}/NessaNative.tar.gz
+          if-no-files-found: ignore

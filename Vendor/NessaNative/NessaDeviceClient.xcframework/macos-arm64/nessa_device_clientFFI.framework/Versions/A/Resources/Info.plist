@@ -18,5 +18,7 @@
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
+	<key>NessaGatewayRevision</key>
+	<string>c13cd2150e999a51b526ed9c2210d367f37aac8f</string>
 </dict>
 </plist>

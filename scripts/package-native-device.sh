@@ -70,6 +70,9 @@ for platform in ios simulator macos; do
   /usr/libexec/PlistBuddy -c 'Add :CFBundlePackageType string FMWK' "$plist"
   /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 0.1.0' "$plist"
   /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 1' "$plist"
+  # The built binary's own record of its revision: SOURCE.json is edited by
+  # hand to ask for a refresh, so it cannot be the only one.
+  /usr/libexec/PlistBuddy -c "Add :NessaGatewayRevision string $revision" "$plist"
   /usr/libexec/PlistBuddy -c 'Add :CFBundleSupportedPlatforms array' "$plist"
   /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms:0 string $supported" "$plist"
   if [ "$platform" = macos ]; then
