@@ -22,6 +22,7 @@ on:
       - scripts/package-native-device.sh
       - scripts/publish-native-package.py
       - scripts/check-native-package.py
+      - verification/sync/test_native_package_check.py
       - .github/workflows/native-package.yml
 permissions:
   contents: write
@@ -40,6 +41,8 @@ jobs:
         with:
           path: phone
           ref: ${{ inputs.branch || github.head_ref }}
+      - name: Test the package check
+        run: python3 -B -m unittest discover -s phone/verification/sync -p test_native_package_check.py
       - name: Choose the gateway revision
         id: gateway
         env:
