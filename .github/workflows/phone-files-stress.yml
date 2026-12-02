@@ -20,11 +20,22 @@ jobs:
       NESSA_PHONE_FILES_VERIFIER: ${{ github.workspace }}/phone/.build/debug/PhoneSyncVerification
       PHONE_STRESS_EVIDENCE: ${{ github.workspace }}/phone-file-stress-evidence
     steps:
-      # Both checkouts use the workflow's read-only repository token.
+      # Both checkouts use the workflow's read-only repository token. The phone is
+      # checked against the gateway revision its native package and generated wire
+      # contract were made from (Vendor/NessaNative/SOURCE.json), so a vendor
+      # refresh moves both together.
+      - uses: actions/checkout@v4
+        with:
+          path: pin
+          sparse-checkout: Vendor/NessaNative/SOURCE.json
+          sparse-checkout-cone-mode: false
+      - name: Read the vendored gateway revision
+        id: gateway
+        run: echo "commit=$(jq -er .commit pin/Vendor/NessaNative/SOURCE.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: nessalabs/nessa-agent
-          ref: dcb96b622bee3428f667bc5aaa293e0bcdb7519b
+          ref: ${{ steps.gateway.outputs.commit }}
       - uses: actions/checkout@v4
         with:
           path: phone
@@ -53,7 +64,7 @@ jobs:
       # the driver only a freshness check.
       - name: Build the gateway's library tests for the paired catalogue
         run: cargo test --locked -p nessa-server --lib --no-run
-      - name: Run default and raised phone file stress
+      - name: Run the phone file stress
         run: node phone/scripts/verify-phone-files-stress.mjs . "$PHONE_STRESS_EVIDENCE"
         timeout-minutes: 40
       - uses: actions/upload-artifact@v4
