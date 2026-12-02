@@ -4,7 +4,9 @@
 Compiled binaries and their signatures differ from build to build, so only the
 revision, the lockfile and the generated text files (Swift sources, headers,
 module maps, plists, Package.swift) must match. Every vendored file must still
-hash to what its own SOURCE.json records.
+hash to what its own SOURCE.json records. Each framework's Info.plist names the
+revision its binary was built from, so changing only SOURCE.json's commit does
+not match a build of the new revision.
 """
 import difflib
 import hashlib
