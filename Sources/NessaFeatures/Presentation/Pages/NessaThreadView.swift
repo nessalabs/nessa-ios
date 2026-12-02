@@ -41,13 +41,17 @@ struct NessaThreadView: View {
       topInset: geometry.contentInsets.top)
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// What the reader sees: the gateway's view, the turns read before it, and each message the
+  /// gateway sent again as one.
   private var current: NessaConversationView? {
-    store.views[conversationID]
+    store.shownView(conversationID)
   }
   private var name: String { store.agentName(for: conversationID) }
   /// The turn the agent is working on, which the composer's Stop button stops.
   private var runningTurn: String? {
-    current?.messages.last { $0.status == "running" }?.id
+    current?.messages.last { $0.status == "running" }.map {
+      store.currentExecution($0.id, in: conversationID)
+    }
   }
   private var working: Bool { runningTurn != nil }
   private func stop(_ turn: String) {
@@ -56,18 +60,21 @@ struct NessaThreadView: View {
   /// The transcript's turns, then what this phone sent that they don't show yet.
   private var rows: [ThreadRow] {
     let turns = current?.messages ?? []
-    let shown = Set(turns.map(\.id))
-    return turns.map { ThreadRow.turn($0, adopted: outgoing.delivered[$0.id]) }
+    // A row shows every try folded into it, so a message sent as any of them is shown there.
+    let shown = Set(turns.flatMap(\.executions))
+    return turns.map { turn in
+      ThreadRow.turn(
+        turn, adopted: turn.executions.lazy.compactMap { outgoing.delivered[$0] }.first)
+    }
       + outgoing.messages(in: conversationID, shown: shown).map(ThreadRow.outgoing)
   }
   // Content edits keep their identity, so streamed text doesn't replay the entrance.
   private var messageStructure: [String] {
-    rows.flatMap { row in
+    let replies = store.replyProjection(in: conversationID)
+    return rows.flatMap { row in
       guard case .turn(let turn, _) = row else { return [row.id] }
       var ids = [row.id]
-      if turn.attachments?.isEmpty == false { ids.append(turn.id + ":photos") }
-      if !turn.userText.isEmpty { ids.append(turn.id + ":user") }
-      ids += turn.displayBubbles.map { turn.id + ":" + $0.id }
+      ids += replies.messages(in: turn.id).map(\.id)
       if turn.awaitsReply { ids.append(turn.id + ":typing") }
       return ids
     }
@@ -157,6 +164,12 @@ struct NessaThreadView: View {
   }
 
   private var unmade: Bool { outgoing.isUnmade(conversationID) }
+  private func readEarlier() {
+    guard current?.earlier == true, !store.loadingEarlier(conversationID),
+      !store.earlierFailed(conversationID)
+    else { return }
+    store.loadEarlier(conversationID)
+  }
   private struct WatchKey: Equatable {
     let revision: Int
     let made: Bool
@@ -176,9 +189,12 @@ struct NessaThreadView: View {
             Text("Message \(name) to get started.").font(MessagesStyle.caption).foregroundStyle(
               MessagesStyle.secondary)
           }
-          if current?.hasUndisplayedContent == true {
-            Text("Showing recent messages").font(MessagesStyle.caption).foregroundStyle(
-              MessagesStyle.secondary)
+          if let current {
+            EarlierMessagesRow(
+              earlier: current.earlier, missing: current.truncated, connected: store.connected,
+              loading: store.loadingEarlier(conversationID),
+              failed: store.earlierFailed(conversationID)
+            ) { store.loadEarlier(conversationID) }
           }
           ForEach(shownRows) { row in
             Group {
@@ -258,7 +274,23 @@ struct NessaThreadView: View {
         } action: { _, away in
           awayFromLatest = away
         }
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, offset in
+          layoutClock.offset = offset
+          // Coming near the top reads the messages before it.
+          if readerScrolled && offset < MessagesStyle.earlierReach { readEarlier() }
+        }
         .onScrollGeometryChange(for: CGFloat.self, of: Self.scrollRange) { old, new in
+          // Messages read before the top arrived above the reader: what they were reading
+          // stays where it was.
+          if layoutClock.prepended {
+            layoutClock.prepended = false
+            if readerScrolled && new > old {
+              position.scrollTo(y: layoutClock.offset + new - old)
+              return
+            }
+          }
+          // A chat that fits on screen has no top to scroll to: read on.
+          if new < MessagesStyle.earlierReach { readEarlier() }
           // Content or container grew under the reader: keep the newest message in place.
           // Shrinking never hides the newest message, so it needs nothing.
           guard new > old else { return }
@@ -274,6 +306,15 @@ struct NessaThreadView: View {
         }
         .onChange(of: current != nil, initial: true) { _, loaded in
           hasLoadedHistory = loaded
+        }
+        // A page arrived above: the next growth is it, not a new message.
+        .onChange(of: current?.messages.first.map(NessaConversationPoint.init(startOf:))) {
+          old, new in
+          if let old, let new,
+            ThreadStart.prepended(old: old, new: new, in: current?.messages ?? [])
+          {
+            layoutClock.prepended = true
+          }
         }
         .onAppear { layoutClock.openedAt = Date() }
         // On the list, inside the safe area the bar below leaves, so it rests just above the
@@ -346,6 +387,9 @@ struct NessaThreadView: View {
     let turnMessages = replies.messages(in: turn.id)
     let incoming = turnMessages.filter { !$0.outgoing }.map(\.id)
     VStack(spacing: MessagesStyle.bubbleSpacing) {
+      if let caption = store.retryCaption(turn.id, in: conversationID) {
+        RetryCaptionLine(caption: caption)
+      }
       ForEach(turnMessages) { message in
         let slot = incoming.firstIndex(of: message.id).map { Self.typingSlot(turn.id, $0) }
         let grows = slot.map { typingShown.contains($0) } ?? false
@@ -403,6 +447,10 @@ private final class LayoutSettleClock {
   var openedAt = Date()
   /// The reader's finger has moved the list since it last came to rest.
   var readerDriving = false
+  /// Where the thread is scrolled to, from the top.
+  var offset: CGFloat = 0
+  /// Messages read before the top were just put above; the next growth is theirs.
+  var prepended = false
   /// Until then, a scroll that comes to rest is the thread's own animated follow. A deadline,
   /// not a flag, because a follow with nowhere to go reports no phases and would leave a flag
   /// set, turning the reader's next status-bar tap into "ours".

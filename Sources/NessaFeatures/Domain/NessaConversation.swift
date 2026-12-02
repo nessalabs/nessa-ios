@@ -19,19 +19,22 @@ public struct NessaConversationList: Codable, Sendable, Equatable {
 
 public struct NessaConversationView: Codable, Sendable, Equatable {
   public let conversationId: String
-  public let messages: [NessaTurn]
+  public var messages: [NessaTurn]
   /// Every review waiting in the chat, oldest first, as the gateway's view lists it: by key
   /// alone. What one asks is read on its own (`conversation.permissionReview`).
   public let reviews: [NessaReviewEntry]
   /// The listed reviews this phone has read in full, in the order `reviews` lists them. A
   /// review not read yet, or answered between the two reads, is not here.
   public var permissions: [NessaPermission]
-  public let truncated: Bool
-  /// Older turns exist beyond this view; the phone does not page them yet.
-  public let earlier: Bool
+  public var truncated: Bool
+  /// Older turns, or the start of the first turn listed, came before this view. They are read
+  /// a page at a time with `conversation.readEarlier` as the reader scrolls back.
+  public var earlier: Bool
   public var hasUndisplayedContent: Bool { truncated || earlier }
   public let interactionViewError: String?
   public let runtime: NessaRuntime?
+  /// The gateway's clock when it made this view, which a retry's due time is measured against.
+  public var serverNowMs: Double? = nil
 
   /// `reviews` defaults to the entries `permissions` would be listed by, as a view whose
   /// reviews were all read.
@@ -53,7 +56,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   /// The gateway's `permissions` are the review entries; nothing it sends is a full review.
   private enum CodingKeys: String, CodingKey {
     case conversationId, messages, reviews = "permissions", truncated, earlier, interactionViewError,
-      runtime
+      runtime, serverNowMs
   }
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -66,6 +69,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     interactionViewError = try container.decodeIfPresent(
       String.self, forKey: .interactionViewError)
     runtime = try container.decodeIfPresent(NessaRuntime.self, forKey: .runtime)
+    serverNowMs = try container.decodeIfPresent(Double.self, forKey: .serverNowMs)
   }
   /// Written as the gateway sends it, so a saved view reads back the same way: a review's
   /// content is never kept, since it may be answered by the time the view is read again.
@@ -78,6 +82,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     try container.encode(earlier, forKey: .earlier)
     try container.encodeIfPresent(interactionViewError, forKey: .interactionViewError)
     try container.encodeIfPresent(runtime, forKey: .runtime)
+    try container.encodeIfPresent(serverNowMs, forKey: .serverNowMs)
   }
 }
 
@@ -102,38 +107,65 @@ public struct NessaReviewEntry: Codable, Sendable, Equatable {
 public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   public var id: String { executionId }
   public let executionId: String
-  public let userText: String
-  public let status: String
-  public let error: String?
-  public let parts: [NessaPart]
+  public var userText: String
+  public var status: String
+  public var error: String?
+  public var parts: [NessaPart]
   public var attachments: [NessaStoredAttachment]? = nil
   public var files: [NessaFileAttachment]? = nil
   public var uploads: [NessaUploadedFile]? = nil
+  /// Where the first listed part starts in the whole turn, when the view begins partway
+  /// through it. The person's message and the parts before it are read as earlier.
+  public var startsAt: NessaPartPosition? = nil
+  /// The turn this one carries on, for a turn the gateway sent again.
+  public var resumedFrom: String? = nil
+  /// How many tries came before this one in its chain, for a turn the gateway sent again.
+  public var resumeAttempt: Int? = nil
+  /// This turn ended and the gateway's retry loop will send it again by itself.
+  public var retryOwed: Bool? = nil
+  /// When the gateway's next retry is due, on the gateway's clock (`serverNowMs`).
+  public var retryAtMs: Double? = nil
   /// Join only adjacent fragments carrying the same provider message identity.
   public var bubbles: [String] { displayBubbles.map(\.text) }
   /// Whether the agent's reply is still to come: the turn runs, or waits for the agent to
   /// start (a cold start can take a while), so the chat shows it typing either way.
   public var awaitsReply: Bool { status == "running" || status == "queued" }
+  /// The tries this turn shows, oldest first: more than one when the gateway's tries of one
+  /// message are folded into it.
+  public var tries: [String]? = nil
+  /// Every execution whose content this turn shows.
+  public var executions: [String] { tries ?? [executionId] }
+  /// The turn's text, joined where adjacent text parts of one try carry the same provider
+  /// message. Each fragment is named by its parts' anchors, which no reading renames.
   public var displayBubbles: [MessageFragment] {
+    var order: [String: Int] = [:]
+    for part in parts where order[part.execution ?? executionId] == nil {
+      order[part.execution ?? executionId] = order.count
+    }
+    let sorted = parts.sorted {
+      let left = order[$0.execution ?? executionId] ?? 0
+      let right = order[$1.execution ?? executionId] ?? 0
+      return left != right ? left < right : $0.offset < $1.offset
+    }
     var result: [MessageFragment] = []
-    var previousID: String?
-    var previousKind: String?
-    for part in parts.sorted(by: { $0.offset < $1.offset }) {
+    var previous: NessaPart?
+    for part in sorted {
+      let execution = part.execution ?? executionId
       guard part.kind == "text" || part.kind == "local_notice" else {
-        previousID = nil
-        previousKind = nil
+        previous = nil
         continue
       }
-      if part.kind == "text", let identity = part.messageId,
-        previousID == identity, previousKind == "text", !result.isEmpty
+      let anchor = MessageFragment.anchor(execution: execution, offset: part.offset)
+      if part.kind == "text", let identity = part.messageId, let before = previous,
+        before.messageId == identity, before.kind == "text",
+        (before.execution ?? executionId) == execution, !result.isEmpty
       {
         result[result.count - 1].text += part.text
+        result[result.count - 1].anchors.append(anchor)
       } else {
-        result.append(
-          MessageFragment(id: "\(part.messageId ?? "part"):\(part.offset)", text: part.text))
+        result.append(MessageFragment(anchors: [anchor], text: part.text))
       }
-      previousID = part.messageId
-      previousKind = part.kind
+      previous = part
     }
     return result.filter { !$0.text.isEmpty }
   }
@@ -144,6 +176,10 @@ public struct NessaPart: Codable, Sendable, Equatable {
   public let kind: String
   public let text: String
   public let messageId: String?
+  /// The try this part came from, set when its turn was folded from several tries. Never on
+  /// the wire: a part listed in its own turn belongs to that turn.
+  public var execution: String? = nil
+  private enum CodingKeys: String, CodingKey { case offset, kind, text, messageId }
 }
 
 public struct NessaPermission: Codable, Identifiable, Sendable, Equatable {
@@ -169,6 +205,15 @@ public struct NessaRuntime: Codable, Sendable, Equatable {
 }
 
 public struct MessageFragment: Identifiable, Sendable, Equatable {
-  public let id: String
+  /// Each part's name, `execution:offset`, oldest first. The gateway's offset of a part within
+  /// its execution never changes, so a saved anchor finds its fragment however much of the
+  /// chat is read or folded in front of it.
+  public var anchors: [String]
   public var text: String
+  /// The fragment's name in this snapshot: its oldest part's anchor. Reading an earlier part
+  /// of the same message can change it, so nothing is saved under it alone.
+  public var id: String { anchors[0] }
+  public static func anchor(execution: String, offset: Int) -> String {
+    "\(execution):\(offset)"
+  }
 }

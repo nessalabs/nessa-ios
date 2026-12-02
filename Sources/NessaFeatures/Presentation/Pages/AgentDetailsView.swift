@@ -8,7 +8,7 @@ struct AgentDetailsView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var tab = AgentDetailsTab.overview
-  private var conversation: NessaConversationView? { store.views[conversationID] }
+  private var conversation: NessaConversationView? { store.shownView(conversationID) }
   private var profile: AgentProfile? {
     let id = conversation?.runtime?.agent ?? store.agentID(for: conversationID)
     return store.agentProfiles.first { $0.id == id }

@@ -39,21 +39,21 @@ struct ConversationMessageView: View {
   }
 
   @ViewBuilder private var content: some View {
-    let reaction = store.reaction(message: message.id, in: conversationID)
+    let reaction = store.reaction(message: message, in: conversationID)
     switch message.content {
     case .text(let text):
       MessageBubble(
         text: text, outgoing: message.outgoing,
         onReply: { onReply(message.reply) }, reaction: reaction
       ) { emoji in
-        store.react(emoji, message: message.id, in: conversationID)
+        store.react(emoji, message: message, in: conversationID)
       }
     case .photos(let images):
       HStack {
         Spacer(minLength: MessagesStyle.bubbleGutter)
         PhotoAttachmentsGroup(
           attachments: images, reaction: reaction,
-          onReact: { store.react($0, message: message.id, in: conversationID) },
+          onReact: { store.react($0, message: message, in: conversationID) },
           onReply: { onReply(message.reply) }
         ) { await store.imageData(for: $0) }
       }
@@ -63,7 +63,7 @@ struct ConversationMessageView: View {
         fileContent(file)
           .messageReaction(
             reaction: reaction, outgoing: message.outgoing,
-            onReact: { store.react($0, message: message.id, in: conversationID) },
+            onReact: { store.react($0, message: message, in: conversationID) },
             onReply: { onReply(message.reply) }, preview: AnyView(fileContent(file)))
       }
     }

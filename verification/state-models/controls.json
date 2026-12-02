@@ -117,5 +117,26 @@
     "to": "/\\ ~cleaned /\\ TRUE",
     "rule": "CurrentCleanupOnly",
     "from": "/\\ ~cleaned /\\ callback = token"
+  },
+  {
+    "owner": "chat-earlier-turns",
+    "name": "earlier-stale-answer-taken",
+    "rule": "HeldOnlyGrows",
+    "from": "LET fresh == reading.ver = version",
+    "to": "LET fresh == TRUE"
+  },
+  {
+    "owner": "chat-earlier-turns",
+    "name": "earlier-failed-gap-not-said",
+    "rule": "HoleReadOrSaid",
+    "from": "THEN /\\ lost' = TRUE /\\ gapFailed' = TRUE",
+    "to": "THEN /\\ lost' = lost /\\ gapFailed' = TRUE"
+  },
+  {
+    "owner": "chat-earlier-turns",
+    "name": "earlier-view-never-asks-gap",
+    "rule": "HoleReadOrSaid",
+    "from": "THEN GapRead(held, next, version) ELSE reading",
+    "to": "THEN NoRead ELSE reading"
   }
 ]

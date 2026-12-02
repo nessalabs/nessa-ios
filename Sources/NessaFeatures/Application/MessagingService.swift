@@ -4,7 +4,7 @@ import Foundation
 public struct MessagingService: Sendable, GatewayConversationSharingProviding,
   GatewayConversationDeleting
 {
-  private let repository: any MessagingRepository
+  let repository: any MessagingRepository
   private let directory: (any AgentDirectory)?
   private let reviews = ReviewDetails()
   public init(repository: any MessagingRepository, directory: (any AgentDirectory)? = nil) {

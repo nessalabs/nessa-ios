@@ -14,7 +14,7 @@ private func replyTurn(_ id: String, user: String, agent: String = "") -> NessaT
 func explicitRepliesPreserveIdentityAndGroupNestedReplies() throws {
   let first = replyTurn("first", user: "Hi", agent: "Same text")
   let duplicate = replyTurn("duplicate", user: "Again", agent: "Same text")
-  let target = MessageReply(id: "first:answer:0", author: "Agent", text: "Same text")
+  let target = MessageReply(id: "first:0", author: "Agent", text: "Same text")
   let second = replyTurn("second", user: target.contextualizing("My reply"), agent: "Answer")
   let nestedTarget = MessageReply(id: "second:user", author: "You", text: "My reply")
   let third = replyTurn("third", user: nestedTarget.contextualizing("Nested reply"), agent: "Done")
@@ -24,13 +24,13 @@ func explicitRepliesPreserveIdentityAndGroupNestedReplies() throws {
   let message = try #require(index.message("second:user"))
   #expect(message.summary == "My reply")
   #expect(index.parent(of: message)?.id == target.id)
-  #expect(index.root(for: "third:answer:0")?.id == target.id)
+  #expect(index.root(for: "third:0")?.id == target.id)
   #expect(index.count(for: target.id) == 2)
   #expect(
     index.replies(to: target.id).map(\.id) == [
-      "second:user", "second:answer:0", "third:user", "third:answer:0",
+      "second:user", "second:0", "third:user", "third:0",
     ])
-  #expect(index.count(for: "duplicate:answer:0") == 0)
+  #expect(index.count(for: "duplicate:0") == 0)
 }
 
 @Test
@@ -40,12 +40,12 @@ func legacyRepliesMigrateOnlyWhenTheQuotedSourceIsUnambiguous() throws {
   let reply = replyTurn("reply", user: quoted)
   let index = ConversationReplies(turns: [first, reply], targets: [:], agentName: "Agent")
   #expect(index.message("reply:user")?.summary == "Thanks")
-  #expect(index.root(for: "reply:user")?.id == "first:answer:0")
+  #expect(index.root(for: "reply:user")?.id == "first:0")
   let duplicate = replyTurn("duplicate", user: "Again", agent: "Line one\nLine two")
   let ambiguous = ConversationReplies(
     turns: [first, duplicate, reply], targets: [:], agentName: "Agent")
   #expect(ambiguous.message("reply:user")?.summary == quoted)
-  #expect(ambiguous.count(for: "first:answer:0") == 0)
+  #expect(ambiguous.count(for: "first:0") == 0)
   #expect(MessageReply.splitContext("> Quote\nNot a quote\n\nText") == nil)
 }
 
