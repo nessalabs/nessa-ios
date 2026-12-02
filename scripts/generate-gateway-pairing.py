@@ -6,8 +6,9 @@ import json
 import pathlib
 import subprocess
 
-PIN = '0fb99744ebf158ee811fb41e46a1b3f0a37120ea'
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+# The native package and this contract come from one gateway revision; SOURCE.json names it.
+PIN = json.loads((ROOT / 'Vendor/NessaNative/SOURCE.json').read_text())['commit']
 SOURCES = ['protocol/product/v1.json', 'protocol/product/pairing-values.generated.json',
            'protocol/schemas/v1/frames.json', 'protocol/schemas/v1/common.json']
 ENUMS = {'PairingOwnerPhase': 'GatewayPairingPhase', 'PairingTerminalCause': 'GatewayPairingTerminalCause',
@@ -27,6 +28,11 @@ def rule(schema):
         return '.reference(' + literal(ref.split('/')[-1]) + ')'
     if not keys:
         return '.any'
+    if 'anyOf' in schema:
+        assert keys == {'anyOf'}, schema
+        assert len(schema['anyOf']) == 2 and schema['anyOf'][1] == {'type': 'null'}, schema
+        value = schema['anyOf'][0]
+        return '.nullable(' + rule(value) + ')'
     kind = schema.get('type')
     if keys == {'const'} and isinstance(schema['const'], str):
         return rule(dict(schema, type='string'))
@@ -67,7 +73,7 @@ def rule(schema):
 def generate(checkout):
     revision = subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True).strip()
     assert revision == PIN, 'Expected reviewed source revision ' + PIN
-    assert not subprocess.check_output(['git', '-C', str(checkout), 'status', '--porcelain'], text=True).strip(), 'Source checkout must be clean'
+    assert not subprocess.check_output(['git', '-C', str(checkout), 'status', '--porcelain', '--', *SOURCES], text=True).strip(), 'Source files must be unchanged'
     data = {p: (checkout / p).read_bytes() for p in SOURCES}
     schemas = {p: json.loads(v) for p,v in data.items()}
     defs = schemas[SOURCES[0]]['$defs']

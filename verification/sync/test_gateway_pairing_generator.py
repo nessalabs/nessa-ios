@@ -57,6 +57,14 @@ class GeneratorTests(unittest.TestCase):
     def test_other_object_unions_are_rejected(self):
         self.mutate(generator.SOURCES[0], lambda d: d['$defs']['PairingOwnerStatus'].update(oneOf=[{'required':['credentialId']}]))
         with self.assertRaises(AssertionError): self.generate()
+    def test_nullable_reference_is_nullable(self):
+        rule = generator.rule({'anyOf': [{'$ref': '#/$defs/ChannelTwinOf'}, {'type': 'null'}]})
+        self.assertEqual(rule, '.nullable(.reference("ChannelTwinOf"))')
+    def test_other_any_of_is_rejected(self):
+        with self.assertRaises(AssertionError):
+            generator.rule({'anyOf': [{'$ref': '#/$defs/A'}, {'$ref': '#/$defs/B'}]})
+        with self.assertRaises(AssertionError):
+            generator.rule({'anyOf': [{'type': 'null'}], 'minLength': 1})
     def test_wrong_revision_is_rejected(self):
         with patch.object(generator.subprocess, 'check_output', return_value='different\n'):
             with self.assertRaises(AssertionError): generator.generate(self.root)

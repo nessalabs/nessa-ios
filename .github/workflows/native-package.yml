@@ -1,0 +1,74 @@
+name: Native package
+# Builds the phone's native package (Vendor/NessaNative) from one nessa-agent
+# revision on macOS, so a refresh needs no one's Mac. A dispatch packages the
+# revision it is given; a pull request that touches the package rebuilds the
+# revision named in SOURCE.json and checks that the vendored generated sources
+# are what that revision produces. Either way the built package is uploaded.
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: nessa-agent commit to package
+        required: true
+  pull_request:
+    paths:
+      - Vendor/NessaNative/**
+      - scripts/package-native-device.sh
+      - scripts/publish-native-package.py
+      - scripts/check-native-package.py
+      - .github/workflows/native-package.yml
+permissions:
+  contents: read
+concurrency:
+  group: native-package-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    name: Build the native package
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: phone
+      - name: Choose the gateway revision
+        id: gateway
+        env:
+          REQUESTED: ${{ inputs.revision }}
+        run: |
+          revision=${REQUESTED:-$(jq -er .commit phone/Vendor/NessaNative/SOURCE.json)}
+          echo "commit=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: nessalabs/nessa-agent
+          ref: ${{ steps.gateway.outputs.commit }}
+          path: gateway
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gateway
+          key: native-package
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build and wrap the package
+        run: |
+          revision=$(git -C gateway rev-parse HEAD)
+          phone/scripts/package-native-device.sh gateway "$revision" "$RUNNER_TEMP/NessaNative"
+      - name: Check the vendored package against the build
+        if: github.event_name == 'pull_request'
+        run: python3 phone/scripts/check-native-package.py phone/Vendor/NessaNative "$RUNNER_TEMP/NessaNative"
+      - name: Bundle the package
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/NessaNative" ]; then
+            tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/NessaNative.tar.gz" NessaNative
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NessaNative-${{ steps.gateway.outputs.commit }}
+          path: ${{ runner.temp }}/NessaNative.tar.gz
+          if-no-files-found: ignore

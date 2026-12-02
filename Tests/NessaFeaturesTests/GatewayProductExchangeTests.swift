@@ -330,13 +330,16 @@ func productReplacementUsesReleaseFactSeparatelyFromHistoricalFault(released: Bo
 
 private func channelPage(
   _ channels: [String], complete: Bool, cursor: String?,
-  coordinator: String = "local", threads: String = "local"
+  homeBox: String? = nil, twinOf: String? = nil
 ) -> Data {
+  let box = homeBox.map { "\"\($0)\"" } ?? "null"
+  let twins = homeBox.map { "[{\"box\":\"\($0)\",\"channel\":\"ch_cccccccccc\"}]" } ?? "[]"
+  let root = twinOf ?? "null"
   let list = channels.map {
     "{\"channelId\":\"\($0)\",\"name\":\"\($0)\",\"folder\":\"/tmp/\($0)\","
-      + "\"agent\":null,\"model\":null,\"approvalMode\":\"ask\",\"createdAtMs\":1,"
-      + "\"folderMade\":false,\"coordinatorPlacement\":\"\(coordinator)\","
-      + "\"threadPlacement\":\"\(threads)\",\"coordinatorConversationId\":null}"
+      + "\"agent\":null,\"model\":null,\"approvalMode\":\"ask\",\"notes\":\"\",\"createdAtMs\":1,"
+      + "\"folderMade\":false,\"coordinatorConversationId\":null,\"coordinatorOn\":true,"
+      + "\"place\":{\"version\":0,\"homeBox\":\(box),\"twins\":\(twins)},\"twinOf\":\(root)}"
   }.joined(separator: ",")
   let next = cursor.map { ",\"cursor\":\"\($0)\"" } ?? ""
   return Data(
@@ -356,17 +359,18 @@ private func channelPage(
   await client.disconnect()
 }
 
-// A channel may run its agents on any computer the gateway serves: Any
-// computer (the pool) or one computer named by its place, here a paired one.
-@Test func aChannelOnAnyComputerOrOneNamedComputerIsListed() async throws {
-  let paired = "peer:" + String(repeating: "ab", count: 32)
+// A channel may start its sessions on a Cloud Box and be a twin of a channel
+// on another gateway. The wire contract is what refuses unknown shapes; the
+// phone keeps no place.
+@Test func aChannelOnACloudBoxOrTwinOfAnotherGatewayIsListed() async throws {
+  let box = "0123abcd-0123-4abc-8def-0123456789ab"
+  let root =
+    "{\"gateway\":\"home\",\"channel\":\"default\",\"coordinator\":\"\(box)\"}"
   let exchange = ProductExchangeFixture(channelPages: [
-    channelPage(
-      ["ch_aaaaaaaaaa"], complete: true, cursor: nil, coordinator: "pool", threads: paired)
+    channelPage(["ch_aaaaaaaaaa"], complete: true, cursor: nil, homeBox: box, twinOf: root)
   ])
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
-  // The wire contract is what used to refuse these values; the phone keeps no placement.
   #expect(try await client.channels().map(\.channelId) == ["ch_aaaaaaaaaa"])
   await client.disconnect()
 }
