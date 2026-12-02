@@ -34,17 +34,11 @@ function run(args) {
     );
   }
 }
-// Default plan retains every surrounding feature and background conversation.
-run([
-  "--evidence",
-  join(evidence, "default"),
-  "--out",
-  join(evidence, "default.json"),
-]);
 const zero = Object.keys(KNOBS)
   .filter((key) => key !== "seed")
   .flatMap((key) => [`--${key}`, "0"]);
-// Repeat the new path while real background turns and followers continue.
+// Only the phone's path, while real background turns and followers continue.
+// The desktop's own steps are nessa-agent's to check, in its own CI.
 run([
   ...zero,
   "--engine",

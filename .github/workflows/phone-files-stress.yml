@@ -24,7 +24,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nessalabs/nessa-agent
-          ref: dcb96b622bee3428f667bc5aaa293e0bcdb7519b
+          # The gateway the phone is checked against: keep it near nessa-agent main.
+          ref: c46671f2c726869309238d68885c838ffddfaae8
       - uses: actions/checkout@v4
         with:
           path: phone
@@ -53,7 +54,7 @@ jobs:
       # the driver only a freshness check.
       - name: Build the gateway's library tests for the paired catalogue
         run: cargo test --locked -p nessa-server --lib --no-run
-      - name: Run default and raised phone file stress
+      - name: Run the phone file stress
         run: node phone/scripts/verify-phone-files-stress.mjs . "$PHONE_STRESS_EVIDENCE"
         timeout-minutes: 40
       - uses: actions/upload-artifact@v4
