@@ -19,19 +19,22 @@ public struct NessaConversationList: Codable, Sendable, Equatable {
 
 public struct NessaConversationView: Codable, Sendable, Equatable {
   public let conversationId: String
-  public let messages: [NessaTurn]
+  public var messages: [NessaTurn]
   /// Every review waiting in the chat, oldest first, as the gateway's view lists it: by key
   /// alone. What one asks is read on its own (`conversation.permissionReview`).
   public let reviews: [NessaReviewEntry]
   /// The listed reviews this phone has read in full, in the order `reviews` lists them. A
   /// review not read yet, or answered between the two reads, is not here.
   public var permissions: [NessaPermission]
-  public let truncated: Bool
-  /// Older turns exist beyond this view; the phone does not page them yet.
-  public let earlier: Bool
+  public var truncated: Bool
+  /// Older turns, or the start of the first turn listed, came before this view. They are read
+  /// a page at a time with `conversation.readEarlier` as the reader scrolls back.
+  public var earlier: Bool
   public var hasUndisplayedContent: Bool { truncated || earlier }
   public let interactionViewError: String?
   public let runtime: NessaRuntime?
+  /// The gateway's clock when it made this view, which a retry's due time is measured against.
+  public var serverNowMs: Double? = nil
 
   /// `reviews` defaults to the entries `permissions` would be listed by, as a view whose
   /// reviews were all read.
@@ -53,7 +56,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   /// The gateway's `permissions` are the review entries; nothing it sends is a full review.
   private enum CodingKeys: String, CodingKey {
     case conversationId, messages, reviews = "permissions", truncated, earlier, interactionViewError,
-      runtime
+      runtime, serverNowMs
   }
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -66,6 +69,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     interactionViewError = try container.decodeIfPresent(
       String.self, forKey: .interactionViewError)
     runtime = try container.decodeIfPresent(NessaRuntime.self, forKey: .runtime)
+    serverNowMs = try container.decodeIfPresent(Double.self, forKey: .serverNowMs)
   }
   /// Written as the gateway sends it, so a saved view reads back the same way: a review's
   /// content is never kept, since it may be answered by the time the view is read again.
@@ -78,6 +82,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     try container.encode(earlier, forKey: .earlier)
     try container.encodeIfPresent(interactionViewError, forKey: .interactionViewError)
     try container.encodeIfPresent(runtime, forKey: .runtime)
+    try container.encodeIfPresent(serverNowMs, forKey: .serverNowMs)
   }
 }
 
@@ -102,13 +107,24 @@ public struct NessaReviewEntry: Codable, Sendable, Equatable {
 public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   public var id: String { executionId }
   public let executionId: String
-  public let userText: String
-  public let status: String
-  public let error: String?
-  public let parts: [NessaPart]
+  public var userText: String
+  public var status: String
+  public var error: String?
+  public var parts: [NessaPart]
   public var attachments: [NessaStoredAttachment]? = nil
   public var files: [NessaFileAttachment]? = nil
   public var uploads: [NessaUploadedFile]? = nil
+  /// Where the first listed part starts in the whole turn, when the view begins partway
+  /// through it. The person's message and the parts before it are read as earlier.
+  public var startsAt: NessaPartPosition? = nil
+  /// The turn this one carries on, for a turn the gateway sent again.
+  public var resumedFrom: String? = nil
+  /// How many tries came before this one in its chain, for a turn the gateway sent again.
+  public var resumeAttempt: Int? = nil
+  /// This turn ended and the gateway's retry loop will send it again by itself.
+  public var retryOwed: Bool? = nil
+  /// When the gateway's next retry is due, on the gateway's clock (`serverNowMs`).
+  public var retryAtMs: Double? = nil
   /// Join only adjacent fragments carrying the same provider message identity.
   public var bubbles: [String] { displayBubbles.map(\.text) }
   /// Whether the agent's reply is still to come: the turn runs, or waits for the agent to

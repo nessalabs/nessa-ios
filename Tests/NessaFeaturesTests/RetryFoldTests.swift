@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+@testable import NessaFeatures
+
+private func attempt(
+  _ id: String, from: String? = nil, number: Int? = nil, status: String,
+  error: String? = nil, owed: Bool? = nil, at: Double? = nil, text: String = "",
+  user: String = "Rename the route"
+) -> NessaTurn {
+  var turn = NessaTurn(
+    executionId: id, userText: user, status: status, error: error,
+    parts: text.isEmpty ? [] : [NessaPart(offset: 0, kind: "text", text: text, messageId: id)])
+  turn.resumedFrom = from
+  turn.resumeAttempt = number
+  turn.retryOwed = owed
+  turn.retryAtMs = at
+  return turn
+}
+
+private let now = Date(timeIntervalSince1970: 1_000)
+
+struct RetryFoldTests {
+  @Test func firstTryReadsAsItAlwaysHas() {
+    let turns = [attempt("a", status: "failed", error: "boom")]
+    let fold = RetryFold(turns, serverNowMs: nil, receivedAt: now)
+    #expect(fold.turns == turns)
+    #expect(fold.captions.isEmpty)
+    #expect(fold.current["a"] == "a")
+  }
+
+  @Test func owedFailureWaitsWithoutAFailedLine() {
+    let fold = RetryFold(
+      [attempt("a", status: "failed", error: "overloaded", owed: true, at: 15_000)],
+      serverNowMs: 10_000, receivedAt: now)
+    #expect(fold.turns.count == 1)
+    #expect(fold.turns[0].error == nil)
+    let caption = fold.captions["a"]
+    #expect(caption?.phase == .waiting && caption?.tries == 2)
+    #expect(caption?.text(now: now) == "Retrying in 5 s · try 2")
+    #expect(caption?.text(now: now.addingTimeInterval(6)) == "Retrying soon · try 2")
+    #expect(caption?.errors == ["overloaded"])
+  }
+
+  @Test func chainIsOneMessageUnderItsFirstTry() {
+    let turns = [
+      attempt("a", status: "failed", error: "overloaded", text: "Look"),
+      attempt("b", from: "a", number: 1, status: "running", text: "ing", user: "notice"),
+      attempt("z", status: "completed", text: "other"),
+    ]
+    let fold = RetryFold(turns, serverNowMs: nil, receivedAt: now)
+    #expect(fold.turns.map(\.executionId) == ["a", "z"])
+    #expect(fold.turns[0].userText == "Rename the route")
+    #expect(fold.turns[0].bubbles == ["Look", "ing"])
+    #expect(fold.turns[0].status == "running" && fold.turns[0].error == nil)
+    #expect(fold.captions["a"]?.text(now: now) == "Retrying · try 2")
+    #expect(fold.current["a"] == "b")
+    #expect(fold.captions["z"] == nil)
+  }
+
+  @Test func endings() {
+    func ending(_ status: String, tries: Int) -> String? {
+      var turns = [attempt("t0", status: "failed", error: "e")]
+      for index in 1..<tries {
+        turns.append(
+          attempt(
+            "t\(index)", from: "t\(index - 1)", number: index,
+            status: index == tries - 1 ? status : "failed", error: "e"))
+      }
+      return RetryFold(turns, serverNowMs: nil, receivedAt: now).captions["t0"]?.text(now: now)
+    }
+    #expect(ending("completed", tries: 2) == "Retried 1 time")
+    #expect(ending("completed", tries: 4) == "Retried 3 times")
+    #expect(ending("failed", tries: 4) == "Failed after 4 tries")
+    #expect(ending("cancelled", tries: 3) == "Retried 2 times")
+  }
+
+  @Test func viewListingPartOfAChainStillCounts() {
+    let fold = RetryFold(
+      [attempt("c", from: "b", number: 2, status: "completed", text: "done")],
+      serverNowMs: nil, receivedAt: now)
+    #expect(fold.turns.map(\.executionId) == ["c"])
+    #expect(fold.captions["c"]?.text(now: now) == "Retried 2 times")
+  }
+
+  @Test func eachReasonOnce() {
+    let fold = RetryFold(
+      [
+        attempt("a", status: "failed", error: "overloaded"),
+        attempt("b", from: "a", number: 1, status: "failed", error: "overloaded"),
+        attempt("c", from: "b", number: 2, status: "failed", error: "connection lost"),
+      ], serverNowMs: nil, receivedAt: now)
+    #expect(fold.captions["a"]?.errors == ["overloaded", "connection lost"])
+    #expect(fold.turns[0].error == "connection lost")
+  }
+
+  /// Every chain of up to four tries with every ending: one message per chain, a failure is
+  /// never shown while a retry is owed, and the row keeps its first try's identity.
+  @Test func everyChainFoldsToOneMessage() {
+    let statuses = ["completed", "failed", "running", "queued", "cancelled"]
+    for length in 1...4 {
+      for status in statuses {
+        for owed in [false, true] where !(owed && status != "failed") {
+          var turns = [attempt("x0", status: length == 1 ? status : "failed", error: "e")]
+          for index in 1..<length {
+            turns.append(
+              attempt(
+                "x\(index)", from: "x\(index - 1)", number: index,
+                status: index == length - 1 ? status : "failed", error: "e"))
+          }
+          if owed { turns[length - 1].retryOwed = true }
+          let fold = RetryFold(turns, serverNowMs: nil, receivedAt: now)
+          #expect(fold.turns.count == 1)
+          #expect(fold.turns[0].executionId == "x0")
+          #expect(fold.current["x0"] == "x\(length - 1)")
+          if owed {
+            #expect(fold.turns[0].error == nil)
+            #expect(fold.captions["x0"]?.phase == .waiting)
+          }
+          if length == 1 && !owed { #expect(fold.captions["x0"] == nil) }
+        }
+      }
+    }
+  }
+}

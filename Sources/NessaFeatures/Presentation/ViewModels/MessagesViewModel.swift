@@ -4,7 +4,20 @@ import Foundation
 @MainActor
 public final class MessagesViewModel: ObservableObject {
   @Published public var conversations: [NessaConversation] = []
-  @Published public private(set) var views: [String: NessaConversationView] = [:]
+  /// Each chat's view as the gateway last gave it. What the reader sees is `shownView`.
+  @Published public private(set) var views: [String: NessaConversationView] = [:] {
+    didSet { viewsChanged(from: oldValue) }
+  }
+  /// Each chat's scroll-back: the turns read before its view, and the read under way. Its own
+  /// state machine owns what was read; a chat's entry is reset when its view is let go.
+  @Published private var paging: [String: EarlierPaging] = [:]
+  /// When each chat's view last changed here, which moves a retry's due time onto this clock.
+  private var viewReceivedAt: [String: Date] = [:]
+  private struct Shown {
+    let view: NessaConversationView
+    let fold: RetryFold
+  }
+  private var shownCache: [String: Shown] = [:]
   @Published public private(set) var reactions: [String: String] = [:]
   private var reactionKey = ""
   @Published public private(set) var replyTargets: [String: String] = [:]
@@ -517,9 +530,71 @@ public final class MessagesViewModel: ObservableObject {
         key.hasPrefix(prefix) ? (String(key.dropFirst(prefix.count)), value) : nil
       })
   }
+  /// What the reader sees of a chat: the gateway's view, with the turns read before it in
+  /// front, and each message the gateway sent again folded into one.
+  public func shownView(_ id: String) -> NessaConversationView? { shown(id)?.view }
+  /// The line above a message the gateway is sending, or sent, again.
+  public func retryCaption(_ turnID: String, in id: String) -> RetryCaption? {
+    shown(id)?.fold.captions[turnID]
+  }
+  /// The try a shown message stands for now, which Stop stops.
+  public func currentExecution(_ turnID: String, in id: String) -> String {
+    shown(id)?.fold.current[turnID] ?? turnID
+  }
+  /// A page before what is shown is being read.
+  public func loadingEarlier(_ id: String) -> Bool { paging[id]?.loading ?? false }
+  /// The last page read before what is shown did not get through.
+  public func earlierFailed(_ id: String) -> Bool { paging[id]?.pageFailed ?? false }
+  /// The reader reached the top of what is shown: read the page before it.
+  public func loadEarlier(_ id: String) {
+    guard connected, paging[id] != nil else { return }
+    let request = paging[id]?.wantEarlier()
+    shownCache.removeValue(forKey: id)
+    run(request, in: id)
+  }
+  private func shown(_ id: String) -> Shown? {
+    if let cached = shownCache[id] { return cached }
+    guard let base = paging[id]?.shown ?? views[id] else { return nil }
+    let fold = RetryFold(
+      base.messages, serverNowMs: base.serverNowMs, receivedAt: viewReceivedAt[id] ?? Date())
+    var view = base
+    view.messages = fold.turns
+    let value = Shown(view: view, fold: fold)
+    shownCache[id] = value
+    return value
+  }
+  private func viewsChanged(from old: [String: NessaConversationView]) {
+    let now = Date()
+    for (id, view) in views where old[id] != view {
+      viewReceivedAt[id] = now
+      shownCache.removeValue(forKey: id)
+      var state = paging[id] ?? EarlierPaging()
+      let request = state.viewArrived(view)
+      paging[id] = state
+      run(request, in: id)
+    }
+    for id in old.keys where views[id] == nil {
+      viewReceivedAt.removeValue(forKey: id)
+      shownCache.removeValue(forKey: id)
+      // Kept, reset: a read still under way for the chat it let go answers nothing.
+      paging[id]?.reset()
+    }
+  }
+  /// Runs one read the chat's scroll-back asked for and hands it what the read found.
+  private func run(_ request: EarlierPaging.Request?, in id: String) {
+    guard let request else { return }
+    let service = service
+    Task { [weak self] in
+      let answer = await service.answer(request.read, in: id)
+      guard let self else { return }
+      let next = self.paging[id]?.answered(request.token, answer)
+      self.shownCache.removeValue(forKey: id)
+      self.run(next, in: id)
+    }
+  }
   public func replyProjection(in conversation: String) -> ConversationReplies {
     let name = agentName(for: conversation)
-    let turns = views[conversation]?.messages ?? []
+    let turns = shownView(conversation)?.messages ?? []
     let targets = replies(in: conversation)
     // Hydration can replace a view without a live apply. Reuse requires the
     // same inputs, including the initially absent history and saved reply links.

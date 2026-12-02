@@ -30,19 +30,19 @@ struct ReplyThreadView: View {
           }
           ForEach(thread) { message($0) }
           if let lastTurn = thread.last?.turnID,
-            store.views[conversationID]?.messages.first(where: { $0.id == lastTurn })?.awaitsReply
+            store.shownView(conversationID)?.messages.first(where: { $0.id == lastTurn })?.awaitsReply
               == true
           {
             TypingIndicator().transition(MessagesStyle.typingTransition)
           }
-          ForEach(store.views[conversationID]?.messages.filter { turnIDs.contains($0.id) } ?? []) {
+          ForEach(store.shownView(conversationID)?.messages.filter { turnIDs.contains($0.id) } ?? []) {
             turn in
             if let error = turn.error {
               Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.danger)
             }
           }
           ForEach(
-            store.views[conversationID]?.permissions.filter { turnIDs.contains($0.executionId) }
+            store.shownView(conversationID)?.permissions.filter { turnIDs.contains($0.executionId) }
               ?? []
           ) { permission in
             PermissionCard(permission: permission) { option in

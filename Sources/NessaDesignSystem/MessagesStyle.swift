@@ -71,6 +71,8 @@ public enum MessagesStyle {
   public static let tapbackMoreTrail: CGFloat = 6
   public static let tapbackMoreDot: CGFloat = 3
   public static let followDistance: CGFloat = 100
+  /// How near the top of a chat the reader comes before the messages before it are read.
+  public static let earlierReach: CGFloat = 800
   /// How far from the bottom the thread's own follow may rest before it scrolls again.
   public static let pinTolerance: CGFloat = 1
   /// How long a follow scroll may take to come to rest, its spring's settle plus slack.

@@ -5,7 +5,7 @@ import Foundation
 public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDirectory,
   ReviewNoticeSource, PermissionReviewReading, ConversationFollowing,
   ConnectionLeasing, PreparedCommandTransport, CommandRecoveryProviding,
-  AuthenticatedGatewaySessionProviding, GatewayPairingManaging
+  AuthenticatedGatewaySessionProviding, GatewayPairingManaging, EarlierTurnsReading
 {
   public nonisolated var attachmentPolicy: AttachmentPolicy { .nessa }
   private var imageCache: AttachmentImageCache?
@@ -381,6 +381,26 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   public func read(_ id: String) async throws -> NessaConversationView {
     try requireConnection()
     return try await request("conversation.read", params: ConversationID(conversationId: id))
+  }
+  public func readEarlier(
+    _ id: String, before: NessaConversationPoint, after: NessaConversationPoint?
+  ) async throws -> NessaEarlierPage? {
+    try requireConnection()
+    struct Params: Encodable {
+      let conversationId: String
+      let before: NessaConversationPoint
+      let after: NessaConversationPoint?
+    }
+    do {
+      let page: NessaEarlierPage = try await request(
+        "conversation.readEarlier",
+        params: Params(conversationId: id, before: before, after: after), preserveRefusal: true)
+      guard page.conversationId == id else { throw NessaGatewayError.invalidFrame }
+      return page
+    } catch let refusal as GatewayProductRejection where refusal.code == "invalid_request" {
+      // The gateway's history does not hold the point: what was read came from another one.
+      return nil
+    }
   }
   /// Reads the review in ranges, as the gateway hands it out, and decodes the whole.
   public func permissionReview(_ review: String, conversationID: String) async throws
