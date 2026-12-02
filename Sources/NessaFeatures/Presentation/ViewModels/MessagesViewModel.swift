@@ -510,11 +510,26 @@ public final class MessagesViewModel: ObservableObject {
     else { throw PhoneSetupRefusal.changed }
   }
 
-  public func reaction(message: String, in conversation: String) -> String? {
-    reactions[conversation + ":" + message]
+  /// A message's reaction, saved under any of its anchors; the oldest saved one wins.
+  public func reaction(message: ConversationMessage, in conversation: String) -> String? {
+    savedReaction(message, in: conversation).flatMap { reactions[$0] }
   }
-  public func react(_ emoji: String, message: String, in conversation: String) {
-    let key = conversation + ":" + message
+  private func savedReaction(_ message: ConversationMessage, in conversation: String) -> String? {
+    message.anchors.lazy.map { conversation + ":" + $0 }.first { self.reactions[$0] != nil }
+  }
+  /// The reaction saved under one anchor.
+  public func reaction(message anchor: String, in conversation: String) -> String? {
+    reactions[conversation + ":" + anchor]
+  }
+  public func react(_ emoji: String, message anchor: String, in conversation: String) {
+    react(
+      emoji,
+      message: ConversationMessage(
+        id: anchor, turnID: "", author: "", outgoing: false, content: .text("")),
+      in: conversation)
+  }
+  public func react(_ emoji: String, message: ConversationMessage, in conversation: String) {
+    let key = savedReaction(message, in: conversation) ?? conversation + ":" + message.id
     if reactions[key] == emoji {
       reactions.removeValue(forKey: key)
     } else {

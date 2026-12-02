@@ -130,31 +130,42 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   /// Whether the agent's reply is still to come: the turn runs, or waits for the agent to
   /// start (a cold start can take a while), so the chat shows it typing either way.
   public var awaitsReply: Bool { status == "running" || status == "queued" }
+  /// The tries this turn shows, oldest first: more than one when the gateway's tries of one
+  /// message are folded into it.
+  public var tries: [String]? = nil
+  /// Every execution whose content this turn shows.
+  public var executions: [String] { tries ?? [executionId] }
+  /// The turn's text, joined where adjacent text parts of one try carry the same provider
+  /// message. Each fragment is named by its parts' anchors, which no reading renames.
   public var displayBubbles: [MessageFragment] {
+    var order: [String: Int] = [:]
+    for part in parts where order[part.execution ?? executionId] == nil {
+      order[part.execution ?? executionId] = order.count
+    }
+    let sorted = parts.sorted {
+      let left = order[$0.execution ?? executionId] ?? 0
+      let right = order[$1.execution ?? executionId] ?? 0
+      return left != right ? left < right : $0.offset < $1.offset
+    }
     var result: [MessageFragment] = []
-    var previousID: String?
-    var previousKind: String?
-    var previousOwner: String?
-    for part in parts.sorted(by: { $0.offset < $1.offset }) {
+    var previous: NessaPart?
+    for part in sorted {
+      let execution = part.execution ?? executionId
       guard part.kind == "text" || part.kind == "local_notice" else {
-        previousID = nil
-        previousKind = nil
+        previous = nil
         continue
       }
-      if part.kind == "text", let identity = part.messageId,
-        previousID == identity, previousKind == "text", previousOwner == part.owner,
-        !result.isEmpty
+      let anchor = MessageFragment.anchor(execution: execution, offset: part.offset)
+      if part.kind == "text", let identity = part.messageId, let before = previous,
+        before.messageId == identity, before.kind == "text",
+        (before.execution ?? executionId) == execution, !result.isEmpty
       {
         result[result.count - 1].text += part.text
+        result[result.count - 1].anchors.append(anchor)
       } else {
-        result.append(
-          MessageFragment(
-            id: "\(part.messageId ?? "part"):\(part.ownOffset)", owner: part.owner,
-            text: part.text))
+        result.append(MessageFragment(anchors: [anchor], text: part.text))
       }
-      previousID = part.messageId
-      previousOwner = part.owner
-      previousKind = part.kind
+      previous = part
     }
     return result.filter { !$0.text.isEmpty }
   }
@@ -165,11 +176,9 @@ public struct NessaPart: Codable, Sendable, Equatable {
   public let kind: String
   public let text: String
   public let messageId: String?
-  /// Set only on a turn folded from several tries: the try this part came from, which keeps
-  /// naming its messages however many tries are folded in front of it. Never on the wire.
-  public var owner: String? = nil
-  /// Where the part sits in its own try.
-  public var ownOffset: Int { owner == nil ? offset : offset & 0xFFFF_FFFF }
+  /// The try this part came from, set when its turn was folded from several tries. Never on
+  /// the wire: a part listed in its own turn belongs to that turn.
+  public var execution: String? = nil
   private enum CodingKeys: String, CodingKey { case offset, kind, text, messageId }
 }
 
@@ -196,11 +205,15 @@ public struct NessaRuntime: Codable, Sendable, Equatable {
 }
 
 public struct MessageFragment: Identifiable, Sendable, Equatable {
-  public let id: String
-  /// The try this fragment came from, when its turn was folded from several; its messages
-  /// are named by that try, so folding more tries in front never renames them.
-  public var owner: String? = nil
+  /// Each part's name, `execution:offset`, oldest first. The gateway's offset of a part within
+  /// its execution never changes, so a saved anchor finds its fragment however much of the
+  /// chat is read or folded in front of it.
+  public var anchors: [String]
   public var text: String
-  /// The turn id a message made of this fragment is named under.
-  public func turnID(in turn: NessaTurn) -> String { owner ?? turn.id }
+  /// The fragment's name in this snapshot: its oldest part's anchor. Reading an earlier part
+  /// of the same message can change it, so nothing is saved under it alone.
+  public var id: String { anchors[0] }
+  public static func anchor(execution: String, offset: Int) -> String {
+    "\(execution):\(offset)"
+  }
 }

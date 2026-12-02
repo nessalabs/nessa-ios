@@ -60,18 +60,21 @@ struct NessaThreadView: View {
   /// The transcript's turns, then what this phone sent that they don't show yet.
   private var rows: [ThreadRow] {
     let turns = current?.messages ?? []
-    let shown = Set(turns.map(\.id))
-    return turns.map { ThreadRow.turn($0, adopted: outgoing.delivered[$0.id]) }
+    // A row shows every try folded into it, so a message sent as any of them is shown there.
+    let shown = Set(turns.flatMap(\.executions))
+    return turns.map { turn in
+      ThreadRow.turn(
+        turn, adopted: turn.executions.lazy.compactMap { outgoing.delivered[$0] }.first)
+    }
       + outgoing.messages(in: conversationID, shown: shown).map(ThreadRow.outgoing)
   }
   // Content edits keep their identity, so streamed text doesn't replay the entrance.
   private var messageStructure: [String] {
-    rows.flatMap { row in
+    let replies = store.replyProjection(in: conversationID)
+    return rows.flatMap { row in
       guard case .turn(let turn, _) = row else { return [row.id] }
       var ids = [row.id]
-      if turn.attachments?.isEmpty == false { ids.append(turn.id + ":photos") }
-      if !turn.userText.isEmpty { ids.append(turn.id + ":user") }
-      ids += turn.displayBubbles.map { turn.id + ":" + $0.id }
+      ids += replies.messages(in: turn.id).map(\.id)
       if turn.awaitsReply { ids.append(turn.id + ":typing") }
       return ids
     }

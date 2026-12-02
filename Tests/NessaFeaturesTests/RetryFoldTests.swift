@@ -139,8 +139,48 @@ struct RetryFoldIdentityTests {
         ConversationReplies(turns: fold.turns, targets: [:], agentName: "A").messages
           .filter { !$0.outgoing }.map(\.id))
     }
-    #expect(ids(alone) == ["b:b:0"])
-    #expect(ids(folded) == ["a:a:0", "b:b:0"])
+    #expect(ids(alone) == ["b:0"])
+    #expect(ids(folded) == ["a:0", "b:0"])
+  }
+
+  /// A bubble read further back gains the parts before it and keeps answering to every name
+  /// it was saved under; a folded row answers to each of its tries.
+  @Test func savedNamesFindTheirMessageAsMoreIsRead() {
+    func part(_ offset: Int, _ text: String) -> NessaPart {
+      NessaPart(offset: offset, kind: "text", text: text, messageId: "m")
+    }
+    let late = NessaTurn(
+      executionId: "t", userText: "", status: "completed", parts: [part(4, "lo")])
+    var early = late
+    early.parts = [part(2, "hel"), part(4, "lo")]
+    let anchor = try! #require(late.displayBubbles.first).id
+    #expect(anchor == "t:4")
+    let reply = NessaTurn(
+      executionId: "r", userText: MessageReply(id: anchor, author: "A", text: "lo")
+        .contextualizing("why"), status: "completed", parts: [])
+    for turns in [[late, reply], [early, reply]] {
+      let replies = ConversationReplies(turns: turns, targets: ["r": anchor], agentName: "A")
+      let target = try! #require(replies.message(anchor))
+      #expect(target.anchors.contains(anchor) && target.summary == turns[0].bubbles[0])
+      #expect(replies.parent(of: try! #require(replies.message("r:user")))?.id == target.id)
+      #expect(replies.count(for: anchor) == 1)
+    }
+
+    // The person's message and a reply sent as a later try are found under the first try's row.
+    let a = attempt("a", status: "failed", error: "e", text: "half")
+    let b = attempt("b", from: "a", number: 1, status: "completed", text: "done")
+    let answer = NessaTurn(
+      executionId: "q", userText: MessageReply(id: "b:user", author: "You", text: "x")
+        .contextualizing("ok"), status: "completed", parts: [])
+    for turns in [[b, answer], [a, b, answer]] {
+      let fold = RetryFold(turns, serverNowMs: nil, receivedAt: now)
+      let replies = ConversationReplies(
+        turns: fold.turns, targets: ["q": "b:user"], agentName: "A")
+      let person = try! #require(replies.message("b:user"))
+      #expect(person.anchors.contains("b:user") && person.summary == "Rename the route")
+      #expect(replies.parent(of: try! #require(replies.message("q:user")))?.id == person.id)
+      #expect(fold.turns[0].executions.contains("b"))
+    }
   }
 }
 

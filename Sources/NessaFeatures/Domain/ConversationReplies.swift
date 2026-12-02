@@ -6,7 +6,13 @@ public struct ConversationMessage: Identifiable, Equatable, Sendable {
     case photos([NessaStoredAttachment])
     case file(NessaFileAttachment)
   }
+  /// Its name in this snapshot; also one of its anchors, so it can be saved.
   public let id: String
+  /// Every name a saved reaction or reply link may know it by, oldest first: gateway terms
+  /// only (`execution:offset` for the agent's text, `execution:user` and the like for the
+  /// person's), one per part or try it shows.
+  public let anchors: [String]
+  /// The row it is shown in.
   public let turnID: String
   public let author: String
   public let outgoing: Bool
@@ -17,6 +23,17 @@ public struct ConversationMessage: Identifiable, Equatable, Sendable {
     case .photos(let images): images.count == 1 ? "Photo" : "\(images.count) photos"
     case .file(let file): file.name
     }
+  }
+  public init(
+    id: String, anchors: [String]? = nil, turnID: String, author: String, outgoing: Bool,
+    content: Content
+  ) {
+    self.id = id
+    self.anchors = anchors ?? [id]
+    self.turnID = turnID
+    self.author = author
+    self.outgoing = outgoing
+    self.content = content
   }
   public var reply: MessageReply { MessageReply(id: id, author: author, text: summary) }
 }
@@ -31,9 +48,23 @@ public struct ConversationReplies: Sendable {
   private let threads: [String: [ConversationMessage]]
   private let counts: [String: Int]
 
+  /// `savedTargets` maps a turn's execution to the anchor of the message it replies to.
   public init(turns: [NessaTurn], targets savedTargets: [String: String], agentName: String) {
     var messages: [ConversationMessage] = []
-    var targets = savedTargets
+    // What each shown row replies to, read under any of its tries.
+    var targets: [String: String] = [:]
+    for turn in turns {
+      if let target = turn.executions.lazy.compactMap({ savedTargets[$0] }).first {
+        targets[turn.id] = target
+      }
+    }
+    func person(_ suffix: String, _ turn: NessaTurn, _ content: ConversationMessage.Content)
+      -> ConversationMessage
+    {
+      ConversationMessage(
+        id: turn.id + suffix, anchors: turn.executions.map { $0 + suffix }, turnID: turn.id,
+        author: "You", outgoing: true, content: content)
+    }
     for turn in turns {
       var userText = turn.userText
       if let context = MessageReply.splitContext(userText) {
@@ -45,37 +76,32 @@ public struct ConversationReplies: Sendable {
         if targets[turn.id] != nil { userText = context.body }
       }
       if let images = turn.attachments, !images.isEmpty {
-        messages.append(
-          ConversationMessage(
-            id: turn.id + ":photos", turnID: turn.id, author: "You", outgoing: true,
-            content: .photos(images)))
+        messages.append(person(":photos", turn, .photos(images)))
       }
       for (index, file) in (turn.files ?? []).enumerated() {
-        messages.append(
-          ConversationMessage(
-            id: turn.id + ":file:\(index)", turnID: turn.id, author: "You", outgoing: true,
-            content: .file(file)))
+        messages.append(person(":file:\(index)", turn, .file(file)))
       }
       for (index, file) in (turn.uploads ?? []).enumerated() {
         messages.append(
-          ConversationMessage(
-            id: turn.id + ":upload:\(index)", turnID: turn.id, author: "You", outgoing: true,
-            content: .file(NessaFileAttachment(name: file.name, mimeType: file.mimeType))))
+          person(
+            ":upload:\(index)", turn,
+            .file(NessaFileAttachment(name: file.name, mimeType: file.mimeType))))
       }
-      if !userText.isEmpty {
-        messages.append(
-          ConversationMessage(
-            id: turn.id + ":user", turnID: turn.id, author: "You", outgoing: true,
-            content: .text(userText)))
-      }
+      if !userText.isEmpty { messages.append(person(":user", turn, .text(userText))) }
       for fragment in turn.displayBubbles {
         messages.append(
           ConversationMessage(
-            id: fragment.turnID(in: turn) + ":" + fragment.id, turnID: turn.id, author: agentName, outgoing: false,
-            content: .text(fragment.text)))
+            id: fragment.id, anchors: fragment.anchors, turnID: turn.id, author: agentName,
+            outgoing: false, content: .text(fragment.text)))
       }
     }
-    var byID = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) })
+    // Every anchor finds the message showing it; the oldest message wins a shared anchor.
+    var byID: [String: ConversationMessage] = [:]
+    for message in messages {
+      for anchor in [message.id] + message.anchors where byID[anchor] == nil {
+        byID[anchor] = message
+      }
+    }
     for turn in turns {
       if let target = targets[turn.id], byID[target] == nil,
         let context = MessageReply.splitContext(turn.userText)
@@ -88,6 +114,8 @@ public struct ConversationReplies: Sendable {
           outgoing: outgoing, content: .text(context.quote))
       }
     }
+    // Each row's target, named as this snapshot names it.
+    targets = targets.compactMapValues { byID[$0]?.id }
     var roots: [String: String] = [:]
     for message in messages {
       var cursor = message.id
@@ -118,13 +146,19 @@ public struct ConversationReplies: Sendable {
     self.counts = replyTurns.mapValues(\.count)
   }
 
+  /// The message an anchor or snapshot name stands for.
   public func message(_ id: String) -> ConversationMessage? { byID[id] }
+  private func name(_ id: String) -> String { byID[id]?.id ?? id }
   public func messages(in turn: String) -> [ConversationMessage] { byTurn[turn] ?? [] }
   public func parent(of message: ConversationMessage) -> ConversationMessage? {
     guard let target = targets[message.turnID] else { return nil }
     return byID[target]
   }
-  public func root(for id: String) -> ConversationMessage? { byID[roots[id] ?? id] }
-  public func replies(to id: String) -> [ConversationMessage] { threads[roots[id] ?? id] ?? [] }
-  public func count(for id: String) -> Int { counts[id] ?? 0 }
+  public func root(for id: String) -> ConversationMessage? {
+    byID[roots[name(id)] ?? name(id)]
+  }
+  public func replies(to id: String) -> [ConversationMessage] {
+    threads[roots[name(id)] ?? name(id)] ?? []
+  }
+  public func count(for id: String) -> Int { counts[name(id)] ?? 0 }
 }

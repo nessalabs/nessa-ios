@@ -83,6 +83,24 @@ person's words once, every try's replies in order, and one quiet line above it
 right. A failure the gateway will retry is not shown as a failure. Stop stops the
 newest try.
 
+## What a saved reaction or reply link is keyed by
+
+Reading further back and folding tries both change where the shown window
+starts, so any name made from the window (the row's first try, a bubble's first
+fragment) changes too. Nothing saved uses such a name. Saved keys use only the
+gateway's terms, which never change:
+
+- the agent's text: `execution:offset`, one per part (the gateway's offset of a
+  part within its own execution);
+- the person's message: `execution:user`, `:photos`, `:file:i`, `:upload:i`.
+
+A shown bubble answers to the anchor of every part it holds, and a folded row
+answers to each of its tries (`NessaTurn.executions`). `ConversationReplies`
+indexes every anchor to the message showing it, so a reaction or reply link
+saved under any anchor finds its message however much has been read in front
+of it. The names SwiftUI draws by are rebuilt from one snapshot and are never
+saved; when one changes, the cost is a redraw.
+
 ## How it was checked
 
 - **Model.** `EarlierPaging.tla` (history positions, a moving view, one read at a
@@ -95,4 +113,7 @@ newest try.
   fail or are refused. Whenever what was read meets the view, the reader sees
   exactly one stretch of history; a hole nobody reads is said; and once reads get
   through, scrolling back reaches the first turn. `RetryFoldTests` covers every
-  chain of up to four tries with every ending.
+  chain of up to four tries with every ending, and checks that a bubble that
+  gains earlier parts, and a person's message folded under an earlier try, are
+  still found by the anchor they were saved under (indexing only the shown name
+  fails it).
