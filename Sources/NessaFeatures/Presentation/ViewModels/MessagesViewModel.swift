@@ -541,6 +541,11 @@ public final class MessagesViewModel: ObservableObject {
   public func currentExecution(_ turnID: String, in id: String) -> String {
     shown(id)?.fold.current[turnID] ?? turnID
   }
+  /// The shown message a try belongs to: itself, or the first try of the chain it was folded
+  /// into. Permissions and reviews name the try; rows are named by the chain.
+  public func shownTurn(of executionID: String, in id: String) -> String {
+    shown(id)?.fold.row[executionID] ?? executionID
+  }
   /// A page before what is shown is being read.
   public func loadingEarlier(_ id: String) -> Bool { paging[id]?.loading ?? false }
   /// The last page read before what is shown did not get through.

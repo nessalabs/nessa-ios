@@ -54,6 +54,7 @@ struct RetryFoldTests {
     #expect(fold.turns[0].status == "running" && fold.turns[0].error == nil)
     #expect(fold.captions["a"]?.text(now: now) == "Retrying · try 2")
     #expect(fold.current["a"] == "b")
+    #expect(fold.row["b"] == "a" && fold.row["a"] == "a" && fold.row["z"] == "z")
     #expect(fold.captions["z"] == nil)
   }
 

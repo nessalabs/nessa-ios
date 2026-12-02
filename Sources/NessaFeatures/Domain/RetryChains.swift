@@ -41,12 +41,16 @@ public struct RetryFold: Sendable, Equatable {
   public let captions: [String: RetryCaption]
   /// The try a folded turn stands for now (Stop stops it), by the folded turn's identity.
   public let current: [String: String]
+  /// The folded turn each try is shown in, by the try's own identity. Anything keyed by a
+  /// try's execution (a permission, a review) finds its row through this.
+  public let row: [String: String]
 
   /// `serverNowMs` and `receivedAt` move the gateway's due time onto this phone's clock.
   public init(_ turns: [NessaTurn], serverNowMs: Double?, receivedAt: Date) {
     var folded: [NessaTurn] = []
     var captions: [String: RetryCaption] = [:]
     var current: [String: String] = [:]
+    var row: [String: String] = [:]
     for chain in Self.chains(turns) {
       guard let first = chain.first, let latest = chain.last else { continue }
       let due = latest.retryAtMs.flatMap { at in
@@ -54,6 +58,7 @@ public struct RetryFold: Sendable, Equatable {
       }
       if let caption = Self.caption(chain, at: due) { captions[first.executionId] = caption }
       current[first.executionId] = latest.executionId
+      for attempt in chain { row[attempt.executionId] = first.executionId }
       guard chain.count > 1 || latest.retryOwed == true else {
         folded.append(first)
         continue
@@ -81,6 +86,7 @@ public struct RetryFold: Sendable, Equatable {
     self.turns = folded
     self.captions = captions
     self.current = current
+    self.row = row
   }
 
   /// The turns in order, each chain gathered at its first listed try: a turn that carries on

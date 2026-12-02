@@ -42,8 +42,9 @@ struct ReplyThreadView: View {
             }
           }
           ForEach(
-            store.shownView(conversationID)?.permissions.filter { turnIDs.contains($0.executionId) }
-              ?? []
+            store.shownView(conversationID)?.permissions.filter {
+              turnIDs.contains(store.shownTurn(of: $0.executionId, in: conversationID))
+            } ?? []
           ) { permission in
             PermissionCard(permission: permission) { option in
               Task { await store.answer(permission, option: option, in: conversationID) }
