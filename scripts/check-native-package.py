@@ -10,6 +10,7 @@ import difflib
 import hashlib
 import json
 import pathlib
+import plistlib
 import sys
 
 vendored, built = (pathlib.Path(p) for p in sys.argv[1:3])
@@ -25,16 +26,28 @@ for name, digest in mine['files'].items():
 def generated(files):
     return {name: digest for name, digest in files.items()
             if '_CodeSignature' not in name and not name.endswith('/nessa_device_clientFFI')}
-if generated(mine['files']) != generated(fresh['files']):
-    for name in sorted(set(generated(mine['files'])) | set(generated(fresh['files']))):
-        if mine['files'].get(name) != fresh['files'].get(name):
-            problems.append(f'{name}: differs from the build of {fresh["commit"]}')
-            mine_file, fresh_file = vendored / name, built / name
-            if mine_file.is_file() and fresh_file.is_file():
-                sys.stdout.writelines(difflib.unified_diff(
-                    mine_file.read_text(errors='replace').splitlines(True),
-                    fresh_file.read_text(errors='replace').splitlines(True),
-                    'vendored/' + name, 'built/' + name))
+def same(name):
+    if mine['files'].get(name) == fresh['files'].get(name):
+        return True
+    # xcodebuild lists an XCFramework's libraries in no fixed order.
+    if name == 'NessaDeviceClient.xcframework/Info.plist':
+        def libraries(root):
+            value = plistlib.loads((root / name).read_bytes())
+            value['AvailableLibraries'] = sorted(
+                value['AvailableLibraries'], key=lambda library: library['LibraryIdentifier'])
+            return value
+        return libraries(vendored) == libraries(built)
+    return False
+names = set(generated(mine['files'])) | set(generated(fresh['files']))
+for name in sorted(names):
+    if name not in mine['files'] or name not in fresh['files'] or not same(name):
+        problems.append(f'{name}: differs from the build of {fresh["commit"]}')
+        mine_file, fresh_file = vendored / name, built / name
+        if mine_file.is_file() and fresh_file.is_file():
+            sys.stdout.writelines(difflib.unified_diff(
+                mine_file.read_text(errors='replace').splitlines(True),
+                fresh_file.read_text(errors='replace').splitlines(True),
+                'vendored/' + name, 'built/' + name))
 if problems:
     print('Vendored native package does not match its revision:', *problems, sep='\n  ')
     sys.exit(1)
