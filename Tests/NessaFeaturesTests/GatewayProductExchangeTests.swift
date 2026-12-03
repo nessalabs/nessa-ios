@@ -123,7 +123,7 @@ private func registered(_ id: String) -> Data {
 }
 private func listed(_ id: String) -> Data {
   Data(
-    "{\"type\":\"event\",\"event\":\"conversation.listed\",\"payload\":{\"subscriptionId\":\"\(id)\",\"list\":{\"conversations\":[],\"complete\":true}}}"
+    "{\"type\":\"event\",\"event\":\"conversation.listed\",\"payload\":{\"subscriptionId\":\"\(id)\",\"replace\":true,\"conversations\":[],\"removed\":[],\"complete\":true,\"serverNowMs\":0}}"
       .utf8)
 }
 private final class BatchObservation: @unchecked Sendable {

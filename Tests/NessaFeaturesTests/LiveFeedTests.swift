@@ -77,7 +77,7 @@ private func frame(_ subscription: String, conversation: String = "chat", positi
   _ = router.receive(
     "conversation.listed",
     payload: data(
-      "{\"subscriptionId\":\"inbox-sub\",\"list\":{\"conversations\":[],\"complete\":true}}"))
+      "{\"subscriptionId\":\"inbox-sub\",\"replace\":true,\"conversations\":[],\"removed\":[],\"complete\":true,\"serverNowMs\":0}"))
   var failed = chat.makeAsyncIterator()
   await #expect(throws: NessaGatewayError.self) { _ = try await failed.next() }
   var good = inbox.makeAsyncIterator()
@@ -228,4 +228,33 @@ private func publication(_ position: String, incarnation: String = "history", id
   } else {
     Issue.record("Expected typed retirement, independent of diagnostic text")
   }
+}
+@Test func listChangesFoldIntoTheWholeListOnEachPassesLastFrame() async throws {
+  var router = GatewaySubscriptions()
+  let inbox = try router.prepare("inbox", conversationID: nil, cancelled: {})
+  _ = try router.activate("inbox", data: data("{\"subscriptionId\":\"inbox-sub\"}"))
+  func row(_ id: String, _ at: Int) -> String {
+    "{\"conversationId\":\"\(id)\",\"title\":null,\"preview\":null,\"createdAtMs\":1,\"updatedAtMs\":\(at),\"running\":false,\"archived\":false}"
+  }
+  func listed(_ replace: Bool, _ rows: [String], _ removed: [String], _ complete: Bool) -> Data {
+    let ids = removed.map { "\"\($0)\"" }.joined(separator: ",")
+    return data(
+      "{\"subscriptionId\":\"inbox-sub\",\"replace\":\(replace),\"conversations\":[\(rows.joined(separator: ","))],\"removed\":[\(ids)],\"complete\":\(complete),\"serverNowMs\":0}"
+    )
+  }
+  var lists = inbox.makeAsyncIterator()
+  #expect(router.receive("conversation.listed", payload: listed(true, [row("a", 1)], [], false)) == nil)
+  #expect(router.receive("conversation.listed", payload: listed(false, [row("b", 2)], [], true)) == nil)
+  guard case .list(let whole) = try await lists.next() else {
+    Issue.record("A replay yields its whole list")
+    return
+  }
+  #expect(whole.conversations.map(\.conversationId) == ["b", "a"])
+  #expect(router.receive("conversation.listed", payload: listed(false, [], ["b"], true)) == nil)
+  guard case .list(let changed) = try await lists.next() else {
+    Issue.record("A change yields the list it leaves")
+    return
+  }
+  #expect(changed.conversations.map(\.conversationId) == ["a"])
+  router.finishAll(NessaGatewayError.disconnected)
 }

@@ -7,6 +7,9 @@ struct GatewaySubscriptions {
     let requestID: String
     let conversationID: String?
     var continuation: Stream.Continuation?
+    /// The list's rows as its change frames add up, and a replay's rows while it pages.
+    var held: [String: NessaConversation] = [:]
+    var replay: [String: NessaConversation]? = nil
   }
   private var pending: [String: Entry] = [:]
   private var live: [String: Entry] = [:]
@@ -84,10 +87,32 @@ struct GatewaySubscriptions {
         }
         entry.continuation?.yield(.view(frame.cursor, frame.view))
       case "conversation.listed":
-        struct Listed: Decodable { let list: NessaConversationList }
+        struct Listed: Decodable {
+          let replace: Bool
+          let conversations: [NessaConversation]
+          let removed: [String]
+          let complete: Bool
+        }
         guard entry.conversationID == nil else { throw NessaGatewayError.invalidFrame }
         let frame = try JSONDecoder().decode(Listed.self, from: payload)
-        entry.continuation?.yield(.list(frame.list))
+        // A replay collects on its own, so the rows held stay until it is whole; a pass's
+        // list is yielded on its last frame.
+        var folded = entry
+        if frame.replace { folded.replay = [:] }
+        var into = folded.replay ?? folded.held
+        for id in frame.removed { into.removeValue(forKey: id) }
+        for row in frame.conversations { into[row.conversationId] = row }
+        if folded.replay != nil { folded.replay = into } else { folded.held = into }
+        if frame.complete {
+          if let replay = folded.replay { folded.held = replay }
+          folded.replay = nil
+          let rows = folded.held.values.sorted {
+            $0.updatedAtMs != $1.updatedAtMs
+              ? $0.updatedAtMs > $1.updatedAtMs : $0.conversationId < $1.conversationId
+          }
+          folded.continuation?.yield(.list(NessaConversationList(conversations: rows, complete: true)))
+        }
+        live[identity.subscriptionId] = folded
       case "conversation.subscriptionEnded":
         struct Ended: Decodable {
           let reason: ConversationFeedEnded.Reason
