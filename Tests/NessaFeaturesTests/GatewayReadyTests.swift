@@ -7,6 +7,7 @@ private func ready() -> [String: Any] {
   [
     "version": 1, "gatewayId": "gateway", "principalId": "owner", "organizationId": "org",
     "membershipId": "membership", "credentialId": "credential", "audienceId": "audience",
+    "buildVersion": "0.0.0",
     "expiresAt": NSNull(), "methods": ["conversation.read", "", "conversation.read"],
     "grants": [["action": "record.read", "resource": ["organizationId": "org", "id": "gateway"]]],
   ]
