@@ -9,6 +9,17 @@ public enum WayIn: Equatable, Sendable {
   case desktop(LinkedDesktop)
   case saved
 
+  /// Whether both name the same organization or the same Mac, whatever
+  /// else in their records changed.
+  public func names(_ other: WayIn) -> Bool {
+    switch (self, other) {
+    case (.organization(let a), .organization(let b)): return a.origin == b.origin
+    case (.desktop(let a), .desktop(let b)): return a.id == b.id
+    case (.saved, .saved): return true
+    default: return false
+    }
+  }
+
   public static func of(organization: HostedOrganization?, desktop: LinkedDesktop?) -> WayIn {
     if let organization { return .organization(organization) }
     if let desktop { return .desktop(desktop) }

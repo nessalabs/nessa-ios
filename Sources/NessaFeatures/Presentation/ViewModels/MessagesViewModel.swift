@@ -203,6 +203,8 @@ public final class MessagesViewModel: ObservableObject {
   /// that route, so the next `enter` moves it again.
   private var route: WayIn?
   var takenWay: WayIn? { route }
+  /// Routes being forgotten, which `enter` does not take until their record is gone.
+  private var leaving: [WayIn] = []
   /// The last drop of a linked route, which the next one waits for.
   private var dropping: Task<Void, Never>?
   /// The paired Mac this connection reaches, if it is a linked one.
@@ -917,7 +919,9 @@ public final class MessagesViewModel: ObservableObject {
     preferences.save([enabled ? "enabled" : "disabled"], forKey: Self.automaticConnectionKey)
   }
   public func reconnectSavedConnection() async {
-    if let originalConnection {
+    if originalConnection?.linked != nil {
+      await reconnectLinked()
+    } else if let originalConnection {
       await connect(
         address: originalConnection.address, credential: originalConnection.credential,
         instance: originalConnection.instance)
@@ -1190,11 +1194,20 @@ public final class MessagesViewModel: ObservableObject {
       await connectLinked(desktop, instance: profile?.instance ?? "", products: products)
     }
   }
+  /// Forgets a route: the session leaves it, `remove` deletes its record,
+  /// and no `enter` takes that route again until the removal has settled,
+  /// whether it removed the record or not.
+  public func forget(_ way: WayIn, removing remove: () async -> Void) async {
+    leaving.append(way)
+    defer { leaving.removeAll { $0.names(way) } }
+    await leave(way)
+    await remove()
+  }
   /// Takes the session off `way` before its record is removed, and returns
   /// once its native session let go of the Mac's directory. A route the
   /// session does not hold is left alone; the next `enter` moves the session.
-  public func leave(_ way: WayIn) async {
-    let pending = route == way
+  func leave(_ way: WayIn) async {
+    let pending = route?.names(way) == true
     if pending { route = nil }
     guard pending || holds(way) else {
       await dropping?.value
@@ -1219,6 +1232,7 @@ public final class MessagesViewModel: ObservableObject {
     case .saved: break
     }
     guard explicit || automaticConnectionEnabled || way == .saved else { return }
+    guard !leaving.contains(where: { $0.names(way) }) else { return }
     guard way != route else { return }
     route = way
     await drop()

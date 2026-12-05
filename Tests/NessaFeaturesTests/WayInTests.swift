@@ -205,6 +205,34 @@ private struct SavedCredential: NessaCredentialStoring {
   #expect(await opened.organizations == 1)
 }
 
+@Test @MainActor func noWayInIsTakenWhileItsRecordIsBeingRemoved() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  let linked = LinkedOpener(opened: opened)
+  await store.enter(
+    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
+  await store.forget(.desktop(desktop)) {
+    await store.enter(
+      .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked,
+      explicit: true)
+  }
+  #expect(await opened.desktops == 1)
+  #expect(store.linkedDesktopID == nil)
+  await store.enter(
+    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
+  #expect(await opened.desktops == 2)
+}
+
+@Test func aRecordChangedUnderTheSameIdNamesTheSameWay() {
+  let moved = LinkedDesktop(
+    id: desktop.id, name: "Studio", gateway: "gateway", address: "198.51.100.7:7777",
+    receiver: "receiver", linkedAtMs: 2)
+  #expect(WayIn.desktop(moved).names(.desktop(desktop)))
+  #expect(WayIn.desktop(moved) != .desktop(desktop))
+  #expect(!WayIn.organization(organization).names(.desktop(desktop)))
+}
+
 @Test @MainActor func theSameWayInAgainIsNotASecondConnection() async {
   let gateway = AddressGateway()
   let opened = Opened()
