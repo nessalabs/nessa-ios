@@ -34,7 +34,7 @@ struct NessaConnectionView: View {
               .background(MessagesStyle.control, in: Capsule())
           }
           .font(MessagesStyle.title).buttonStyle(.nessaPress)
-        } else if store.hasSavedConnection {
+        } else if store.reconnectTarget != nil {
           statusCard(connected: false)
           Button(action: onConnect) {
             Text(store.busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity)
@@ -83,7 +83,7 @@ struct NessaConnectionView: View {
 
   private var endpoint: String {
     if store.connected { return store.currentGatewayAddress ?? address }
-    return store.savedReconnectGatewayAddress ?? "Saved gateway unavailable"
+    return store.reconnectTarget ?? "Saved gateway unavailable"
   }
 
   /// The status and the gateway as two rows of one card, their labels on one leading edge.

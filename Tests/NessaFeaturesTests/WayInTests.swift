@@ -94,6 +94,22 @@ private struct SavedCredential: NessaCredentialStoring {
     credentials: SavedCredential(), preferences: preferences)
 }
 
+extension MessagesViewModel {
+  fileprivate func take(
+    _ way: WayIn, hosted: (any HostedProductOpening)? = nil,
+    linked: (any LinkedProductOpening)? = nil, explicit: Bool = false
+  ) async {
+    await enter(
+      way, address: "saved", instance: "phone", hosted: hosted, linked: linked,
+      explicit: explicit)
+    await settled()
+  }
+  fileprivate func drop(_ way: WayIn, removing remove: @MainActor () async -> Void = {}) async {
+    await forget(way, removing: remove)
+    await settled()
+  }
+}
+
 @Test @MainActor func signingOutWithNoMacLeavesAutomaticConnectionOnAndDialsTheSavedAddress()
   async
 {
@@ -101,12 +117,10 @@ private struct SavedCredential: NessaCredentialStoring {
   let opened = Opened()
   let store = model(gateway)
   let hosted = HostedOpener(opened: opened)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-    linked: nil)
+  await store.take(.organization(organization), hosted: hosted)
   #expect(store.hostedOrigin == organization.origin)
-  await store.leave(.organization(organization))
-  await store.enter(.saved, address: "saved", instance: "phone", hosted: hosted, linked: nil)
+  await store.drop(.organization(organization))
+  await store.take(.saved, hosted: hosted)
   #expect(store.automaticConnectionEnabled)
   #expect(store.hostedOrigin == nil)
   #expect(await gateway.connections == ["saved"])
@@ -118,12 +132,10 @@ private struct SavedCredential: NessaCredentialStoring {
   let opened = Opened()
   let store = model(gateway)
   let linked = LinkedOpener(opened: opened)
-  await store.enter(
-    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
-  await store.leave(.desktop(desktop))
+  await store.take(.desktop(desktop), linked: linked)
+  await store.drop(.desktop(desktop))
   #expect(store.linkedDesktopID == nil)
-  await store.enter(
-    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
+  await store.take(.desktop(desktop), linked: linked)
   #expect(await opened.desktops == 2)
 }
 
@@ -133,14 +145,10 @@ private struct SavedCredential: NessaCredentialStoring {
   let store = model(gateway)
   let hosted = HostedOpener(opened: opened)
   let linked = LinkedOpener(opened: opened)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-    linked: linked)
-  await store.leave(.desktop(desktop))
+  await store.take(.organization(organization), hosted: hosted, linked: linked)
+  await store.drop(.desktop(desktop))
   #expect(store.hostedOrigin == organization.origin)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-    linked: linked)
+  await store.take(.organization(organization), hosted: hosted, linked: linked)
   #expect(await opened.organizations == 1)
 }
 
@@ -148,45 +156,23 @@ private struct SavedCredential: NessaCredentialStoring {
   let gateway = AddressGateway()
   let opened = Opened()
   let store = model(gateway)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone", hosted: nil, linked: nil)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone",
-    hosted: HostedOpener(opened: opened), linked: nil)
+  await store.take(.organization(organization))
+  await store.take(.organization(organization), hosted: HostedOpener(opened: opened))
   #expect(await opened.organizations == 1)
 }
+
 @Test @MainActor func signingOutOfTheOrganizationFallsBackToThePairedMac() async {
   let gateway = AddressGateway()
   let opened = Opened()
   let store = model(gateway)
   let hosted = HostedOpener(opened: opened)
   let linked = LinkedOpener(opened: opened)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-    linked: linked)
-  await store.leave(.organization(organization))
+  await store.take(.organization(organization), hosted: hosted, linked: linked)
+  await store.drop(.organization(organization))
   #expect(store.hostedOrigin == nil)
-  await store.enter(
-    .desktop(desktop), address: "saved", instance: "phone", hosted: hosted, linked: linked)
+  await store.take(.desktop(desktop), hosted: hosted, linked: linked)
   #expect(await opened.desktops == 1)
   #expect(store.linkedDesktopID == desktop.id && store.hostedOrigin == nil)
-}
-
-@Test @MainActor func leavingAWayStillBeingEnteredStopsItBeforeItOpens() async {
-  let gateway = AddressGateway()
-  let opened = Opened()
-  let store = model(gateway)
-  let hosted = HostedOpener(opened: opened)
-  let entering = Task {
-    await store.enter(
-      .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-      linked: nil)
-  }
-  while store.takenWay != .organization(organization) { await Task.yield() }
-  await store.leave(.organization(organization))
-  await entering.value
-  #expect(await opened.organizations == 0)
-  #expect(store.hostedOrigin == nil)
 }
 
 @Test @MainActor func noWayInIsTakenWhileItsRecordIsBeingRemoved() async {
@@ -194,18 +180,34 @@ private struct SavedCredential: NessaCredentialStoring {
   let opened = Opened()
   let store = model(gateway)
   let linked = LinkedOpener(opened: opened)
-  await store.enter(
-    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
-  await store.forget(.desktop(desktop)) {
+  await store.take(.desktop(desktop), linked: linked)
+  await store.drop(.desktop(desktop)) {
     await store.enter(
       .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked,
       explicit: true)
   }
   #expect(await opened.desktops == 1)
   #expect(store.linkedDesktopID == nil)
-  await store.enter(
-    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
+  await store.take(.desktop(desktop), linked: linked)
   #expect(await opened.desktops == 2)
+}
+
+@Test @MainActor func afterDisconnectSigningOutConnectsNothingUntilThePersonAsks() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  let hosted = HostedOpener(opened: opened)
+  let linked = LinkedOpener(opened: opened)
+  await store.take(.organization(organization), hosted: hosted, linked: linked)
+  await store.manualDisconnect()
+  await store.drop(.organization(organization))
+  await store.take(.desktop(desktop), hosted: hosted, linked: linked)
+  #expect(await opened.desktops == 0)
+  #expect(!store.automaticConnectionEnabled)
+  #expect(store.reconnectTarget == desktop.name)
+  await store.reconnectLinked()
+  await store.settled()
+  #expect(await opened.desktops == 1)
 }
 
 @Test func aRecordChangedUnderTheSameIdNamesTheSameWay() {
@@ -222,12 +224,8 @@ private struct SavedCredential: NessaCredentialStoring {
   let opened = Opened()
   let store = model(gateway)
   let hosted = HostedOpener(opened: opened)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-    linked: nil)
-  await store.enter(
-    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-    linked: nil, explicit: true)
+  await store.take(.organization(organization), hosted: hosted)
+  await store.take(.organization(organization), hosted: hosted, explicit: true)
   #expect(await opened.organizations == 2)
 }
 
@@ -236,10 +234,6 @@ private struct SavedCredential: NessaCredentialStoring {
   let opened = Opened()
   let store = model(gateway)
   let hosted = HostedOpener(opened: opened)
-  for _ in 0..<2 {
-    await store.enter(
-      .organization(organization), address: "saved", instance: "phone", hosted: hosted,
-      linked: nil)
-  }
+  for _ in 0..<2 { await store.take(.organization(organization), hosted: hosted) }
   #expect(await opened.organizations == 1)
 }

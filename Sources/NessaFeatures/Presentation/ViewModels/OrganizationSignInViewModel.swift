@@ -43,10 +43,20 @@ import Foundation
       }
     }
   }
+  /// Signs out, and shows the organization as it really is afterwards: kept
+  /// when the sign-in could not be removed.
   public func signOut() async {
-    try? await signIn?.signOut()
-    organization = nil
     reset()
+    guard let signIn else {
+      organization = nil
+      return
+    }
+    do {
+      try await signIn.signOut()
+      organization = nil
+    } catch {
+      do { organization = try await signIn.current() } catch {}
+    }
   }
   public func reset() {
     attempt += 1
