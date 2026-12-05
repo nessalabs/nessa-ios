@@ -12,8 +12,8 @@ public struct NessaMessagesView: View {
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
   @State private var signingIn = false
-  /// The last move of the session to its way in, which the next one waits for.
-  @State private var entering: Task<Void, Never>?
+  /// Launch has read the organization and the paired Mac, so a way in can be chosen.
+  @State private var loaded = false
   /// The sidebar under the home screen is uncovered.
   @State private var sidebar = false
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
@@ -68,6 +68,7 @@ public struct NessaMessagesView: View {
     // back into view, and connecting again would drop the live connection mid-transition.
     .task {
       if dependencies.mode == .development {
+        loaded = true
         await store.connect(
           address: "mock://development", credential: "", instance: "development",
           automatically: true)
@@ -75,6 +76,7 @@ public struct NessaMessagesView: View {
       }
       if instance.isEmpty { instance = UUID().uuidString.lowercased() }
       if let connection = dependencies.launchConnection {
+        loaded = true
         await store.connect(
           address: connection.address, credential: connection.credential, instance: instance,
           automatically: true)
@@ -85,6 +87,7 @@ public struct NessaMessagesView: View {
       // decides which one the session takes.
       await organizationStore.load()
       await linkStore.load()
+      loaded = true
       enter()
     }
     // A sign-in, a pairing, or either ending moves the session to the way in
@@ -180,37 +183,18 @@ public struct NessaMessagesView: View {
     }
   }
 
-  /// Moves the session to the way in, one move after another, so a launch
-  /// and the changes it reads never connect twice.
+  /// Moves the session to the way in the phone keeps, once launch has read
+  /// both records; the store decides whether that is a move at all.
   private func enter() {
-    let previous = entering
-    entering = Task {
-      await previous?.value
-      await enterNow()
-    }
-  }
-
-  private func enterNow() async {
+    guard loaded else { return }
     let hosted = dependencies.hostedProducts
     let linked = dependencies.linkedProducts
     let way = WayIn.of(
       organization: hosted == nil ? nil : organizationStore.organization,
       desktop: linked == nil ? nil : linkStore.linked)
-    switch way {
-    case .organization(let organization):
-      guard let hosted, organization.origin != store.hostedOrigin else { return }
-      await store.forgetLinked()
-      await store.connectHosted(organization, instance: instance, products: hosted)
-    case .desktop(let desktop):
-      guard let linked, desktop.id != store.linkedDesktopID else { return }
-      await store.forgetLinked()
-      await store.connectLinked(desktop, instance: instance, products: linked)
-    case .saved:
-      await store.forgetLinked()
-      guard !store.connected else { return }
-      await store.connect(
-        address: address, credential: "", instance: instance,
-        restoringSavedProfile: true, automatically: true)
+    Task {
+      await store.enter(
+        way, address: address, instance: instance, hosted: hosted, linked: linked)
     }
   }
 

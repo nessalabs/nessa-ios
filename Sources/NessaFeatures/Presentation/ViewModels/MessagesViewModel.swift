@@ -199,6 +199,9 @@ public final class MessagesViewModel: ObservableObject {
   /// by `connectHosted` and read again by every reconnect.
   private var hostedOrganization: HostedOrganization?
   private var hostedProducts: (any HostedProductOpening)?
+  /// The way in the session was last moved to by `enter`; nil once a linked
+  /// route is forgotten, so the next `enter` moves it again.
+  private var route: WayIn?
   /// The paired Mac this connection reaches, if it is a linked one.
   public var linkedDesktopID: UUID? {
     if case .desktop(let id) = profile?.linked { return id }
@@ -1185,10 +1188,45 @@ public final class MessagesViewModel: ObservableObject {
     }
   }
   /// Close the linked connection and wait until its native session let go of
-  /// the Mac's directory, so that directory can be removed.
+  /// the Mac's directory, so that directory can be removed. The next `enter`
+  /// moves the session again, whichever way it names.
   public func forgetLinked() async {
+    route = nil
+    await dropLinked()
+  }
+  /// Moves the session to `way`, the one decision of which route it takes.
+  /// A way already taken is kept, connected or recovering; a newer move ends
+  /// an older one at its next step, and dropping a paired Mac or an
+  /// organization is not the person turning automatic connection off.
+  func enter(
+    _ way: WayIn, address: String, instance: String,
+    hosted: (any HostedProductOpening)?, linked: (any LinkedProductOpening)?
+  ) async {
+    guard way != route else { return }
+    route = way
+    switch way {
+    case .organization(let organization):
+      guard let hosted else { return }
+      await dropLinked()
+      guard route == way else { return }
+      await connectHosted(organization, instance: instance, products: hosted)
+    case .desktop(let desktop):
+      guard let linked else { return }
+      await dropLinked()
+      guard route == way else { return }
+      await connectLinked(desktop, instance: instance, products: linked)
+    case .saved:
+      await dropLinked()
+      guard route == way, !connected else { return }
+      await connect(
+        address: address, credential: "", instance: instance,
+        restoringSavedProfile: true, automatically: true)
+    }
+  }
+  private func dropLinked() async {
     guard profile?.linked != nil else { return }
-    await manualDisconnect()
+    profile = nil
+    await retireConnection(background: false)
     linkedDesktop = nil
     linkedProducts = nil
     hostedOrganization = nil
