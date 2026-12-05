@@ -12853,6 +12853,18 @@ public enum NativeProductCloseReason: Equatable, Hashable {
      * Same-named protocol reason.
      */
     case transportInterrupted
+    /**
+     * Same-named protocol reason.
+     */
+    case guestAway
+    /**
+     * Same-named protocol reason.
+     */
+    case guestRetry
+    /**
+     * Same-named protocol reason.
+     */
+    case guestEnded
 
 
 
@@ -12895,6 +12907,12 @@ public struct FfiConverterTypeNativeProductCloseReason: FfiConverterRustBuffer {
         case 10: return .serverShutdown
         
         case 11: return .transportInterrupted
+        
+        case 12: return .guestAway
+        
+        case 13: return .guestRetry
+        
+        case 14: return .guestEnded
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -12946,6 +12964,18 @@ public struct FfiConverterTypeNativeProductCloseReason: FfiConverterRustBuffer {
         
         case .transportInterrupted:
             writeInt(&buf, Int32(11))
+        
+        
+        case .guestAway:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .guestRetry:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .guestEnded:
+            writeInt(&buf, Int32(14))
         
         }
     }
