@@ -76,6 +76,8 @@ public struct NessaMessagesView: View {
       }
       if instance.isEmpty { instance = UUID().uuidString.lowercased() }
       if let connection = dependencies.launchConnection {
+        await organizationStore.load()
+        await linkStore.load()
         loaded = true
         await store.connect(
           address: connection.address, credential: connection.credential, instance: instance,
@@ -91,14 +93,9 @@ public struct NessaMessagesView: View {
       enter()
     }
     // A record read, made or removed moves the session to the way in the
-    // phone now keeps; one made in the open pairing or sign-in sheet is the
-    // person asking for it.
-    .onChange(of: linkStore.linked) { _, linked in
-      enter(made: pairing ? linked.map(WayIn.desktop) : nil)
-    }
-    .onChange(of: organizationStore.organization) { _, organization in
-      enter(made: signingIn ? organization.map(WayIn.organization) : nil)
-    }
+    // phone now keeps.
+    .onChange(of: linkStore.linked) { _, _ in enter() }
+    .onChange(of: organizationStore.organization) { _, _ in enter() }
     .task(id: store.connectionRevision) {
       if store.connected { await store.watchInbox() }
     }
@@ -190,7 +187,7 @@ public struct NessaMessagesView: View {
 
   /// Moves the session to the way in the phone keeps, once launch has read
   /// both records; the store decides whether that is a move at all.
-  private func enter(made: WayIn? = nil, asked: Bool = false) {
+  private func enter(asked: Bool = false) {
     guard loaded else { return }
     let hosted = dependencies.hostedProducts
     let linked = dependencies.linkedProducts
@@ -200,7 +197,7 @@ public struct NessaMessagesView: View {
     Task {
       await store.enter(
         way, address: address, instance: instance, hosted: hosted, linked: linked,
-        explicit: asked || made?.names(way) == true)
+        explicit: asked)
     }
   }
 
