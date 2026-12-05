@@ -114,7 +114,7 @@ import Testing
     var sequences: [[Step]] = [[]]
     var checked = 0
     for _ in 0..<5 {
-      sequences = sequences.flatMap { prefix in steps.map { prefix + [$0] } }
+      sequences = sequences.flatMap { prefix in Self.steps.map { prefix + [$0] } }
       for sequence in sequences {
         checked += 1
         if let broken = Self.run(sequence) {
