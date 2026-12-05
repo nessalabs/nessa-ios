@@ -21,8 +21,6 @@ struct NessaConnectionView: View {
   let onConnect: () -> Void
   /// The phone has read what it keeps, so Connect knows which way to take.
   let canConnect: Bool
-  /// A sign-out or a Mac being forgotten, which the other card's button waits out.
-  @State private var forgetting = false
   @State private var draftAddress = ""
   @State private var credential = ""
   var body: some View {
@@ -126,18 +124,16 @@ struct NessaConnectionView: View {
         .accessibilityElement(children: .combine)
         divider
         Button {
-          forgetting = true
           Task {
             // The session lets go of the organization first, then its sign-in is forgotten.
             await store.forget(.organization(signedIn)) { await organization.signOut() }
-            forgetting = false
             onRouteChanged()
           }
         } label: {
           Text("Sign out").foregroundStyle(MessagesStyle.danger)
             .modifier(ConnectionRow())
         }
-        .buttonStyle(.nessaPress).disabled(forgetting)
+        .buttonStyle(.nessaPress).disabled(store.forgetting)
       }
       .font(MessagesStyle.body).nessaCard()
     } else {
@@ -174,18 +170,16 @@ struct NessaConnectionView: View {
         .buttonStyle(.nessaPress)
         divider
         Button {
-          forgetting = true
           Task {
             // The session lets go of the Mac first, then the Mac is forgotten.
             await store.forget(.desktop(linked)) { await desktop.unlink() }
-            forgetting = false
             onRouteChanged()
           }
         } label: {
           Text("Forget this Mac").foregroundStyle(MessagesStyle.danger)
             .modifier(ConnectionRow())
         }
-        .buttonStyle(.nessaPress).disabled(forgetting)
+        .buttonStyle(.nessaPress).disabled(store.forgetting)
       }
       .font(MessagesStyle.body).nessaCard()
     } else {

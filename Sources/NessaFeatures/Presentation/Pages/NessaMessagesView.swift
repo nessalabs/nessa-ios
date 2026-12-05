@@ -14,6 +14,8 @@ public struct NessaMessagesView: View {
   @State private var signingIn = false
   /// Launch has read the organization and the paired Mac, so a way in can be chosen.
   @State private var loaded = false
+  /// This run connects where launch was told to, and Connect goes back there.
+  @State private var fixed = false
   /// The sidebar under the home screen is uncovered.
   @State private var sidebar = false
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
@@ -68,6 +70,7 @@ public struct NessaMessagesView: View {
     // back into view, and connecting again would drop the live connection mid-transition.
     .task {
       if dependencies.mode == .development {
+        fixed = true
         await store.connect(
           address: "mock://development", credential: "", instance: "development",
           automatically: true)
@@ -76,6 +79,7 @@ public struct NessaMessagesView: View {
       if instance.isEmpty { instance = UUID().uuidString.lowercased() }
       // A fixed launch connection is the way in for this run; nothing moves it.
       if let connection = dependencies.launchConnection {
+        fixed = true
         await store.connect(
           address: connection.address, credential: connection.credential, instance: instance,
           automatically: true)
@@ -156,7 +160,7 @@ public struct NessaMessagesView: View {
           NessaConnectionView(
             store: store, address: $address, instance: instance, desktop: linkStore,
             organization: organizationStore, onPair: pair, onSignIn: signIn,
-            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() }, onConnect: { enter(asked: true) }, canConnect: loaded)
+            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() }, onConnect: connect, canConnect: loaded || fixed)
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):
@@ -196,6 +200,10 @@ public struct NessaMessagesView: View {
         way, address: address, instance: instance, hosted: hosted, linked: linked,
         explicit: asked)
     }
+  }
+
+  private func connect() {
+    if fixed { Task { await store.reconnectSavedConnection() } } else { enter(asked: true) }
   }
 
   private func signIn() {

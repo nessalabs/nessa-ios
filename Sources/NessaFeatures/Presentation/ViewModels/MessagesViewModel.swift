@@ -204,7 +204,9 @@ public final class MessagesViewModel: ObservableObject {
   private var route: WayIn?
   var takenWay: WayIn? { route }
   /// Routes being forgotten, which `enter` does not take until their record is gone.
-  private var leaving: [WayIn] = []
+  @Published private var leaving: [WayIn] = []
+  /// A sign-out or a Mac being forgotten is under way.
+  public var forgetting: Bool { !leaving.isEmpty }
   /// The last drop of a linked route, which the next one waits for.
   private var dropping: Task<Void, Never>?
   /// The paired Mac this connection reaches, if it is a linked one.
@@ -1213,7 +1215,7 @@ public final class MessagesViewModel: ObservableObject {
       await dropping?.value
       return
     }
-    await drop()
+    await drop(only: way)
   }
   /// Moves the session to `way`, the one decision of which route it takes.
   /// A way already taken is kept, connected or recovering; a newer move ends
@@ -1263,10 +1265,11 @@ public final class MessagesViewModel: ObservableObject {
   }
   /// One drop after another: each waits for the one before it, so no caller
   /// returns while a native session still holds what it let go of.
-  private func drop() async {
+  private func drop(only way: WayIn? = nil) async {
     let previous = dropping
     let next = Task { @MainActor in
       await previous?.value
+      if let way, !self.holds(way) { return }
       await self.dropNow()
     }
     dropping = next
