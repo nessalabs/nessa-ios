@@ -84,6 +84,9 @@ public enum RetainedProductCloseReason: String, Codable, Equatable, Sendable {
   case gatewayOverloaded
   case serverShutdown
   case transportInterrupted
+  case guestAway
+  case guestRetry
+  case guestEnded
 }
 
 /// Keeps a bounded copy refusal beside independently captured public proof fields.
