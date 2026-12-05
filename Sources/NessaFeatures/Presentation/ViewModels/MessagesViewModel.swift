@@ -202,6 +202,7 @@ public final class MessagesViewModel: ObservableObject {
   /// The way in the session was last moved to by `enter`; nil once it left
   /// that route, so the next `enter` moves it again.
   private var route: WayIn?
+  var takenWay: WayIn? { route }
   /// The last drop of a linked route, which the next one waits for.
   private var dropping: Task<Void, Never>?
   /// The paired Mac this connection reaches, if it is a linked one.
@@ -1193,26 +1194,31 @@ public final class MessagesViewModel: ObservableObject {
   /// once its native session let go of the Mac's directory. A route the
   /// session does not hold is left alone; the next `enter` moves the session.
   public func leave(_ way: WayIn) async {
-    guard holds(way) else {
+    let pending = route == way
+    if pending { route = nil }
+    guard pending || holds(way) else {
       await dropping?.value
       return
     }
-    if route == way { route = nil }
     await drop()
   }
   /// Moves the session to `way`, the one decision of which route it takes.
   /// A way already taken is kept, connected or recovering; a newer move ends
   /// an older one at its next step, and dropping a paired Mac or an
-  /// organization is not the person turning automatic connection off.
+  /// organization is not the person turning automatic connection off. Only
+  /// a sign-in or a pairing the person just made (`explicit`) connects while
+  /// they have turned automatic connection off.
   func enter(
     _ way: WayIn, address: String, instance: String,
-    hosted: (any HostedProductOpening)?, linked: (any LinkedProductOpening)?
+    hosted: (any HostedProductOpening)?, linked: (any LinkedProductOpening)?,
+    explicit: Bool = false
   ) async {
     switch way {
     case .organization: guard hosted != nil else { return }
     case .desktop: guard linked != nil else { return }
     case .saved: break
     }
+    guard explicit || automaticConnectionEnabled || way == .saved else { return }
     guard way != route else { return }
     route = way
     await drop()

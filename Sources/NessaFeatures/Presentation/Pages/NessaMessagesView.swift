@@ -92,8 +92,10 @@ public struct NessaMessagesView: View {
     }
     // A sign-in, a pairing, or either ending moves the session to the way in
     // the phone now keeps.
-    .onChange(of: linkStore.linked?.id) { _, _ in enter() }
-    .onChange(of: organizationStore.organization?.origin) { _, _ in enter() }
+    .onChange(of: linkStore.linked) { _, linked in enter(explicit: linked != nil) }
+    .onChange(of: organizationStore.organization) { _, organization in
+      enter(explicit: organization != nil)
+    }
     .task(id: store.connectionRevision) {
       if store.connected { await store.watchInbox() }
     }
@@ -157,7 +159,7 @@ public struct NessaMessagesView: View {
           NessaConnectionView(
             store: store, address: $address, instance: instance, desktop: linkStore,
             organization: organizationStore, onPair: pair, onSignIn: signIn,
-            onShowChats: { path.append(.linkedChats) }, onRouteChanged: enter)
+            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() })
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):
@@ -185,7 +187,7 @@ public struct NessaMessagesView: View {
 
   /// Moves the session to the way in the phone keeps, once launch has read
   /// both records; the store decides whether that is a move at all.
-  private func enter() {
+  private func enter(explicit: Bool = false) {
     guard loaded else { return }
     let hosted = dependencies.hostedProducts
     let linked = dependencies.linkedProducts
@@ -194,7 +196,8 @@ public struct NessaMessagesView: View {
       desktop: linked == nil ? nil : linkStore.linked)
     Task {
       await store.enter(
-        way, address: address, instance: instance, hosted: hosted, linked: linked)
+        way, address: address, instance: instance, hosted: hosted, linked: linked,
+        explicit: explicit)
     }
   }
 

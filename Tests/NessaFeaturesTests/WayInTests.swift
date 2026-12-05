@@ -164,10 +164,45 @@ private struct SavedCredential: NessaCredentialStoring {
   await store.enter(
     .organization(organization), address: "saved", instance: "phone", hosted: hosted,
     linked: linked)
+  await store.leave(.organization(organization))
+  #expect(store.hostedOrigin == nil)
   await store.enter(
     .desktop(desktop), address: "saved", instance: "phone", hosted: hosted, linked: linked)
   #expect(await opened.desktops == 1)
   #expect(store.linkedDesktopID == desktop.id && store.hostedOrigin == nil)
+}
+
+@Test @MainActor func leavingAWayStillBeingEnteredStopsItBeforeItOpens() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  let hosted = HostedOpener(opened: opened)
+  let entering = Task {
+    await store.enter(
+      .organization(organization), address: "saved", instance: "phone", hosted: hosted,
+      linked: nil)
+  }
+  while store.takenWay != .organization(organization) { await Task.yield() }
+  await store.leave(.organization(organization))
+  await entering.value
+  #expect(await opened.organizations == 0)
+  #expect(store.hostedOrigin == nil)
+}
+
+@Test @MainActor func afterDisconnectOnlyASignInTheyJustMadeConnects() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  let hosted = HostedOpener(opened: opened)
+  await store.manualDisconnect()
+  await store.enter(
+    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
+    linked: nil)
+  #expect(await opened.organizations == 0)
+  await store.enter(
+    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
+    linked: nil, explicit: true)
+  #expect(await opened.organizations == 1)
 }
 
 @Test @MainActor func theSameWayInAgainIsNotASecondConnection() async {
