@@ -157,7 +157,7 @@ public struct NessaMessagesView: View {
           NessaConnectionView(
             store: store, address: $address, instance: instance, desktop: linkStore,
             organization: organizationStore, onPair: pair, onSignIn: signIn,
-            onShowChats: { path.append(.linkedChats) })
+            onShowChats: { path.append(.linkedChats) }, onRouteChanged: enter)
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):

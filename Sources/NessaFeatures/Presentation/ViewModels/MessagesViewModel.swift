@@ -199,9 +199,11 @@ public final class MessagesViewModel: ObservableObject {
   /// by `connectHosted` and read again by every reconnect.
   private var hostedOrganization: HostedOrganization?
   private var hostedProducts: (any HostedProductOpening)?
-  /// The way in the session was last moved to by `enter`; nil once a linked
-  /// route is forgotten, so the next `enter` moves it again.
+  /// The way in the session was last moved to by `enter`; nil once it left
+  /// that route, so the next `enter` moves it again.
   private var route: WayIn?
+  /// The last drop of a linked route, which the next one waits for.
+  private var dropping: Task<Void, Never>?
   /// The paired Mac this connection reaches, if it is a linked one.
   public var linkedDesktopID: UUID? {
     if case .desktop(let id) = profile?.linked { return id }
@@ -1187,12 +1189,16 @@ public final class MessagesViewModel: ObservableObject {
       await connectLinked(desktop, instance: profile?.instance ?? "", products: products)
     }
   }
-  /// Close the linked connection and wait until its native session let go of
-  /// the Mac's directory, so that directory can be removed. The next `enter`
-  /// moves the session again, whichever way it names.
-  public func forgetLinked() async {
-    route = nil
-    await dropLinked()
+  /// Takes the session off `way` before its record is removed, and returns
+  /// once its native session let go of the Mac's directory. A route the
+  /// session does not hold is left alone; the next `enter` moves the session.
+  public func leave(_ way: WayIn) async {
+    guard holds(way) else {
+      await dropping?.value
+      return
+    }
+    if route == way { route = nil }
+    await drop()
   }
   /// Moves the session to `way`, the one decision of which route it takes.
   /// A way already taken is kept, connected or recovering; a newer move ends
@@ -1202,35 +1208,60 @@ public final class MessagesViewModel: ObservableObject {
     _ way: WayIn, address: String, instance: String,
     hosted: (any HostedProductOpening)?, linked: (any LinkedProductOpening)?
   ) async {
+    switch way {
+    case .organization: guard hosted != nil else { return }
+    case .desktop: guard linked != nil else { return }
+    case .saved: break
+    }
     guard way != route else { return }
     route = way
+    await drop()
+    guard route == way else { return }
     switch way {
     case .organization(let organization):
       guard let hosted else { return }
-      await dropLinked()
-      guard route == way else { return }
       await connectHosted(organization, instance: instance, products: hosted)
     case .desktop(let desktop):
       guard let linked else { return }
-      await dropLinked()
-      guard route == way else { return }
       await connectLinked(desktop, instance: instance, products: linked)
     case .saved:
-      await dropLinked()
-      guard route == way, !connected else { return }
+      guard !connected else { return }
       await connect(
         address: address, credential: "", instance: instance,
         restoringSavedProfile: true, automatically: true)
     }
   }
-  private func dropLinked() async {
-    guard profile?.linked != nil else { return }
-    profile = nil
-    await retireConnection(background: false)
+  private func holds(_ way: WayIn) -> Bool {
+    switch way {
+    case .organization(let organization):
+      return hostedOrganization == organization || hostedOrigin == organization.origin
+    case .desktop(let desktop):
+      return linkedDesktop?.id == desktop.id || linkedDesktopID == desktop.id
+    case .saved:
+      return false
+    }
+  }
+  /// One drop after another: each waits for the one before it, so no caller
+  /// returns while a native session still holds what it let go of.
+  private func drop() async {
+    let previous = dropping
+    let next = Task { @MainActor in
+      await previous?.value
+      await self.dropNow()
+    }
+    dropping = next
+    await next.value
+  }
+  private func dropNow() async {
+    if originalConnection?.linked != nil { originalConnection = nil }
+    let onLinked = profile?.linked != nil
+    guard onLinked || linkedDesktop != nil || hostedOrganization != nil else { return }
+    if onLinked { profile = nil }
     linkedDesktop = nil
     linkedProducts = nil
     hostedOrganization = nil
     hostedProducts = nil
+    if onLinked { await retireConnection(background: false) }
     try? await service.drainLinked()
   }
   public func connect(

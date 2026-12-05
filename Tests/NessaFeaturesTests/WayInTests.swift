@@ -81,10 +81,17 @@ private actor AddressGateway: MessagingRepository {
   }
 }
 
+private struct SavedCredential: NessaCredentialStoring {
+  func load() -> String? { "saved-secret" }
+  func save(_ credential: String) {}
+}
+
 @MainActor private func model(_ gateway: AddressGateway) -> MessagesViewModel {
-  MessagesViewModel(
+  let preferences = InMemoryChatPreferences()
+  preferences.save(["address": "saved", "instance": "phone"], forKey: "nessa.connection.saved")
+  return MessagesViewModel(
     service: MessagingService(repository: gateway),
-    credentials: InMemoryCredentialStore(), preferences: InMemoryChatPreferences())
+    credentials: SavedCredential(), preferences: preferences)
 }
 
 @Test @MainActor func signingOutWithNoMacLeavesAutomaticConnectionOnAndDialsTheSavedAddress()
@@ -98,14 +105,29 @@ private actor AddressGateway: MessagingRepository {
     .organization(organization), address: "saved", instance: "phone", hosted: hosted,
     linked: nil)
   #expect(store.hostedOrigin == organization.origin)
-  await store.forgetLinked()
+  await store.leave(.organization(organization))
   await store.enter(.saved, address: "saved", instance: "phone", hosted: hosted, linked: nil)
   #expect(store.automaticConnectionEnabled)
   #expect(store.hostedOrigin == nil)
   #expect(await gateway.connections == ["saved"])
+  #expect(store.savedReconnectGatewayAddress != organization.origin)
 }
 
-@Test @MainActor func forgettingTheMacMovesTheSessionBackToTheOrganizationItLeft() async {
+@Test @MainActor func aMacWhoseForgettingFailedIsEnteredAgain() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  let linked = LinkedOpener(opened: opened)
+  await store.enter(
+    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
+  await store.leave(.desktop(desktop))
+  #expect(store.linkedDesktopID == nil)
+  await store.enter(
+    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
+  #expect(await opened.desktops == 2)
+}
+
+@Test @MainActor func forgettingAMacTheSessionIsNotOnLeavesTheOrganizationAlone() async {
   let gateway = AddressGateway()
   let opened = Opened()
   let store = model(gateway)
@@ -114,13 +136,25 @@ private actor AddressGateway: MessagingRepository {
   await store.enter(
     .organization(organization), address: "saved", instance: "phone", hosted: hosted,
     linked: linked)
-  await store.forgetLinked()
+  await store.leave(.desktop(desktop))
+  #expect(store.hostedOrigin == organization.origin)
   await store.enter(
     .organization(organization), address: "saved", instance: "phone", hosted: hosted,
     linked: linked)
-  #expect(await opened.organizations == 2)
+  #expect(await opened.organizations == 1)
 }
 
+@Test @MainActor func aWayInWithNoWayToOpenItIsNotRecordedAsTaken() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  await store.enter(
+    .organization(organization), address: "saved", instance: "phone", hosted: nil, linked: nil)
+  await store.enter(
+    .organization(organization), address: "saved", instance: "phone",
+    hosted: HostedOpener(opened: opened), linked: nil)
+  #expect(await opened.organizations == 1)
+}
 @Test @MainActor func signingOutOfTheOrganizationFallsBackToThePairedMac() async {
   let gateway = AddressGateway()
   let opened = Opened()

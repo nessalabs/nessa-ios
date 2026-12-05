@@ -15,6 +15,8 @@ struct NessaConnectionView: View {
   let onSignIn: () -> Void
   /// Open the chats the linked Mac shares.
   let onShowChats: () -> Void
+  /// Move the session to the way in the phone now keeps, after a record went.
+  let onRouteChanged: () -> Void
   @State private var draftAddress = ""
   @State private var credential = ""
   var body: some View {
@@ -120,8 +122,9 @@ struct NessaConnectionView: View {
         Button {
           Task {
             // The session lets go of the organization first, then its sign-in is forgotten.
-            await store.forgetLinked()
+            await store.leave(.organization(signedIn))
             await organization.signOut()
+            onRouteChanged()
           }
         } label: {
           Text("Sign out").foregroundStyle(MessagesStyle.danger)
@@ -166,8 +169,9 @@ struct NessaConnectionView: View {
         Button {
           Task {
             // The session lets go of the Mac first, then the Mac is forgotten.
-            await store.forgetLinked()
+            await store.leave(.desktop(linked))
             await desktop.unlink()
+            onRouteChanged()
           }
         } label: {
           Text("Forget this Mac").foregroundStyle(MessagesStyle.danger)
