@@ -247,6 +247,19 @@ private struct SavedCredential: NessaCredentialStoring {
   #expect(await opened.organizations == 2)
 }
 
+@Test @MainActor func tryAgainTakesTheWayInThatWaitedWhileAutomaticConnectionWasOff() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  let linked = LinkedOpener(opened: opened)
+  await store.manualDisconnect()
+  await store.enter(
+    .desktop(desktop), address: "saved", instance: "phone", hosted: nil, linked: linked)
+  #expect(await opened.desktops == 0)
+  await store.reconnectLinked()
+  #expect(await opened.desktops == 1)
+}
+
 @Test @MainActor func theSameWayInAgainIsNotASecondConnection() async {
   let gateway = AddressGateway()
   let opened = Opened()

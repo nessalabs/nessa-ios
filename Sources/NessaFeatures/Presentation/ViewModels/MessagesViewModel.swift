@@ -203,6 +203,16 @@ public final class MessagesViewModel: ObservableObject {
   /// that route, so the next `enter` moves it again.
   private var route: WayIn?
   var takenWay: WayIn? { route }
+  /// The way in `enter` did not take because automatic connection was off,
+  /// which the person's next Try again takes.
+  private struct Declined {
+    let way: WayIn
+    let address: String
+    let instance: String
+    let hosted: (any HostedProductOpening)?
+    let linked: (any LinkedProductOpening)?
+  }
+  private var declined: Declined?
   /// Routes being forgotten, which `enter` does not take until their record is gone.
   private var leaving: [WayIn] = []
   /// The last drop of a linked route, which the next one waits for.
@@ -1180,9 +1190,15 @@ public final class MessagesViewModel: ObservableObject {
         linked: .organization(organization.origin)),
       restoringSavedProfile: false, automatically: false)
   }
-  /// Try the paired Mac or the organization again after its connection failed.
+  /// Try the paired Mac or the organization again after its connection failed,
+  /// or take the one that waited while automatic connection was off.
   public func reconnectLinked() async {
     guard !connected else { return }
+    if let declined {
+      return await enter(
+        declined.way, address: declined.address, instance: declined.instance,
+        hosted: declined.hosted, linked: declined.linked, explicit: true)
+    }
     switch profile?.linked {
     case .organization:
       guard let organization = hostedOrganization, let products = hostedProducts else { return }
@@ -1232,12 +1248,20 @@ public final class MessagesViewModel: ObservableObject {
     case .desktop: guard linked != nil else { return }
     case .saved: break
     }
-    guard explicit || automaticConnectionEnabled || way == .saved else { return }
     guard !leaving.contains(where: { $0.names(way) }) else { return }
+    guard explicit || automaticConnectionEnabled || way == .saved else {
+      declined = Declined(
+        way: way, address: address, instance: instance, hosted: hosted, linked: linked)
+      return
+    }
+    declined = nil
     guard way != route || (explicit && !connected) else { return }
     route = way
     await drop()
-    guard route == way else { return }
+    guard route == way, explicit || automaticConnectionEnabled || way == .saved else {
+      if route == way { route = nil }
+      return
+    }
     switch way {
     case .organization(let organization):
       guard let hosted else { return }
