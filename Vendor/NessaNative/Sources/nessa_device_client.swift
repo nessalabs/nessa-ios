@@ -460,7 +460,13 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3271,6 +3277,835 @@ public func FfiConverterTypeNativeFollow_lift(_ handle: UInt64) throws -> Native
 #endif
 public func FfiConverterTypeNativeFollow_lower(_ value: NativeFollow) -> UInt64 {
     return FfiConverterTypeNativeFollow.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The system's web sign-in sheet, ephemeral, which returns to the app on
+ * its own redirect address.
+ */
+public protocol NativeHostedBrowser: AnyObject, Sendable {
+    
+    /**
+     * The address the provider sends the sheet back to.
+     */
+    func redirectUri()  -> String
+    
+    /**
+     * Show `url` and block until the provider sends the sheet back; the
+     * address it was sent to, or none when the person closed the sheet.
+     */
+    func authenticate(url: String)  -> String?
+    
+}
+/**
+ * The system's web sign-in sheet, ephemeral, which returns to the app on
+ * its own redirect address.
+ */
+open class NativeHostedBrowserImpl: NativeHostedBrowser, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativehostedbrowser(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_nessa_device_client_fn_free_nativehostedbrowser(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The address the provider sends the sheet back to.
+     */
+open func redirectUri() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedbrowser_redirect_uri(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Show `url` and block until the provider sends the sheet back; the
+     * address it was sent to, or none when the person closed the sheet.
+     */
+open func authenticate(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedbrowser_authenticate(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceNativeHostedBrowser {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceNativeHostedBrowser = UniffiVTableCallbackInterfaceNativeHostedBrowser(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeNativeHostedBrowser.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface NativeHostedBrowser: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeNativeHostedBrowser.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface NativeHostedBrowser: handle missing in uniffiClone")
+            }
+        },
+        redirectUri: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String in
+                guard let uniffiObj = try? FfiConverterTypeNativeHostedBrowser.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.redirectUri(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        authenticate: { (
+            uniffiHandle: UInt64,
+            url: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String? in
+                guard let uniffiObj = try? FfiConverterTypeNativeHostedBrowser.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.authenticate(
+                     url: try FfiConverterString.lift(url)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceNativeHostedBrowser> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceNativeHostedBrowser>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitNativeHostedBrowser() {
+    uniffi_nessa_device_client_fn_init_callback_vtable_nativehostedbrowser(UniffiCallbackInterfaceNativeHostedBrowser.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeHostedBrowser: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<NativeHostedBrowser>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = NativeHostedBrowser
+
+    public static func lift(_ handle: UInt64) throws -> NativeHostedBrowser {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return NativeHostedBrowserImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: NativeHostedBrowser) -> UInt64 {
+         if let rustImpl = value as? NativeHostedBrowserImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeHostedBrowser {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NativeHostedBrowser, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedBrowser_lift(_ handle: UInt64) throws -> NativeHostedBrowser {
+    return try FfiConverterTypeNativeHostedBrowser.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedBrowser_lower(_ value: NativeHostedBrowser) -> UInt64 {
+    return FfiConverterTypeNativeHostedBrowser.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One hosted organization gateway the phone signs in to.
+ */
+public protocol NativeHostedGatewayProtocol: AnyObject, Sendable {
+    
+    /**
+     * Open a product session to this gateway with a current token,
+     * renewed first when it is near its end. Blocks for the renewal only;
+     * the session opens on its own worker.
+     *
+     * # Errors
+     * No sign-in is kept, the provider ended it, or the worker did not start.
+     */
+    func openProduct(instance: String) throws  -> NativeProductSession
+    
+    /**
+     * The origin the sign-in is kept under, `scheme://host[:port]`.
+     */
+    func origin()  -> String
+    
+    /**
+     * How long until the kept sign-in is due a refresh, in milliseconds:
+     * zero once it is due. The app waits this long, then sends
+     * [`Self::session_refresh_params`] on its session.
+     *
+     * # Errors
+     * No sign-in is kept, or the Keychain could not be read.
+     */
+    func refreshDueInMs() throws  -> UInt64
+    
+    /**
+     * The parameters of a `session.refresh` that moves a session's end to
+     * a current token's, renewed first when it is near its end. The app
+     * sends them on its own product session, so every request still goes
+     * through that session's one submission path. Blocks for the renewal.
+     *
+     * # Errors
+     * No sign-in is kept, or the provider ended it.
+     */
+    func sessionRefreshParams() throws  -> String
+    
+    /**
+     * Sign in through `browser`: discover the gateway's provider, show its
+     * address (PKCE S256), exchange the code that comes back, and keep the
+     * tokens. Blocks; call it off the main thread.
+     *
+     * # Errors
+     * Any step refused, or the person closed the sheet.
+     */
+    func signIn(browser: NativeHostedBrowser) throws 
+    
+    /**
+     * Forget this gateway's sign-in.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+    func signOut() throws 
+    
+    /**
+     * Whether a sign-in is kept for this gateway. It may still have ended
+     * at the provider; the next connection finds out.
+     *
+     * # Errors
+     * The Keychain could not be read.
+     */
+    func signedIn() throws  -> Bool
+    
+}
+/**
+ * One hosted organization gateway the phone signs in to.
+ */
+open class NativeHostedGateway: NativeHostedGatewayProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativehostedgateway(self.handle, $0) }
+    }
+    /**
+     * The gateway at `typed` (an https origin, a bare host name taken as
+     * https, or a wss address), keeping its sign-in in `keychain`.
+     *
+     * # Errors
+     * The address is not a hosted gateway's, or HTTP could not start.
+     */
+public convenience init(typed: String, keychain: NativeHostedKeychain)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_constructor_nativehostedgateway_new(
+        FfiConverterString.lower(typed),
+        FfiConverterTypeNativeHostedKeychain_lower(keychain),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_nessa_device_client_fn_free_nativehostedgateway(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Open a product session to this gateway with a current token,
+     * renewed first when it is near its end. Blocks for the renewal only;
+     * the session opens on its own worker.
+     *
+     * # Errors
+     * No sign-in is kept, the provider ended it, or the worker did not start.
+     */
+open func openProduct(instance: String)throws  -> NativeProductSession  {
+    return try  FfiConverterTypeNativeProductSession_lift(try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedgateway_open_product(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(instance),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The origin the sign-in is kept under, `scheme://host[:port]`.
+     */
+open func origin() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedgateway_origin(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * How long until the kept sign-in is due a refresh, in milliseconds:
+     * zero once it is due. The app waits this long, then sends
+     * [`Self::session_refresh_params`] on its session.
+     *
+     * # Errors
+     * No sign-in is kept, or the Keychain could not be read.
+     */
+open func refreshDueInMs()throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedgateway_refresh_due_in_ms(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The parameters of a `session.refresh` that moves a session's end to
+     * a current token's, renewed first when it is near its end. The app
+     * sends them on its own product session, so every request still goes
+     * through that session's one submission path. Blocks for the renewal.
+     *
+     * # Errors
+     * No sign-in is kept, or the provider ended it.
+     */
+open func sessionRefreshParams()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedgateway_session_refresh_params(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sign in through `browser`: discover the gateway's provider, show its
+     * address (PKCE S256), exchange the code that comes back, and keep the
+     * tokens. Blocks; call it off the main thread.
+     *
+     * # Errors
+     * Any step refused, or the person closed the sheet.
+     */
+open func signIn(browser: NativeHostedBrowser)throws   {try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedgateway_sign_in(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNativeHostedBrowser_lower(browser),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Forget this gateway's sign-in.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+open func signOut()throws   {try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedgateway_sign_out(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether a sign-in is kept for this gateway. It may still have ended
+     * at the provider; the next connection finds out.
+     *
+     * # Errors
+     * The Keychain could not be read.
+     */
+open func signedIn()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedgateway_signed_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeHostedGateway: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NativeHostedGateway
+
+    public static func lift(_ handle: UInt64) throws -> NativeHostedGateway {
+        return NativeHostedGateway(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NativeHostedGateway) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeHostedGateway {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NativeHostedGateway, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedGateway_lift(_ handle: UInt64) throws -> NativeHostedGateway {
+    return try FfiConverterTypeNativeHostedGateway.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedGateway_lower(_ value: NativeHostedGateway) -> UInt64 {
+    return FfiConverterTypeNativeHostedGateway.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Where the phone keeps each organization's sign-in: the Keychain, one
+ * item per gateway origin, readable only on this device while unlocked.
+ */
+public protocol NativeHostedKeychain: AnyObject, Sendable {
+    
+    /**
+     * The bytes last saved for `origin`, or none.
+     *
+     * # Errors
+     * The Keychain could not be read.
+     */
+    func load(origin: String) throws  -> Data?
+    
+    /**
+     * Replace `origin`'s bytes.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+    func save(origin: String, bytes: Data) throws 
+    
+}
+/**
+ * Where the phone keeps each organization's sign-in: the Keychain, one
+ * item per gateway origin, readable only on this device while unlocked.
+ */
+open class NativeHostedKeychainImpl: NativeHostedKeychain, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativehostedkeychain(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_nessa_device_client_fn_free_nativehostedkeychain(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The bytes last saved for `origin`, or none.
+     *
+     * # Errors
+     * The Keychain could not be read.
+     */
+open func load(origin: String)throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedkeychain_load(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(origin),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Replace `origin`'s bytes.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+open func save(origin: String, bytes: Data)throws   {try rustCallWithError(FfiConverterTypeNativeHostedError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativehostedkeychain_save(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(origin),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceNativeHostedKeychain {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceNativeHostedKeychain = UniffiVTableCallbackInterfaceNativeHostedKeychain(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeNativeHostedKeychain.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface NativeHostedKeychain: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeNativeHostedKeychain.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface NativeHostedKeychain: handle missing in uniffiClone")
+            }
+        },
+        load: { (
+            uniffiHandle: UInt64,
+            origin: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data? in
+                guard let uniffiObj = try? FfiConverterTypeNativeHostedKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.load(
+                     origin: try FfiConverterString.lift(origin)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeNativeHostedError_lower
+            )
+        },
+        save: { (
+            uniffiHandle: UInt64,
+            origin: RustBuffer,
+            bytes: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeNativeHostedKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.save(
+                     origin: try FfiConverterString.lift(origin),
+                     bytes: try FfiConverterData.lift(bytes)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeNativeHostedError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceNativeHostedKeychain> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceNativeHostedKeychain>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitNativeHostedKeychain() {
+    uniffi_nessa_device_client_fn_init_callback_vtable_nativehostedkeychain(UniffiCallbackInterfaceNativeHostedKeychain.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeHostedKeychain: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<NativeHostedKeychain>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = NativeHostedKeychain
+
+    public static func lift(_ handle: UInt64) throws -> NativeHostedKeychain {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return NativeHostedKeychainImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: NativeHostedKeychain) -> UInt64 {
+         if let rustImpl = value as? NativeHostedKeychainImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeHostedKeychain {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NativeHostedKeychain, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedKeychain_lift(_ handle: UInt64) throws -> NativeHostedKeychain {
+    return try FfiConverterTypeNativeHostedKeychain.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedKeychain_lower(_ value: NativeHostedKeychain) -> UInt64 {
+    return FfiConverterTypeNativeHostedKeychain.lower(value)
 }
 
 
@@ -10466,6 +11301,174 @@ public func FfiConverterTypeNativeEnrollmentPhase_lower(_ value: NativeEnrollmen
 
 
 /**
+ * Why a hosted sign-in, connection or refresh did not happen. Holds no
+ * token and no provider text.
+ */
+public 
+enum NativeHostedError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * The address is not an https origin (or http on this machine).
+     */
+    case InvalidAddress
+    /**
+     * The gateway does not sign people in with an organization.
+     */
+    case NotHosted
+    /**
+     * The gateway or its identity provider did not answer.
+     */
+    case Unreachable
+    /**
+     * The gateway or its identity provider described itself wrongly.
+     */
+    case Mismatch
+    /**
+     * The answer came back for another sign-in.
+     */
+    case StateMismatch
+    /**
+     * The identity provider refused the sign-in or its renewal.
+     */
+    case Refused
+    /**
+     * No sign-in is kept for this gateway, or the provider ended it.
+     */
+    case SignedOut
+    /**
+     * The Keychain could not keep or read the sign-in.
+     */
+    case Store
+    /**
+     * The person closed the sign-in sheet without finishing.
+     */
+    case NotFinished
+    /**
+     * A sign-out or a newer sign-in replaced this one while it waited.
+     */
+    case Superseded
+    /**
+     * The product session could not be opened, or its refresh not written.
+     */
+    case Session
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension NativeHostedError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeHostedError: FfiConverterRustBuffer {
+    typealias SwiftType = NativeHostedError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeHostedError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .InvalidAddress
+        case 2: return .NotHosted
+        case 3: return .Unreachable
+        case 4: return .Mismatch
+        case 5: return .StateMismatch
+        case 6: return .Refused
+        case 7: return .SignedOut
+        case 8: return .Store
+        case 9: return .NotFinished
+        case 10: return .Superseded
+        case 11: return .Session
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NativeHostedError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .InvalidAddress:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .NotHosted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .Unreachable:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .Mismatch:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .StateMismatch:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .Refused:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .SignedOut:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .Store:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .NotFinished:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .Superseded:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .Session:
+            writeInt(&buf, Int32(11))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedError_lift(_ buf: RustBuffer) throws -> NativeHostedError {
+    return try FfiConverterTypeNativeHostedError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeHostedError_lower(_ value: NativeHostedError) -> RustBuffer {
+    return FfiConverterTypeNativeHostedError.lower(value)
+}
+
+
+/**
  * Existing core enum values, translated by an exhaustive From implementation.
  */
 
@@ -13519,6 +14522,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeNativeArtifactFetch: FfiConverterRustBuffer {
     typealias SwiftType = NativeArtifactFetch?
 
@@ -14664,6 +15691,39 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativewirefailure_kind() != 49810) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedbrowser_redirect_uri() != 54990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedbrowser_authenticate() != 27058) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_open_product() != 6850) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_origin() != 46126) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_refresh_due_in_ms() != 64250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_session_refresh_params() != 28590) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_sign_in() != 35201) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_sign_out() != 38266) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_signed_in() != 45854) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedkeychain_load() != 11077) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativehostedkeychain_save() != 28578) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_nessa_device_client_checksum_method_nativeownerphonepreparation_device_key() != 58351) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15234,6 +16294,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativetranscript_view_json() != 768) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_nessa_device_client_checksum_constructor_nativehostedgateway_new() != 57578) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 16825) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15247,6 +16310,8 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitNativeHostedBrowser()
+    uniffiCallbackInitNativeHostedKeychain()
     return InitializationResult.ok
 }()
 
