@@ -2,8 +2,8 @@
   "architectures": [
     "arm64"
   ],
-  "cargoLockSHA256": "abd43b66be7fd4cc6c02979188ff1cbed1a0c7b6dfdc6c647daecf938458457a",
-  "commit": "a9605d80bbdffab0830035b075fa82cd9080ade3",
+  "cargoLockSHA256": "88daafdb7e210b576586dbea5d9b24f0c0dbafcc0a70f71b46fac62661f32b11",
+  "commit": "03b4cf9ef15da08588ee91ca778b04b57d99ee32",
   "files": {
     "LICENSE": "588862cc540bd87a30dcb4b1cf44a5eb240b1f46baf35f1623a0cad173db6574",
     "NessaDeviceClient.xcframework/Info.plist": "ac294afaa1b6b1d5d876e067d232c651ddb02bbd3333cfdafb306dc0aa48e15e",
