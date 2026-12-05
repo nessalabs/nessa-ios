@@ -221,6 +221,9 @@ public final class MessagesViewModel: ObservableObject {
   /// The connect the last route event started, and its route.
   private var connecting: Task<Void, Never>?
   private var connectingWay: WayIn?
+  /// Which connect `connectingWay` belongs to, so an older one ending never
+  /// clears the mark of a newer connect to the same route.
+  private var connectAttempt = 0
   /// The paired Mac this connection reaches, if it is a linked one.
   public var linkedDesktopID: UUID? {
     if case .desktop(let id) = profile?.linked { return id }
@@ -1198,7 +1201,9 @@ public final class MessagesViewModel: ObservableObject {
   /// failed, or after Disconnect: the person asking for the way in.
   public func reconnectLinked() async {
     guard !connected else { return }
-    if let offer {
+    // Only a Mac or an organization is retried here: the saved gateway comes
+    // back through Connect, so pulling to refresh never undoes Disconnect.
+    if let offer, offer.way != .saved {
       return await enter(
         offer.way, address: offer.address, instance: offer.instance, hosted: offer.hosted,
         linked: offer.linked, explicit: true)
@@ -1255,6 +1260,15 @@ public final class MessagesViewModel: ObservableObject {
     case .saved, nil: return savedReconnectGatewayAddress
     }
   }
+  /// The address Connect dials: the organization's origin, the Mac's
+  /// address, or the saved gateway's.
+  public var reconnectAddress: String? {
+    switch offeredWay {
+    case .organization(let organization): return organization.origin
+    case .desktop(let desktop): return desktop.address
+    case .saved, nil: return savedReconnectGatewayAddress
+    }
+  }
   /// Waits until every route event so far, and the connect it started, has run.
   func settled() async {
     await routeOps?.value
@@ -1276,9 +1290,11 @@ public final class MessagesViewModel: ObservableObject {
     if let way = effects.dropOnly, holds(way) { await dropNow() }
     if effects.dropAll { await dropNow() }
     guard let way = effects.connect, let offer, offer.way == way else { return }
+    connectAttempt += 1
+    let attempt = connectAttempt
     connectingWay = way
     connecting = Task { @MainActor in
-      defer { if self.connectingWay == way { self.connectingWay = nil } }
+      defer { if self.connectAttempt == attempt { self.connectingWay = nil } }
       guard self.routeState.taken == way else { return }
       switch way {
       case .organization(let organization):

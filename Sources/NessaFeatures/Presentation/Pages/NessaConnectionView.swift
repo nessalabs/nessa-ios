@@ -83,7 +83,7 @@ struct NessaConnectionView: View {
 
   private var endpoint: String {
     if store.connected { return store.currentGatewayAddress ?? address }
-    return store.reconnectTarget ?? "Saved gateway unavailable"
+    return store.reconnectAddress ?? "Saved gateway unavailable"
   }
 
   /// The status and the gateway as two rows of one card, their labels on one leading edge.

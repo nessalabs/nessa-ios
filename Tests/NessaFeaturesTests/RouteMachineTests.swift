@@ -18,12 +18,15 @@ import Testing
     case enter(WayIn, explicit: Bool, automatic: Bool)
     case forgetBegan(WayIn)
     case forgetEnded(WayIn)
+    /// The session's connection failed or dropped on its own.
+    case lost
     var description: String {
       switch self {
       case .enter(let way, let explicit, let automatic):
         return "enter(\(way), explicit: \(explicit), automatic: \(automatic))"
       case .forgetBegan(let way): return "forgetBegan(\(way))"
       case .forgetEnded(let way): return "forgetEnded(\(way))"
+      case .lost: return "lost"
       }
     }
   }
@@ -34,6 +37,7 @@ import Testing
         [false, true].map { automatic in Step.enter(way, explicit: explicit, automatic: automatic) }
       }
     } + [organization, desktop].flatMap { [Step.forgetBegan($0), Step.forgetEnded($0)] }
+    + [Step.lost]
 
   /// The session the effects drive: the route it is on, if any.
   private struct Session {
@@ -47,6 +51,9 @@ import Testing
     for (index, step) in sequence.enumerated() {
       let event: RouteEvent
       switch step {
+      case .lost:
+        session.on = nil
+        continue
       case .enter(let way, let explicit, let automatic):
         event = .enter(
           way, explicit: explicit, automatic: automatic, live: session.on == state.taken)
@@ -64,6 +71,9 @@ import Testing
       if let way = effects.dropOnly, session.on?.names(way) == true { session.on = nil }
       if effects.dropAll, session.on != .saved { session.on = nil }
       if let way = effects.connect {
+        if let on = session.on, on != .saved, on != way {
+          return "step \(index): connected \(way) while still holding \(on)"
+        }
         if state.leaving.contains(where: { $0.names(way) }) {
           return "step \(index): connected \(way) while it is being forgotten"
         }
