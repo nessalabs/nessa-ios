@@ -14,7 +14,7 @@ SOURCES = ['protocol/product/v1.json', 'protocol/product/pairing-values.generate
 ENUMS = {'PairingOwnerPhase': 'GatewayPairingPhase', 'PairingTerminalCause': 'GatewayPairingTerminalCause',
          'PairingInitiatorKind': 'GatewayPairingInitiatorKind', 'PairingActivationStop': 'GatewayPairingActivationStop',
          'PairingErrorCode': 'GatewayPairingKnownError', 'PairingEnrollee': 'GatewayPairingEnrollee'}
-META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants'}
+META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants', 'x-whole'}
 
 def literal(value):
     return json.dumps(value, ensure_ascii=False)

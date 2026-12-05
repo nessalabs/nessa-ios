@@ -8,8 +8,11 @@ struct NessaConnectionView: View {
   @Binding var address: String
   let instance: String
   @ObservedObject var desktop: DesktopLinkViewModel
+  @ObservedObject var organization: OrganizationSignInViewModel
   /// Open pairing with a Mac by its code.
   let onPair: () -> Void
+  /// Open signing in to an organization.
+  let onSignIn: () -> Void
   /// Open the chats the linked Mac shares.
   let onShowChats: () -> Void
   @State private var draftAddress = ""
@@ -56,6 +59,7 @@ struct NessaConnectionView: View {
           errorText
         }
         if desktop.available { desktopCard }
+        if organization.available { organizationCard }
       }
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.top, NessaSpacing.xs)
@@ -99,6 +103,42 @@ struct NessaConnectionView: View {
       .padding(.horizontal, NessaSpacing.md)
     }
     .font(MessagesStyle.body).nessaCard()
+  }
+
+  /// The organization this phone signed in to, or the way to sign in to one.
+  @ViewBuilder private var organizationCard: some View {
+    if let signedIn = organization.organization {
+      VStack(spacing: 0) {
+        HStack(spacing: NessaSpacing.xs) {
+          Text("Organization").foregroundStyle(MessagesStyle.secondary)
+          Spacer(minLength: NessaSpacing.md)
+          Text(signedIn.name).lineLimit(1).truncationMode(.middle)
+        }
+        .modifier(ConnectionRow())
+        .accessibilityElement(children: .combine)
+        divider
+        Button {
+          Task {
+            // The session lets go of the organization first, then its sign-in is forgotten.
+            await store.forgetLinked()
+            await organization.signOut()
+          }
+        } label: {
+          Text("Sign out").foregroundStyle(MessagesStyle.danger)
+            .modifier(ConnectionRow())
+        }
+        .buttonStyle(.nessaPress)
+      }
+      .font(MessagesStyle.body).nessaCard()
+    } else {
+      Button(action: onSignIn) {
+        Label("Sign in to your organization", systemImage: "building.2")
+          .foregroundStyle(MessagesStyle.foreground)
+          .frame(maxWidth: .infinity, minHeight: MessagesStyle.controlHeight)
+          .background(MessagesStyle.control, in: Capsule())
+      }
+      .font(MessagesStyle.title).buttonStyle(.nessaPress)
+    }
   }
 
   /// The Mac this phone paired with by its code, or the way to pair one.

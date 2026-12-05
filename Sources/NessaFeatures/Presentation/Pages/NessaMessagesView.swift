@@ -6,10 +6,12 @@ import SwiftUI
 public struct NessaMessagesView: View {
   @StateObject private var store: MessagesViewModel
   @StateObject private var linkStore: DesktopLinkViewModel
+  @StateObject private var organizationStore: OrganizationSignInViewModel
   private let dependencies: NessaDependencies
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
+  @State private var signingIn = false
   /// The sidebar under the home screen is uncovered.
   @State private var sidebar = false
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
@@ -41,6 +43,8 @@ public struct NessaMessagesView: View {
     self.dependencies = dependencies
     _store = StateObject(wrappedValue: dependencies.makeMessagesViewModel())
     _linkStore = StateObject(wrappedValue: dependencies.makeDesktopLinkViewModel())
+    _organizationStore = StateObject(
+      wrappedValue: dependencies.makeOrganizationSignInViewModel())
     _homeDictation = StateObject(wrappedValue: dependencies.makeDictationViewModel())
   }
   public var body: some View {
@@ -75,7 +79,10 @@ public struct NessaMessagesView: View {
         if store.connected { address = connection.address }
         return
       }
-      // A paired Mac is the way in; the change below connects to it.
+      // An organization signed in to, or a paired Mac, is the way in; the
+      // changes below connect to it.
+      await organizationStore.load()
+      if organizationStore.organization != nil, dependencies.hostedProducts != nil { return }
       await linkStore.load()
       if linkStore.linked != nil, dependencies.linkedProducts != nil { return }
       await store.connect(
@@ -91,6 +98,18 @@ public struct NessaMessagesView: View {
       Task {
         await store.forgetLinked()
         await store.connectLinked(desktop, instance: instance, products: products)
+      }
+    }
+    // The organization, once read at launch or newly signed in to, carries
+    // the whole session over its hosted gateway; signing out ends it.
+    .onChange(of: organizationStore.organization?.origin) { _, origin in
+      guard origin != store.hostedOrigin else { return }
+      Task {
+        await store.forgetLinked()
+        guard let organization = organizationStore.organization,
+          let products = dependencies.hostedProducts
+        else { return }
+        await store.connectHosted(organization, instance: instance, products: products)
       }
     }
     .task(id: store.connectionRevision) {
@@ -120,9 +139,11 @@ public struct NessaMessagesView: View {
   private var stack: some View {
     NavigationStack(path: $path) {
       NessaHomeView(
-        store: store, desktop: linkStore, dictation: homeDictation, outgoing: outgoing,
+        store: store, desktop: linkStore, organization: organizationStore,
+        dictation: homeDictation, outgoing: outgoing,
         onMenu: openSidebar,
         onPair: pair,
+        onSignIn: signIn,
         onCompose: compose,
         onStart: { start($0, channel: nil) }
       )
@@ -153,7 +174,8 @@ public struct NessaMessagesView: View {
         case .connection:
           NessaConnectionView(
             store: store, address: $address, instance: instance, desktop: linkStore,
-            onPair: pair, onShowChats: { path.append(.linkedChats) })
+            organization: organizationStore, onPair: pair, onSignIn: signIn,
+            onShowChats: { path.append(.linkedChats) })
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):
@@ -162,6 +184,10 @@ public struct NessaMessagesView: View {
       }
       .sheet(isPresented: $pairing) {
         PairWithDesktopView(store: linkStore)
+          .presentationBackground(MessagesStyle.background)
+      }
+      .sheet(isPresented: $signingIn) {
+        OrganizationSignInView(store: organizationStore)
           .presentationBackground(MessagesStyle.background)
       }
       .alert(
@@ -173,6 +199,11 @@ public struct NessaMessagesView: View {
         Text(store.error ?? "")
       }
     }
+  }
+
+  private func signIn() {
+    organizationStore.reset()
+    signingIn = true
   }
 
   private func pair() {

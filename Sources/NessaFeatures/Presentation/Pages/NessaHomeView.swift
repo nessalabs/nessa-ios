@@ -12,11 +12,13 @@ struct HomeFirstMessage: Equatable {
 struct NessaHomeView: View {
   @ObservedObject var store: MessagesViewModel
   @ObservedObject var desktop: DesktopLinkViewModel
+  @ObservedObject var organization: OrganizationSignInViewModel
   @ObservedObject var dictation: DictationViewModel
   /// Hands back a first message whose chat couldn't be made.
   @ObservedObject var outgoing: OutgoingMessagesViewModel
   let onMenu: () -> Void
   let onPair: () -> Void
+  let onSignIn: () -> Void
   let onCompose: () -> Void
   /// Starts a chat with the composer's message; the caller opens it at once.
   let onStart: (HomeFirstMessage) -> Void
@@ -41,6 +43,11 @@ struct NessaHomeView: View {
           Text("Pair with your Mac to start chatting.")
             .font(MessagesStyle.greetingDetail).foregroundStyle(MessagesStyle.secondary)
           Button("Pair with your Mac", action: onPair).buttonStyle(.nessaPrimary)
+          if organization.available {
+            Button("Sign in to your organization", action: onSignIn)
+              .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
+              .buttonStyle(.nessaPress)
+          }
         }
       }
       Spacer(minLength: 0)
@@ -149,6 +156,7 @@ struct NessaHomeView: View {
   /// Not connected, not on the way back, and no Mac to connect to.
   private var needsPairing: Bool {
     !store.connected && !store.reconnecting && desktop.linked == nil
+      && organization.organization == nil
   }
 
   /// "Reconnecting…" while the link comes back; once it has run long, Try again.

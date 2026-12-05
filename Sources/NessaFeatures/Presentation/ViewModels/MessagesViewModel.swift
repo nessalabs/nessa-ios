@@ -173,9 +173,10 @@ public final class MessagesViewModel: ObservableObject {
     let address: String
     let credential: String
     let instance: String
-    /// The paired Mac this profile reaches over its native link, with no
-    /// credential of its own; `nil` for a gateway address.
-    var linked: UUID? = nil
+    /// The paired Mac or the organization this profile reaches through a
+    /// product exchange, with no credential of its own; `nil` for a gateway
+    /// address.
+    var linked: LinkedRoute? = nil
     static func == (lhs: Self, rhs: Self) -> Bool {
       lhs.address.utf8.elementsEqual(rhs.address.utf8)
         && lhs.credential.utf8.elementsEqual(rhs.credential.utf8)
@@ -183,13 +184,31 @@ public final class MessagesViewModel: ObservableObject {
         && lhs.linked == rhs.linked
     }
   }
+  /// What a profile's product session opens through instead of a gateway
+  /// address: a paired Mac's native link, or an organization's hosted gateway.
+  enum LinkedRoute: Equatable, Sendable {
+    case desktop(UUID)
+    case organization(String)
+  }
   private var profile: Profile?
   /// The paired Mac the product session goes to, and how to open it; set by
   /// `connectLinked` and read again by every reconnect.
   private var linkedDesktop: LinkedDesktop?
   private var linkedProducts: (any LinkedProductOpening)?
+  /// The organization the product session goes to, and how to open it; set
+  /// by `connectHosted` and read again by every reconnect.
+  private var hostedOrganization: HostedOrganization?
+  private var hostedProducts: (any HostedProductOpening)?
   /// The paired Mac this connection reaches, if it is a linked one.
-  public var linkedDesktopID: UUID? { profile?.linked }
+  public var linkedDesktopID: UUID? {
+    if case .desktop(let id) = profile?.linked { return id }
+    return nil
+  }
+  /// The organization this connection reaches, if it is a hosted one.
+  public var hostedOrigin: String? {
+    if case .organization(let origin) = profile?.linked { return origin }
+    return nil
+  }
   private let phoneSync: (any PhoneSyncRunning)?
   private let phoneChat: PhoneProductChat?
   private let conversationSharing: PhoneConversationSharing?
@@ -1135,13 +1154,35 @@ public final class MessagesViewModel: ObservableObject {
     linkedDesktop = desktop
     linkedProducts = products
     await connect(
-      Profile(address: desktop.address, credential: "", instance: instance, linked: desktop.id),
+      Profile(
+        address: desktop.address, credential: "", instance: instance,
+        linked: .desktop(desktop.id)),
       restoringSavedProfile: false, automatically: false)
   }
-  /// Try the paired Mac again after its connection failed.
+  /// Connect to the organization's hosted gateway with this phone's sign-in
+  /// there: the whole product session, as the signed-in person.
+  func connectHosted(
+    _ organization: HostedOrganization, instance: String, products: any HostedProductOpening
+  ) async {
+    hostedOrganization = organization
+    hostedProducts = products
+    await connect(
+      Profile(
+        address: organization.origin, credential: "", instance: instance,
+        linked: .organization(organization.origin)),
+      restoringSavedProfile: false, automatically: false)
+  }
+  /// Try the paired Mac or the organization again after its connection failed.
   public func reconnectLinked() async {
-    guard let desktop = linkedDesktop, let products = linkedProducts, !connected else { return }
-    await connectLinked(desktop, instance: profile?.instance ?? "", products: products)
+    guard !connected else { return }
+    switch profile?.linked {
+    case .organization:
+      guard let organization = hostedOrganization, let products = hostedProducts else { return }
+      await connectHosted(organization, instance: profile?.instance ?? "", products: products)
+    default:
+      guard let desktop = linkedDesktop, let products = linkedProducts else { return }
+      await connectLinked(desktop, instance: profile?.instance ?? "", products: products)
+    }
   }
   /// Close the linked connection and wait until its native session let go of
   /// the Mac's directory, so that directory can be removed.
@@ -1150,6 +1191,8 @@ public final class MessagesViewModel: ObservableObject {
     await manualDisconnect()
     linkedDesktop = nil
     linkedProducts = nil
+    hostedOrganization = nil
+    hostedProducts = nil
     try? await service.drainLinked()
   }
   public func connect(
@@ -1517,10 +1560,16 @@ public final class MessagesViewModel: ObservableObject {
     guard generation == expected, foreground, !Task.isCancelled else { throw CancellationError() }
     var receipt: GatewayConnectionLease?
     do {
-      if let linked = profile.linked {
+      if case .desktop(let linked) = profile.linked {
         guard let desktop = linkedDesktop, desktop.id == linked, let products = linkedProducts
         else { throw NessaGatewayError.disconnected }
         let exchange = try await products.open(desktop, instance: profile.instance)
+        receipt = try await service.connectLinked(exchange, scope: cacheScope(profile))
+      } else if case .organization(let origin) = profile.linked {
+        guard let organization = hostedOrganization, organization.origin == origin,
+          let products = hostedProducts
+        else { throw NessaGatewayError.disconnected }
+        let exchange = try await products.open(organization, instance: profile.instance)
         receipt = try await service.connectLinked(exchange, scope: cacheScope(profile))
       } else {
         receipt = try await service.connect(
@@ -2126,8 +2175,12 @@ public final class MessagesViewModel: ObservableObject {
   private func cacheScope(_ profile: Profile) -> PhoneCacheScope {
     PhoneCacheScope(
       address: profile.address,
-      credential: profile.linked.map { "linked-desktop:" + $0.uuidString.lowercased() }
-        ?? profile.credential,
+      credential: profile.linked.map { route in
+        switch route {
+        case .desktop(let id): "linked-desktop:" + id.uuidString.lowercased()
+        case .organization(let origin): "hosted-organization:" + origin
+        }
+      } ?? profile.credential,
       instance: profile.instance)
   }
 
