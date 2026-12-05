@@ -31,13 +31,22 @@ import Testing
     }
   }
 
-  private static let steps: [Step] =
-    ways.flatMap { way in
-      [false, true].flatMap { explicit in
-        [false, true].map { automatic in Step.enter(way, explicit: explicit, automatic: automatic) }
+  private static let steps: [Step] = {
+    var steps: [Step] = []
+    for way in ways {
+      for explicit in [false, true] {
+        for automatic in [false, true] {
+          steps.append(.enter(way, explicit: explicit, automatic: automatic))
+        }
       }
-    } + [organization, desktop].flatMap { [Step.forgetBegan($0), Step.forgetEnded($0)] }
-    + [Step.lost]
+    }
+    for way in [organization, desktop] {
+      steps.append(.forgetBegan(way))
+      steps.append(.forgetEnded(way))
+    }
+    steps.append(.lost)
+    return steps
+  }()
 
   /// The session the effects drive: the route it is on, if any.
   private struct Session {
