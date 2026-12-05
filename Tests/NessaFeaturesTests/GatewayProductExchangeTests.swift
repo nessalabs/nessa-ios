@@ -339,6 +339,7 @@ private func channelPage(
     "{\"channelId\":\"\($0)\",\"name\":\"\($0)\",\"folder\":\"/tmp/\($0)\","
       + "\"agent\":null,\"model\":null,\"approvalMode\":\"ask\",\"notes\":\"\",\"createdAtMs\":1,"
       + "\"folderMade\":false,\"coordinatorConversationId\":null,\"coordinatorOn\":true,"
+      + "\"owner\":{\"kind\":\"person\",\"id\":\"owner\"},"
       + "\"place\":{\"version\":0,\"homeBox\":\(box),\"twins\":\(twins)},\"twinOf\":\(root)}"
   }.joined(separator: ",")
   let next = cursor.map { ",\"cursor\":\"\($0)\"" } ?? ""
