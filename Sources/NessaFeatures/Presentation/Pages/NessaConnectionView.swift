@@ -17,6 +17,8 @@ struct NessaConnectionView: View {
   let onShowChats: () -> Void
   /// Move the session to the way in the phone now keeps, after a record went.
   let onRouteChanged: () -> Void
+  /// Connect the way in the phone keeps, as the person asked.
+  let onConnect: () -> Void
   /// A sign-out or a Mac being forgotten, which the other card's button waits out.
   @State private var forgetting = false
   @State private var draftAddress = ""
@@ -34,7 +36,7 @@ struct NessaConnectionView: View {
           .font(MessagesStyle.title).buttonStyle(.nessaPress)
         } else if store.hasSavedConnection {
           statusCard(connected: false)
-          Button { Task { await store.reconnectSavedConnection() } } label: {
+          Button(action: onConnect) {
             Text(store.busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity)
           }
           .buttonStyle(.nessaPrimary).disabled(store.busy || store.phoneSetupBusy)
@@ -122,9 +124,9 @@ struct NessaConnectionView: View {
         .accessibilityElement(children: .combine)
         divider
         Button {
+          forgetting = true
           Task {
             // The session lets go of the organization first, then its sign-in is forgotten.
-            forgetting = true
             await store.forget(.organization(signedIn)) { await organization.signOut() }
             forgetting = false
             onRouteChanged()
@@ -170,9 +172,9 @@ struct NessaConnectionView: View {
         .buttonStyle(.nessaPress)
         divider
         Button {
+          forgetting = true
           Task {
             // The session lets go of the Mac first, then the Mac is forgotten.
-            forgetting = true
             await store.forget(.desktop(linked)) { await desktop.unlink() }
             forgetting = false
             onRouteChanged()

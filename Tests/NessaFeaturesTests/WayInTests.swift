@@ -233,6 +233,20 @@ private struct SavedCredential: NessaCredentialStoring {
   #expect(!WayIn.organization(organization).names(.desktop(desktop)))
 }
 
+@Test @MainActor func connectAsksAgainForTheWayInThatDidNotConnect() async {
+  let gateway = AddressGateway()
+  let opened = Opened()
+  let store = model(gateway)
+  let hosted = HostedOpener(opened: opened)
+  await store.enter(
+    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
+    linked: nil)
+  await store.enter(
+    .organization(organization), address: "saved", instance: "phone", hosted: hosted,
+    linked: nil, explicit: true)
+  #expect(await opened.organizations == 2)
+}
+
 @Test @MainActor func theSameWayInAgainIsNotASecondConnection() async {
   let gateway = AddressGateway()
   let opened = Opened()

@@ -90,11 +90,14 @@ public struct NessaMessagesView: View {
       loaded = true
       enter()
     }
-    // A sign-in, a pairing, or either ending moves the session to the way in
-    // the phone now keeps.
-    .onChange(of: linkStore.linked) { _, linked in enter(explicit: linked != nil) }
+    // A record read, made or removed moves the session to the way in the
+    // phone now keeps; one made in the open pairing or sign-in sheet is the
+    // person asking for it.
+    .onChange(of: linkStore.linked) { _, linked in
+      enter(made: pairing ? linked.map(WayIn.desktop) : nil)
+    }
     .onChange(of: organizationStore.organization) { _, organization in
-      enter(explicit: organization != nil)
+      enter(made: signingIn ? organization.map(WayIn.organization) : nil)
     }
     .task(id: store.connectionRevision) {
       if store.connected { await store.watchInbox() }
@@ -159,7 +162,7 @@ public struct NessaMessagesView: View {
           NessaConnectionView(
             store: store, address: $address, instance: instance, desktop: linkStore,
             organization: organizationStore, onPair: pair, onSignIn: signIn,
-            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() })
+            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() }, onConnect: { enter(asked: true) })
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):
@@ -187,7 +190,7 @@ public struct NessaMessagesView: View {
 
   /// Moves the session to the way in the phone keeps, once launch has read
   /// both records; the store decides whether that is a move at all.
-  private func enter(explicit: Bool = false) {
+  private func enter(made: WayIn? = nil, asked: Bool = false) {
     guard loaded else { return }
     let hosted = dependencies.hostedProducts
     let linked = dependencies.linkedProducts
@@ -197,7 +200,7 @@ public struct NessaMessagesView: View {
     Task {
       await store.enter(
         way, address: address, instance: instance, hosted: hosted, linked: linked,
-        explicit: explicit)
+        explicit: asked || made?.names(way) == true)
     }
   }
 

@@ -919,9 +919,7 @@ public final class MessagesViewModel: ObservableObject {
     preferences.save([enabled ? "enabled" : "disabled"], forKey: Self.automaticConnectionKey)
   }
   public func reconnectSavedConnection() async {
-    if originalConnection?.linked != nil {
-      await reconnectLinked()
-    } else if let originalConnection {
+    if let originalConnection {
       await connect(
         address: originalConnection.address, credential: originalConnection.credential,
         instance: originalConnection.instance)
@@ -1199,7 +1197,9 @@ public final class MessagesViewModel: ObservableObject {
   /// whether it removed the record or not.
   public func forget(_ way: WayIn, removing remove: () async -> Void) async {
     leaving.append(way)
-    defer { leaving.removeAll { $0.names(way) } }
+    defer {
+      if let index = leaving.firstIndex(where: { $0.names(way) }) { leaving.remove(at: index) }
+    }
     await leave(way)
     await remove()
   }
@@ -1219,8 +1219,9 @@ public final class MessagesViewModel: ObservableObject {
   /// A way already taken is kept, connected or recovering; a newer move ends
   /// an older one at its next step, and dropping a paired Mac or an
   /// organization is not the person turning automatic connection off. Only
-  /// a sign-in or a pairing the person just made (`explicit`) connects while
-  /// they have turned automatic connection off.
+  /// a way the person just asked for (`explicit`: the sign-in or pairing they
+  /// just made, or Connect) connects while automatic connection is off, and
+  /// asking again reconnects a way already taken.
   func enter(
     _ way: WayIn, address: String, instance: String,
     hosted: (any HostedProductOpening)?, linked: (any LinkedProductOpening)?,
@@ -1233,7 +1234,7 @@ public final class MessagesViewModel: ObservableObject {
     }
     guard explicit || automaticConnectionEnabled || way == .saved else { return }
     guard !leaving.contains(where: { $0.names(way) }) else { return }
-    guard way != route else { return }
+    guard way != route || (explicit && !connected) else { return }
     route = way
     await drop()
     guard route == way else { return }
@@ -1246,6 +1247,7 @@ public final class MessagesViewModel: ObservableObject {
       await connectLinked(desktop, instance: instance, products: linked)
     case .saved:
       guard !connected else { return }
+      if explicit { return await reconnectSavedConnection() }
       await connect(
         address: address, credential: "", instance: instance,
         restoringSavedProfile: true, automatically: true)
