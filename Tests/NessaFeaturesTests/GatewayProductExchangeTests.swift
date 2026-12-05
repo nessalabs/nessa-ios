@@ -113,7 +113,7 @@ private actor ProductExchangeFixture: GatewayProductExchange {
 
 private func productReady() -> Data {
   Data(
-    #"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","expiresAt":null,"grants":[],"methods":["conversation.list","conversation.subscribeList","conversation.subscribe","conversation.unsubscribe"]}"#
+    #"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","buildVersion":"0.0.0","expiresAt":null,"grants":[],"methods":["conversation.list","conversation.subscribeList","conversation.subscribe","conversation.unsubscribe"]}"#
       .utf8)
 }
 private func registered(_ id: String) -> Data {
@@ -339,6 +339,7 @@ private func channelPage(
     "{\"channelId\":\"\($0)\",\"name\":\"\($0)\",\"folder\":\"/tmp/\($0)\","
       + "\"agent\":null,\"model\":null,\"approvalMode\":\"ask\",\"notes\":\"\",\"createdAtMs\":1,"
       + "\"folderMade\":false,\"coordinatorConversationId\":null,\"coordinatorOn\":true,"
+      + "\"owner\":{\"kind\":\"person\",\"id\":\"owner\"},"
       + "\"place\":{\"version\":0,\"homeBox\":\(box),\"twins\":\(twins)},\"twinOf\":\(root)}"
   }.joined(separator: ",")
   let next = cursor.map { ",\"cursor\":\"\($0)\"" } ?? ""

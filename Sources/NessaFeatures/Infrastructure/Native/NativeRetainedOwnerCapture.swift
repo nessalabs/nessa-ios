@@ -106,6 +106,9 @@ extension NativeRetainedCapture {
     case .gatewayOverloaded: return .gatewayOverloaded
     case .serverShutdown: return .serverShutdown
     case .transportInterrupted: return .transportInterrupted
+    case .guestAway: return .guestAway
+    case .guestRetry: return .guestRetry
+    case .guestEnded: return .guestEnded
     }
   }
 

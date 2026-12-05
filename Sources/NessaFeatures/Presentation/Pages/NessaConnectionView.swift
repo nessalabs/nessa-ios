@@ -8,10 +8,19 @@ struct NessaConnectionView: View {
   @Binding var address: String
   let instance: String
   @ObservedObject var desktop: DesktopLinkViewModel
+  @ObservedObject var organization: OrganizationSignInViewModel
   /// Open pairing with a Mac by its code.
   let onPair: () -> Void
+  /// Open signing in to an organization.
+  let onSignIn: () -> Void
   /// Open the chats the linked Mac shares.
   let onShowChats: () -> Void
+  /// Move the session to the way in the phone now keeps, after a record went.
+  let onRouteChanged: () -> Void
+  /// Connect the way in the phone keeps, as the person asked.
+  let onConnect: () -> Void
+  /// The phone has read what it keeps, so Connect knows which way to take.
+  let canConnect: Bool
   @State private var draftAddress = ""
   @State private var credential = ""
   var body: some View {
@@ -25,12 +34,12 @@ struct NessaConnectionView: View {
               .background(MessagesStyle.control, in: Capsule())
           }
           .font(MessagesStyle.title).buttonStyle(.nessaPress)
-        } else if store.hasSavedConnection {
+        } else if store.reconnectTarget != nil {
           statusCard(connected: false)
-          Button { Task { await store.reconnectSavedConnection() } } label: {
+          Button(action: onConnect) {
             Text(store.busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity)
           }
-          .buttonStyle(.nessaPrimary).disabled(store.busy || store.phoneSetupBusy)
+          .buttonStyle(.nessaPrimary).disabled(store.busy || store.phoneSetupBusy || !canConnect)
           errorText
         } else {
           VStack(spacing: 0) {
@@ -56,6 +65,7 @@ struct NessaConnectionView: View {
           errorText
         }
         if desktop.available { desktopCard }
+        if organization.available { organizationCard }
       }
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.top, NessaSpacing.xs)
@@ -73,7 +83,7 @@ struct NessaConnectionView: View {
 
   private var endpoint: String {
     if store.connected { return store.currentGatewayAddress ?? address }
-    return store.savedReconnectGatewayAddress ?? "Saved gateway unavailable"
+    return store.reconnectAddress ?? "Saved gateway unavailable"
   }
 
   /// The status and the gateway as two rows of one card, their labels on one leading edge.
@@ -101,6 +111,42 @@ struct NessaConnectionView: View {
     .font(MessagesStyle.body).nessaCard()
   }
 
+  /// The organization this phone signed in to, or the way to sign in to one.
+  @ViewBuilder private var organizationCard: some View {
+    if let signedIn = organization.organization {
+      VStack(spacing: 0) {
+        HStack(spacing: NessaSpacing.xs) {
+          Text("Organization").foregroundStyle(MessagesStyle.secondary)
+          Spacer(minLength: NessaSpacing.md)
+          Text(signedIn.name).lineLimit(1).truncationMode(.middle)
+        }
+        .modifier(ConnectionRow())
+        .accessibilityElement(children: .combine)
+        divider
+        Button {
+          Task {
+            // The session lets go of the organization first, then its sign-in is forgotten.
+            await store.forget(.organization(signedIn)) { await organization.signOut() }
+            onRouteChanged()
+          }
+        } label: {
+          Text("Sign out").foregroundStyle(MessagesStyle.danger)
+            .modifier(ConnectionRow())
+        }
+        .buttonStyle(.nessaPress).disabled(store.forgetting)
+      }
+      .font(MessagesStyle.body).nessaCard()
+    } else {
+      Button(action: onSignIn) {
+        Label("Sign in to your organization", systemImage: "building.2")
+          .foregroundStyle(MessagesStyle.foreground)
+          .frame(maxWidth: .infinity, minHeight: MessagesStyle.controlHeight)
+          .background(MessagesStyle.control, in: Capsule())
+      }
+      .font(MessagesStyle.title).buttonStyle(.nessaPress)
+    }
+  }
+
   /// The Mac this phone paired with by its code, or the way to pair one.
   @ViewBuilder private var desktopCard: some View {
     if let linked = desktop.linked {
@@ -126,14 +172,14 @@ struct NessaConnectionView: View {
         Button {
           Task {
             // The session lets go of the Mac first, then the Mac is forgotten.
-            await store.forgetLinked()
-            await desktop.unlink()
+            await store.forget(.desktop(linked)) { await desktop.unlink() }
+            onRouteChanged()
           }
         } label: {
           Text("Forget this Mac").foregroundStyle(MessagesStyle.danger)
             .modifier(ConnectionRow())
         }
-        .buttonStyle(.nessaPress)
+        .buttonStyle(.nessaPress).disabled(store.forgetting)
       }
       .font(MessagesStyle.body).nessaCard()
     } else {

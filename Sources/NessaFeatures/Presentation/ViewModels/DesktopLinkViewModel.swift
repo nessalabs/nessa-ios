@@ -107,7 +107,7 @@ import Foundation
       chatsError = nil
       phase = .idle
     } catch {
-      linked = try? await linking.linked()
+      do { linked = try await linking.linked() } catch {}
       chatsError = Self.sentence(.storage)
     }
   }

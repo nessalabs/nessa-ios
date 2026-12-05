@@ -16,6 +16,10 @@ import Foundation
   public let desktopLinking: DesktopLinking?
   /// The paired desktop's product session over its native link.
   let linkedProducts: (any LinkedProductOpening)?
+  /// Signing in to an organization's hosted gateway; live builds only.
+  public let organizationSignIn: OrganizationSignIn?
+  /// The organization's product session over its hosted gateway.
+  let hostedProducts: (any HostedProductOpening)?
   private let snapshots: PhoneSnapshotSession
   private let recovery: ConnectionRecovery
   private let speechFactory: @MainActor () -> any SpeechTranscribing
@@ -107,6 +111,17 @@ import Foundation
       desktopLinking = nil
       linkedProducts = nil
     }
+    if mode == .live {
+      let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Nessa/Organization", isDirectory: true)
+      let native = NativeHostedOrganizations()
+      organizationSignIn = OrganizationSignIn(
+        store: HostedOrganizationFileStore(root: root), signing: native)
+      hostedProducts = native
+    } else {
+      organizationSignIn = nil
+      hostedProducts = nil
+    }
     self.launchConnection = launchConnection
     self.speechFactory =
       speechFactory ?? {
@@ -158,6 +173,9 @@ import Foundation
   }
   public func makeDesktopLinkViewModel() -> DesktopLinkViewModel {
     DesktopLinkViewModel(linking: desktopLinking)
+  }
+  public func makeOrganizationSignInViewModel() -> OrganizationSignInViewModel {
+    OrganizationSignInViewModel(signIn: organizationSignIn)
   }
   public func makeDictationViewModel() -> DictationViewModel {
     DictationViewModel(transcriber: speechFactory())

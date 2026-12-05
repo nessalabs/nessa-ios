@@ -6,10 +6,16 @@ import SwiftUI
 public struct NessaMessagesView: View {
   @StateObject private var store: MessagesViewModel
   @StateObject private var linkStore: DesktopLinkViewModel
+  @StateObject private var organizationStore: OrganizationSignInViewModel
   private let dependencies: NessaDependencies
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
+  @State private var signingIn = false
+  /// Launch has read the organization and the paired Mac, so a way in can be chosen.
+  @State private var loaded = false
+  /// This run connects where launch was told to, and Connect goes back there.
+  @State private var fixed = false
   /// The sidebar under the home screen is uncovered.
   @State private var sidebar = false
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
@@ -41,6 +47,8 @@ public struct NessaMessagesView: View {
     self.dependencies = dependencies
     _store = StateObject(wrappedValue: dependencies.makeMessagesViewModel())
     _linkStore = StateObject(wrappedValue: dependencies.makeDesktopLinkViewModel())
+    _organizationStore = StateObject(
+      wrappedValue: dependencies.makeOrganizationSignInViewModel())
     _homeDictation = StateObject(wrappedValue: dependencies.makeDictationViewModel())
   }
   public var body: some View {
@@ -62,36 +70,37 @@ public struct NessaMessagesView: View {
     // back into view, and connecting again would drop the live connection mid-transition.
     .task {
       if dependencies.mode == .development {
+        fixed = true
         await store.connect(
           address: "mock://development", credential: "", instance: "development",
           automatically: true)
         return
       }
       if instance.isEmpty { instance = UUID().uuidString.lowercased() }
+      // A fixed launch connection is the way in for this run; nothing moves it.
       if let connection = dependencies.launchConnection {
+        fixed = true
         await store.connect(
           address: connection.address, credential: connection.credential, instance: instance,
           automatically: true)
         if store.connected { address = connection.address }
         return
       }
-      // A paired Mac is the way in; the change below connects to it.
+      // Both are read, so each card shows what the phone keeps; `WayIn`
+      // decides which one the session takes.
+      await organizationStore.load()
       await linkStore.load()
-      if linkStore.linked != nil, dependencies.linkedProducts != nil { return }
-      await store.connect(
-        address: address, credential: "", instance: instance,
-        restoringSavedProfile: true, automatically: true)
+      loaded = true
+      enter()
     }
-    // The paired Mac, once read at launch or newly paired, carries the whole
-    // session over its native link.
-    .onChange(of: linkStore.linked?.id) { _, id in
-      guard let id, id != store.linkedDesktopID, let desktop = linkStore.linked,
-        let products = dependencies.linkedProducts
-      else { return }
-      Task {
-        await store.forgetLinked()
-        await store.connectLinked(desktop, instance: instance, products: products)
-      }
+    // A record read, made or removed moves the session to the way in the
+    // phone now keeps; one made in the open pairing or sign-in sheet is the
+    // person asking for it.
+    .onChange(of: linkStore.linked) { _, linked in
+      enter(made: pairing ? linked.map(WayIn.desktop) : nil)
+    }
+    .onChange(of: organizationStore.organization) { _, organization in
+      enter(made: signingIn ? organization.map(WayIn.organization) : nil)
     }
     .task(id: store.connectionRevision) {
       if store.connected { await store.watchInbox() }
@@ -120,9 +129,11 @@ public struct NessaMessagesView: View {
   private var stack: some View {
     NavigationStack(path: $path) {
       NessaHomeView(
-        store: store, desktop: linkStore, dictation: homeDictation, outgoing: outgoing,
+        store: store, desktop: linkStore, organization: organizationStore,
+        dictation: homeDictation, outgoing: outgoing,
         onMenu: openSidebar,
         onPair: pair,
+        onSignIn: signIn,
         onCompose: compose,
         onStart: { start($0, channel: nil) }
       )
@@ -153,7 +164,8 @@ public struct NessaMessagesView: View {
         case .connection:
           NessaConnectionView(
             store: store, address: $address, instance: instance, desktop: linkStore,
-            onPair: pair, onShowChats: { path.append(.linkedChats) })
+            organization: organizationStore, onPair: pair, onSignIn: signIn,
+            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() }, onConnect: connect, canConnect: loaded || fixed)
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):
@@ -162,6 +174,10 @@ public struct NessaMessagesView: View {
       }
       .sheet(isPresented: $pairing) {
         PairWithDesktopView(store: linkStore)
+          .presentationBackground(MessagesStyle.background)
+      }
+      .sheet(isPresented: $signingIn) {
+        OrganizationSignInView(store: organizationStore)
           .presentationBackground(MessagesStyle.background)
       }
       .alert(
@@ -173,6 +189,31 @@ public struct NessaMessagesView: View {
         Text(store.error ?? "")
       }
     }
+  }
+
+  /// Moves the session to the way in the phone keeps, once launch has read
+  /// both records; the store decides whether that is a move at all.
+  private func enter(made: WayIn? = nil, asked: Bool = false) {
+    guard loaded else { return }
+    let hosted = dependencies.hostedProducts
+    let linked = dependencies.linkedProducts
+    let way = WayIn.of(
+      organization: hosted == nil ? nil : organizationStore.organization,
+      desktop: linked == nil ? nil : linkStore.linked)
+    Task {
+      await store.enter(
+        way, address: address, instance: instance, hosted: hosted, linked: linked,
+        explicit: asked || made?.names(way) == true)
+    }
+  }
+
+  private func connect() {
+    if fixed { Task { await store.reconnectSavedConnection() } } else { enter(asked: true) }
+  }
+
+  private func signIn() {
+    organizationStore.reset()
+    signingIn = true
   }
 
   private func pair() {

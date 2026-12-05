@@ -173,9 +173,10 @@ public final class MessagesViewModel: ObservableObject {
     let address: String
     let credential: String
     let instance: String
-    /// The paired Mac this profile reaches over its native link, with no
-    /// credential of its own; `nil` for a gateway address.
-    var linked: UUID? = nil
+    /// The paired Mac or the organization this profile reaches through a
+    /// product exchange, with no credential of its own; `nil` for a gateway
+    /// address.
+    var linked: LinkedRoute? = nil
     static func == (lhs: Self, rhs: Self) -> Bool {
       lhs.address.utf8.elementsEqual(rhs.address.utf8)
         && lhs.credential.utf8.elementsEqual(rhs.credential.utf8)
@@ -183,13 +184,56 @@ public final class MessagesViewModel: ObservableObject {
         && lhs.linked == rhs.linked
     }
   }
+  /// What a profile's product session opens through instead of a gateway
+  /// address: a paired Mac's native link, or an organization's hosted gateway.
+  enum LinkedRoute: Equatable, Sendable {
+    case desktop(UUID)
+    case organization(String)
+  }
   private var profile: Profile?
   /// The paired Mac the product session goes to, and how to open it; set by
   /// `connectLinked` and read again by every reconnect.
   private var linkedDesktop: LinkedDesktop?
   private var linkedProducts: (any LinkedProductOpening)?
+  /// The organization the product session goes to, and how to open it; set
+  /// by `connectHosted` and read again by every reconnect.
+  private var hostedOrganization: HostedOrganization?
+  private var hostedProducts: (any HostedProductOpening)?
+  /// The route the session is on or moving to, and the routes being
+  /// forgotten; only `RouteMachine.reduce` changes it.
+  @Published private(set) var routeState = RouteState()
+  var takenWay: WayIn? { routeState.taken }
+  /// A sign-out or a Mac being forgotten is under way.
+  public var forgetting: Bool { !routeState.leaving.isEmpty }
+  /// The way in the phone keeps, as the view last offered it, and how to open it.
+  private struct Offer {
+    let way: WayIn
+    let address: String
+    let instance: String
+    let hosted: (any HostedProductOpening)?
+    let linked: (any LinkedProductOpening)?
+    let explicit: Bool
+  }
+  private var offer: Offer?
+  @Published public private(set) var offeredWay: WayIn?
+  /// The route events, run one after another.
+  private var routeOps: Task<Void, Never>?
+  /// The connect the last route event started, and its route.
+  private var connecting: Task<Void, Never>?
+  private var connectingWay: WayIn?
+  /// Which connect `connectingWay` belongs to, so an older one ending never
+  /// clears the mark of a newer connect to the same route.
+  private var connectAttempt = 0
   /// The paired Mac this connection reaches, if it is a linked one.
-  public var linkedDesktopID: UUID? { profile?.linked }
+  public var linkedDesktopID: UUID? {
+    if case .desktop(let id) = profile?.linked { return id }
+    return nil
+  }
+  /// The organization this connection reaches, if it is a hosted one.
+  public var hostedOrigin: String? {
+    if case .organization(let origin) = profile?.linked { return origin }
+    return nil
+  }
   private let phoneSync: (any PhoneSyncRunning)?
   private let phoneChat: PhoneProductChat?
   private let conversationSharing: PhoneConversationSharing?
@@ -1135,21 +1179,159 @@ public final class MessagesViewModel: ObservableObject {
     linkedDesktop = desktop
     linkedProducts = products
     await connect(
-      Profile(address: desktop.address, credential: "", instance: instance, linked: desktop.id),
+      Profile(
+        address: desktop.address, credential: "", instance: instance,
+        linked: .desktop(desktop.id)),
       restoringSavedProfile: false, automatically: false)
   }
-  /// Try the paired Mac again after its connection failed.
-  public func reconnectLinked() async {
-    guard let desktop = linkedDesktop, let products = linkedProducts, !connected else { return }
-    await connectLinked(desktop, instance: profile?.instance ?? "", products: products)
+  /// Connect to the organization's hosted gateway with this phone's sign-in
+  /// there: the whole product session, as the signed-in person.
+  func connectHosted(
+    _ organization: HostedOrganization, instance: String, products: any HostedProductOpening
+  ) async {
+    hostedOrganization = organization
+    hostedProducts = products
+    await connect(
+      Profile(
+        address: organization.origin, credential: "", instance: instance,
+        linked: .organization(organization.origin)),
+      restoringSavedProfile: false, automatically: false)
   }
-  /// Close the linked connection and wait until its native session let go of
-  /// the Mac's directory, so that directory can be removed.
-  public func forgetLinked() async {
-    guard profile?.linked != nil else { return }
-    await manualDisconnect()
+  /// Try the paired Mac or the organization again after its connection
+  /// failed, or after Disconnect: the person asking for the way in.
+  public func reconnectLinked() async {
+    guard !connected else { return }
+    // Only a Mac or an organization is retried here: the saved gateway comes
+    // back through Connect, so pulling to refresh never undoes Disconnect.
+    if let offer, offer.way != .saved {
+      return await enter(
+        offer.way, address: offer.address, instance: offer.instance, hosted: offer.hosted,
+        linked: offer.linked, explicit: true)
+    }
+    switch profile?.linked {
+    case .organization:
+      guard let organization = hostedOrganization, let products = hostedProducts else { return }
+      await connectHosted(organization, instance: profile?.instance ?? "", products: products)
+    default:
+      guard let desktop = linkedDesktop, let products = linkedProducts else { return }
+      await connectLinked(desktop, instance: profile?.instance ?? "", products: products)
+    }
+  }
+  /// Forgets a route: the session lets go of it, `remove` deletes its
+  /// record, and no `enter` takes that route until the removal has settled,
+  /// whether it removed the record or not.
+  public func forget(_ way: WayIn, removing remove: @MainActor () async -> Void) async {
+    await serially { await self.apply(.forgetBegan(way)) }
+    await remove()
+    await serially { await self.apply(.forgetEnded(way)) }
+  }
+  /// Moves the session to `way`, the way in the phone keeps, as
+  /// `RouteMachine` decides: a way already taken is kept, a way being
+  /// forgotten is not taken, and with automatic connection off only the
+  /// person asking (`explicit`) connects a Mac or an organization.
+  func enter(
+    _ way: WayIn, address: String, instance: String,
+    hosted: (any HostedProductOpening)?, linked: (any LinkedProductOpening)?,
+    explicit: Bool = false
+  ) async {
+    switch way {
+    case .organization: guard hosted != nil else { return }
+    case .desktop: guard linked != nil else { return }
+    case .saved: break
+    }
+    let offer = Offer(
+      way: way, address: address, instance: instance, hosted: hosted, linked: linked,
+      explicit: explicit)
+    self.offer = offer
+    offeredWay = way
+    await serially {
+      let live = self.connected || self.connectingWay == way
+      await self.apply(
+        .enter(way, explicit: explicit, automatic: self.automaticConnectionEnabled, live: live),
+        offer: offer)
+    }
+  }
+  /// What Connect reaches: the paired Mac or the organization the phone keeps
+  /// as its way in, else the saved gateway.
+  public var reconnectTarget: String? {
+    switch offeredWay {
+    case .organization(let organization): return organization.name
+    case .desktop(let desktop): return desktop.name
+    case .saved, nil: return savedReconnectGatewayAddress
+    }
+  }
+  /// The address Connect dials: the organization's origin, the Mac's
+  /// address, or the saved gateway's.
+  public var reconnectAddress: String? {
+    switch offeredWay {
+    case .organization(let organization): return organization.origin
+    case .desktop(let desktop): return desktop.address
+    case .saved, nil: return savedReconnectGatewayAddress
+    }
+  }
+  /// Waits until every route event so far, and the connect it started, has run.
+  func settled() async {
+    await routeOps?.value
+    await connecting?.value
+  }
+  private func serially(_ operation: @escaping @MainActor () async -> Void) async {
+    let previous = routeOps
+    let next = Task { @MainActor in
+      await previous?.value
+      await operation()
+    }
+    routeOps = next
+    await next.value
+  }
+  private func apply(_ event: RouteEvent, offer: Offer? = nil) async {
+    var state = routeState
+    let effects = RouteMachine.reduce(&state, event)
+    routeState = state
+    if let way = effects.dropOnly, holds(way) { await dropNow() }
+    if effects.dropAll { await dropNow() }
+    guard let way = effects.connect, let offer, offer.way == way else { return }
+    connectAttempt += 1
+    let attempt = connectAttempt
+    connectingWay = way
+    connecting = Task { @MainActor in
+      defer { if self.connectAttempt == attempt { self.connectingWay = nil } }
+      guard self.routeState.taken == way else { return }
+      switch way {
+      case .organization(let organization):
+        guard let hosted = offer.hosted else { return }
+        await self.connectHosted(organization, instance: offer.instance, products: hosted)
+      case .desktop(let desktop):
+        guard let linked = offer.linked else { return }
+        await self.connectLinked(desktop, instance: offer.instance, products: linked)
+      case .saved:
+        guard !self.connected else { return }
+        if offer.explicit { return await self.reconnectSavedConnection() }
+        await self.connect(
+          address: offer.address, credential: "", instance: offer.instance,
+          restoringSavedProfile: true, automatically: true)
+      }
+    }
+  }
+  private func holds(_ way: WayIn) -> Bool {
+    switch way {
+    case .organization(let organization):
+      return hostedOrganization == organization || hostedOrigin == organization.origin
+    case .desktop(let desktop):
+      return linkedDesktop?.id == desktop.id || linkedDesktopID == desktop.id
+    case .saved:
+      return false
+    }
+  }
+  private func dropNow() async {
+    if originalConnection?.linked != nil { originalConnection = nil }
+    let onLinked = profile?.linked != nil
+    guard onLinked || linkedDesktop != nil || hostedOrganization != nil else { return }
+    if onLinked { profile = nil }
     linkedDesktop = nil
     linkedProducts = nil
+    hostedOrganization = nil
+    hostedProducts = nil
+    if onLinked { await retireConnection(background: false) }
     try? await service.drainLinked()
   }
   public func connect(
@@ -1517,10 +1699,16 @@ public final class MessagesViewModel: ObservableObject {
     guard generation == expected, foreground, !Task.isCancelled else { throw CancellationError() }
     var receipt: GatewayConnectionLease?
     do {
-      if let linked = profile.linked {
+      if case .desktop(let linked) = profile.linked {
         guard let desktop = linkedDesktop, desktop.id == linked, let products = linkedProducts
         else { throw NessaGatewayError.disconnected }
         let exchange = try await products.open(desktop, instance: profile.instance)
+        receipt = try await service.connectLinked(exchange, scope: cacheScope(profile))
+      } else if case .organization(let origin) = profile.linked {
+        guard let organization = hostedOrganization, organization.origin == origin,
+          let products = hostedProducts
+        else { throw NessaGatewayError.disconnected }
+        let exchange = try await products.open(organization, instance: profile.instance)
         receipt = try await service.connectLinked(exchange, scope: cacheScope(profile))
       } else {
         receipt = try await service.connect(
@@ -2126,8 +2314,12 @@ public final class MessagesViewModel: ObservableObject {
   private func cacheScope(_ profile: Profile) -> PhoneCacheScope {
     PhoneCacheScope(
       address: profile.address,
-      credential: profile.linked.map { "linked-desktop:" + $0.uuidString.lowercased() }
-        ?? profile.credential,
+      credential: profile.linked.map { route in
+        switch route {
+        case .desktop(let id): "linked-desktop:" + id.uuidString.lowercased()
+        case .organization(let origin): "hosted-organization:" + origin
+        }
+      } ?? profile.credential,
       instance: profile.instance)
   }
 
