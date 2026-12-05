@@ -3,8 +3,8 @@ import Testing
 
 @testable import NessaFeatures
 
-/// Every sequence of up to five route events, run against a session that
-/// does what the effects say, keeps the route's promises.
+/// Every route a session can reach, run against a session that does what
+/// the effects say, keeps the route's promises.
 @Suite struct RouteMachineTests {
   private static let organization = WayIn.organization(
     HostedOrganization(origin: "https://nessa.example.com"))
@@ -54,76 +54,92 @@ import Testing
     var began: [WayIn] = []
   }
 
-  private static func run(_ sequence: [Step]) -> String? {
+  /// The route state and the session it drives: what one step starts from.
+  private struct World {
     var state = RouteState()
     var session = Session()
-    for (index, step) in sequence.enumerated() {
-      let event: RouteEvent
-      switch step {
-      case .lost:
-        session.on = nil
-        continue
-      case .enter(let way, let explicit, let automatic):
-        event = .enter(
-          way, explicit: explicit, automatic: automatic, live: session.on == state.taken)
-      case .forgetBegan(let way):
-        guard !session.began.contains(where: { $0.names(way) }) else { continue }
-        session.began.append(way)
-        event = .forgetBegan(way)
-      case .forgetEnded(let way):
-        guard let at = session.began.firstIndex(where: { $0.names(way) }) else { continue }
-        session.began.remove(at: at)
-        event = .forgetEnded(way)
+    /// Two worlds with the same key behave the same from here on.
+    var key: String { "\(state) \(String(describing: session.on)) \(session.began)" }
+  }
+
+  /// Takes one step from `world`, or says which promise it broke.
+  private static func advance(_ world: inout World, _ step: Step) -> String? {
+    var state = world.state
+    var session = world.session
+    defer { world = World(state: state, session: session) }
+    let event: RouteEvent
+    switch step {
+    case .lost:
+      session.on = nil
+      return nil
+    case .enter(let way, let explicit, let automatic):
+      event = .enter(
+        way, explicit: explicit, automatic: automatic, live: session.on == state.taken)
+    case .forgetBegan(let way):
+      guard !session.began.contains(where: { $0.names(way) }) else { return nil }
+      session.began.append(way)
+      event = .forgetBegan(way)
+    case .forgetEnded(let way):
+      guard let at = session.began.firstIndex(where: { $0.names(way) }) else { return nil }
+      session.began.remove(at: at)
+      event = .forgetEnded(way)
+    }
+    let before = state
+    let effects = RouteMachine.reduce(&state, event)
+    if let way = effects.dropOnly, session.on?.names(way) == true { session.on = nil }
+    if effects.dropAll, session.on != .saved { session.on = nil }
+    if let way = effects.connect {
+      if let on = session.on, on != .saved, on != way {
+        return "connected \(way) while still holding \(on)"
       }
-      let before = state
-      let effects = RouteMachine.reduce(&state, event)
-      if let way = effects.dropOnly, session.on?.names(way) == true { session.on = nil }
-      if effects.dropAll, session.on != .saved { session.on = nil }
-      if let way = effects.connect {
-        if let on = session.on, on != .saved, on != way {
-          return "step \(index): connected \(way) while still holding \(on)"
-        }
-        if state.leaving.contains(where: { $0.names(way) }) {
-          return "step \(index): connected \(way) while it is being forgotten"
-        }
-        session.on = way
+      if state.leaving.contains(where: { $0.names(way) }) {
+        return "connected \(way) while it is being forgotten"
       }
-      if let on = session.on, state.leaving.contains(where: { $0.names(on) }) {
-        return "step \(index): the session is on \(on) while it is being forgotten"
+      session.on = way
+    }
+    if let on = session.on, state.leaving.contains(where: { $0.names(on) }) {
+      return "the session is on \(on) while it is being forgotten"
+    }
+    if case .enter(let way, let explicit, let automatic, _) = event {
+      let forgotten = before.leaving.contains(where: { $0.names(way) })
+      if effects.connect != nil, way != .saved, !explicit, !automatic {
+        return "\(way) connected after Disconnect without the person asking"
       }
-      if case .enter(let way, let explicit, let automatic, _) = event {
-        let forgotten = before.leaving.contains(where: { $0.names(way) })
-        if effects.connect != nil, way != .saved, !explicit, !automatic {
-          return "step \(index): \(way) connected after Disconnect without the person asking"
-        }
-        if explicit, !forgotten, session.on != way {
-          return "step \(index): the person asked for \(way) and the session is not on it"
-        }
-        if forgotten, state.taken == way {
-          return "step \(index): \(way) taken while it is being forgotten"
-        }
+      if explicit, !forgotten, session.on != way {
+        return "the person asked for \(way) and the session is not on it"
       }
-      if state.leaving.count != session.began.count {
-        return "step \(index): leaving \(state.leaving) does not match \(session.began)"
+      if forgotten, state.taken == way {
+        return "\(way) taken while it is being forgotten"
       }
+    }
+    if state.leaving.count != session.began.count {
+      return "leaving \(state.leaving) does not match \(session.began)"
     }
     return nil
   }
 
-  @Test func everySequenceOfUpToFiveEventsKeepsTheRoutesPromises() {
-    var sequences: [[Step]] = [[]]
-    var checked = 0
-    for _ in 0..<5 {
-      sequences = sequences.flatMap { prefix in Self.steps.map { prefix + [$0] } }
-      for sequence in sequences {
-        checked += 1
-        if let broken = Self.run(sequence) {
-          Issue.record("\(broken)\n\(sequence.map(\.description).joined(separator: "\n"))")
-          return
+  /// Walks every world reachable from the start, by any sequence of steps of
+  /// any length, and takes every step from each: a broken promise anywhere
+  /// is found, with the shortest sequence that reaches it.
+  @Test func everyReachableRouteKeepsTheRoutesPromises() {
+    var seen: Set<String> = [World().key]
+    var frontier: [(world: World, path: [Step])] = [(World(), [])]
+    while !frontier.isEmpty {
+      var next: [(world: World, path: [Step])] = []
+      for (world, path) in frontier {
+        for step in Self.steps {
+          var after = world
+          if let broken = Self.advance(&after, step) {
+            let trace = (path + [step]).map(\.description).joined(separator: "\n")
+            Issue.record("\(broken)\n\(trace)")
+            return
+          }
+          if seen.insert(after.key).inserted { next.append((after, path + [step])) }
         }
       }
+      frontier = next
     }
-    #expect(checked > 100_000)
+    #expect(seen.count > 20)
   }
 
   @Test func aForgottenWayIsTakenAgainOnceItsRemovalSettles() {
