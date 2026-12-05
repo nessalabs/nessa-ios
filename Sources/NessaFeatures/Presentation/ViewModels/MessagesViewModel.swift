@@ -1195,7 +1195,7 @@ public final class MessagesViewModel: ObservableObject {
   /// Forgets a route: the session leaves it, `remove` deletes its record,
   /// and no `enter` takes that route again until the removal has settled,
   /// whether it removed the record or not.
-  public func forget(_ way: WayIn, removing remove: () async -> Void) async {
+  public func forget(_ way: WayIn, removing remove: @MainActor () async -> Void) async {
     leaving.append(way)
     defer {
       if let index = leaving.firstIndex(where: { $0.names(way) }) { leaving.remove(at: index) }

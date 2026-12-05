@@ -68,17 +68,14 @@ public struct NessaMessagesView: View {
     // back into view, and connecting again would drop the live connection mid-transition.
     .task {
       if dependencies.mode == .development {
-        loaded = true
         await store.connect(
           address: "mock://development", credential: "", instance: "development",
           automatically: true)
         return
       }
       if instance.isEmpty { instance = UUID().uuidString.lowercased() }
+      // A fixed launch connection is the way in for this run; nothing moves it.
       if let connection = dependencies.launchConnection {
-        await organizationStore.load()
-        await linkStore.load()
-        loaded = true
         await store.connect(
           address: connection.address, credential: connection.credential, instance: instance,
           automatically: true)
@@ -159,7 +156,7 @@ public struct NessaMessagesView: View {
           NessaConnectionView(
             store: store, address: $address, instance: instance, desktop: linkStore,
             organization: organizationStore, onPair: pair, onSignIn: signIn,
-            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() }, onConnect: { enter(asked: true) })
+            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() }, onConnect: { enter(asked: true) }, canConnect: loaded)
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):

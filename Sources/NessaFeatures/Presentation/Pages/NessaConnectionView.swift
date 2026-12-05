@@ -19,6 +19,8 @@ struct NessaConnectionView: View {
   let onRouteChanged: () -> Void
   /// Connect the way in the phone keeps, as the person asked.
   let onConnect: () -> Void
+  /// The phone has read what it keeps, so Connect knows which way to take.
+  let canConnect: Bool
   /// A sign-out or a Mac being forgotten, which the other card's button waits out.
   @State private var forgetting = false
   @State private var draftAddress = ""
@@ -39,7 +41,7 @@ struct NessaConnectionView: View {
           Button(action: onConnect) {
             Text(store.busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity)
           }
-          .buttonStyle(.nessaPrimary).disabled(store.busy || store.phoneSetupBusy)
+          .buttonStyle(.nessaPrimary).disabled(store.busy || store.phoneSetupBusy || !canConnect)
           errorText
         } else {
           VStack(spacing: 0) {
