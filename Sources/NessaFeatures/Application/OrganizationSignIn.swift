@@ -18,7 +18,7 @@ public protocol HostedSigningIn: Sendable {
 
 /// Opens a product session to a hosted gateway with its kept sign-in. The
 /// exchange keeps the session fresh until it closes.
-public protocol HostedProductOpening: Sendable {
+protocol HostedProductOpening: Sendable {
   func open(_ organization: HostedOrganization, instance: String) async throws
     -> any GatewayProductExchange
 }

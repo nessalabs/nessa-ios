@@ -26,7 +26,7 @@ public struct NativeHostedOrganizations: HostedSigningIn, HostedProductOpening {
       try NativeHostedGateway(typed: origin, keychain: KeychainHostedTokens()).signOut()
     }
   }
-  public func open(_ organization: HostedOrganization, instance: String) async throws
+  func open(_ organization: HostedOrganization, instance: String) async throws
     -> any GatewayProductExchange
   {
     let gateway = try await Self.blocking {
