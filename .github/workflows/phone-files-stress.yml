@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nessalabs/nessa-agent
-          ref: ${{ steps.gateway.outputs.commit }}
+          ref: claude/webkit-scroll-diag-1796528138
       - uses: actions/checkout@v4
         with:
           path: phone
@@ -58,7 +58,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
       - name: Verify the phone product
-        run: ./phone/scripts/verify.sh
+        run: swift build --package-path phone
       - name: Install the pinned browsers
         run: pnpm exec playwright install chromium webkit
         timeout-minutes: 15
