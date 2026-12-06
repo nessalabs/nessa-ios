@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nessalabs/nessa-agent
-          ref: claude/webkit-scroll-diag-1796528138
+          ref: claude/webkit-scroll-diag-179655594118110
       - uses: actions/checkout@v4
         with:
           path: phone
