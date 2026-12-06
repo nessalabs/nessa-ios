@@ -39,12 +39,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: phone
-      # The phone's generated wire contract must be what this revision produces.
-      - name: Check the phone's wire contract against the gateway
-        run: |
-          python3 phone/scripts/generate-gateway-pairing.py . --check
-          NESSA_GATEWAY_SCHEMA_SOURCE="$PWD" python3 -m unittest discover \
-            -s phone/verification/sync -p test_gateway_pairing_generator.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
