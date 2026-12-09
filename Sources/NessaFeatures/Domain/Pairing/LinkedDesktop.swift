@@ -35,9 +35,14 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   /// the desktop's network, the phone dials this instead; the pinned key
   /// still decides it is the same desktop.
   public let tunnel: String?
+  /// The relay (`host:port`) the desktop last said it serves (`server.reach`),
+  /// or nil when it named none. When `address` does not answer, product
+  /// sessions and reads go through it; the pinned key still decides it is
+  /// the same desktop. The phone dials no relay the desktop did not name.
+  public let relay: String?
   public init(
     id: UUID, name: String, gateway: String, address: String, receiver: String,
-    linkedAtMs: UInt64, tunnel: String? = nil
+    linkedAtMs: UInt64, tunnel: String? = nil, relay: String? = nil
   ) {
     self.id = id
     self.name = name
@@ -46,6 +51,7 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
     self.receiver = receiver
     self.linkedAtMs = linkedAtMs
     self.tunnel = tunnel
+    self.relay = relay
   }
   /// The longest tunnel origin kept, as the gateway bounds it.
   public static let maximumTunnelBytes = 270
@@ -59,11 +65,18 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
     return parts.path.isEmpty && parts.query == nil && parts.fragment == nil
       && parts.user == nil && parts.password == nil
   }
-  /// This desktop, reached through `tunnel` when its address does not answer.
-  public func reaching(_ tunnel: String?) -> LinkedDesktop {
+  /// This desktop, reached through `tunnel` and `relay` when its address does
+  /// not answer.
+  public func reaching(tunnel: String?, relay: String?) -> LinkedDesktop {
     LinkedDesktop(
       id: id, name: name, gateway: gateway, address: address, receiver: receiver,
-      linkedAtMs: linkedAtMs, tunnel: tunnel)
+      linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay)
+  }
+  /// This desktop as a `server.reach` answer leaves it: an answer with no
+  /// tunnel keeps the last one, since the desktop names none while its tunnel
+  /// is starting; the relay is always the one the answer names.
+  public func learning(_ reach: DesktopReach) -> LinkedDesktop {
+    reaching(tunnel: reach.tunnel ?? tunnel, relay: reach.relay)
   }
   /// Where this desktop's native state lives under the trusted root.
   public var nativeDirectoryComponents: [String] {
@@ -71,6 +84,18 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   }
   public static func directoryComponents(for id: UUID) -> [String] {
     ["LinkedDesktops", id.uuidString.lowercased()]
+  }
+}
+
+/// What a desktop's `server.reach` answer says about reaching it away from
+/// its network: its web tunnel, when it named an `https` origin, and the
+/// relay it serves, when it named one.
+public struct DesktopReach: Equatable, Sendable {
+  public let tunnel: String?
+  public let relay: String?
+  public init(tunnel: String?, relay: String?) {
+    self.tunnel = tunnel
+    self.relay = relay
   }
 }
 
@@ -86,8 +111,10 @@ public enum DesktopLinkFailure: Error, Equatable, Sendable {
   case denied
   /// The code was cancelled on the desktop.
   case cancelled
-  /// The desktop could not be reached at the address it announced.
+  /// The desktop could not be reached at its address or through the relay.
   case unreachable
+  /// The relay says the desktop is not connected right now: asleep, quit, or offline.
+  case away
   /// This phone could not keep what pairing needs.
   case storage
   /// Anything else; the detail is for diagnostics, not for the person.

@@ -33,7 +33,7 @@ public struct ConnectionRecovery: Sendable {
       case .session:
         switch DesktopLinking.failure(error) {
         case .denied, .wrongCode, .expired, .cancelled, .storage: return false
-        case .noDesktop, .unreachable, .other: return true
+        case .noDesktop, .away, .unreachable, .other: return true
         }
       // A call the native refused as malformed, or one that was cancelled, goes the same way
       // however often it is tried.

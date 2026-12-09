@@ -11,6 +11,7 @@ indirect enum GatewayWireRule: Sendable {
   case array(minimum: Int, maximum: Int?, item: GatewayWireRule)
   case nullable(GatewayWireRule)
   case boolean
+  case booleanConstant(Bool)
   case any
 
   func validate(_ decoder: Decoder) throws {
@@ -65,6 +66,10 @@ indirect enum GatewayWireRule: Sendable {
       if !(try decoder.singleValueContainer().decodeNil()) { try value.validate(decoder) }
     case .boolean:
       _ = try decoder.singleValueContainer().decode(Bool.self)
+    case .booleanConstant(let expected):
+      guard try decoder.singleValueContainer().decode(Bool.self) == expected else {
+        throw NessaGatewayError.invalidFrame
+      }
     case .any: break
     }
   }

@@ -27,14 +27,14 @@ public actor LinkedDesktopFileStore: LinkedDesktopStoring {
       try files.write(JSONEncoder().encode(Record(desktop: desktop)), key: Self.key)
     }
   }
-  public func remember(tunnel: String, for id: UUID) throws {
+  public func remember(_ reach: DesktopReach, for id: UUID) throws {
     try files.withLock(Self.key) {
       guard let data = try files.read(Self.key),
         let kept = try JSONDecoder().decode(Record.self, from: data).desktop,
-        kept.id == id, kept.tunnel != tunnel
+        kept.id == id, kept.learning(reach) != kept
       else { return }
       try files.write(
-        JSONEncoder().encode(Record(desktop: kept.reaching(tunnel))), key: Self.key)
+        JSONEncoder().encode(Record(desktop: kept.learning(reach))), key: Self.key)
     }
   }
   public func remove(_ id: UUID) throws {

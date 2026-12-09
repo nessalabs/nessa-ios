@@ -7,7 +7,7 @@ private func ready() -> [String: Any] {
   [
     "version": 1, "gatewayId": "gateway", "principalId": "owner", "organizationId": "org",
     "membershipId": "membership", "credentialId": "credential", "audienceId": "audience",
-    "buildVersion": "0.0.0",
+    "buildVersion": "0.0.0", "complete": true,
     "expiresAt": NSNull(), "methods": ["conversation.read", "", "conversation.read"],
     "grants": [["action": "record.read", "resource": ["organizationId": "org", "id": "gateway"]]],
   ]
@@ -65,6 +65,13 @@ private func mostMethods() throws -> Int {
   else { throw NessaGatewayError.invalidFrame }
   return maximum
 }
+/// The most grants a ready frame may carry, read from the same contract.
+private func mostGrants() throws -> Int {
+  guard case .object(let fields, _)? = GatewayWireContract.rules["ProductSessionReady"],
+    case .array(_, let maximum?, _)? = fields["grants"]
+  else { throw NessaGatewayError.invalidFrame }
+  return maximum
+}
 
 @Test func readyRejectsInvalidBoundsAndUsesUnicodeScalars() throws {
   let most = try mostMethods()
@@ -73,7 +80,7 @@ private func mostMethods() throws -> Int {
     ("principalId", String(repeating: "a", count: 257)),
     ("principalId", String(repeating: "e\u{301}", count: 129)),
     ("expiresAt", -1), ("expiresAt", 1.5), ("expiresAt", UInt64(9_007_199_254_740_992)),
-    ("grants", Array(repeating: (ready()["grants"] as! [[String: Any]])[0], count: 17)),
+    ("grants", Array(repeating: (ready()["grants"] as! [[String: Any]])[0], count: try mostGrants() + 1)),
     ("methods", Array(repeating: "", count: most + 1)),
   ] {
     var wire = ready()

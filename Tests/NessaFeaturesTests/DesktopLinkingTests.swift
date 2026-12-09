@@ -95,8 +95,8 @@ private actor Store: LinkedDesktopStoring {
   func load() -> LinkedDesktop? { desktop }
   func save(_ desktop: LinkedDesktop) { self.desktop = desktop }
   func remove(_ id: UUID) { if desktop?.id == id { desktop = nil } }
-  func remember(tunnel: String, for id: UUID) {
-    if let kept = desktop, kept.id == id { desktop = kept.reaching(tunnel) }
+  func remember(_ reach: DesktopReach, for id: UUID) {
+    if let kept = desktop, kept.id == id { desktop = kept.learning(reach) }
   }
 }
 
@@ -104,7 +104,7 @@ private struct BrokenStore: LinkedDesktopStoring {
   func load() throws -> LinkedDesktop? { nil }
   func save(_ desktop: LinkedDesktop) throws { throw DesktopLinkFailure.storage }
   func remove(_ id: UUID) {}
-  func remember(tunnel: String, for id: UUID) throws { throw DesktopLinkFailure.storage }
+  func remember(_ reach: DesktopReach, for id: UUID) throws { throw DesktopLinkFailure.storage }
 }
 
 private actor Locations: LinkedDesktopLocating {
@@ -390,7 +390,11 @@ private func linking(
 
 @MainActor @Test func theViewModelPicksTheOnlyMacAndSaysFailuresPlainly() async throws {
   #expect(DesktopLinkViewModel.sentence(.noDesktop).contains("Native linking"))
+  #expect(DesktopLinkViewModel.sentence(.away).contains("asleep"))
+  #expect(DesktopLinkViewModel.sentence(.unreachable) != DesktopLinkViewModel.sentence(.away))
   #expect(!DesktopLinkViewModel.sentence(.other("wire")).contains("wire"))
+  #expect(DesktopLinking.readFailure(.away) == .away)
+  #expect(DesktopLinking.readFailure(.unreachable) == .unreachable)
 }
 
 /// A product exchange that only records how it was closed.
@@ -447,17 +451,22 @@ private struct Products: LinkedProductOpening {
   }
 }
 
-/// A product exchange whose desktop answers `server.reach` with `tunnel`.
+/// A product exchange whose desktop answers `server.reach` with `tunnel` and `relay`.
 private final class Reaching: GatewayProductExchange, @unchecked Sendable {
   let tunnel: String?
+  let relay: String?
   private let lock = NSLock()
   private var asked: [String] = []
-  init(tunnel: String?) { self.tunnel = tunnel }
+  init(tunnel: String?, relay: String? = nil) {
+    self.tunnel = tunnel
+    self.relay = relay
+  }
   var methods: [String] { lock.withLock { asked } }
   func ready() async throws -> Data { Data("{}".utf8) }
   func request(method: String, parameters: Data) async throws -> Data {
     lock.withLock { asked.append(method) }
-    let payload: [String: Any] = ["tunnel": tunnel ?? NSNull()]
+    var payload: [String: Any] = ["tunnel": tunnel ?? NSNull()]
+    if let relay { payload["relay"] = relay }
     return try JSONSerialization.data(withJSONObject: ["id": "1", "ok": true, "payload": payload])
   }
   func events() async throws -> [Data] { [] }
@@ -468,7 +477,11 @@ private final class Reaching: GatewayProductExchange, @unchecked Sendable {
 /// Opens `exchange` and records the tunnel each opening was asked to dial.
 private actor Dialed {
   var tunnels: [String?] = []
-  func add(_ tunnel: String?) { tunnels.append(tunnel) }
+  var relays: [String?] = []
+  func add(_ desktop: LinkedDesktop) {
+    tunnels.append(desktop.tunnel)
+    relays.append(desktop.relay)
+  }
 }
 private struct DialingProducts: LinkedProductOpening {
   let exchange: Reaching
@@ -476,7 +489,7 @@ private struct DialingProducts: LinkedProductOpening {
   func open(_ desktop: LinkedDesktop, instance: String) async throws
     -> any GatewayProductExchange
   {
-    await dialed.add(desktop.tunnel)
+    await dialed.add(desktop)
     return exchange
   }
 }
@@ -493,8 +506,9 @@ private struct DialingProducts: LinkedProductOpening {
   let linker = linking(Native(first: receipt(.claimed)), store: store)
   let dialed = Dialed()
   let origin = "https://gateway.example.com"
+  let relay = "relay.nessalabs.ai:443"
   for _ in 0..<2 {
-    let reaching = Reaching(tunnel: origin)
+    let reaching = Reaching(tunnel: origin, relay: relay)
     let product = try await linker.openProduct(
       desktop, instance: "phone", through: DialingProducts(exchange: reaching, dialed: dialed))
     _ = try await product.ready()
@@ -505,29 +519,89 @@ private struct DialingProducts: LinkedProductOpening {
       if !reaching.methods.isEmpty, kept == origin { break }
       try await Task.sleep(for: .milliseconds(1))
     }
-    #expect(await store.desktop == desktop.reaching(origin))
+    #expect(await store.desktop == desktop.reaching(tunnel: origin, relay: relay))
     #expect(reaching.methods == ["server.reach"])
     _ = await product.close()
   }
   #expect(await dialed.tunnels == [nil, origin])
+  #expect(await dialed.relays == [nil, relay])
 }
 
-/// Only an answer that succeeded and names an `https` origin is kept. No
-/// tunnel in an answer keeps the last one: the Mac names none while its
-/// tunnel is starting.
-@Test func onlyAnHttpsOriginInAReachAnswerIsKept() throws {
-  func answer(ok: Bool = true, _ tunnel: String?) throws -> Data {
-    try JSONSerialization.data(withJSONObject: [
-      "id": "1", "ok": ok, "payload": ["tunnel": tunnel.map { $0 as Any } ?? NSNull()],
-    ])
+/// Only an answer that succeeded counts. Its tunnel is kept only when it is
+/// an `https` origin; its relay is whatever it names, and none when it names
+/// none or an empty one.
+@Test func aReachAnswerKeepsAnHttpsTunnelAndTheRelayItNames() throws {
+  func answer(ok: Bool = true, _ tunnel: String?, relay: String? = nil) throws -> Data {
+    var payload: [String: Any] = ["tunnel": tunnel.map { $0 as Any } ?? NSNull()]
+    if let relay { payload["relay"] = relay }
+    return try JSONSerialization.data(withJSONObject: ["id": "1", "ok": ok, "payload": payload])
   }
   let origin = "https://gateway.example.com"
-  #expect(DesktopLinking.tunnel(answering: try answer(origin)) == origin)
-  #expect(DesktopLinking.tunnel(answering: try answer(ok: false, origin)) == nil)
-  for kept in [nil, "http://gateway.example.com", "https://a.example/path", "https://"] {
-    #expect(DesktopLinking.tunnel(answering: try answer(kept)) == nil)
+  let relay = "relay.nessalabs.ai:443"
+  #expect(
+    DesktopLinking.reach(answering: try answer(origin, relay: relay))
+      == DesktopReach(tunnel: origin, relay: relay))
+  #expect(DesktopLinking.reach(answering: try answer(ok: false, origin, relay: relay)) == nil)
+  for dropped in [nil, "http://gateway.example.com", "https://a.example/path", "https://"] {
+    #expect(
+      DesktopLinking.reach(answering: try answer(dropped, relay: relay))
+        == DesktopReach(tunnel: nil, relay: relay))
   }
-  #expect(DesktopLinking.tunnel(answering: Data("not json".utf8)) == nil)
+  #expect(
+    DesktopLinking.reach(answering: try answer(origin, relay: ""))
+      == DesktopReach(tunnel: origin, relay: nil))
+  #expect(
+    DesktopLinking.reach(answering: try answer(origin)) == DesktopReach(tunnel: origin, relay: nil))
+  #expect(DesktopLinking.reach(answering: Data("not json".utf8)) == nil)
+}
+
+/// An answer with no tunnel keeps the last one, since the Mac names none while
+/// its tunnel is starting; an answer with no relay forgets the relay, so a Mac
+/// that serves none is never dialed through one.
+@Test func learningAReachKeepsTheTunnelAndReplacesTheRelay() {
+  let desktop = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "gw-1", address: mac.address, receiver: "r1",
+    linkedAtMs: 1, tunnel: "https://gateway.example.com", relay: "relay.nessalabs.ai:443")
+  #expect(
+    desktop.learning(DesktopReach(tunnel: nil, relay: nil))
+      == desktop.reaching(tunnel: "https://gateway.example.com", relay: nil))
+  #expect(
+    desktop.learning(DesktopReach(tunnel: "https://other.example", relay: "relay.example:443"))
+      == desktop.reaching(tunnel: "https://other.example", relay: "relay.example:443"))
+}
+
+private actor Opened {
+  var locations: [RetainedSessionLocation] = []
+  func add(_ location: RetainedSessionLocation) { locations.append(location) }
+}
+private struct RecordingFactory: RetainedSessionFactory {
+  let session: Native
+  let opened: Opened
+  func open(_ location: RetainedSessionLocation) async -> any RetainedSession {
+    await opened.add(location)
+    return session
+  }
+}
+
+/// A read opens its native session with the relay kept for the Mac, even
+/// from a copy of the record made before the relay was learned.
+@Test func aReadDialsTheRelayTheMacLastNamed() async throws {
+  let desktop = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "gw-1", address: mac.address, receiver: "r1",
+    linkedAtMs: 1)
+  let store = Store()
+  await store.save(desktop)
+  let opened = Opened()
+  let linker = DesktopLinking(
+    finder: Finder(found: [mac]), store: store, locations: Locations(),
+    sessions: RecordingFactory(session: Native(first: receipt(.claimed)), opened: opened),
+    pause: { _ in }, now: { 1_000 }, elapsed: { 1_000 }, approvalSeconds: 900)
+  _ = try? await linker.chats(of: desktop)
+  await store.remember(DesktopReach(tunnel: nil, relay: "relay.nessalabs.ai:443"), for: desktop.id)
+  _ = try? await linker.chats(of: desktop)
+  await store.remember(DesktopReach(tunnel: nil, relay: nil), for: desktop.id)
+  _ = try? await linker.chats(of: desktop)
+  #expect(await opened.locations.map(\.relay) == [nil, "relay.nessalabs.ai:443", nil])
 }
 
 /// Keeping a tunnel never brings back a Mac forgotten, or overwrites one
@@ -542,11 +616,17 @@ private struct DialingProducts: LinkedProductOpening {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
   let store = LinkedDesktopFileStore(root: root)
-  try await store.remember(tunnel: "https://gateway.example.com", for: desktop.id)
+  let reach = DesktopReach(tunnel: "https://gateway.example.com", relay: "relay.nessalabs.ai:443")
+  try await store.remember(reach, for: desktop.id)
   #expect(try await store.load() == nil)
   try await store.save(other)
-  try await store.remember(tunnel: "https://gateway.example.com", for: desktop.id)
+  try await store.remember(reach, for: desktop.id)
   #expect(try await store.load() == other)
-  try await store.remember(tunnel: "https://gateway.example.com", for: other.id)
-  #expect(try await store.load() == other.reaching("https://gateway.example.com"))
+  try await store.remember(reach, for: other.id)
+  #expect(
+    try await store.load()
+      == other.reaching(tunnel: "https://gateway.example.com", relay: "relay.nessalabs.ai:443"))
+  try await store.remember(DesktopReach(tunnel: nil, relay: nil), for: other.id)
+  #expect(
+    try await store.load() == other.reaching(tunnel: "https://gateway.example.com", relay: nil))
 }

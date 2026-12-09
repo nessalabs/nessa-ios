@@ -14,7 +14,7 @@ SOURCES = ['protocol/product/v1.json', 'protocol/product/pairing-values.generate
 ENUMS = {'PairingOwnerPhase': 'GatewayPairingPhase', 'PairingTerminalCause': 'GatewayPairingTerminalCause',
          'PairingInitiatorKind': 'GatewayPairingInitiatorKind', 'PairingActivationStop': 'GatewayPairingActivationStop',
          'PairingErrorCode': 'GatewayPairingKnownError', 'PairingEnrollee': 'GatewayPairingEnrollee'}
-META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants', 'x-whole'}
+META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants', 'x-whole', 'x-continues'}
 
 def literal(value):
     return json.dumps(value, ensure_ascii=False)
@@ -62,6 +62,9 @@ def rule(schema):
         assert minimum >= 0
         return f'.integer(minimum: {minimum}, maximum: {maximum})'
     if kind == 'boolean':
+        if 'const' in schema:
+            assert keys == {'type', 'const'} and isinstance(schema['const'], bool), schema
+            return '.booleanConstant(' + ('true' if schema['const'] else 'false') + ')'
         assert keys == {'type'}, schema
         return '.boolean'
     if kind == 'array':

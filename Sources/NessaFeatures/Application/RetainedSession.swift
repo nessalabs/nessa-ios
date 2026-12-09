@@ -5,15 +5,24 @@ public struct RetainedSessionLocation: Equatable, Sendable {
   public let root: String
   public let directory: String
   public let address: String
-  public init(root: String, directory: String, address: String) {
+  /// The relay the desktop last named, which reads fall back on when the
+  /// address does not answer; nil dials no relay.
+  public let relay: String?
+  public init(root: String, directory: String, address: String, relay: String? = nil) {
     self.root = root
     self.directory = directory
     self.address = address
+    self.relay = relay
+  }
+  /// This location, reading through `relay` when the address does not answer.
+  public func relaying(_ relay: String?) -> RetainedSessionLocation {
+    RetainedSessionLocation(root: root, directory: directory, address: address, relay: relay)
   }
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.root.utf8.elementsEqual(rhs.root.utf8)
       && lhs.directory.utf8.elementsEqual(rhs.directory.utf8)
       && lhs.address.utf8.elementsEqual(rhs.address.utf8)
+      && lhs.relay.map { Array($0.utf8) } == rhs.relay.map { Array($0.utf8) }
   }
 }
 

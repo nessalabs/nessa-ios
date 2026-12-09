@@ -113,7 +113,7 @@ private actor ProductExchangeFixture: GatewayProductExchange {
 
 private func productReady() -> Data {
   Data(
-    #"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","buildVersion":"0.0.0","expiresAt":null,"grants":[],"methods":["conversation.list","conversation.subscribeList","conversation.subscribe","conversation.unsubscribe"]}"#
+    #"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","buildVersion":"0.0.0","complete":true,"expiresAt":null,"grants":[],"methods":["conversation.list","conversation.subscribeList","conversation.subscribe","conversation.unsubscribe"]}"#
       .utf8)
 }
 private func registered(_ id: String) -> Data {

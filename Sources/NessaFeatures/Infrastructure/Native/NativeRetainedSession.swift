@@ -6,7 +6,8 @@ public struct NativeRetainedSessionFactory: RetainedSessionFactory {
   public init() {
     opening = { location in
       try await NativeSessionWorker.open(
-        root: location.root, directory: location.directory, address: location.address)
+        root: location.root, directory: location.directory, address: location.address,
+        relay: location.relay)
     }
   }
   // Infrastructure-only seam for proving ownership after actual native construction.

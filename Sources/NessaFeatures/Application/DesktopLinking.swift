@@ -14,9 +14,9 @@ public protocol LinkedDesktopStoring: Sendable {
   /// Forget the kept desktop if it is still `id`; a desktop paired since
   /// stays.
   func remove(_ id: UUID) async throws
-  /// Keep `tunnel` with the kept desktop if it is still `id`, in one step:
-  /// a desktop forgotten or paired since is left as it is.
-  func remember(tunnel: String, for id: UUID) async throws
+  /// Keep what `reach` says with the kept desktop if it is still `id`, in one
+  /// step: a desktop forgotten or paired since is left as it is.
+  func remember(_ reach: DesktopReach, for id: UUID) async throws
 }
 
 /// Prepares the private directory a desktop's native state lives in.
@@ -218,10 +218,12 @@ public actor DesktopLinking {
   ) async throws -> any GatewayProductExchange {
     guard !forgotten.contains(desktop.id) else { throw DesktopLinkFailure.other("forgotten") }
     reads[desktop.id, default: 0] += 1
-    // The kept record is the one place the tunnel is learned into: a caller's
-    // copy of the desktop can be older than the last `server.reach`.
+    // The kept record is the one place the tunnel and relay are learned into:
+    // a caller's copy of the desktop can be older than the last `server.reach`.
     let kept = try? await store.load()
-    let dialed = kept?.id == desktop.id ? desktop.reaching(kept?.tunnel) : desktop
+    let dialed =
+      kept?.id == desktop.id
+      ? desktop.reaching(tunnel: kept?.tunnel, relay: kept?.relay) : desktop
     let exchange: any GatewayProductExchange
     do {
       exchange = try await products.open(dialed, instance: instance)
@@ -241,23 +243,26 @@ public actor DesktopLinking {
   /// record, so the next dial away from its network can use it. No tunnel in
   /// the answer keeps the last one: the desktop says none while its tunnel is
   /// still starting, and a stale address only costs a dial that fails, since
-  /// the pinned key decides which desktop answers. A desktop that does not
-  /// answer, one forgotten or paired over since, or an address that is not
-  /// an `https` origin changes nothing.
+  /// the pinned key decides which desktop answers. The relay is always the one
+  /// the answer names, so a desktop that serves none is never dialed through
+  /// one. A desktop that does not answer, one forgotten or paired over since,
+  /// or an answer that failed changes nothing.
   private func learnReach(_ id: UUID, from exchange: any GatewayProductExchange) async {
     guard let answer = try? await exchange.request(method: "server.reach", parameters: Data("{}".utf8)),
-      let tunnel = Self.tunnel(answering: answer), !forgotten.contains(id)
+      let reach = Self.reach(answering: answer), !forgotten.contains(id)
     else { return }
-    try? await store.remember(tunnel: tunnel, for: id)
+    try? await store.remember(reach, for: id)
   }
 
-  /// The tunnel a `server.reach` answer names, when it is one worth keeping:
-  /// an answer that succeeded and holds an `https` origin.
-  static func tunnel(answering answer: Data) -> String? {
-    guard let frame = try? JSONDecoder().decode(ReachFrame.self, from: answer), frame.ok,
-      let tunnel = frame.payload?.tunnel, LinkedDesktop.isTunnelOrigin(tunnel)
+  /// What a `server.reach` answer that succeeded says: its tunnel when it is
+  /// an `https` origin worth keeping, and the relay it names. Nil for an
+  /// answer that failed or cannot be read.
+  static func reach(answering answer: Data) -> DesktopReach? {
+    guard let frame = try? JSONDecoder().decode(ReachFrame.self, from: answer), frame.ok
     else { return nil }
-    return tunnel
+    let tunnel = frame.payload?.tunnel.flatMap { LinkedDesktop.isTunnelOrigin($0) ? $0 : nil }
+    let relay = frame.payload?.relay.flatMap { $0.isEmpty ? nil : $0 }
+    return DesktopReach(tunnel: tunnel, relay: relay)
   }
 
   private func productClosed(_ id: UUID, released: Bool) {
@@ -319,8 +324,10 @@ public actor DesktopLinking {
     defer { endRead(desktop.id) }
     let session: any RetainedSession
     do {
+      let kept = try? await store.load()
+      let relay = kept?.id == desktop.id ? kept?.relay : desktop.relay
       let location = try await locations.prepare(id: desktop.id, address: desktop.address)
-      session = try await sessions.open(location)
+      session = try await sessions.open(location.relaying(relay))
     } catch {
       throw Self.failure(error)
     }
@@ -381,7 +388,8 @@ public actor DesktopLinking {
 
   static func readFailure(_ failure: RetainedReadFailure) -> DesktopLinkFailure {
     switch failure {
-    case .unreachable, .away: return .unreachable
+    case .unreachable: return .unreachable
+    case .away: return .away
     case .refused: return .denied
     case .quota, .cache, .cacheDamaged, .cacheUncertain: return .storage
     default: return .other(failure.rawValue)
@@ -403,7 +411,10 @@ public actor DesktopLinking {
 
 /// `server.reach`'s answer frame: where else the desktop can be reached.
 private struct ReachFrame: Decodable {
-  struct Reach: Decodable { let tunnel: String? }
+  struct Reach: Decodable {
+    let tunnel: String?
+    let relay: String?
+  }
   let ok: Bool
   let payload: Reach?
 }

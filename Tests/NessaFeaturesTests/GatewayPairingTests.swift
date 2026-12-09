@@ -164,7 +164,8 @@ private func decodePairing<T: Decodable>(_ type: T.Type, _ wire: [String: Any]) 
   }
   #expect(
     try decodePairing(
-      GatewayPairingPendingDTO.self, ["items": Array(repeating: pairingWireStatus(), count: 100)]
+      GatewayPairingPendingDTO.self,
+      ["items": Array(repeating: pairingWireStatus(), count: 100), "complete": true]
     ).values.count == 100)
   for stop in ["retryable", "permanent"] {
     #expect(

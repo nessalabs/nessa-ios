@@ -525,6 +525,7 @@ extension RetainedSessionError: LocalizedError {
     case .wrongCode, .expired, .cancelled:
       "This phone's pairing has ended. Pair it again from Settings."
     case .storage: "This phone couldn't keep what it needs to talk to your Mac."
+    case .away: "Your Mac appears to be asleep or offline."
     case .noDesktop, .unreachable, .other: "Can't reach your Mac right now."
     }
   }

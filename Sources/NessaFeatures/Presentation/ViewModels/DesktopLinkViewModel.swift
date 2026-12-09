@@ -142,7 +142,8 @@ import Foundation
     case .expired: return "That code expired. Make a new one on your Mac."
     case .denied: return "Your Mac declined this phone."
     case .cancelled: return "The code was cancelled on your Mac."
-    case .unreachable: return "Couldn't reach your Mac. Check you're on the same network."
+    case .away: return "Your Mac appears to be asleep or offline."
+    case .unreachable: return "Couldn't reach your Mac right now."
     case .storage: return "This phone couldn't save the pairing."
     case .other: return "Pairing stopped. Try again."
     }
