@@ -1905,9 +1905,12 @@ public protocol NativeDeviceSessionProtocol: AnyObject, Sendable {
     func refresh(stop: NativeReadStop) throws  -> NativeRefresh
     
     /**
-     * The relay this phone already uses to look the gateway up by its key.
-     * A later product dial whose saved tunnel address fails asks the relay
-     * for the address the gateway has published.
+     * Remember the relay the paired gateway's `server.reach` last named, or
+     * forget it when `relay` is empty because the answer named none. The
+     * session opens with none and dials no relay until one is remembered;
+     * the host calls this after each `server.reach`, as it keeps `tunnel`.
+     * A relay this build cannot read is an invalid argument and changes
+     * nothing.
      */
     func rememberRelay(relay: String) throws 
     
@@ -1994,6 +1997,7 @@ open class NativeDeviceSession: NativeDeviceSessionProtocol, @unchecked Sendable
      * status and product dials fall back on when the direct one does not
      * connect. One this build cannot read is left out rather than refused:
      * the local network still works, and the next `server.reach` replaces it.
+     * The relay `server.reach` names is given separately, by `remember_relay`.
      */
 public static func `open`(root: String, directory: String, address: String, tunnel: String?)throws  -> NativeDeviceSession  {
     return try  FfiConverterTypeNativeDeviceSession_lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
@@ -2235,9 +2239,12 @@ open func refresh(stop: NativeReadStop)throws  -> NativeRefresh  {
 }
     
     /**
-     * The relay this phone already uses to look the gateway up by its key.
-     * A later product dial whose saved tunnel address fails asks the relay
-     * for the address the gateway has published.
+     * Remember the relay the paired gateway's `server.reach` last named, or
+     * forget it when `relay` is empty because the answer named none. The
+     * session opens with none and dials no relay until one is remembered;
+     * the host calls this after each `server.reach`, as it keeps `tunnel`.
+     * A relay this build cannot read is an invalid argument and changes
+     * nothing.
      */
 open func rememberRelay(relay: String)throws   {try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
         uniffiCallStatus in
@@ -16078,7 +16085,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_refresh() != 11534) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_remember_relay() != 25888) {
+    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_remember_relay() != 10202) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_request_close() != 27981) {
@@ -16327,7 +16334,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_constructor_nativehostedgateway_new() != 57578) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 16825) {
+    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 36725) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_constructor_nativeentrykey_new() != 53828) {
