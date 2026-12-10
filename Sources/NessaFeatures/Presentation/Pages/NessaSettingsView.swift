@@ -4,19 +4,23 @@ import SwiftUI
 /// The person's settings, opened from their disc at the sidebar's foot: one card per group,
 /// each row leading to a page of its own: the connection, and the chats archived from Agents.
 struct NessaSettingsView: View {
-  @ObservedObject var store: MessagesViewModel
-  @ObservedObject var desktop: DesktopLinkViewModel
+  var store: MessagesViewModel
+  var desktop: DesktopLinkViewModel
+  var organization: OrganizationSignInViewModel
   let onConnection: () -> Void
   let onArchived: () -> Void
+
+  private var summary: ConnectionStatusSummary {
+    ConnectionStatusSummary.resolve(
+      store: store, desktop: desktop.linked, organization: organization.organization)
+  }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: MessagesStyle.settingsGroupGap) {
         VStack(spacing: 0) {
           row("Connection", action: onConnection) {
-            Circle().fill(store.connected ? NessaColor.accent : NessaColor.mutedForeground)
-              .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
-            Text(status).foregroundStyle(MessagesStyle.secondary).lineLimit(1)
+            NessaStatusBadge(state: summary.state, label: summary.label)
           }
         }
         .font(MessagesStyle.body).nessaCard()
@@ -54,17 +58,5 @@ struct NessaSettingsView: View {
     }
     .buttonStyle(.nessaPress)
     .accessibilityElement(children: .combine)
-  }
-
-  /// How the phone reaches its agents right now: the paired Mac by name when that is the way.
-  private var status: String {
-    if store.connected {
-      guard let linked = desktop.linked, store.linkedDesktopID == linked.id else {
-        return "Connected"
-      }
-      return linked.name
-    }
-    if store.reconnecting { return "Reconnecting…" }
-    return "Not connected"
   }
 }

@@ -13,8 +13,6 @@ struct ThreadTitle: View {
       HStack(spacing: NessaSpacing.xs) {
         AgentAvatar(seed: seed, size: MessagesStyle.titleAvatar, working: working)
         Text(name).font(MessagesStyle.headerName).lineLimit(1)
-        Image(systemName: "chevron.right").font(MessagesStyle.smallIcon)
-          .foregroundStyle(MessagesStyle.secondary)
       }
       .foregroundStyle(MessagesStyle.foreground)
     }

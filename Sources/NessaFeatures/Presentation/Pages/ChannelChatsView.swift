@@ -1,79 +1,93 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// One channel's chats, newest first, opened from the sidebar, with a composer that starts a
-/// new chat in the channel: its agent works in the channel's folder, as on the desktop.
+/// One project's workspace: lands directly in the project's coordinator chat, with
+/// the project's threads one tap away in the top bar.
 struct ChannelChatsView: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   let channel: NessaChannel
-  @ObservedObject var dictation: DictationViewModel
+  var dictation: DictationViewModel
   /// Hands back a first message whose chat couldn't be made.
-  @ObservedObject var outgoing: OutgoingMessagesViewModel
+  var outgoing: OutgoingMessagesViewModel
   let onOpen: (String) -> Void
-  /// Starts a chat in this channel with the composer's message; the caller opens it at once.
+  /// Starts a chat in this project with the composer's message; the caller opens it at once.
   let onStart: (HomeFirstMessage) -> Void
-  @State private var draft = ""
-  @State private var reply: MessageReply?
-  @State private var attachments: [DraftAttachment] = []
+  /// Pushes the project's thread list.
+  let onShowThreads: () -> Void
+  /// The coordinator chat, kept once chosen so new activity in another thread
+  /// never swaps the chat out from under the reader.
+  @State private var coordinatorID: String?
+
   var body: some View {
-    let chats = store.conversations(inChannel: channel.id)
-    List {
-      Group {
-        if chats.isEmpty {
-          Text("No chats in this channel yet.").font(MessagesStyle.body)
-            .foregroundStyle(MessagesStyle.secondary).padding(.vertical, NessaSpacing.xl)
-        }
-        ForEach(chats) { conversation in
-          Button { onOpen(conversation.id) } label: {
-            ConversationRow(
-              conversation: conversation, agentName: store.agentName(for: conversation.id)
-            )
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-        }
+    let allChats = store.conversations(inChannel: channel.id)
+    let hasWaiting = allChats.contains { store.waitingPermission(in: $0.id) != nil }
+    let coordinator =
+      allChats.first { $0.id == coordinatorID } ?? coordinatorConversation(in: allChats)
+
+    Group {
+      if let coordinator {
+        NessaThreadView(
+          store: store,
+          outgoing: outgoing,
+          conversationID: coordinator.id,
+          dictation: dictation,
+          autoFocusComposer: false,
+          titleOverride: channel.name,
+          projectThreads: (count: allChats.count, waiting: hasWaiting, action: onShowThreads)
+        )
+        .id(coordinator.id)
+      } else {
+        emptyCoordinatorView
       }
-      .listRowInsets(
-        EdgeInsets(
-          top: 0, leading: MessagesStyle.horizontal, bottom: 0, trailing: MessagesStyle.horizontal)
-      )
-      .listRowSeparator(.hidden).listRowBackground(Color.clear)
     }
-    .listStyle(.plain).scrollContentBackground(.hidden)
-    .environment(\.defaultMinListRowHeight, 0)
-    .scrollDismissesKeyboard(.interactively)
+    .onChange(of: coordinator?.id, initial: true) { _, id in
+      if coordinatorID == nil, let id { coordinatorID = id }
+    }
+  }
+
+  /// Picks the project's coordinator conversation: prefers one named after the
+  /// project or "Coordinator", otherwise the newest conversation in the project.
+  private func coordinatorConversation(in chats: [NessaConversation]) -> NessaConversation? {
+    if let named = chats.first(where: {
+      let title = store.chatName($0.id)
+      return title.caseInsensitiveCompare(channel.name) == .orderedSame
+        || title.localizedCaseInsensitiveContains("coordinator")
+    }) {
+      return named
+    }
+    return chats.first
+  }
+
+  private var emptyCoordinatorView: some View {
+    VStack(spacing: NessaSpacing.md) {
+      Spacer(minLength: 0)
+      NessaIcon(.folder, size: MessagesStyle.homeButton)
+        .foregroundStyle(MessagesStyle.secondary)
+      Text(channel.name)
+        .font(MessagesStyle.greeting)
+        .foregroundStyle(MessagesStyle.foreground)
+      Text("Start talking with your \(channel.name) coordinator.")
+        .font(MessagesStyle.body)
+        .foregroundStyle(MessagesStyle.secondary)
+        .multilineTextAlignment(.center)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, MessagesStyle.horizontal)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .messagesAmbientGround()
     .messagesBar(edge: .bottom) {
-      MessageComposer(
-        draft: $draft, reply: $reply, attachments: $attachments,
-        recipient: channel.name, dictation: dictation,
-        sending: store.busy, connected: store.connected,
-        attachmentPolicy: store.attachmentPolicy,
-        submissionAllowed: store.canCreateChat,
-        placeholder: "Message \(channel.name)",
-        endsEditingOnSend: true,
-        onSend: start)
-        .padding(.bottom, MessagesStyle.bottomInset)
+      ProjectComposerBar(
+        store: store, channel: channel, dictation: dictation, outgoing: outgoing,
+        placeholder: "Message \(channel.name) coordinator", onStart: onStart)
     }
     .navigationTitle(channel.name)
-    .onAppear(perform: takeReturned)
-    .onChange(of: outgoing.returned.isEmpty) { _, _ in takeReturned() }
+    .nessaInlineNavigationTitle()
+    .toolbar {
+      BarTitle(channel.name)
+      ToolbarItem(placement: .automatic) {
+        ProjectThreadsButton(count: 0, waiting: false, action: onShowThreads)
+      }
+    }
   }
 
-  /// A message whose chat couldn't be made comes back here, unless something new is typed.
-  private func takeReturned() {
-    guard draft.isEmpty, attachments.isEmpty,
-      let first = outgoing.takeReturned(channel: channel.isDefault ? nil : channel.channelId)
-    else { return }
-    draft = first.text
-    attachments = first.attachments
-  }
-
-  /// The draft moves to the new chat, which opens at once and shows whether it got through.
-  private func start() {
-    let first = HomeFirstMessage(text: draft, attachments: attachments)
-    draft = ""
-    attachments = []
-    onStart(first)
-  }
 }

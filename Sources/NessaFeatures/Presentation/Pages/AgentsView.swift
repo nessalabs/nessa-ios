@@ -5,7 +5,7 @@ import SwiftUI
 /// person first, then what is working, what finished, and the rest. A chip narrows the list
 /// to one group. A swipe on a chat archives or deletes it, each asked in an alert first.
 struct AgentsView: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   let onOpen: (String) -> Void
   @State private var shown: AgentsGroup?
   /// A Delete or Archive waiting on the system's alert.
@@ -95,6 +95,10 @@ struct AgentsView: View {
     }
     .messagesScrollEdges()
     .messagesAmbientGround()
+    .messagesBar(edge: .bottom) {
+      ConnectionStatusBanner(store: store)
+        .padding(.bottom, MessagesStyle.bottomInset)
+    }
     // The title sits in the bar beside the back button, not as a large title under it, so
     // the list starts higher.
     .navigationTitle("Agents")
@@ -158,8 +162,7 @@ struct AgentsView: View {
   }
 
   private func approval(_ id: String, permission: NessaPermission) -> some View {
-    let channel = store.conversations.first { $0.id == id }?.channelId
-    let channelName = store.channels.first { $0.id == channel && !$0.isDefault }?.name
+    let channelName = store.projectName(of: id)
     return PermissionCard(
       permission: permission,
       source: .init(chatName: store.chatName(id), channelName: channelName, onOpen: { onOpen(id) })

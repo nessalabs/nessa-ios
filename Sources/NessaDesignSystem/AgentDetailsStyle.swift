@@ -17,11 +17,6 @@ public enum AgentDetailsStyle {
   public static let tabHeight: CGFloat = 40
   public static let tabInset: CGFloat = 3
   public static let tabLabel = Font.system(size: 14, weight: .semibold)
-  public static let timelineDot: CGFloat = 10
-  public static let timelineGutter: CGFloat = 22
-  /// An activity row's title keeps at least this much room beside its status chip.
-  public static let activityTitleMinWidth: CGFloat = 96
-  public static let timelineLine: CGFloat = 1
   public static let statusPillHeight: CGFloat = 22
   public static let fileIcon: CGFloat = 40
   /// How far a tab's content rises as it swaps in.

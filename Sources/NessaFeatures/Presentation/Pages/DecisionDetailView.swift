@@ -1,0 +1,184 @@
+import NessaDesignSystem
+import SwiftUI
+
+/// Design-doc reader for one decision: the question, the agent's recommendation,
+/// the Markdown background, what the agent checked, and the exact request, with a
+/// floating Decide button that raises the options sheet at any point while reading.
+struct DecisionDetailView: View {
+  let permission: NessaPermission
+  let source: DecisionSource
+  let background: String?
+  var queuePosition: (current: Int, total: Int)? = nil
+  var onOpenThread: (() -> Void)? = nil
+  let onAnswer: (NessaPermission.Option) -> Void
+  @State private var deciding = false
+  /// The submitted choice, sent once the sheet has finished sliding away so the
+  /// move to the next decision doesn't fight the dismissal.
+  @State private var submitted: NessaPermission.Option?
+
+  var body: some View {
+    let decision = NessaDecision.from(permission: permission, fallbackBackground: background)
+    ScrollView {
+      VStack(alignment: .leading, spacing: NessaSpacing.lg) {
+        header(decision)
+        if let choice = decision.recommendedChoice, let reason = decision.reason, !reason.isEmpty {
+          recommendation(choice.label, reason: reason)
+        }
+        Rectangle()
+          .fill(NessaColor.hairline)
+          .frame(height: MessagesStyle.rowDivider)
+        if let body = decision.background, !body.isEmpty {
+          MessageMarkdown(body, editorial: true)
+            .font(NessaDocumentStyle.body)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if !decision.steps.isEmpty {
+          section("What \(source.agentName) checked") { steps(decision.steps) }
+        }
+        if let spec = decision.commandOrSpec, !spec.isEmpty {
+          section(decision.toolName == "shell" ? "Command" : "Technical spec") {
+            Text(spec)
+              .font(NessaType.mono)
+              .lineSpacing(MessagesStyle.permissionRequestLineSpacing)
+              .textSelection(.enabled)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(NessaSpacing.md)
+              .nessaCard()
+          }
+        }
+      }
+      .padding(.horizontal, MessagesStyle.horizontal)
+      .padding(.top, NessaSpacing.sm)
+      .padding(.bottom, NessaDocumentStyle.floatingClearance)
+    }
+    .messagesScrollEdges()
+    .messagesAmbientGround()
+    .overlay(alignment: .bottomTrailing) { decideButton }
+    .sheet(isPresented: $deciding, onDismiss: sendSubmitted) {
+      DecisionOptionsSheet(decision: decision, projectName: source.projectName) { option in
+        submitted = option
+        deciding = false
+      }
+      .presentationDetents([.medium, .large])
+      .presentationDragIndicator(.visible)
+      .presentationBackground(MessagesStyle.background)
+    }
+    .foregroundStyle(MessagesStyle.foreground)
+    .navigationTitle(source.chatName)
+    .nessaInlineNavigationTitle()
+    .toolbar {
+      BarTitle(source.chatName)
+      if let onOpenThread {
+        ToolbarItem(placement: .automatic) {
+          Button(action: onOpenThread) {
+            NessaIcon(.chats, size: MessagesStyle.rowIcon)
+              .foregroundStyle(MessagesStyle.foreground)
+          }
+          .buttonStyle(.nessaPress)
+          .accessibilityLabel("Open chat")
+        }
+      }
+    }
+  }
+
+  private func sendSubmitted() {
+    guard let option = submitted else { return }
+    submitted = nil
+    onAnswer(option)
+  }
+
+  private func header(_ decision: NessaDecision) -> some View {
+    VStack(alignment: .leading, spacing: NessaSpacing.sm) {
+      DecisionMetaLine(parts: metaParts, toolName: decision.toolName)
+      Text(decision.question)
+        .font(NessaDocumentStyle.title)
+        .foregroundStyle(MessagesStyle.foreground)
+        .lineSpacing(NessaSpacing.xxs)
+        .fixedSize(horizontal: false, vertical: true)
+      if let summary = decision.summary, !summary.isEmpty {
+        Text(summary)
+          .font(NessaDocumentStyle.body)
+          .foregroundStyle(MessagesStyle.secondary)
+          .lineSpacing(NessaDocumentStyle.lineSpacing)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  private var metaParts: [String] {
+    var parts = [source.projectName, source.agentName]
+    if let updatedAtMs = source.updatedAtMs { parts.append(RelativeAge.short(sinceMs: updatedAtMs)) }
+    if let queuePosition, queuePosition.total > 1 {
+      parts.append("\(queuePosition.current) of \(queuePosition.total)")
+    }
+    return parts
+  }
+
+  /// The agent's pick and why (`OwnerAsk.recommended` + `reason`).
+  private func recommendation(_ label: String, reason: String) -> some View {
+    VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+      (Text("Recommended  ·  ").foregroundStyle(NessaColor.accentInk)
+        + Text(label).foregroundStyle(MessagesStyle.foreground))
+        .font(MessagesStyle.caption.weight(.semibold))
+      Text(reason)
+        .font(NessaDocumentStyle.body)
+        .foregroundStyle(NessaDocumentStyle.bodyInk)
+        .lineSpacing(NessaDocumentStyle.lineSpacing)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(NessaSpacing.md)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .nessaCard()
+  }
+
+  private func steps(_ steps: [String]) -> some View {
+    VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+      ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
+        Label {
+          Text(step)
+            .font(NessaDocumentStyle.body)
+            .foregroundStyle(NessaDocumentStyle.bodyInk)
+            .lineSpacing(NessaDocumentStyle.lineSpacing)
+        } icon: {
+          Image(systemName: "checkmark")
+            .font(MessagesStyle.smallIcon)
+            .foregroundStyle(MessagesStyle.secondary)
+        }
+      }
+    }
+    .padding(NessaSpacing.md)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .nessaCard()
+  }
+
+  private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+      Text(title)
+        .font(NessaDocumentStyle.heading)
+        .foregroundStyle(MessagesStyle.foreground)
+        .accessibilityAddTraits(.isHeader)
+      content()
+    }
+  }
+
+  private var decideButton: some View {
+    Button { deciding = true } label: {
+      Label {
+        Text("Decide").font(NessaDocumentStyle.body.weight(.semibold))
+      } icon: {
+        NessaIcon(.decisions, size: MessagesStyle.rowIcon)
+      }
+      .foregroundStyle(MessagesStyle.background)
+      .padding(.horizontal, NessaSpacing.md)
+      .frame(height: NessaDocumentStyle.floatingButtonHeight)
+      .background(MessagesStyle.foreground, in: Capsule())
+      .shadow(
+        color: NessaDocumentStyle.floatingShadow, radius: NessaDocumentStyle.floatingShadowRadius,
+        y: NessaDocumentStyle.floatingShadowY)
+    }
+    .buttonStyle(.nessaPress)
+    .padding(.trailing, MessagesStyle.horizontal)
+    .padding(.bottom, NessaSpacing.md)
+    .accessibilityLabel("Open decision options")
+  }
+}

@@ -5,11 +5,11 @@ struct ReplyThreadView: View {
   let replies: ConversationReplies
   let conversationID: String
   let agentName: String
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   @Binding var selection: MessageReply?
   @Binding var draft: String
   @Binding var attachments: [DraftAttachment]
-  @ObservedObject var dictation: DictationViewModel
+  var dictation: DictationViewModel
   let onSend: () -> Void
   @State private var nearBottom = true
   @State private var bottomVisible = true

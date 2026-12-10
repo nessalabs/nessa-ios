@@ -2,18 +2,19 @@ import Foundation
 
 /// Signing in to an organization's hosted gateway, for the sign-in sheet
 /// and the screens that show which organization this phone is in.
-@MainActor public final class OrganizationSignInViewModel: ObservableObject {
+@Observable
+@MainActor public final class OrganizationSignInViewModel {
   public enum Phase: Equatable {
     case idle
     case signingIn
     case signedIn(HostedOrganization)
     case failed(String)
   }
-  @Published public private(set) var phase: Phase = .idle
+  public private(set) var phase: Phase = .idle
   /// The organization this phone is signed in to, once read or signed in.
-  @Published public private(set) var organization: HostedOrganization?
+  public private(set) var organization: HostedOrganization?
   private let signIn: OrganizationSignIn?
-  private var attempt = 0
+  @ObservationIgnored private var attempt = 0
 
   public init(signIn: OrganizationSignIn?) { self.signIn = signIn }
 

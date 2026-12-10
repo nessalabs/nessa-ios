@@ -19,6 +19,10 @@ public enum NessaIconName: Sendable {
   case hash
   /// Four rounded squares: every agent at a glance.
   case agents
+  /// A check inside a circle: pending decisions and approvals.
+  case decisions
+  /// A project folder.
+  case folder
   case pin
   case search
 }
@@ -129,6 +133,24 @@ struct NessaIconShape: Shape {
           in: CGRect(origin: pt(CGFloat(x), CGFloat(y)), size: CGSize(width: 7 * unit, height: 7 * unit)),
           cornerSize: CGSize(width: 2 * unit, height: 2 * unit))
       }
+    case .decisions:
+      p.addEllipse(
+        in: CGRect(origin: pt(3.5, 3.5), size: CGSize(width: 17 * unit, height: 17 * unit)))
+      p.move(to: pt(8.5, 12.2))
+      p.addLine(to: pt(11, 14.8))
+      p.addLine(to: pt(15.8, 9.5))
+    case .folder:
+      p.move(to: pt(3.5, 7))
+      p.addQuadCurve(to: pt(5.5, 5), control: pt(3.5, 5))
+      p.addLine(to: pt(9.2, 5))
+      p.addLine(to: pt(11.2, 7.2))
+      p.addLine(to: pt(18.5, 7.2))
+      p.addQuadCurve(to: pt(20.5, 9.2), control: pt(20.5, 7.2))
+      p.addLine(to: pt(20.5, 17))
+      p.addQuadCurve(to: pt(18.5, 19), control: pt(20.5, 19))
+      p.addLine(to: pt(5.5, 19))
+      p.addQuadCurve(to: pt(3.5, 17), control: pt(3.5, 19))
+      p.closeSubpath()
     case .pin:
       p.move(to: pt(9, 4))
       p.addLine(to: pt(15, 4))

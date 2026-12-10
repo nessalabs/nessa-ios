@@ -99,3 +99,13 @@ private func render(_ code: String, size: Int, rotation: Double) throws -> OrbFr
   scanner.reset()
   #expect(scanner.read(frame) == nil)
 }
+
+
+@Test func orbDraftFormattingUppercasesAndInsertsHyphen() {
+  #expect(OrbCode.formatDraft("") == "")
+  #expect(OrbCode.formatDraft("ab") == "AB")
+  #expect(OrbCode.formatDraft("abcd") == "ABCD")
+  #expect(OrbCode.formatDraft("abcd2") == "ABCD-2")
+  #expect(OrbCode.formatDraft("abcd-2345") == "ABCD-2345")
+  #expect(OrbCode.formatDraft("  abcd 2345999 ") == "ABCD-2345")
+}

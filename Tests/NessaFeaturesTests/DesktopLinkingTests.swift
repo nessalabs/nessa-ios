@@ -630,3 +630,37 @@ private struct RecordingFactory: RetainedSessionFactory {
   #expect(
     try await store.load() == other.reaching(tunnel: "https://gateway.example.com", relay: nil))
 }
+
+
+@Test func transientPollFailuresDuringApprovalRecoverCleanly() async throws {
+  let ioFailure = RetainedStatus(
+    completionCaptured: false,
+    failure: RetainedEnrollmentFailure(
+      crypto: nil, ioDiagnostic: "reset", kind: .io, storage: nil, wire: nil, worker: nil),
+    purge: nil, purgeAttempted: false, purgeFailure: nil, receipt: nil)
+  let native = Native(
+    first: receipt(.claimed),
+    then: [
+      ioFailure,
+      ioFailure,
+      statusOf(receipt(.active, receiver: "r1")),
+    ])
+  let store = Store()
+  let desktop = try await linking(native, store: store).link(code: "abcd2345", with: mac)
+  #expect(desktop.receiver == "r1")
+  #expect(await store.desktop == desktop)
+}
+
+@Test func repeatedTransientPollFailuresDuringApprovalStopPairing() async {
+  let ioFailure = RetainedStatus(
+    completionCaptured: false,
+    failure: RetainedEnrollmentFailure(
+      crypto: nil, ioDiagnostic: "reset", kind: .io, storage: nil, wire: nil, worker: nil),
+    purge: nil, purgeAttempted: false, purgeFailure: nil, receipt: nil)
+  let native = Native(
+    first: receipt(.claimed),
+    then: [ioFailure, ioFailure, ioFailure, ioFailure])
+  await #expect(throws: DesktopLinkFailure.unreachable) {
+    _ = try await linking(native).link(code: "abcd2345", with: mac)
+  }
+}

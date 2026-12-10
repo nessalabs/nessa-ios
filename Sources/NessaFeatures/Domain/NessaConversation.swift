@@ -182,7 +182,7 @@ public struct NessaPart: Codable, Sendable, Equatable {
   private enum CodingKeys: String, CodingKey { case offset, kind, text, messageId }
 }
 
-public struct NessaPermission: Codable, Identifiable, Sendable, Equatable {
+public struct NessaPermission: Codable, Identifiable, Sendable, Equatable, Hashable {
   public var id: String { executionId + ":" + permissionId }
   /// The key the view lists it under; an answer names it.
   public let review: String
@@ -192,7 +192,7 @@ public struct NessaPermission: Codable, Identifiable, Sendable, Equatable {
   public let toolName: String
   public let argumentsJson: String
   public let options: [Option]
-  public struct Option: Codable, Identifiable, Sendable, Equatable {
+  public struct Option: Codable, Identifiable, Sendable, Equatable, Hashable {
     public let id: String
     public let label: String
     public let effect: String

@@ -89,7 +89,3 @@ public actor InMemoryPhoneSnapshotStore: PhoneSnapshotStoring, PhoneSnapshotWith
   }
   public func withdraw(_ scope: PhoneCacheScope) { withdrawn.insert(scope.key) }
 }
-public struct SystemRecoveryWait: RecoveryWaiting {
-  public init() {}
-  public func wait(for duration: Duration) async throws { try await Task.sleep(for: duration) }
-}

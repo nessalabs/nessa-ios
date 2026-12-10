@@ -43,6 +43,7 @@ enum OrbCameraZoom {
     private var scanner = OrbScanner()
     private var lastRead = Date.distantPast
     private var onCode: (@Sendable (String) -> Void)?
+    private var onSpotted: (@Sendable () -> Void)?
     private var configured = false
 
     public init(longSide: Int = 960, interval: TimeInterval = 0.15) {
@@ -60,10 +61,14 @@ enum OrbCameraZoom {
       }
     }
 
-    /// Start reading; `onCode` is called on a background queue with each
-    /// agreed code.
-    public func start(onCode: @escaping @Sendable (String) -> Void) {
+    /// Start reading; `onSpotted` fires when a first orb frame is seen, and
+    /// `onCode` is called on a background queue once two frames agree.
+    public func start(
+      onSpotted: (@Sendable () -> Void)? = nil,
+      onCode: @escaping @Sendable (String) -> Void
+    ) {
       queue.async { [self] in
+        self.onSpotted = onSpotted
         self.onCode = onCode
         scanner.reset()
         if !configured { configure() }
@@ -74,6 +79,7 @@ enum OrbCameraZoom {
     public func stop() {
       queue.async { [self] in
         onCode = nil
+        onSpotted = nil
         if session.isRunning { session.stopRunning() }
       }
     }
@@ -173,7 +179,14 @@ enum OrbCameraZoom {
         let frame = Self.frame(from: buffer, longSide: longSide)
       else { return }
       lastRead = Date()
-      if let code = scanner.read(frame) { onCode(code) }
+      switch scanner.scan(frame) {
+      case .none:
+        break
+      case .spotted:
+        onSpotted?()
+      case .confirmed(let code):
+        onCode(code)
+      }
     }
   }
 #endif

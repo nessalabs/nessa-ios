@@ -1,19 +1,20 @@
-import Combine
+import Observation
 import Foundation
 
 /// Pairing with a desktop by its code, and reading the chats it shares.
 /// The code comes from the camera (the orb) or the keyboard; either way it
 /// goes through the same `submit`.
-@MainActor public final class DesktopLinkViewModel: ObservableObject {
-  @Published public private(set) var phase: DesktopLinkPhase = .idle
-  @Published public private(set) var linked: LinkedDesktop?
-  @Published public private(set) var chats: [NessaConversation] = []
+@Observable
+@MainActor public final class DesktopLinkViewModel {
+  public private(set) var phase: DesktopLinkPhase = .idle
+  public private(set) var linked: LinkedDesktop?
+  public private(set) var chats: [NessaConversation] = []
   /// The desktop whose chats are being read, if any.
-  @Published private var loadingDesktop: UUID?
-  @Published public private(set) var chatsError: String?
+  private var loadingDesktop: UUID?
+  public private(set) var chatsError: String?
   /// The code being paired with, held while the person picks a desktop.
-  private var pendingCode: String?
-  private var task: Task<Void, Never>?
+  @ObservationIgnored private var pendingCode: String?
+  @ObservationIgnored private var task: Task<Void, Never>?
   private let linking: DesktopLinking?
 
   public init(linking: DesktopLinking?) { self.linking = linking }

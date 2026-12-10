@@ -157,7 +157,7 @@ import Foundation
           credentials: NessaCredentialStore(), preferences: UserDefaultsChatPreferences(),
           launchConnection: launchConnection, retainedSessions: NativeRetainedSessionFactory())
       }
-      return .development()
+      return .development(repository: MockRepository(richDecisions: true))
     #else
       return .live()
     #endif

@@ -5,31 +5,67 @@ import SwiftUI
 /// read again from the Mac each time it opens; what was read stays in this
 /// pairing's private native cache, which the Mac's revoke withdraws.
 struct LinkedDesktopChatsView: View {
-  @ObservedObject var store: DesktopLinkViewModel
+  var store: DesktopLinkViewModel
   let onOpen: (String) -> Void
+
   var body: some View {
+    let title = store.linked?.name ?? "Your Mac"
     List {
-      if let error = store.chatsError {
-        Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
-          .listRowBackground(Color.clear)
-      }
-      if store.chats.isEmpty, !store.chatsLoading, store.chatsError == nil {
-        Text("No chats shared yet. On your Mac, share a chat with this phone from its Share menu.")
-          .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
-          .listRowBackground(Color.clear)
-      }
-      ForEach(store.chats) { conversation in
-        Button { onOpen(conversation.id) } label: {
-          ConversationRow(conversation: conversation, agentName: "Nessa")
+      Group {
+        if let error = store.chatsError {
+          Text(error)
+            .font(MessagesStyle.caption)
+            .foregroundStyle(MessagesStyle.danger)
+            .padding(NessaSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .nessaCard()
+            .padding(.vertical, NessaSpacing.xs)
         }
-        .buttonStyle(.nessaPress)
-        .listRowBackground(Color.clear)
+        if store.chatsLoading && store.chats.isEmpty {
+          HStack(spacing: NessaSpacing.sm) {
+            ProgressView()
+            Text("Loading shared chats…")
+              .font(MessagesStyle.body)
+              .foregroundStyle(MessagesStyle.secondary)
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, NessaSpacing.xl)
+        } else if store.chats.isEmpty, store.chatsError == nil {
+          VStack(spacing: NessaSpacing.xs) {
+            Text("No shared chats yet")
+              .font(MessagesStyle.title)
+              .foregroundStyle(MessagesStyle.foreground)
+            Text("On your Mac, share a chat with this phone from its Share menu.")
+              .font(MessagesStyle.body)
+              .foregroundStyle(MessagesStyle.secondary)
+              .multilineTextAlignment(.center)
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, NessaSpacing.xl)
+        }
+        ForEach(store.chats) { conversation in
+          Button { onOpen(conversation.id) } label: {
+            ConversationRow(conversation: conversation, agentName: "Nessa")
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.nessaPress)
+        }
       }
+      .listRowInsets(
+        EdgeInsets(
+          top: 0, leading: MessagesStyle.horizontal, bottom: 0, trailing: MessagesStyle.horizontal)
+      )
+      .listRowSeparator(.hidden)
+      .listRowBackground(Color.clear)
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
-    .background(MessagesStyle.background)
-    .navigationTitle(store.linked?.name ?? "Your Mac")
+    .environment(\.defaultMinListRowHeight, 0)
+    .messagesScrollEdges()
+    .messagesAmbientGround()
+    .navigationTitle(title)
+    .nessaInlineNavigationTitle()
+    .toolbar { BarTitle(title) }
     .refreshable { await store.refreshChats() }
     .task { await store.refreshChats() }
     .foregroundStyle(MessagesStyle.foreground)
@@ -38,11 +74,14 @@ struct LinkedDesktopChatsView: View {
 
 /// One shared chat, read-only: the person's messages and Nessa's replies.
 struct LinkedDesktopThreadView: View {
-  @ObservedObject var store: DesktopLinkViewModel
+  var store: DesktopLinkViewModel
   let conversationID: String
   @State private var view: NessaConversationView?
+  @State private var loading = true
   @State private var failed = false
+
   var body: some View {
+    let title = store.chats.first(where: { $0.id == conversationID })?.title ?? "Chat"
     ScrollView {
       LazyVStack(spacing: NessaSpacing.xs) {
         if let view {
@@ -56,25 +95,43 @@ struct LinkedDesktopThreadView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
           }
+        } else if loading {
+          HStack(spacing: NessaSpacing.sm) {
+            ProgressView()
+            Text("Loading chat…")
+              .font(MessagesStyle.body)
+              .foregroundStyle(MessagesStyle.secondary)
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, NessaSpacing.xl)
         } else if failed {
           Text("This chat couldn't be read from your Mac.")
-            .font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
+            .font(MessagesStyle.caption)
+            .foregroundStyle(MessagesStyle.danger)
+            .padding(NessaSpacing.md)
+            .frame(maxWidth: .infinity)
+            .nessaCard()
         }
       }
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.vertical, NessaSpacing.md)
     }
     .defaultScrollAnchor(.bottom)
-    .background(MessagesStyle.background)
+    .messagesScrollEdges()
+    .messagesAmbientGround()
     .foregroundStyle(MessagesStyle.foreground)
-    .navigationTitle(
-      store.chats.first(where: { $0.id == conversationID })?.title ?? "Chat")
+    .navigationTitle(title)
+    .nessaInlineNavigationTitle()
+    .toolbar { BarTitle(title) }
     .task {
+      loading = true
+      failed = false
       do {
         view = try await store.transcript(conversationID)
       } catch {
         failed = true
       }
+      loading = false
     }
   }
 }

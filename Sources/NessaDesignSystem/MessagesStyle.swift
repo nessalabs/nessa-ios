@@ -261,8 +261,6 @@ public enum MessagesStyle {
   public static let homeButton: CGFloat = 44
   /// The sidebar's title and its section labels.
   public static let sidebarTitle = Font.system(size: 28, weight: .regular, design: .serif)
-  /// The rim around a mark lit in halftone (a channel tile, the profile disc).
-  public static let litRim = Color.white.opacity(0.1)
   /// The title's margin below the safe area.
   public static let sidebarTitleTop: CGFloat = NessaSpacing.lg
   /// The settings page's rows and the gap above each group of them.
@@ -274,6 +272,9 @@ public enum MessagesStyle {
   public static let sidebarIcon: CGFloat = 22
   /// A screen's title set in its bar beside the back button, as Agents does.
   public static let barTitle = Font.system(size: 22, weight: .bold)
+  /// The widest a bar title grows before it truncates, leaving room for the back button and
+  /// one trailing control so a long title never pushes them into the overflow menu.
+  public static let barTitleMaxWidth: CGFloat = 220
   /// The filter chips above a list.
   public static let chipHeight: CGFloat = 34
   public static let chipInset: CGFloat = 14
@@ -298,15 +299,6 @@ public enum MessagesStyle {
   /// The New chat pill's plus.
   public static let newChatIcon: CGFloat = 18
   public static let newChatIconWeight: CGFloat = 1.8
-  /// A channel's row in the sidebar: its name in serif beside a lettered tile lit in the
-  /// home screen's halftone.
-  public static let channelRowHeight: CGFloat = 56
-  public static let channelName = Font.system(size: 21, weight: .regular, design: .serif)
-  public static let channelTile: CGFloat = 38
-  public static let channelTileRadius: CGFloat = 11
-  /// The tile's light: the home screen's warm grey, as dots.
-  public static let channelLight = HomeLightStyle.light.opacity(0.9)
-  public static let channelInitial = Font.system(size: 19, weight: .regular, design: .serif)
 }
 
 public struct MessagesGlass: ViewModifier {
@@ -341,13 +333,14 @@ extension View {
       self.safeAreaInset(edge: edge, spacing: 0, content: content)
     }
   }
+  /// The app's scroll treatment: no indicator bar along the side, and on iOS 26 content that
+  /// fades out under the header and composer instead of being cut along a hard line.
   @ViewBuilder public func messagesScrollEdges() -> some View {
     if #available(iOS 26.0, macOS 26.0, *) {
-      // Soft at both ends: content fades out under the header and composer instead of being
-      // cut along a hard line.
-      self.scrollEdgeEffectStyle(.soft, for: .top).scrollEdgeEffectStyle(.soft, for: .bottom)
+      self.scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .top).scrollEdgeEffectStyle(.soft, for: .bottom)
     } else {
-      self
+      self.scrollIndicators(.hidden)
     }
   }
 

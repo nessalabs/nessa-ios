@@ -1,40 +1,41 @@
-import Combine
+import Observation
 import Foundation
 
 @MainActor
-public final class MessagesViewModel: ObservableObject {
-  @Published public var conversations: [NessaConversation] = []
+@Observable
+public final class MessagesViewModel {
+  public var conversations: [NessaConversation] = []
   /// Each chat's view as the gateway last gave it. What the reader sees is `shownView`.
-  @Published public private(set) var views: [String: NessaConversationView] = [:] {
+  public private(set) var views: [String: NessaConversationView] = [:] {
     didSet { viewsChanged(from: oldValue) }
   }
   /// Each chat's scroll-back: the turns read before its view, and the read under way. Its own
   /// state machine owns what was read; a chat's entry is reset when its view is let go.
-  @Published private var paging: [String: EarlierPaging] = [:]
+  private var paging: [String: EarlierPaging] = [:]
   /// When each chat's view last changed here, which moves a retry's due time onto this clock.
-  private var viewReceivedAt: [String: Date] = [:]
+  @ObservationIgnored private var viewReceivedAt: [String: Date] = [:]
   private struct Shown {
     let view: NessaConversationView
     let fold: RetryFold
   }
-  private var shownCache: [String: Shown] = [:]
-  @Published public private(set) var reactions: [String: String] = [:]
-  private var reactionKey = ""
-  @Published public private(set) var replyTargets: [String: String] = [:]
-  private var replyKey = ""
+  @ObservationIgnored private var shownCache: [String: Shown] = [:]
+  public private(set) var reactions: [String: String] = [:]
+  @ObservationIgnored private var reactionKey = ""
+  public private(set) var replyTargets: [String: String] = [:]
+  @ObservationIgnored private var replyKey = ""
   private struct ReplyProjection {
     let name: String
     let turns: [NessaTurn]
     let targets: [String: String]
     let value: ConversationReplies
   }
-  private var replyProjections: [String: ReplyProjection] = [:]
-  private var listVersion = 0
-  private var readVersions: [String: Int] = [:]
-  private var viewCursors: [String: ConversationCursor] = [:]
-  private var unlistedCreations: [String: NessaConversation] = [:]
+  @ObservationIgnored private var replyProjections: [String: ReplyProjection] = [:]
+  @ObservationIgnored private var listVersion = 0
+  @ObservationIgnored private var readVersions: [String: Int] = [:]
+  @ObservationIgnored private var viewCursors: [String: ConversationCursor] = [:]
+  @ObservationIgnored private var unlistedCreations: [String: NessaConversation] = [:]
   private var deletedIDs: Set<String> = []
-  @Published public private(set) var pendingDeletionIDs: Set<String> = []
+  public private(set) var pendingDeletionIDs: Set<String> = []
   public var visibleConversations: [NessaConversation] {
     conversations.filter { !pendingDeletionIDs.contains($0.id) }
   }
@@ -42,32 +43,32 @@ public final class MessagesViewModel: ObservableObject {
     pendingDeletionIDs.contains(identifier)
       || agentThreads[identifier].map { pendingDeletionIDs.contains($0) } == true
   }
-  @Published public var connected = false
-  @Published public var busy = false
-  @Published public var sending = false
-  @Published public var error: String?
-  @Published public var listComplete = true
-  @Published public var agentProfiles: [AgentProfile] = []
+  public var connected = false
+  public var busy = false
+  public var sending = false
+  public var error: String?
+  public var listComplete = true
+  public var agentProfiles: [AgentProfile] = []
   /// The person's channels, the default one first. Empty from a gateway that lists none.
-  @Published public private(set) var channels: [NessaChannel] = []
-  @Published public var pinnedChats: [String] = []
-  @Published public var unreadChats: [String] = []
-  @Published public var mutedChats: [String] = []
+  public private(set) var channels: [NessaChannel] = []
+  public var pinnedChats: [String] = []
+  public var unreadChats: [String] = []
+  public var mutedChats: [String] = []
   /// The chats the gateway holds archived, read when Settings' Archived page is shown. The
   /// gateway decides which chats are archived; a new message there unarchives one, and the
   /// inbox feed (which lists only unarchived chats) showing it again takes it off this list.
   /// Their rows also stay in `conversations`, so opening and previewing work the same.
-  @Published public private(set) var archivedConversations: [NessaConversation] = []
+  public private(set) var archivedConversations: [NessaConversation] = []
   public var archivedChats: [String] { archivedConversations.map(\.id) }
   /// The reviews the connection last announced as waiting; nil before the first
   /// announcement and once the connection ends.
-  @Published public private(set) var waitingReviews: WaitingReviews?
+  public private(set) var waitingReviews: WaitingReviews?
   /// The reviews `watchReviews` already read a chat for, each with the chat's last change.
-  private var reviewReadsTried: Set<String> = []
+  @ObservationIgnored private var reviewReadsTried: Set<String> = []
   /// Counts announcements, so reads one queued give way to a newer one.
-  private var reviewAnnouncements = 0
+  @ObservationIgnored private var reviewAnnouncements = 0
   /// The `watchReviews` run that owns the two above; an older one ending leaves them be.
-  private var reviewWatch = UUID()
+  @ObservationIgnored private var reviewWatch = UUID()
   /// The chats grouped as the Agents view shows them, from the listed chats. A chat waits
   /// on the person when the gateway announces a review in it, so a chat never opened here
   /// still shows, or when a view read here holds one. The announcement alone is not the
@@ -102,33 +103,33 @@ public final class MessagesViewModel: ObservableObject {
     case available(NessaConversationView)
     case loading, empty, unavailable
   }
-  @Published private var previewViews: [String: NessaConversationView] = [:]
+  private var previewViews: [String: NessaConversationView] = [:]
   private struct PreviewRead: Sendable {
     let token: UUID
     let task: Task<Void, Never>
   }
-  private var previewReads: [String: PreviewRead] = [:]
-  @Published private var loadingPreviews: Set<String> = []
-  private var statusKey = ""
+  @ObservationIgnored private var previewReads: [String: PreviewRead] = [:]
+  private var loadingPreviews: Set<String> = []
+  @ObservationIgnored private var statusKey = ""
   private let preferences: any ChatPreferences
   private var conversationAgents: [String: String] = [:]
-  private var identityKey = ""
+  @ObservationIgnored private var identityKey = ""
   private var agentThreads: [String: String] = [:]
-  private var pinKey = ""
-  private var threadKey = ""
+  @ObservationIgnored private var pinKey = ""
+  @ObservationIgnored private var threadKey = ""
   private let service: MessagingService
   private let credentials: any NessaCredentialStoring
-  private var generation = 0
-  @Published public private(set) var connectionRevision = 0
-  @Published public private(set) var reconnecting = false
-  @Published public private(set) var deliveryScopeRevision = 0
-  @Published public private(set) var pendingCommands: [PreparedConversationCommand] = []
-  @Published public private(set) var pendingLoadError: String?
-  @Published public private(set) var acknowledgedCommands: Set<String> = []
-  private var acknowledgmentOrder: [String] = []
-  @Published public private(set) var checkingCommands: Set<String> = []
-  private var commandActions: [String: UUID] = [:]
-  private var pendingVersion = 0
+  @ObservationIgnored private var generation = 0
+  public private(set) var connectionRevision = 0
+  public private(set) var reconnecting = false
+  public private(set) var deliveryScopeRevision = 0
+  public private(set) var pendingCommands: [PreparedConversationCommand] = []
+  public private(set) var pendingLoadError: String?
+  public private(set) var acknowledgedCommands: Set<String> = []
+  @ObservationIgnored private var acknowledgmentOrder: [String] = []
+  public private(set) var checkingCommands: Set<String> = []
+  @ObservationIgnored private var commandActions: [String: UUID] = [:]
+  @ObservationIgnored private var pendingVersion = 0
   public var pendingCreations: [PreparedConversationCommand] {
     pendingCommands.filter { if case .create = $0 { true } else { false } }
   }
@@ -158,15 +159,15 @@ public final class MessagesViewModel: ObservableObject {
     return nil
   }
   private let snapshots: PhoneSnapshotSession?
-  private var snapshotLease: PhoneSnapshotSession.Lease?
+  @ObservationIgnored private var snapshotLease: PhoneSnapshotSession.Lease?
   private let recovery: ConnectionRecovery?
-  private var recoveryTask: Task<Void, Never>?
-  private var retirementTask: Task<Void, Never>?
-  private var manualAttempt: Int?
-  private var foreground = true
-  @Published public private(set) var automaticConnectionEnabled = true
+  @ObservationIgnored private var recoveryTask: Task<Void, Never>?
+  @ObservationIgnored private var retirementTask: Task<Void, Never>?
+  @ObservationIgnored private var manualAttempt: Int?
+  @ObservationIgnored private var foreground = true
+  public private(set) var automaticConnectionEnabled = true
   private var originalConnection: Profile?
-  private var deletionDrains: [UUID: Task<Void, Never>] = [:]
+  @ObservationIgnored private var deletionDrains: [UUID: Task<Void, Never>] = [:]
   private static let automaticConnectionKey = "nessa.connection.automatic"
   private static let savedConnectionKey = "nessa.connection.saved"
   private struct Profile: Equatable, Sendable {
@@ -194,14 +195,14 @@ public final class MessagesViewModel: ObservableObject {
   /// The paired Mac the product session goes to, and how to open it; set by
   /// `connectLinked` and read again by every reconnect.
   private var linkedDesktop: LinkedDesktop?
-  private var linkedProducts: (any LinkedProductOpening)?
+  @ObservationIgnored private var linkedProducts: (any LinkedProductOpening)?
   /// The organization the product session goes to, and how to open it; set
   /// by `connectHosted` and read again by every reconnect.
   private var hostedOrganization: HostedOrganization?
-  private var hostedProducts: (any HostedProductOpening)?
+  @ObservationIgnored private var hostedProducts: (any HostedProductOpening)?
   /// The route the session is on or moving to, and the routes being
   /// forgotten; only `RouteMachine.reduce` changes it.
-  @Published private(set) var routeState = RouteState()
+  private(set) var routeState = RouteState()
   var takenWay: WayIn? { routeState.taken }
   /// A sign-out or a Mac being forgotten is under way.
   public var forgetting: Bool { !routeState.leaving.isEmpty }
@@ -214,16 +215,16 @@ public final class MessagesViewModel: ObservableObject {
     let linked: (any LinkedProductOpening)?
     let explicit: Bool
   }
-  private var offer: Offer?
-  @Published public private(set) var offeredWay: WayIn?
+  @ObservationIgnored private var offer: Offer?
+  public private(set) var offeredWay: WayIn?
   /// The route events, run one after another.
-  private var routeOps: Task<Void, Never>?
+  @ObservationIgnored private var routeOps: Task<Void, Never>?
   /// The connect the last route event started, and its route.
-  private var connecting: Task<Void, Never>?
-  private var connectingWay: WayIn?
+  @ObservationIgnored private var connecting: Task<Void, Never>?
+  @ObservationIgnored private var connectingWay: WayIn?
   /// Which connect `connectingWay` belongs to, so an older one ending never
   /// clears the mark of a newer connect to the same route.
-  private var connectAttempt = 0
+  @ObservationIgnored private var connectAttempt = 0
   /// The paired Mac this connection reaches, if it is a linked one.
   public var linkedDesktopID: UUID? {
     if case .desktop(let id) = profile?.linked { return id }
@@ -237,43 +238,43 @@ public final class MessagesViewModel: ObservableObject {
   private let phoneSync: (any PhoneSyncRunning)?
   private let phoneChat: PhoneProductChat?
   private let conversationSharing: PhoneConversationSharing?
-  @Published public private(set) var phoneOwnerChoices: NessaConversationList?
-  @Published public private(set) var pendingPhoneShares: [PhoneConversationShareIntent] = []
-  @Published public private(set) var phoneSharingMessage: String?
-  @Published public private(set) var phoneSharingLoadError: String?
+  public private(set) var phoneOwnerChoices: NessaConversationList?
+  public private(set) var pendingPhoneShares: [PhoneConversationShareIntent] = []
+  public private(set) var phoneSharingMessage: String?
+  public private(set) var phoneSharingLoadError: String?
   public private(set) var phoneSharingFailure: (any Error)?
   public var phoneSharingAvailable: Bool { conversationSharing != nil && nativeReceiverBound }
   public func needsPhoneSharing(in id: String) -> Bool {
     phoneSharingAvailable && (unavailableNativeIDs.contains(id) || views[id] == nil)
   }
-  @Published public private(set) var phoneProfile: PhoneProfileSnapshot?
-  @Published public private(set) var phoneSyncError: String?
+  public private(set) var phoneProfile: PhoneProfileSnapshot?
+  public private(set) var phoneSyncError: String?
   public private(set) var phoneSyncFailure: (any Error)?
-  @Published public private(set) var nativeHistoryReady = false
-  @Published public private(set) var nativeCommandReady = false
+  public private(set) var nativeHistoryReady = false
+  public private(set) var nativeCommandReady = false
   public private(set) var acceptedLease: GatewayConnectionLease?
   private var nativeConfigured = false
-  private var nativeOfflineEligible = false
+  @ObservationIgnored private var nativeOfflineEligible = false
   private var nativeNeedsRestore = true
-  private var nativeReadTask: Task<Void, Never>?
-  private var nativeReadToken: UUID?
-  private var nativeReadTargets: Set<String> = []
-  private var nativeReadRequested = false
+  @ObservationIgnored private var nativeReadTask: Task<Void, Never>?
+  @ObservationIgnored private var nativeReadToken: UUID?
+  @ObservationIgnored private var nativeReadTargets: Set<String> = []
+  @ObservationIgnored private var nativeReadRequested = false
   private var unavailableNativeIDs: Set<String> = []
-  private var phoneStartupTask: Task<PhoneSyncStartup?, Error>?
-  private var phoneStartupToken: UUID?
-  @Published public private(set) var phoneSetupBusy = false
-  @Published public private(set) var phoneInvitations: [GatewayPairingStatus] = []
-  private var phoneSetupTask: Task<Bool, Never>?
-  private var phoneSetupToken: UUID?
+  @ObservationIgnored private var phoneStartupTask: Task<PhoneSyncStartup?, Error>?
+  @ObservationIgnored private var phoneStartupToken: UUID?
+  public private(set) var phoneSetupBusy = false
+  public private(set) var phoneInvitations: [GatewayPairingStatus] = []
+  @ObservationIgnored private var phoneSetupTask: Task<Bool, Never>?
+  @ObservationIgnored private var phoneSetupToken: UUID?
   public var phoneSyncAvailable: Bool { phoneSync != nil }
   public var currentGatewayAddress: String? { profile?.address }
   public var currentSurfaceInstance: String? { profile?.instance }
   public var canLoadLegacyCredential: Bool {
     !nativeConfigured && !busy && (phoneSync == nil || !nativeNeedsRestore)
   }
-  @Published public private(set) var phoneDeliveries: [PhoneOutboxView] = []
-  @Published public private(set) var accessRevoked = false
+  public private(set) var phoneDeliveries: [PhoneOutboxView] = []
+  public private(set) var accessRevoked = false
   public var conversationAuthorityReady: Bool {
     if phoneChat != nil { return !phoneSetupBusy && !accessRevoked }
     return !phoneSetupBusy && (!nativeConfigured || nativeCommandReady)

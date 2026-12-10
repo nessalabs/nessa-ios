@@ -45,7 +45,10 @@ extension AgentDetailsSection where Content == Text {
 
 struct AgentOverview: View {
   let profile: AgentProfile?
+  /// The model this chat runs, as the gateway reports it.
+  let model: String?
   var body: some View {
+    AgentModelSection(profile: profile, model: model)
     if let prompt = profile?.prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     {
       AgentDetailsSection(title: "Agent prompt", symbol: "text.quote") {
@@ -65,7 +68,7 @@ struct AgentOverview: View {
         }
       } else {
         Text(
-          "The connected service hasn’t supplied a granted-access list. Pending requests appear in Activity."
+          "The connected service hasn’t supplied a granted-access list."
         )
       }
     }
@@ -74,7 +77,7 @@ struct AgentOverview: View {
 
 struct AgentArtifacts: View {
   let conversation: NessaConversationView?
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   var body: some View {
     let artifacts = ConversationArtifact.collect(from: conversation?.messages ?? [])
     if conversation == nil {
@@ -100,107 +103,40 @@ struct AgentArtifacts: View {
   }
 }
 
-struct AgentActivity: View {
-  let conversation: NessaConversationView?
+/// The chat's model and the others its agent offers, all as `agents.list` reports them; the
+/// phone keeps no model catalogue of its own.
+struct AgentModelSection: View {
+  let profile: AgentProfile?
+  let model: String?
+
+  private var currentID: String? { model ?? profile?.defaultModel }
+
   var body: some View {
-    if let conversation {
-      if conversation.messages.isEmpty && conversation.permissions.isEmpty {
-        AgentDetailsSection(
-          title: "No activity yet", symbol: "waveform.path",
-          text: "Turns and access requests will appear here.")
+    let models = profile?.models ?? []
+    AgentDetailsSection(title: "Model", symbol: "cpu") {
+      if models.isEmpty {
+        Text(currentID ?? "Not reported by the connected service.")
+          .foregroundStyle(currentID == nil ? MessagesStyle.secondary : MessagesStyle.foreground)
       } else {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          ForEach(conversation.permissions) { permission in
-            AgentActivityRow(title: permission.title, state: .requested)
-          }
-          ForEach(conversation.messages.reversed()) { turn in
-            AgentActivityRow(
-              title: turn.userText.isEmpty ? "Conversation turn" : turn.userText,
-              state: AgentActivityState(status: turn.status, failed: turn.error != nil),
-              detail: turn.error ?? turn.bubbles.last
-            )
+        VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+          ForEach(models) { option in
+            AgentDetailsLine(symbol: option.id == currentID ? "checkmark" : "circle") {
+              HStack(spacing: NessaSpacing.xs) {
+                Text(option.displayName)
+                  .foregroundStyle(
+                    option.id == currentID ? MessagesStyle.foreground : MessagesStyle.secondary)
+                if option.supportsImages {
+                  Image(systemName: "photo")
+                    .font(MessagesStyle.smallIcon)
+                    .foregroundStyle(MessagesStyle.secondary)
+                    .accessibilityLabel("Reads photos")
+                }
+              }
+            }
+            .accessibilityAddTraits(option.id == currentID ? .isSelected : [])
           }
         }
-        .padding(.vertical, NessaSpacing.xs)
-        .padding(.horizontal, NessaSpacing.md)
-        .nessaCard()
-      }
-    } else {
-      AgentDetailsSection(
-        title: "Activity unavailable", symbol: "hourglass",
-        text: "Conversation history hasn’t loaded yet.")
-    }
-  }
-}
-
-/// What a row in the activity timeline is doing, in words a person reads.
-enum AgentActivityState: Equatable {
-  case working, done, failed, requested, other(String)
-  init(status: String, failed: Bool) {
-    if failed {
-      self = .failed
-    } else {
-      switch status {
-      case "running": self = .working
-      case "completed", "complete", "done", "succeeded": self = .done
-      case "failed", "error", "errored": self = .failed
-      default: self = .other(status.capitalized)
       }
     }
-  }
-  var label: String {
-    switch self {
-    case .working: "Working"
-    case .done: "Done"
-    case .failed: "Failed"
-    case .requested: "Access requested"
-    case .other(let text): text
-    }
-  }
-  var tint: Color {
-    switch self {
-    case .working: MessagesStyle.foreground
-    case .done: MessagesStyle.secondary
-    case .failed: MessagesStyle.danger
-    case .requested: MessagesStyle.foreground
-    case .other: MessagesStyle.secondary
-    }
-  }
-}
-
-/// One stop on the timeline: a dot on a running line, the turn, and its state.
-private struct AgentActivityRow: View {
-  let title: String
-  let state: AgentActivityState
-  var detail: String?
-  var body: some View {
-    HStack(alignment: .top, spacing: NessaSpacing.sm) {
-      Circle().fill(state.tint)
-        .frame(width: AgentDetailsStyle.timelineDot, height: AgentDetailsStyle.timelineDot)
-        .padding(.top, NessaSpacing.md + NessaSpacing.xxs)
-        .frame(width: AgentDetailsStyle.timelineGutter)
-      VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
-        HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.sm) {
-          Text(title).font(MessagesStyle.body).lineLimit(1)
-            .frame(
-              minWidth: AgentDetailsStyle.activityTitleMinWidth, maxWidth: .infinity,
-              alignment: .leading)
-          // Sized to its label, but an unexpected long status truncates rather than pushing the
-          // title out of the card.
-          NessaChip(state.label, tint: state.tint).lineLimit(1).layoutPriority(1)
-        }
-        if let detail {
-          Text(detail).font(MessagesStyle.caption).lineLimit(state == .failed ? 2 : 1)
-            .foregroundStyle(state == .failed ? MessagesStyle.danger : MessagesStyle.secondary)
-        }
-      }.padding(.vertical, NessaSpacing.sm)
-    }
-    // The line runs the full height of the row behind the dot, joining it to its neighbours.
-    .background(alignment: .leading) {
-      Rectangle().fill(MessagesStyle.rowSeparator)
-        .frame(width: AgentDetailsStyle.timelineLine)
-        .padding(.leading, (AgentDetailsStyle.timelineGutter - AgentDetailsStyle.timelineLine) / 2)
-    }
-    .accessibilityElement(children: .combine)
   }
 }

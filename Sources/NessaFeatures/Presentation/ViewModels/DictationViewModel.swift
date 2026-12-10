@@ -1,16 +1,17 @@
-import Combine
+import Observation
 import Foundation
 
-@MainActor public final class DictationViewModel: ObservableObject {
+@Observable
+@MainActor public final class DictationViewModel {
   public enum State { case idle, requesting, listening, finishing }
-  @Published public private(set) var state: State = .idle
-  @Published public private(set) var transcript = ""
-  @Published public private(set) var transcriptRevision = UUID()
-  @Published public var error: String?
+  public private(set) var state: State = .idle
+  public private(set) var transcript = ""
+  public private(set) var transcriptRevision = UUID()
+  public var error: String?
   public var active: Bool { state != .idle }
   private let transcriber: any SpeechTranscribing
-  private var task: Task<Void, Never>?
-  private var token = UUID()
+  @ObservationIgnored private var task: Task<Void, Never>?
+  @ObservationIgnored private var token = UUID()
   public init(transcriber: any SpeechTranscribing) { self.transcriber = transcriber }
 
   public func toggle() {

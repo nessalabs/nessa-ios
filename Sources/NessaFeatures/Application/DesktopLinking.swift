@@ -147,6 +147,8 @@ public actor DesktopLinking {
     if (try? await session.close()) != nil { await locations.discard(id: id) }
   }
 
+  private static let maxTransientPollFailures = 3
+
   private func enroll(
     _ session: any RetainedSession, code: String, id: UUID, gateway: FoundGateway,
     progress: @Sendable (DesktopLinkPhase) async -> Void
@@ -154,6 +156,7 @@ public actor DesktopLinking {
     let deadline = elapsed() + UInt64(approvalSeconds * 1_000)
     var receipt = try await session.enroll(code: code)
     var announced = false
+    var transientFailures = 0
     while true {
       try Task.checkCancellation()
       if let failure = Self.ended(receipt) { throw failure }
@@ -168,12 +171,32 @@ public actor DesktopLinking {
       }
       if elapsed() >= deadline { throw DesktopLinkFailure.expired }
       try await pause(statusSeconds)
-      let status = try await session.status()
-      if let failure = status.failure, status.receipt == nil {
-        throw Self.enrollmentFailure(failure)
+      let status: RetainedStatus
+      do {
+        status = try await session.status()
+      } catch {
+        let mapped = Self.failure(error)
+        if Self.isTransientPollFailure(mapped), transientFailures < Self.maxTransientPollFailures {
+          transientFailures += 1
+          continue
+        }
+        throw error
       }
+      if let failure = status.failure, status.receipt == nil {
+        let mapped = Self.enrollmentFailure(failure)
+        if Self.isTransientPollFailure(mapped), transientFailures < Self.maxTransientPollFailures {
+          transientFailures += 1
+          continue
+        }
+        throw mapped
+      }
+      transientFailures = 0
       if let next = status.receipt { receipt = next }
     }
+  }
+
+  private static func isTransientPollFailure(_ failure: DesktopLinkFailure) -> Bool {
+    failure == .unreachable || failure == .away
   }
 
   /// Forget the linked desktop on this phone. Access itself is revoked on

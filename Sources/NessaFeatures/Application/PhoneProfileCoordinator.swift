@@ -50,7 +50,7 @@ public actor PhoneProfileCoordinator: PhoneProfileCoordinating {
 
   deinit {
     // A last UI owner must not perform physical drain on the UI executor.
-    if let native { Task.detached { try await native.session.close() } }
+    if let native { Task.detached { try? await native.session.close() } }
   }
 
   /// Read protected historical state without status, refresh or metadata repair.

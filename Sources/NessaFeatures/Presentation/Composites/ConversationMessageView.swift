@@ -4,7 +4,7 @@ import SwiftUI
 struct ConversationMessageView: View {
   let message: ConversationMessage
   let conversationID: String
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   var parent: ConversationMessage? = nil
   var replyCount = 0
   /// The main thread wraps each turn in its own entrance, which a sent message rides.

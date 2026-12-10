@@ -3,7 +3,7 @@ import SwiftUI
 
 struct PendingCommandActions: View {
   let command: PreparedConversationCommand
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   var onCreated: (String) -> Void = { _ in }
   private var title: String {
     if case .create = command { return "Pending chat" }
@@ -30,7 +30,7 @@ struct PendingCommandActions: View {
 }
 struct PhoneDeliveryRow: View {
   let delivery: PhoneOutboxView
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   var body: some View {
     HStack(spacing: NessaSpacing.sm) {
       Image(systemName: "clock").foregroundStyle(MessagesStyle.secondary)
@@ -52,7 +52,7 @@ struct PhoneDeliveryRow: View {
   }
 }
 struct PendingDeliveryUnavailable: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   var body: some View {
     HStack {
       Text("Pending deliveries unavailable").font(MessagesStyle.caption)

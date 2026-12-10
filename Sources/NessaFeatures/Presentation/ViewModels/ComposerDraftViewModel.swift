@@ -1,8 +1,9 @@
-import Combine
+import Observation
 import Foundation
 
 /// A completion owns the captured revision, never whatever happens to be typed later.
-@MainActor final class ComposerDraftViewModel: ObservableObject {
+@Observable
+@MainActor final class ComposerDraftViewModel {
   struct Attempt: Sendable {
     let identity: MessageCommandIdentity
     let revision: UInt64
@@ -11,14 +12,14 @@ import Foundation
     let attachments: [DraftAttachment]
     let reply: MessageReply?
   }
-  @Published var text = "" { didSet { if text != oldValue { revision &+= 1 } } }
-  @Published var attachments: [DraftAttachment] = [] {
+  var text = "" { didSet { if text != oldValue { revision &+= 1 } } }
+  var attachments: [DraftAttachment] = [] {
     didSet { if attachments != oldValue { revision &+= 1 } }
   }
-  @Published var reply: MessageReply? { didSet { if reply != oldValue { revision &+= 1 } } }
-  private var revision: UInt64 = 0
-  private var owned: [String: (revision: UInt64, scope: Int)] = [:]
-  private var active: Set<String> = []
+  var reply: MessageReply? { didSet { if reply != oldValue { revision &+= 1 } } }
+  @ObservationIgnored private var revision: UInt64 = 0
+  @ObservationIgnored private var owned: [String: (revision: UInt64, scope: Int)] = [:]
+  @ObservationIgnored private var active: Set<String> = []
   func begin(scope: Int) -> Attempt {
     let identity = MessageCommandIdentity()
     owned[identity.requestID] = (revision, scope)

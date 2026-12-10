@@ -1,14 +1,15 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The connection page, under Settings: the gateway's card and its action, then the paired
-/// Mac, all on one spacing step.
+/// The connection page, under Settings: current session status, paired Mac,
+/// organization sign-in, and an optional manual gateway disclosure for direct
+/// WebSocket connections.
 struct NessaConnectionView: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   @Binding var address: String
   let instance: String
-  @ObservedObject var desktop: DesktopLinkViewModel
-  @ObservedObject var organization: OrganizationSignInViewModel
+  var desktop: DesktopLinkViewModel
+  var organization: OrganizationSignInViewModel
   /// Open pairing with a Mac by its code.
   let onPair: () -> Void
   /// Open signing in to an organization.
@@ -23,11 +24,23 @@ struct NessaConnectionView: View {
   let canConnect: Bool
   @State private var draftAddress = ""
   @State private var credential = ""
+  @State private var showManualGateway = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var summary: ConnectionStatusSummary {
+    ConnectionStatusSummary.resolve(
+      store: store, desktop: desktop.linked, organization: organization.organization)
+  }
+
+  private var hasGuidedOptions: Bool {
+    desktop.available || organization.available
+  }
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: NessaSpacing.lg) {
         if store.connected {
-          statusCard(connected: true)
+          statusCard
           Button { Task { await store.manualDisconnect() } } label: {
             Text("Disconnect").foregroundStyle(MessagesStyle.danger)
               .frame(maxWidth: .infinity, minHeight: MessagesStyle.controlHeight)
@@ -35,37 +48,22 @@ struct NessaConnectionView: View {
           }
           .font(MessagesStyle.title).buttonStyle(.nessaPress)
         } else if store.reconnectTarget != nil {
-          statusCard(connected: false)
+          statusCard
           Button(action: onConnect) {
-            Text(store.busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity)
+            Text(store.busy || store.reconnecting ? "Connecting…" : "Connect")
+              .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.nessaPrimary).disabled(store.busy || store.phoneSetupBusy || !canConnect)
-          errorText
-        } else {
-          VStack(spacing: 0) {
-            TextField("wss://your-host/session", text: $draftAddress).nessaCredentialInput()
-              .modifier(ConnectionRow())
-            divider
-            SecureField("Credential", text: $credential).nessaCredentialInput()
-              .modifier(ConnectionRow())
-          }
-          .font(MessagesStyle.body).nessaCard()
-          Button {
-            let selectedAddress = draftAddress
-            let selectedCredential = credential
-            Task {
-              await store.connect(
-                address: selectedAddress, credential: selectedCredential, instance: instance)
-              if store.connected { address = selectedAddress }
-            }
-          } label: {
-            Text(store.busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity)
-          }
-          .buttonStyle(.nessaPrimary).disabled(store.busy || credential.isEmpty)
+          .buttonStyle(.nessaPrimary)
+          .disabled(store.busy || store.phoneSetupBusy || !canConnect)
           errorText
         }
+
         if desktop.available { desktopCard }
         if organization.available { organizationCard }
+
+        if !store.connected && store.reconnectTarget == nil {
+          manualGatewaySection
+        }
       }
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.top, NessaSpacing.xs)
@@ -78,7 +76,10 @@ struct NessaConnectionView: View {
     .navigationTitle("Connection")
     .nessaInlineNavigationTitle()
     .toolbar { BarTitle("Connection") }
-    .onAppear { draftAddress = store.currentGatewayAddress ?? address }
+    .onAppear {
+      draftAddress = store.currentGatewayAddress ?? address
+      if !hasGuidedOptions { showManualGateway = true }
+    }
   }
 
   private var endpoint: String {
@@ -86,15 +87,13 @@ struct NessaConnectionView: View {
     return store.reconnectAddress ?? "Saved gateway unavailable"
   }
 
-  /// The status and the gateway as two rows of one card, their labels on one leading edge.
-  private func statusCard(connected: Bool) -> some View {
+  /// The status and the gateway as rows of one card, their labels on one leading edge.
+  private var statusCard: some View {
     VStack(spacing: 0) {
       HStack(spacing: NessaSpacing.xs) {
         Text("Status").foregroundStyle(MessagesStyle.secondary)
         Spacer(minLength: NessaSpacing.md)
-        Circle().fill(connected ? NessaColor.accent : NessaColor.mutedForeground)
-          .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
-        Text(connected ? "Connected" : "Disconnected")
+        NessaStatusBadge(state: summary.state, label: summary.label)
       }
       .modifier(ConnectionRow())
       .accessibilityElement(children: .combine)
@@ -109,6 +108,58 @@ struct NessaConnectionView: View {
       .padding(.horizontal, NessaSpacing.md)
     }
     .font(MessagesStyle.body).nessaCard()
+  }
+
+  /// Direct WebSocket + credential connection, tucked behind a toggle when
+  /// Mac pairing or organization sign-in is available.
+  @ViewBuilder private var manualGatewaySection: some View {
+    VStack(alignment: .leading, spacing: NessaSpacing.sm) {
+      if hasGuidedOptions {
+        Button {
+          withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
+            showManualGateway.toggle()
+          }
+        } label: {
+          HStack(spacing: NessaSpacing.xs) {
+            Text("Manual gateway")
+              .font(MessagesStyle.caption.weight(.medium))
+              .foregroundStyle(MessagesStyle.secondary)
+            Spacer()
+            Image(systemName: showManualGateway ? "chevron.up" : "chevron.down")
+              .font(MessagesStyle.smallIcon)
+              .foregroundStyle(MessagesStyle.separator)
+          }
+          .padding(.horizontal, NessaSpacing.xs)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.nessaPress)
+      }
+
+      if showManualGateway || !hasGuidedOptions {
+        VStack(spacing: 0) {
+          TextField("wss://your-host/session", text: $draftAddress).nessaCredentialInput()
+            .modifier(ConnectionRow())
+          divider
+          SecureField("Credential", text: $credential).nessaCredentialInput()
+            .modifier(ConnectionRow())
+        }
+        .font(MessagesStyle.body).nessaCard()
+
+        Button {
+          let selectedAddress = draftAddress
+          let selectedCredential = credential
+          Task {
+            await store.connect(
+              address: selectedAddress, credential: selectedCredential, instance: instance)
+            if store.connected { address = selectedAddress }
+          }
+        } label: {
+          Text(store.busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.nessaPrimary).disabled(store.busy || credential.isEmpty)
+        errorText
+      }
+    }
   }
 
   /// The organization this phone signed in to, or the way to sign in to one.
@@ -185,11 +236,9 @@ struct NessaConnectionView: View {
     } else {
       Button(action: onPair) {
         Label("Pair with your Mac", systemImage: "qrcode.viewfinder")
-          .foregroundStyle(MessagesStyle.foreground)
-          .frame(maxWidth: .infinity, minHeight: MessagesStyle.controlHeight)
-          .background(MessagesStyle.control, in: Capsule())
+          .frame(maxWidth: .infinity)
       }
-      .font(MessagesStyle.title).buttonStyle(.nessaPress)
+      .buttonStyle(.nessaPrimary)
     }
   }
 
@@ -200,8 +249,10 @@ struct NessaConnectionView: View {
 
   @ViewBuilder private var errorText: some View {
     if let error = store.error ?? store.phoneSyncError {
-      Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
-        .padding(.horizontal, NessaSpacing.md)
+      Text(error)
+        .font(MessagesStyle.caption)
+        .foregroundStyle(MessagesStyle.danger)
+        .padding(.horizontal, NessaSpacing.xs)
     }
   }
 }

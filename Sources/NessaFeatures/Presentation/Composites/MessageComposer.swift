@@ -22,7 +22,7 @@ struct MessageComposer: View {
     @State private var photoSelection: [PhotosPickerItem] = []
   #endif
   let recipient: String
-  @ObservedObject var dictation: DictationViewModel
+  var dictation: DictationViewModel
   let sending: Bool
   let connected: Bool
   let attachmentPolicy: AttachmentPolicy
@@ -167,9 +167,6 @@ struct MessageComposer: View {
           .animation(reduceMotion ? nil : NessaMotion.standard(), value: sendAvailable)
         }.padding(.horizontal, NessaSpacing.md)
           .frame(minHeight: MessagesStyle.composerHeight).messagesComposerSurface()
-          .nessaRim(
-            active: working,
-            in: RoundedRectangle(cornerRadius: MessagesStyle.composerRadius, style: .continuous))
       }.foregroundStyle(MessagesStyle.foreground)
         .padding(.horizontal, MessagesStyle.horizontal)
         .padding(.bottom, MessagesStyle.bottomInset)

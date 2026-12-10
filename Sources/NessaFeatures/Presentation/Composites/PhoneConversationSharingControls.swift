@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The owner picker remains separate from the phone's retained conversation list.
 struct PhoneConversationSharingControls: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   var conversationID: String? = nil
   private var idle: Bool { store.connected && !store.busy && !store.phoneSetupBusy }
   private var pending: [PhoneConversationShareIntent] {
@@ -50,7 +50,7 @@ struct PhoneConversationSharingControls: View {
 }
 
 struct PhoneConversationSharingSection: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   var conversationID: String? = nil
   var body: some View {
     Section {
@@ -64,7 +64,7 @@ struct PhoneConversationSharingSection: View {
 }
 
 struct PhoneConversationSharingView: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   let conversationID: String
   @Environment(\.dismiss) private var dismiss
   var body: some View {

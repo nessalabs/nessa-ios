@@ -6,7 +6,8 @@ import Foundation
 ///
 /// It owns only what the transcript can't know yet. A message leaves as soon as the gateway
 /// takes it; from then on the transcript, and the pending rows for an unconfirmed send, own it.
-@MainActor final class OutgoingMessagesViewModel: ObservableObject {
+@Observable
+@MainActor final class OutgoingMessagesViewModel {
   struct Message: Identifiable, Equatable {
     let id = UUID()
     let conversationID: String
@@ -28,16 +29,16 @@ import Foundation
   /// Chats started here that the gateway hasn't made yet, with the channel each goes in.
   private struct Unmade: Equatable { let channel: String? }
 
-  @Published private(set) var messages: [Message] = []
-  @Published private var unmade: [String: Unmade] = [:]
+  private(set) var messages: [Message] = []
+  private var unmade: [String: Unmade] = [:]
   /// The turn each delivered message became, so its row in the chat keeps one identity as the
   /// transcript takes it over and doesn't rise in a second time.
   private(set) var delivered: [String: UUID] = [:]
   /// First messages of chats that couldn't be made and are no longer on screen, handed back to
   /// the composer they came from (keyed by channel, "" for none) so they are never stranded.
-  @Published private(set) var returned: [String: HomeFirstMessage] = [:]
+  private(set) var returned: [String: HomeFirstMessage] = [:]
   /// Chats open on screen now.
-  private var onScreen: Set<String> = []
+  @ObservationIgnored private var onScreen: Set<String> = []
 
   /// Starts a chat for `first` and returns its id, so the chat can open straight away; the
   /// chat is made and the message sent behind it.

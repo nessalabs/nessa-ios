@@ -112,7 +112,8 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
         prompt:
           "Development fixture: Help with everyday planning and ideas. Be thoughtful, clear, and ask before taking actions that need permission.",
         grantedAccess: ["This conversation (development fixture)"])
-    ]
+    ],
+    richDecisions: Bool = false
   ) {
     self.profiles = agents
     let titles = [
@@ -120,25 +121,285 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
       "Tomorrow", "A fresh start", "Reading list", "Travel notes", "Daily check-in", "Focus time",
       "Ideas",
     ]
+    let richFixtures: [Int: (title: String, summary: String, doc: String, permission: (String) -> NessaPermission)] =
+      richDecisions
+      ? [
+        0: (
+          title: "Offline draft persistence",
+          summary:
+            "First messages started from Home or a project are currently held in memory while the chat is created. Should we journal them into PhoneOutbox?",
+          doc: """
+          ## Background
+          When a user sends the first message from **Home** or a **Project**, the draft is passed through in-memory navigation while the gateway creates the conversation. If iOS terminates the app before creation finishes, the draft is lost.
+
+          ## Recommendation
+          Reuse `PhoneOutbox` as a single durable journal for both first-message handoffs and in-thread sends:
+          - **Zero new storage formats** — leverages existing atomic writes, retry fences, and crash recovery.
+          - **Consistent UX** — failed first sends surface the exact same retry affordance as normal messages.
+          - **Low migration risk** — additive key in the outbox directory; no schema change on the gateway.
+          """,
+          permission: { id in
+            let askJSON = #"""
+            {
+              "question": "How should offline drafts survive app termination?",
+              "summary": "First messages from Home or a project are currently held only in memory.",
+              "recommended": 0,
+              "reason": "PhoneOutbox already handles atomic persistence, retry fences, and crash recovery without introducing a second storage layer.",
+              "steps": [
+                "Audited NessaHomeView and ChannelChatsView first-message handoff",
+                "Checked PhoneOutboxFileStore crash recovery guarantees",
+                "Confirmed no gateway schema changes are required"
+              ],
+              "choices": [
+                {
+                  "label": "Reuse PhoneOutbox",
+                  "consequence": "Journals pending first messages alongside normal outbox items with unified retry UI.",
+                  "undo": "easy",
+                  "effort": "small",
+                  "pros": ["Single crash-safe journal", "Zero new file formats"],
+                  "cons": ["Adds one startup reconciliation pass"]
+                },
+                {
+                  "label": "Dedicated draft file",
+                  "consequence": "Writes a small JSON file in Application Support strictly for uncreated chats.",
+                  "undo": "easy",
+                  "effort": "medium",
+                  "pros": ["Decoupled from outbox state machine"],
+                  "cons": ["Duplicates cleanup and atomic write logic"]
+                },
+                {
+                  "label": "Keep in-memory for now",
+                  "consequence": "No disk I/O changes; drafts still clear if iOS kills the app mid-create.",
+                  "undo": "easy",
+                  "effort": "small",
+                  "pros": ["Zero implementation risk today"],
+                  "cons": ["Drafts can be lost on flaky networks"]
+                }
+              ]
+            }
+            """#
+            return NessaPermission(
+              review: String(repeating: "1", count: 32),
+              executionId: "\(id)-7", permissionId: "decision-drafts",
+              title: "How should offline drafts survive app termination?",
+              toolName: "architecture",
+              argumentsJson: askJSON,
+              options: [
+                NessaPermission.Option(
+                  id: "reuse_outbox", label: "Reuse PhoneOutbox", effect: "allow"),
+                NessaPermission.Option(
+                  id: "dedicated_file", label: "Dedicated draft file", effect: "allow"),
+                NessaPermission.Option(
+                  id: "defer", label: "Keep in-memory for now", effect: "deny"),
+              ])
+          }
+        ),
+        1: (
+          title: "Gateway scale verification",
+          summary:
+            "Bonjour discovery and network-path recovery passed all unit tests. Run the 90-second gateway burst-reconnect harness before merging?",
+          doc: """
+          ## What changed
+          - `BonjourGatewayFinder` settles early once a desktop responds (~350ms) and no longer aborts on transient `.waiting` states.
+          - `SystemRecoveryWait` monitors `NWPathMonitor` to wake immediately when Wi-Fi or cellular returns.
+          - `DesktopLinking` tolerates up to 3 consecutive transient I/O errors during Mac approval polling.
+
+          ## Verification plan
+          Running the gateway scale harness locally exercises **burst reconnects under simulated packet loss** and confirms no session-lease leaks across rapid foreground/background transitions.
+          """,
+          permission: { id in
+            let askJSON = #"""
+            {
+              "question": "Run the gateway scale suite before merging?",
+              "summary": "Exercises burst reconnects under simulated packet loss locally (~90s).",
+              "recommended": 0,
+              "reason": "Unit tests passed, and the scale harness catches lease-drain races under real socket churn.",
+              "steps": [
+                "Ran all 494 Swift unit tests — passed",
+                "Verified architecture and design-system gates"
+              ],
+              "command": "pnpm test:scale -- --only gateway --burst-reconnects",
+              "choices": [
+                {
+                  "label": "Run scale suite",
+                  "consequence": "Runs the local gateway stress harness for ~90 seconds before pushing.",
+                  "undo": "easy",
+                  "effort": "small",
+                  "pros": ["Verifies reconnect burst stability"],
+                  "cons": ["Adds ~90s before merge"]
+                },
+                {
+                  "label": "Skip for now",
+                  "consequence": "Proceeds without running the scale harness on this pass.",
+                  "undo": "easy",
+                  "effort": "small"
+                }
+              ]
+            }
+            """#
+            return NessaPermission(
+              review: String(repeating: "7", count: 32),
+              executionId: "\(id)-7", permissionId: "fixture",
+              title: "Run the gateway scale suite before merging?",
+              toolName: "shell",
+              argumentsJson: askJSON,
+              options: [
+                NessaPermission.Option(id: "allow_once", label: "Run scale suite", effect: "allow"),
+                NessaPermission.Option(id: "reject", label: "Skip for now", effect: "deny"),
+              ])
+          }
+        ),
+        2: (
+          title: "Project coordinator schema",
+          summary:
+            "Add a nullable coordinator_id column and index on conversations so each project can pin a persistent Coordinator thread alongside regular threads.",
+          doc: """
+          ## Goal
+          Every project needs a first-class **Coordinator** conversation that users land in by default, while keeping individual task threads separate and browsable.
+
+          ## Proposed Migration
+          Add a nullable `coordinator_id` column and composite index on `(channel_id, coordinator_id)`:
+          - **Backwards-compatible** — older iOS and desktop clients ignore the column safely.
+          - **Instant lookup** — O(1) index scan when opening any project.
+          - **Zero downtime** — additive DDL with no table rewrite or backfill lock.
+          """,
+          permission: { id in
+            let askJSON = #"""
+            {
+              "question": "Apply schema migration for project coordinator threads?",
+              "summary": "Additive nullable column + index on conversations for per-project coordinators.",
+              "recommended": 0,
+              "reason": "Staging first lets us verify live iOS project switching before touching production.",
+              "steps": [
+                "Verified DDL is additive and non-locking on SQLite & Postgres",
+                "Confirmed older iOS builds ignore the new column"
+              ],
+              "command": "ALTER TABLE conversations ADD COLUMN coordinator_id TEXT;\nCREATE INDEX idx_conversations_coordinator ON conversations(channel_id, coordinator_id);",
+              "choices": [
+                {
+                  "label": "Apply to staging first",
+                  "consequence": "Runs the migration on staging so iOS and desktop can verify before production.",
+                  "undo": "easy",
+                  "effort": "small",
+                  "pros": ["Zero production risk", "Validates live coordinator lookup"]
+                },
+                {
+                  "label": "Approve for production",
+                  "consequence": "Applies the additive migration directly in the next deploy.",
+                  "undo": "costly",
+                  "effort": "small",
+                  "pros": ["Ships immediately"],
+                  "cons": ["Skips staging verification"]
+                },
+                {
+                  "label": "Hold off",
+                  "consequence": "Keeps client-side fallback heuristic until the schema is ready.",
+                  "undo": "easy",
+                  "effort": "small"
+                }
+              ]
+            }
+            """#
+            return NessaPermission(
+              review: String(repeating: "2", count: 32),
+              executionId: "\(id)-7", permissionId: "decision-migration",
+              title: "Apply schema migration for project coordinator threads?",
+              toolName: "migration",
+              argumentsJson: askJSON,
+              options: [
+                NessaPermission.Option(
+                  id: "staging_first", label: "Apply to staging first", effect: "allow"),
+                NessaPermission.Option(
+                  id: "apply_now", label: "Approve for production", effect: "allow"),
+                NessaPermission.Option(id: "hold", label: "Hold off", effect: "deny"),
+              ])
+          }
+        ),
+        4: (
+          title: "Remote relay fallback",
+          summary:
+            "Allow encrypted relay forwarding when your phone leaves local Wi-Fi so shared Mac transcripts stay reachable away from home.",
+          doc: """
+          ## Problem
+          When your phone leaves your local Wi-Fi network, direct Bonjour connections to your Mac fail and transcript refreshes pause until you return home.
+
+          ## Security Model
+          - Traffic stays **end-to-end encrypted** with your Mac's pinned Ed25519 identity key.
+          - The relay only forwards opaque ciphertext frames and cannot inspect transcripts or issue commands.
+          - Fallback triggers only after local discovery fails for > 3 seconds.
+          """,
+          permission: { id in
+            let askJSON = #"""
+            {
+              "question": "Enable encrypted relay fallback away from home Wi-Fi?",
+              "summary": "Keeps your phone connected to your Mac over relay.nessalabs.ai when off LAN.",
+              "recommended": 0,
+              "reason": "Preserves end-to-end Ed25519 key pinning while keeping mobile chats responsive outside local Wi-Fi.",
+              "steps": [
+                "Verified Ed25519 desktop key pinning stays enforced over relay",
+                "Measured 3s local-first timeout before relay dial"
+              ],
+              "choices": [
+                {
+                  "label": "Enable relay fallback",
+                  "consequence": "Automatically dials relay.nessalabs.ai:443 when local Wi-Fi is unavailable.",
+                  "undo": "easy",
+                  "effort": "small",
+                  "pros": ["Works on cellular and remote Wi-Fi", "End-to-end key pinned"]
+                },
+                {
+                  "label": "Keep local Wi-Fi only",
+                  "consequence": "Phone only connects to your Mac while on the same local network.",
+                  "undo": "easy",
+                  "effort": "small",
+                  "pros": ["Zero external relay traffic"],
+                  "cons": ["Offline when away from home"]
+                }
+              ]
+            }
+            """#
+            return NessaPermission(
+              review: String(repeating: "4", count: 32),
+              executionId: "\(id)-7", permissionId: "decision-relay",
+              title: "Enable encrypted relay fallback away from home Wi-Fi?",
+              toolName: "security",
+              argumentsJson: askJSON,
+              options: [
+                NessaPermission.Option(
+                  id: "enable_relay", label: "Enable relay fallback", effect: "allow"),
+                NessaPermission.Option(
+                  id: "wifi_only", label: "Keep local Wi-Fi only", effect: "deny"),
+              ])
+          }
+        ),
+      ]
+      : [:]
     let fixtureImage = MockAgentDetailsFixtures.image
     images[fixtureImage.digest] = MockAgentDetailsFixtures.imageData
     var summaries: [NessaConversation] = []
     var threads: [String: NessaConversationView] = [:]
-    for (index, title) in titles.enumerated() {
+    for (index, baseTitle) in titles.enumerated() {
       let id = String(format: "00000000-0000-4000-8000-%012d", index + 1)
+      let rich = richFixtures[index]
+      let title = rich?.title ?? baseTitle
+      let previewText = rich?.summary ?? "Let’s make a little room for what matters today."
       var messages = (0..<8).map { turn in
-        NessaTurn(
+        let isLast = turn == 7
+        let replyText: String =
+          if let rich, isLast {
+            rich.doc
+          } else if turn == 0 {
+            "Of course. I’m here with you. What would you like to start with?"
+          } else {
+            "Let’s take it one step at a time. We can make a little room for what matters today."
+          }
+        return NessaTurn(
           executionId: "\(id)-\(turn)",
           userText: turn == 0
             ? "Hi Nessa, can we talk about \(title.lowercased())?"
             : "What else should I keep in mind?", status: "completed", error: nil,
           parts: [
-            NessaPart(
-              offset: 0, kind: "text",
-              text: turn == 0
-                ? "Of course. I’m here with you. What would you like to start with?"
-                : "Let’s take it one step at a time. We can make a little room for what matters today.",
-              messageId: "reply-\(turn)")
+            NessaPart(offset: 0, kind: "text", text: replyText, messageId: "reply-\(turn)")
           ])
       }
       messages[0].attachments = [fixtureImage]
@@ -147,14 +408,22 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
           name: "Ideas.txt", mimeType: "text/plain",
           data: Data("A few ideas to explore together.\nDevelopment fixture.".utf8))
       ]
+      let permissions: [NessaPermission] =
+        if let rich {
+          [rich.permission(id)]
+        } else if !richDecisions && index == 1 {
+          [Self.fixturePermission(id)]
+        } else {
+          []
+        }
       threads[id] = NessaConversationView(
         conversationId: id, messages: messages,
-        permissions: index == 1 ? [Self.fixturePermission(id)] : [], truncated: false,
+        permissions: permissions, truncated: false,
         interactionViewError: nil, runtime: NessaRuntime(agent: "nessa"))
       summaries.append(
         NessaConversation(
           conversationId: id, title: title,
-          preview: "Let’s make a little room for what matters today.",
+          preview: previewText,
           updatedAtMs: Date().timeIntervalSince1970 * 1000 - Double(index) * 3_600_000,
           running: false,
           // Every third chat in each made channel; the rest in the default one.

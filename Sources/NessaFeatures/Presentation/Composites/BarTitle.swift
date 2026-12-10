@@ -23,7 +23,13 @@ struct BarTitle: ToolbarContent {
   }
 
   private var title: some View {
-    // At its own width: a bar item is otherwise measured narrow and the title cut to "A…".
-    Text(text).font(MessagesStyle.barTitle).fixedSize().accessibilityAddTraits(.isHeader)
+    // At its own width up to a cap: a bar item is otherwise measured narrow and the title cut
+    // to "A…", while an uncapped long title crowds the bar's buttons into an overflow menu.
+    Text(text)
+      .font(MessagesStyle.barTitle)
+      .lineLimit(1)
+      .frame(maxWidth: MessagesStyle.barTitleMaxWidth, alignment: .leading)
+      .fixedSize()
+      .accessibilityAddTraits(.isHeader)
   }
 }

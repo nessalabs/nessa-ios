@@ -2,26 +2,33 @@ import NessaDesignSystem
 import SwiftUI
 
 struct NessaThreadView: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   /// What this phone sent that the transcript doesn't show yet, drawn in line with it.
-  @ObservedObject var outgoing: OutgoingMessagesViewModel
+  var outgoing: OutgoingMessagesViewModel
   let conversationID: String
-  @StateObject private var dictation: DictationViewModel
+  @State private var dictation: DictationViewModel
   let autoFocusComposer: Bool
+  let titleOverride: String?
+  let projectThreads: (count: Int, waiting: Bool, action: () -> Void)?
   init(
     store: MessagesViewModel, outgoing: OutgoingMessagesViewModel, conversationID: String,
-    dictation: DictationViewModel, autoFocusComposer: Bool = false
+    dictation: DictationViewModel, autoFocusComposer: Bool = false,
+    titleOverride: String? = nil,
+    projectThreads: (count: Int, waiting: Bool, action: () -> Void)? = nil
   ) {
     self.store = store
     self.outgoing = outgoing
     self.conversationID = conversationID
     self.autoFocusComposer = autoFocusComposer
-    _dictation = StateObject(wrappedValue: dictation)
+    self.titleOverride = titleOverride
+    self.projectThreads = projectThreads
+    _dictation = State(initialValue: dictation)
   }
-  @StateObject private var messageContext = MessageContextController()
+  @State private var messageContext = MessageContextController()
   @State private var position = ScrollPosition(edge: .bottom)
-  @StateObject private var composer = ComposerDraftViewModel()
+  @State private var composer = ComposerDraftViewModel()
   @State private var details = false
+  @State private var activeDecision: NessaPermission?
   @State private var hasLoadedHistory = false
   /// Until the reader scrolls away from the newest message, the thread stays pinned there
   /// as late layout (photos, the composer's height, streamed text) grows the content.
@@ -47,6 +54,7 @@ struct NessaThreadView: View {
     store.shownView(conversationID)
   }
   private var name: String { store.agentName(for: conversationID) }
+
   /// The turn the agent is working on, which the composer's Stop button stops.
   private var runningTurn: String? {
     current?.messages.last { $0.status == "running" }.map {
@@ -141,9 +149,17 @@ struct NessaThreadView: View {
     .toolbar {
       ToolbarItem(placement: .principal) {
         ThreadTitle(
-          name: name, seed: conversationID, working: working, onDetails: { details = true })
+          name: titleOverride ?? name, seed: conversationID, working: working,
+          onDetails: { details = true })
           .opacity(messageContext.selection == nil ? 1 : 0)
           .disabled(messageContext.selection != nil)
+      }
+      if let projectThreads, composer.reply == nil, messageContext.selection == nil {
+        ToolbarItem(placement: .automatic) {
+          ProjectThreadsButton(
+            count: projectThreads.count, waiting: projectThreads.waiting,
+            action: projectThreads.action)
+        }
       }
       if composer.reply != nil && messageContext.selection == nil {
         ToolbarItem(placement: .cancellationAction) {
@@ -153,6 +169,17 @@ struct NessaThreadView: View {
     }
     .sheet(isPresented: $details) {
       AgentDetailsView(name: name, conversationID: conversationID, store: store)
+    }
+    .navigationDestination(item: $activeDecision) { permission in
+      DecisionDetailView(
+        permission: permission,
+        source: store.decisionSource(for: conversationID),
+        background: store.decisionBackground(for: conversationID),
+        onAnswer: { option in
+          Task { await store.answer(permission, option: option, in: conversationID) }
+          activeDecision = nil
+        }
+      )
     }
     .onAppear { outgoing.onScreen(conversationID, true) }
     .onDisappear { outgoing.onScreen(conversationID, false) }
@@ -211,9 +238,10 @@ struct NessaThreadView: View {
             .transition(MessagesStyle.bubbleInsertion(outgoing: true))
           }
           ForEach(current?.permissions ?? []) { permission in
-            PermissionCard(permission: permission) { option in
-              Task { await store.answer(permission, option: option, in: conversationID) }
-            }.disabled(!store.connected)
+            DecisionInlineCard(permission: permission) {
+              activeDecision = permission
+            }
+            .disabled(!store.connected)
           }
           if let error = current?.interactionViewError {
             Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
@@ -343,6 +371,7 @@ struct NessaThreadView: View {
         .messagesBar(edge: .bottom) {
           if composer.reply == nil {
             VStack(spacing: NessaSpacing.xs) {
+              ConnectionStatusBanner(store: store)
               if store.pendingLoadError != nil { PendingDeliveryUnavailable(store: store) }
               ForEach(store.phoneDeliveries(in: conversationID)) { delivery in
                 PhoneDeliveryRow(delivery: delivery, store: store)

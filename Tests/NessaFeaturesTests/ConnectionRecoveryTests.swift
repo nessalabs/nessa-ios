@@ -50,6 +50,13 @@ private actor Attempts {
   await #expect(throws: CancellationError.self) { try await task.value }
   #expect(await attempts.count == 1)
 }
+@Test func cancelledSystemWaitEndsWithoutSittingOutTheDelay() async {
+  let started = ContinuousClock.now
+  let task = Task { try await SystemRecoveryWait().wait(for: .seconds(30)) }
+  task.cancel()
+  await #expect(throws: CancellationError.self) { try await task.value }
+  #expect(ContinuousClock.now - started < .seconds(5))
+}
 private actor SwitchingGateway: MessagingRepository, AgentDirectory, ConversationFollowing {
   let base = MockRepository()
   var online = true

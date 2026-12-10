@@ -49,17 +49,19 @@ struct PermissionCard: View {
         .background(
           MessagesStyle.permissionRequestFill,
           in: RoundedRectangle(cornerRadius: MessagesStyle.permissionRequestRadius, style: .continuous))
-      // Two answers sit side by side; more stack, each a whole row.
-      let layout = permission.options.count > 2
-        ? AnyLayout(VStackLayout(spacing: NessaSpacing.xs))
-        : AnyLayout(HStackLayout(spacing: NessaSpacing.xs))
-      layout {
+      // Sleek full-width horizontal button rows: primary option on top,
+      // alternatives and refusals neatly stacked below with generous padding.
+      VStack(spacing: NessaSpacing.xs) {
         ForEach(ordered) { option in
           let primary = option.id == brightest?.id
           Button { onAnswer(option) } label: {
-            Text(option.label).font(MessagesStyle.body.weight(primary ? .semibold : .medium))
-              .lineLimit(1).minimumScaleFactor(0.8)
-              .frame(maxWidth: .infinity).frame(height: MessagesStyle.permissionButtonHeight)
+            Text(option.label)
+              .font(NessaDocumentStyle.body.weight(primary ? .semibold : .medium))
+              .lineLimit(1)
+              .truncationMode(.tail)
+              .padding(.horizontal, NessaSpacing.md)
+              .frame(maxWidth: .infinity)
+              .frame(height: MessagesStyle.permissionButtonHeight)
               .foregroundStyle(primary ? MessagesStyle.background : MessagesStyle.foreground)
               .background(primary ? MessagesStyle.foreground : NessaColor.muted, in: Capsule())
           }
@@ -77,10 +79,10 @@ struct PermissionCard: View {
 }
 
 extension PermissionCard {
-  /// Refusals first, then what lets the agent go on, so going on is always on the same side.
+  /// Allowing options first (primary on top), then refusals below.
   var ordered: [NessaPermission.Option] {
-    permission.options.filter { $0.effect != "allow" }
-      + permission.options.filter { $0.effect == "allow" }
+    permission.options.filter { $0.effect == "allow" }
+      + permission.options.filter { $0.effect != "allow" }
   }
   /// The narrowest allowing answer is the bright one: the first the agent offered.
   var brightest: NessaPermission.Option? { permission.options.first { $0.effect == "allow" } }

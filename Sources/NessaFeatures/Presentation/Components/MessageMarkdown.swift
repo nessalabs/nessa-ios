@@ -5,13 +5,20 @@ import SwiftUI
 /// and tables, each keeping its inline styles.
 struct MessageMarkdown: View {
   let blocks: [MarkdownBlock]
+  let editorial: Bool
 
-  init(_ text: String) { blocks = MarkdownBlocks.parse(text) }
+  init(_ text: String, editorial: Bool = false) {
+    blocks = MarkdownBlocks.parse(text)
+    self.editorial = editorial
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: MessagesStyle.markdownBlockSpacing) {
-      ForEach(blocks) { block in
-        MarkdownBlockView(block: block)
+    VStack(
+      alignment: .leading,
+      spacing: editorial ? NessaDocumentStyle.blockSpacing : MessagesStyle.markdownBlockSpacing
+    ) {
+      ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+        MarkdownBlockView(block: block, editorial: editorial, isFirst: index == 0)
       }
     }
   }
@@ -19,19 +26,29 @@ struct MessageMarkdown: View {
 
 private struct MarkdownBlockView: View {
   let block: MarkdownBlock
+  let editorial: Bool
+  let isFirst: Bool
 
   var body: some View {
     switch block.kind {
     case .heading(let level):
-      Text(block.text).font(MessagesStyle.markdownHeading(level))
+      Text(block.text)
+        .font(editorial ? NessaDocumentStyle.heading : MessagesStyle.markdownHeading(level))
+        .foregroundStyle(MessagesStyle.foreground)
+        .padding(.top, editorial && !isFirst ? NessaDocumentStyle.headingTopSpacing : 0)
     case .paragraph:
       Text(block.text)
+        .foregroundStyle(editorial ? NessaDocumentStyle.bodyInk : MessagesStyle.foreground)
+        .lineSpacing(editorial ? NessaDocumentStyle.lineSpacing : 0)
     case .listItem(let ordinal, let depth):
       HStack(alignment: .firstTextBaseline, spacing: MessagesStyle.markdownMarkerGap) {
         Text(ordinal.map { "\($0)." } ?? (depth > 1 ? "◦" : "•"))
           .monospacedDigit()
           .foregroundStyle(MessagesStyle.secondary)
-        Text(block.text).frame(maxWidth: .infinity, alignment: .leading)
+        Text(block.text)
+          .foregroundStyle(editorial ? NessaDocumentStyle.bodyInk : MessagesStyle.foreground)
+          .lineSpacing(editorial ? NessaDocumentStyle.lineSpacing : 0)
+          .frame(maxWidth: .infinity, alignment: .leading)
       }
       .padding(.leading, CGFloat(depth - 1) * MessagesStyle.markdownListIndent)
     case .task(let done, let depth):

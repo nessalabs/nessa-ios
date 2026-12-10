@@ -18,13 +18,9 @@ struct AgentDetailsIdentity: View {
 struct AgentDetailsSummary: View {
   let profile: AgentProfile?
   let working: Bool
-  private var model: String? {
-    guard let profile, let id = profile.defaultModel else { return nil }
-    return profile.models.first { $0.id == id }?.displayName ?? id
-  }
   /// False when there is nothing to show, so the sheet leaves no empty gap for it.
   var hasContent: Bool {
-    profile?.description?.isEmpty == false || working || model != nil
+    profile?.description?.isEmpty == false || working
   }
   var body: some View {
     VStack(alignment: .leading, spacing: NessaSpacing.xs) {
@@ -32,14 +28,9 @@ struct AgentDetailsSummary: View {
         Text(description).font(AgentDetailsStyle.subtitle)
           .foregroundStyle(MessagesStyle.secondary).lineLimit(2)
       }
-      if working || model != nil {
-        HStack(spacing: NessaSpacing.xs) {
-          if working {
-            NessaChip("Working", tint: MessagesStyle.foreground)
-              .transition(.scale.combined(with: .opacity))
-          }
-          if let model { NessaChip(model, symbol: "cpu") }
-        }
+      if working {
+        NessaChip("Working", tint: MessagesStyle.foreground)
+          .transition(.scale.combined(with: .opacity))
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

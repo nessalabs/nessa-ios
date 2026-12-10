@@ -4,7 +4,7 @@ import SwiftUI
 /// The chats archived from Agents, newest first, opened from Settings. A swipe brings one
 /// back; the gateway decides which chats are archived, so the list is read each time it opens.
 struct ArchivedChatsView: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   let onOpen: (String) -> Void
   var body: some View {
     List {

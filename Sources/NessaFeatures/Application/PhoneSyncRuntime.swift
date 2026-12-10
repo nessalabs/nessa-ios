@@ -76,7 +76,7 @@ public actor PhoneSyncRuntime: PhoneSyncRunning {
     self.factory = factory
   }
   deinit {
-    if let child { Task.detached { try await child.close() } }
+    if let child { Task.detached { try? await child.close() } }
   }
   public func passiveStartup() async throws -> PhoneSyncStartup? {
     try await perform { runtime, token, child in

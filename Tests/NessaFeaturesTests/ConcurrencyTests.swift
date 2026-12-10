@@ -1,3 +1,4 @@
+import Observation
 import Combine
 import Foundation
 import Testing
@@ -209,12 +210,24 @@ func unchangedPollDoesNotPublishScreenUpdates() async throws {
       conversationId: "thread", messages: [],
       permissions: [], truncated: false, interactionViewError: nil, runtime: nil))
   await model.refresh("thread")
-  var updates = 0
-  let subscription = model.objectWillChange.sink { updates += 1 }
+  let updates = ObservationCounter()
+  withObservationTracking {
+    _ = (
+      model.conversations, model.views, model.reactions, model.replyTargets,
+      model.connected, model.busy, model.error, model.listComplete, model.channels,
+      model.agentProfiles, model.waitingReviews, model.reconnecting,
+      model.connectionRevision, model.pendingCommands
+    )
+  } onChange: {
+    updates.count += 1
+  }
   await model.refresh("thread")
   try await model.refreshList()
-  #expect(updates == 0)
-  withExtendedLifetime(subscription) {}
+  #expect(updates.count == 0)
+}
+
+private final class ObservationCounter: @unchecked Sendable {
+  var count = 0
 }
 
 private final class RecordingCredentials: NessaCredentialStoring, @unchecked Sendable {

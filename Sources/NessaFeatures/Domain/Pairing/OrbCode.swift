@@ -179,6 +179,19 @@ public enum OrbCode {
     return "\(text.prefix(4))-\(text.dropFirst(4))"
   }
 
+  /// Normalizes a typed pairing code as the person enters it: uppercased,
+  /// stripped of separators, capped at 8 characters, with a hyphen inserted
+  /// once more than 4 characters are present (`ABCD-2345`).
+  public static func formatDraft(_ raw: String) -> String {
+    let cleaned = raw
+      .uppercased()
+      .filter { $0.isLetter || $0.isNumber }
+      .prefix(length)
+    let text = String(cleaned)
+    guard text.count > 4 else { return text }
+    return "\(text.prefix(4))-\(text.dropFirst(4))"
+  }
+
   /// A fixed mask over the payload. The kit computes it in JavaScript, where
   /// `>>>` first takes the product modulo 2^32.
   static let whiten: [UInt8] = (0..<(symbols * bits)).map { i in
@@ -534,12 +547,25 @@ extension OrbCode {
 /// consecutive readable frames agree, so one misread frame never becomes a
 /// pairing attempt. Frames with no readable orb in between keep the agreement.
 public struct OrbScanner: Sendable {
+  public enum Reading: Equatable, Sendable {
+    case none
+    case spotted
+    case confirmed(String)
+  }
+
   private var last: String?
   public init() {}
-  public mutating func read(_ frame: OrbFrame) -> String? {
-    guard let code = OrbCode.read(frame) else { return nil }
+
+  public mutating func scan(_ frame: OrbFrame) -> Reading {
+    guard let code = OrbCode.read(frame) else { return .none }
     defer { last = code }
-    return code == last ? code : nil
+    return code == last ? .confirmed(code) : .spotted
   }
+
+  public mutating func read(_ frame: OrbFrame) -> String? {
+    if case .confirmed(let code) = scan(frame) { return code }
+    return nil
+  }
+
   public mutating func reset() { last = nil }
 }

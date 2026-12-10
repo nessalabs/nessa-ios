@@ -1,27 +1,55 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The sidebar under the home screen: Agents, where every chat is, then a row for each
-/// channel, with the person's settings and New chat always in reach at its foot.
+/// The sidebar under the home screen: Decisions, Agents, Projects (with folder
+/// icons), and Recents for quick thread access, with Settings and New chat at
+/// its foot.
 struct NessaSidebar: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
+  var desktop: LinkedDesktop?
+  var organization: HostedOrganization?
+  let onDecisions: () -> Void
   let onAgents: () -> Void
   let onChannel: (NessaChannel) -> Void
+  let onOpenChat: (String) -> Void
   let onNewChat: () -> Void
   let onSettings: () -> Void
+
+  private var summary: ConnectionStatusSummary {
+    ConnectionStatusSummary.resolve(store: store, desktop: desktop, organization: organization)
+  }
+
+  private var showConnectionBadge: Bool {
+    guard let addr = store.currentGatewayAddress else { return true }
+    return !addr.hasPrefix("mock://")
+  }
+
+  private var recentChats: [NessaConversation] {
+    Array(store.visibleConversations.prefix(7))
+  }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
+        row(
+          "Decisions",
+          icon: .decisions,
+          trailing: decisionsHint,
+          highlight: store.agentsGlance.count(.needsYou) > 0,
+          action: onDecisions)
         row("Agents", icon: .agents, trailing: agentsHint, action: onAgents)
+
         if !store.channels.isEmpty {
-          section("Channels")
-          ForEach(Array(store.channels.enumerated()), id: \.element.id) { position, channel in
-            NessaChannelRow(
-              name: channel.name, position: position, unread: hasUnread(channel)
-            ) {
-              onChannel(channel)
-            }
+          section("Projects")
+          ForEach(store.channels) { channel in
+            projectRow(channel)
+          }
+        }
+
+        if !recentChats.isEmpty {
+          section("Recents")
+          ForEach(recentChats) { conversation in
+            recentRow(conversation)
           }
         }
       }
@@ -46,16 +74,92 @@ struct NessaSidebar: View {
   }
 
   private var title: some View {
-    Text("Nessa").font(MessagesStyle.sidebarTitle).foregroundStyle(MessagesStyle.foreground)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, NessaSpacing.md + NessaSpacing.xs)
-      .padding(.top, MessagesStyle.sidebarTitleTop).padding(.bottom, NessaSpacing.sm)
-      .background(MessagesStyle.background)
-      .accessibilityAddTraits(.isHeader)
+    HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.sm) {
+      Text("Nessa").font(MessagesStyle.sidebarTitle).foregroundStyle(MessagesStyle.foreground)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: NessaSpacing.xs)
+      if showConnectionBadge {
+        Button(action: onSettings) {
+          NessaStatusBadge(state: summary.state, label: summary.label)
+        }
+        .buttonStyle(.nessaPress)
+        .accessibilityLabel("Connection status: \(summary.label)")
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, NessaSpacing.md + NessaSpacing.xs)
+    .padding(.top, MessagesStyle.sidebarTitleTop).padding(.bottom, NessaSpacing.sm)
+    .background(MessagesStyle.background)
+  }
+
+  private func projectRow(_ channel: NessaChannel) -> some View {
+    let unread = hasUnread(channel)
+    let waiting = hasWaiting(channel)
+    return Button { onChannel(channel) } label: {
+      HStack(spacing: NessaSpacing.sm) {
+        NessaIcon(.folder)
+          .frame(width: MessagesStyle.sidebarIcon)
+          .foregroundStyle(MessagesStyle.secondary)
+        Text(channel.name)
+          .font(MessagesStyle.sidebarRow)
+          .lineLimit(1)
+          .truncationMode(.tail)
+        Spacer(minLength: 0)
+        stateDot(waiting: waiting, unread: unread)
+      }
+      .foregroundStyle(MessagesStyle.foreground)
+      .padding(.horizontal, NessaSpacing.sm)
+      .frame(height: MessagesStyle.sidebarRowHeight)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.nessaPress)
+    .accessibilityLabel(Self.label(channel.name, waiting: waiting, unread: unread))
+  }
+
+  private func recentRow(_ conversation: NessaConversation) -> some View {
+    let waiting = store.waitingPermission(in: conversation.id) != nil
+    let unread = store.unreadChats.contains(conversation.id)
+    let name = store.chatName(conversation.id)
+    return Button { onOpenChat(conversation.id) } label: {
+      HStack(spacing: NessaSpacing.xs) {
+        Text(name)
+          .font(MessagesStyle.sidebarRow)
+          .foregroundStyle(unread || waiting ? MessagesStyle.foreground : MessagesStyle.secondary)
+          .lineLimit(1)
+          .truncationMode(.tail)
+        Spacer(minLength: 0)
+        stateDot(waiting: waiting, unread: unread)
+      }
+      .padding(.horizontal, NessaSpacing.sm)
+      .frame(height: MessagesStyle.sidebarRowHeight)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.nessaPress)
+    .accessibilityLabel(Self.label(name, waiting: waiting, unread: unread))
+  }
+
+  /// Amber when a chat waits on the person, the accent when it is only unread.
+  @ViewBuilder private func stateDot(waiting: Bool, unread: Bool) -> some View {
+    if waiting || unread {
+      Circle()
+        .fill(waiting ? NessaColor.warning : NessaColor.accent)
+        .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
+        .accessibilityHidden(true)
+    }
+  }
+
+  private static func label(_ name: String, waiting: Bool, unread: Bool) -> String {
+    waiting ? "\(name), waiting on you" : unread ? "\(name), unread" : name
   }
 
   private func hasUnread(_ channel: NessaChannel) -> Bool {
     store.conversations(inChannel: channel.id).contains { store.unreadChats.contains($0.id) }
+  }
+
+  private func hasWaiting(_ channel: NessaChannel) -> Bool {
+    store.conversations(inChannel: channel.id).contains {
+      store.waitingPermission(in: $0.id) != nil
+    }
   }
 
   private var foot: some View {
@@ -103,6 +207,12 @@ struct NessaSidebar: View {
       .accessibilityAddTraits(.isHeader)
   }
 
+  /// How many decisions are waiting on the person right now.
+  private var decisionsHint: String? {
+    let waiting = store.agentsGlance.count(.needsYou)
+    return waiting > 0 ? "\(waiting)" : nil
+  }
+
   /// What the Agents row says beside its name: how many work right now, if any.
   private var agentsHint: String? {
     let working = store.agentsGlance.count(.working)
@@ -110,7 +220,7 @@ struct NessaSidebar: View {
   }
 
   private func row(
-    _ title: String, icon: NessaIconName, trailing: String? = nil,
+    _ title: String, icon: NessaIconName, trailing: String? = nil, highlight: Bool = false,
     action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
@@ -119,7 +229,16 @@ struct NessaSidebar: View {
         Text(title).lineLimit(1)
         Spacer(minLength: 0)
         if let trailing {
-          Text(trailing).font(MessagesStyle.preview).foregroundStyle(MessagesStyle.secondary)
+          HStack(spacing: NessaSpacing.xs) {
+            if highlight {
+              Circle()
+                .fill(NessaColor.accent)
+                .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
+            }
+            Text(trailing)
+              .font(MessagesStyle.preview.weight(highlight ? .semibold : .regular))
+              .foregroundStyle(highlight ? MessagesStyle.foreground : MessagesStyle.secondary)
+          }
         }
       }
       .font(MessagesStyle.sidebarRow).foregroundStyle(MessagesStyle.foreground)

@@ -19,8 +19,9 @@ struct MessageContextSelection: Identifiable {
   let shareText: String?
 }
 
-@MainActor final class MessageContextController: ObservableObject {
-  @Published var selection: MessageContextSelection?
+@Observable
+@MainActor final class MessageContextController {
+  var selection: MessageContextSelection?
 }
 private struct MessageSnapshotKey: EnvironmentKey {
   static let defaultValue = false
@@ -140,7 +141,7 @@ extension View {
 }
 
 private struct MessageSourceVisibility: ViewModifier {
-  @ObservedObject var context: MessageContextController
+  var context: MessageContextController
   let sourceID: UUID
   func body(content: Content) -> some View {
     content.opacity(context.selection?.sourceID == sourceID ? 0 : 1)

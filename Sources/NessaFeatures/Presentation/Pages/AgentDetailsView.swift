@@ -4,7 +4,7 @@ import SwiftUI
 struct AgentDetailsView: View {
   let name: String
   let conversationID: String
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var tab = AgentDetailsTab.overview
@@ -77,15 +77,14 @@ struct AgentDetailsView: View {
         AgentDetailsSection(title: "Conversation unavailable", text: error)
       }
       switch tab {
-      case .overview: AgentOverview(profile: profile)
+      case .overview: AgentOverview(profile: profile, model: conversation?.runtime?.model)
       case .artifacts: AgentArtifacts(conversation: conversation, store: store)
-      case .activity: AgentActivity(conversation: conversation)
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
 enum AgentDetailsTab: String, CaseIterable, Identifiable {
-  case overview = "Overview", artifacts = "Artifacts", activity = "Activity"
+  case overview = "Overview", artifacts = "Artifacts"
   var id: Self { self }
 }

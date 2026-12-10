@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A screen-level highlight keeps the selected message between two separate surfaces.
 struct MessageContextOverlay: View {
-  @ObservedObject var controller: MessageContextController
+  var controller: MessageContextController
   /// How far down the screen the navigation bar reaches, so a message's reactions rest below
   /// it rather than over the bar the blur has hidden.
   var topClearance: CGFloat = 0

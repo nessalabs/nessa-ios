@@ -4,9 +4,10 @@ import SwiftUI
 /// Sign this phone in to an organization's hosted gateway: type its address,
 /// then sign in with the company's identity provider in the system's sheet.
 struct OrganizationSignInView: View {
-  @ObservedObject var store: OrganizationSignInViewModel
+  var store: OrganizationSignInViewModel
   @State private var typed = ""
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     ScrollView {
@@ -20,15 +21,20 @@ struct OrganizationSignInView: View {
         }
         .transition(.opacity)
       }
-      .animation(PairingStyle.stepAnimation, value: store.phase)
+      .animation(reduceMotion ? nil : PairingStyle.stepAnimation, value: store.phase)
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.vertical, NessaSpacing.md)
     }
+    .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
     .messagesBar(edge: .top) { header.messagesHeaderGrain() }
     .foregroundStyle(MessagesStyle.foreground)
     .messagesAmbientGround()
     .onDisappear { if store.busy { store.reset() } }
+    .sensoryFeedback(.success, trigger: store.phase) { _, phase in
+      if case .signedIn = phase { return true }
+      return false
+    }
   }
 
   private var header: some View {
@@ -79,28 +85,29 @@ struct OrganizationSignInView: View {
   }
 
   private var signingIn: some View {
-    VStack(spacing: NessaSpacing.sm) {
-      Text("Signing in…").font(MessagesStyle.title).nessaShimmer(active: true)
-      Text("Finish signing in with your company account.")
-        .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
-        .multilineTextAlignment(.center)
+    NessaConnectionStageCard(
+      icon: "building.2",
+      title: "Signing in…",
+      detail: "Finish signing in with your company account in the sheet.",
+      tone: .active
+    ) {
+      Button("Cancel") { store.reset() }
+        .font(MessagesStyle.body)
+        .foregroundStyle(MessagesStyle.secondary)
+        .buttonStyle(.nessaPress)
     }
-    .frame(maxWidth: .infinity, minHeight: PairingStyle.window)
   }
 
   private func signedIn(_ organization: HostedOrganization) -> some View {
-    VStack(spacing: NessaSpacing.md) {
-      Image(systemName: "checkmark.circle").font(MessagesStyle.icon)
-        .foregroundStyle(NessaColor.accent)
-      Text("Signed in to \(organization.name)").font(MessagesStyle.title)
-        .multilineTextAlignment(.center)
-      Text("Your organization’s chats appear here.")
-        .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
-        .multilineTextAlignment(.center)
+    NessaConnectionStageCard(
+      icon: "checkmark",
+      title: "Signed in to \(organization.name)",
+      detail: "Your organization’s chats and projects appear here.",
+      tone: .success
+    ) {
       Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity) }
         .buttonStyle(.nessaPrimary)
     }
-    .frame(maxWidth: .infinity, minHeight: PairingStyle.window)
   }
 
   private var address: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }

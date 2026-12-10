@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Explicit choices render actual owner/native observations without deriving read permission.
 struct PhonePairingSection: View {
-  @ObservedObject var store: MessagesViewModel
+  var store: MessagesViewModel
   @State private var nativeAddress = ""
   @FocusState private var editingAddress: Bool
   private var snapshot: PhoneProfileSnapshot? { store.phoneProfile }

@@ -4,9 +4,9 @@ import SwiftUI
 /// Owns navigation and connection presentation: the home screen with the sidebar under it,
 /// and the chats it opens. Screen layouts live in their own views.
 public struct NessaMessagesView: View {
-  @StateObject private var store: MessagesViewModel
-  @StateObject private var linkStore: DesktopLinkViewModel
-  @StateObject private var organizationStore: OrganizationSignInViewModel
+  @State private var store: MessagesViewModel
+  @State private var linkStore: DesktopLinkViewModel
+  @State private var organizationStore: OrganizationSignInViewModel
   private let dependencies: NessaDependencies
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
@@ -19,12 +19,18 @@ public struct NessaMessagesView: View {
   /// The sidebar under the home screen is uncovered.
   @State private var sidebar = false
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
-  @StateObject private var outgoing = OutgoingMessagesViewModel()
-  @StateObject private var homeDictation: DictationViewModel
+  @State private var outgoing = OutgoingMessagesViewModel()
+  @State private var homeDictation: DictationViewModel
   private enum Route: Hashable {
     case chat(id: String, focusComposer: Bool)
-    /// One channel's chats.
+    /// One project: its coordinator chat.
     case channel(NessaChannel)
+    /// Every thread in one project.
+    case projectThreads(NessaChannel)
+    /// Pending decisions waiting on the person.
+    case decisions
+    /// The decision pager opened on one decision, its queue limited to `project` when set.
+    case decision(id: String, project: String?)
     /// Every agent at a glance.
     case agents
     /// The person's settings, and the connection page under them.
@@ -45,11 +51,11 @@ public struct NessaMessagesView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   public init(dependencies: NessaDependencies) {
     self.dependencies = dependencies
-    _store = StateObject(wrappedValue: dependencies.makeMessagesViewModel())
-    _linkStore = StateObject(wrappedValue: dependencies.makeDesktopLinkViewModel())
-    _organizationStore = StateObject(
+    _store = State(initialValue: dependencies.makeMessagesViewModel())
+    _linkStore = State(initialValue: dependencies.makeDesktopLinkViewModel())
+    _organizationStore = State(
       wrappedValue: dependencies.makeOrganizationSignInViewModel())
-    _homeDictation = StateObject(wrappedValue: dependencies.makeDictationViewModel())
+    _homeDictation = State(initialValue: dependencies.makeDictationViewModel())
   }
   public var body: some View {
     // The edge drag opens the sidebar only on the home screen; anywhere deeper it is the
@@ -57,8 +63,12 @@ public struct NessaMessagesView: View {
     NessaSideDrawer(isOpen: $sidebar, edgeDragEnabled: path.isEmpty) {
       NessaSidebar(
         store: store,
+        desktop: linkStore.linked,
+        organization: organizationStore.organization,
+        onDecisions: { show([.decisions]) },
         onAgents: { show([.agents]) },
         onChannel: { show([.channel($0)]) },
+        onOpenChat: { id in show([.chat(id: id, focusComposer: false)]) },
         onNewChat: compose,
         onSettings: { show([.settings]) })
     } content: {
@@ -143,6 +153,16 @@ public struct NessaMessagesView: View {
           NessaThreadView(
             store: store, outgoing: outgoing, conversationID: id,
             dictation: dependencies.makeDictationViewModel(), autoFocusComposer: focusComposer)
+        case .decisions:
+          DecisionsView(
+            store: store, onOpen: { id in path.append(.chat(id: id, focusComposer: false)) },
+            onInspect: { id, project in path.append(.decision(id: id, project: project)) })
+        case .decision(let id, let project):
+          // Opening the chat replaces the pager, so going back returns to the inbox.
+          DecisionPager(store: store, startID: id, project: project) { opened in
+            path.removeLast()
+            path.append(.chat(id: opened, focusComposer: false))
+          }
         case .agents:
           AgentsView(
             store: store, onOpen: { id in path.append(.chat(id: id, focusComposer: false)) })
@@ -152,10 +172,18 @@ public struct NessaMessagesView: View {
             outgoing: outgoing,
             onOpen: { id in path.append(.chat(id: id, focusComposer: false)) },
             // The default channel is no stored channel: a chat made without one lands there.
+            onStart: { start($0, channel: channel.isDefault ? nil : channel.channelId) },
+            onShowThreads: { path.append(.projectThreads(channel)) })
+        case .projectThreads(let channel):
+          ProjectThreadsView(
+            store: store, channel: channel, dictation: dependencies.makeDictationViewModel(),
+            outgoing: outgoing,
+            onOpen: { id in path.append(.chat(id: id, focusComposer: false)) },
             onStart: { start($0, channel: channel.isDefault ? nil : channel.channelId) })
         case .settings:
           NessaSettingsView(
-            store: store, desktop: linkStore, onConnection: { path.append(.connection) },
+            store: store, desktop: linkStore, organization: organizationStore,
+            onConnection: { path.append(.connection) },
             onArchived: { path.append(.archived) })
         case .archived:
           ArchivedChatsView(store: store) { id in

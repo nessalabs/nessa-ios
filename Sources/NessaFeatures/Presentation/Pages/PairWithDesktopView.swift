@@ -10,10 +10,16 @@ import SwiftUI
 /// Linked devices › Pair a device on the Mac, or type the code beside it.
 /// The Mac's owner then approves the phone there.
 struct PairWithDesktopView: View {
-  @ObservedObject var store: DesktopLinkViewModel
+  var store: DesktopLinkViewModel
   @State private var typed = ""
+  @State private var showManualEntry = false
   @State private var camera: CameraState = .asking
+  @State private var orbSpotted = false
+  /// Bumped each time the camera reads a full code, for the lock-on haptic.
+  @State private var codeReads = 0
+  @State private var spottedClearTask: Task<Void, Never>?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   #if os(iOS)
     @State private var reader = CameraOrbReader()
   #endif
@@ -28,43 +34,59 @@ struct PairWithDesktopView: View {
           case .idle, .failed:
             scanning
           case .finding:
-            step("Looking for your Mac…", detail: nil)
+            stage(
+              icon: "wifi",
+              title: "Looking for your Mac…",
+              detail: "Make sure Nessa is open on the same Wi-Fi network.",
+              step: (current: 0, total: 3))
           case .choosing(let found):
             choosing(found)
           case .enrolling(let gateway):
-            step("Pairing with \(gateway.name)…", detail: nil)
+            stage(
+              icon: "laptopcomputer",
+              title: "Connecting to \(gateway.name)…",
+              detail: "Verifying pairing code and setting up an encrypted link.",
+              step: (current: 1, total: 3))
           case .approving(let gateway):
-            step(
-              "Approve on \(gateway.name)",
-              detail: "On your Mac, approve this phone in the Pair a device window.")
+            stage(
+              icon: "checkmark.shield",
+              title: "Approve on \(gateway.name)",
+              detail: "On your Mac, click Approve in the Pair a device window to finish.",
+              step: (current: 2, total: 3))
           case .linked(let desktop):
             linked(desktop)
           }
         }
         .transition(.opacity)
       }
-      .animation(PairingStyle.stepAnimation, value: phaseKey)
+      .animation(reduceMotion ? nil : PairingStyle.stepAnimation, value: phaseKey)
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.vertical, NessaSpacing.md)
     }
+    .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
     .messagesBar(edge: .top) { header.messagesHeaderGrain() }
     .foregroundStyle(MessagesStyle.foreground)
     .messagesAmbientGround()
     .task { await startCamera() }
     .onDisappear {
+      spottedClearTask?.cancel()
       #if os(iOS)
         reader.stop()
       #endif
       if store.busy { store.reset() }
     }
+    .sensoryFeedback(.impact(weight: .medium), trigger: codeReads)
+    .sensoryFeedback(.success, trigger: phaseKey) { _, key in key == "linked" }
     .onChange(of: phaseKey) { _, key in
       #if os(iOS)
         // Not on a failure: the Mac still shows the same orb, which would be
         // read and sent again at once. Scanning resumes from "Scan again".
         if key == "idle" {
+          orbSpotted = false
           if camera == .ready { start() }
         } else {
+          orbSpotted = false
           reader.stop()
         }
       #else
@@ -106,79 +128,163 @@ struct PairWithDesktopView: View {
   @ViewBuilder private var scanning: some View {
     VStack(spacing: NessaSpacing.md) {
       cameraWindow
-      Text("On your Mac, open Settings › Linked devices › Pair a device, then point your camera at the orb.")
-        .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
-        .multilineTextAlignment(.center)
-      if case .failed(let failure) = store.phase {
-        Text(DesktopLinkViewModel.sentence(failure)).font(MessagesStyle.caption)
-          .foregroundStyle(MessagesStyle.danger).multilineTextAlignment(.center)
-        Button("Scan again") { store.reset() }
-          .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
-          .buttonStyle(.nessaPress)
+
+      VStack(spacing: NessaSpacing.xs) {
+        if orbSpotted && phaseKey == "idle" {
+          Text("Orb detected — hold steady…")
+            .font(MessagesStyle.body.weight(.medium))
+            .foregroundStyle(NessaColor.accentInk)
+            .multilineTextAlignment(.center)
+        } else {
+          Text(
+            "On your Mac, open Settings › Linked devices › Pair a device, then center the orb in the ring."
+          )
+          .font(MessagesStyle.body)
+          .foregroundStyle(MessagesStyle.secondary)
+          .multilineTextAlignment(.center)
+        }
       }
+      .animation(reduceMotion ? nil : NessaMotion.standard(), value: orbSpotted)
+
+      if case .failed(let failure) = store.phase {
+        VStack(spacing: NessaSpacing.sm) {
+          Text(DesktopLinkViewModel.sentence(failure))
+            .font(MessagesStyle.caption)
+            .foregroundStyle(MessagesStyle.danger)
+            .multilineTextAlignment(.center)
+          Button("Scan again") { store.reset() }
+            .buttonStyle(.nessaPrimary)
+        }
+        .padding(NessaSpacing.md)
+        .frame(maxWidth: .infinity)
+        .nessaCard()
+      }
+
+      if showManualEntry || camera == .denied {
+        manualCodeEntry
+          .transition(.opacity)
+      } else {
+        Button {
+          withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
+            showManualEntry = true
+          }
+        } label: {
+          Text("Enter code manually")
+            .font(MessagesStyle.body)
+            .foregroundStyle(MessagesStyle.secondary)
+            .padding(.vertical, NessaSpacing.xs)
+        }
+        .buttonStyle(.nessaPress)
+      }
+    }
+  }
+
+  private var manualCodeEntry: some View {
+    VStack(spacing: NessaSpacing.sm) {
       VStack(spacing: 0) {
-        TextField("Or type the code", text: $typed)
-          .font(PairingStyle.codeFont).multilineTextAlignment(.center)
+        TextField("ABCD-2345", text: $typed)
+          .font(PairingStyle.codeFont)
+          .multilineTextAlignment(.center)
           .nessaCodeInput()
           .frame(maxWidth: .infinity, minHeight: MessagesStyle.controlHeight)
+          .onChange(of: typed) { _, newValue in
+            let formatted = OrbCode.formatDraft(newValue)
+            if formatted != newValue { typed = formatted }
+          }
           .onSubmit(submitTyped)
       }
       .nessaCard()
+
       Button(action: submitTyped) {
-        Text("Pair").frame(maxWidth: .infinity)
+        Text("Pair with code").frame(maxWidth: .infinity)
       }
-      .buttonStyle(.nessaPrimary).disabled(OrbCode.parse(typed) == nil)
+      .buttonStyle(.nessaPrimary)
+      .disabled(OrbCode.parse(typed) == nil)
     }
   }
 
   @ViewBuilder private var cameraWindow: some View {
+    let isActivelyScanning = camera == .ready && phaseKey == "idle"
+    let shape = RoundedRectangle(cornerRadius: PairingStyle.windowRadius, style: .continuous)
     ZStack {
-      RoundedRectangle(cornerRadius: PairingStyle.windowRadius).fill(MessagesStyle.control)
+      shape.fill(MessagesStyle.control)
       switch camera {
       case .ready where phaseKey == "idle":
         #if os(iOS)
           CameraPreview(session: reader.session)
-            .clipShape(RoundedRectangle(cornerRadius: PairingStyle.windowRadius))
+            .clipShape(shape)
         #endif
       case .ready, .asking:
         Image(systemName: "camera").font(MessagesStyle.icon)
           .foregroundStyle(MessagesStyle.secondary)
       case .denied:
-        Text("Allow the camera in Settings to scan the orb, or type the code below.")
-          .font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
-          .multilineTextAlignment(.center).padding(NessaSpacing.md)
+        VStack(spacing: NessaSpacing.sm) {
+          Image(systemName: "camera.fill")
+            .font(PairingStyle.stageIconFont)
+            .foregroundStyle(MessagesStyle.secondary)
+          Text("Allow camera access to scan the orb, or type the code below.")
+            .font(MessagesStyle.caption)
+            .foregroundStyle(MessagesStyle.secondary)
+            .multilineTextAlignment(.center)
+          #if os(iOS)
+            Button("Open Settings") {
+              if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+              }
+            }
+            .font(MessagesStyle.caption.weight(.semibold))
+            .foregroundStyle(NessaColor.accentInk)
+            .buttonStyle(.nessaPress)
+          #endif
+        }
+        .padding(NessaSpacing.lg)
       }
     }
     .frame(width: PairingStyle.window, height: PairingStyle.window)
-    .overlay(
-      RoundedRectangle(cornerRadius: PairingStyle.windowRadius)
-        .strokeBorder(NessaColor.hairline, lineWidth: PairingStyle.windowRim)
-    )
-    .accessibilityLabel("Camera")
+    .overlay {
+      shape.strokeBorder(NessaColor.hairline, lineWidth: PairingStyle.windowRim)
+    }
+    .overlay {
+      NessaPairingReticle(scanning: isActivelyScanning, spotted: orbSpotted)
+    }
+    .accessibilityLabel(isActivelyScanning ? "Orb scanner camera" : "Camera")
   }
 
-  private func step(_ title: String, detail: String?) -> some View {
-    VStack(spacing: NessaSpacing.sm) {
-      LoadingLabel(text: title)
-      if let detail {
-        Text(detail).font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
-          .multilineTextAlignment(.center)
-      }
+  private func stage(
+    icon: String, title: String, detail: String?, step: (current: Int, total: Int)
+  ) -> some View {
+    NessaConnectionStageCard(
+      icon: icon,
+      title: title,
+      detail: detail,
+      tone: .active,
+      step: step
+    ) {
       Button("Cancel") { store.reset() }
-        .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
+        .font(MessagesStyle.body)
+        .foregroundStyle(MessagesStyle.secondary)
         .buttonStyle(.nessaPress)
     }
-    .frame(maxWidth: .infinity, minHeight: PairingStyle.window)
   }
 
   private func choosing(_ found: [FoundGateway]) -> some View {
     VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-      Text("Which Mac?").font(MessagesStyle.title)
+      VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+        Text("Which Mac?").font(MessagesStyle.title)
+        Text("Select the Mac showing the pairing orb.")
+          .font(MessagesStyle.caption)
+          .foregroundStyle(MessagesStyle.secondary)
+      }
       VStack(spacing: 0) {
-        ForEach(found) { gateway in
+        ForEach(Array(found.enumerated()), id: \.element.id) { index, gateway in
+          if index > 0 {
+            Rectangle().fill(NessaColor.hairline).frame(height: MessagesStyle.rowDivider)
+              .padding(.leading, NessaSpacing.md)
+          }
           Button { store.choose(gateway) } label: {
-            HStack {
+            HStack(spacing: NessaSpacing.sm) {
               Image(systemName: "desktopcomputer")
+                .foregroundStyle(NessaColor.accentInk)
               Text(gateway.name)
               Spacer()
               Image(systemName: "chevron.right").font(MessagesStyle.smallIcon)
@@ -186,26 +292,34 @@ struct PairWithDesktopView: View {
             }
             .padding(.horizontal, NessaSpacing.md)
             .frame(maxWidth: .infinity, minHeight: MessagesStyle.controlHeight)
+            .contentShape(Rectangle())
           }
           .buttonStyle(.nessaPress)
         }
       }
       .font(MessagesStyle.body).nessaCard()
+
+      Button("Cancel") { store.reset() }
+        .font(MessagesStyle.body)
+        .foregroundStyle(MessagesStyle.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.top, NessaSpacing.xs)
+        .buttonStyle(.nessaPress)
     }
   }
 
   private func linked(_ desktop: LinkedDesktop) -> some View {
-    VStack(spacing: NessaSpacing.md) {
-      Image(systemName: "checkmark.circle").font(MessagesStyle.icon)
-        .foregroundStyle(NessaColor.accent)
-      Text("Paired with \(desktop.name)").font(MessagesStyle.title)
-      Text("Chats your Mac shares with this phone appear here. Share one from its Share menu on the Mac.")
-        .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
-        .multilineTextAlignment(.center)
-      Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity) }
-        .buttonStyle(.nessaPrimary)
+    NessaConnectionStageCard(
+      icon: "checkmark",
+      title: "Paired with \(desktop.name)",
+      detail: "Your phone is connected. Chats and projects from your Mac appear here.",
+      tone: .success
+    ) {
+      Button { dismiss() } label: {
+        Text("Done").frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.nessaPrimary)
     }
-    .frame(maxWidth: .infinity, minHeight: PairingStyle.window)
   }
 
   private func submitTyped() {
@@ -232,25 +346,29 @@ struct PairWithDesktopView: View {
 
   #if os(iOS)
     private func start() {
-      reader.start { code in
-        Task { @MainActor in
-          guard !store.busy else { return }
-          typed = code
-          UIImpactFeedbackGenerator(style: .light).impactOccurred()
-          store.submit(code: code)
-        }
-      }
+      reader.start(
+        onSpotted: {
+          Task { @MainActor in
+            guard !store.busy else { return }
+            orbSpotted = true
+            spottedClearTask?.cancel()
+            spottedClearTask = Task {
+              try? await Task.sleep(for: .milliseconds(700))
+              if !Task.isCancelled { orbSpotted = false }
+            }
+          }
+        },
+        onCode: { code in
+          Task { @MainActor in
+            guard !store.busy else { return }
+            typed = code
+            orbSpotted = false
+            codeReads &+= 1
+            store.submit(code: code)
+          }
+        })
     }
   #endif
-}
-
-/// A plain label that shimmers while something is under way.
-private struct LoadingLabel: View {
-  let text: String
-  var body: some View {
-    Text(text).font(MessagesStyle.title).nessaShimmer(active: true)
-      .multilineTextAlignment(.center)
-  }
 }
 
 #if os(iOS)
