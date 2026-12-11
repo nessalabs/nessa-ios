@@ -138,12 +138,14 @@ final class FixtureNativeEnrollmentFailure: NativeEnrollmentFailure, @unchecked 
   let stored_storage: NativePrivateStateFailure?
   let stored_wire: NativeWireFailure?
   let stored_worker: NativeWorkerFault?
+  let stored_introduction: NativeIntroductionRefusal?
   init(
     crypto: NativeCryptoFailure? = .pendingStorage,
     ioDiagnostic: String? = "  NativeEnrollmentFailure.ioDiagnostic  ",
     kind: NativeEnrollmentFailureKind = .workerFault,
     storage: NativePrivateStateFailure? = FixtureNativePrivateStateFailure(),
-    wire: NativeWireFailure? = FixtureNativeWireFailure(), worker: NativeWorkerFault? = .cancelled
+    wire: NativeWireFailure? = FixtureNativeWireFailure(), worker: NativeWorkerFault? = .cancelled,
+    introduction: NativeIntroductionRefusal? = nil
   ) {
     stored_crypto = crypto
     stored_ioDiagnostic = ioDiagnostic
@@ -151,6 +153,7 @@ final class FixtureNativeEnrollmentFailure: NativeEnrollmentFailure, @unchecked 
     stored_storage = storage
     stored_wire = wire
     stored_worker = worker
+    stored_introduction = introduction
     super.init(noHandle: .init())
   }
   required init(unsafeFromHandle handle: UInt64) { fatalError("fixture cannot be lowered") }
@@ -165,6 +168,10 @@ final class FixtureNativeEnrollmentFailure: NativeEnrollmentFailure, @unchecked 
   override func kind() -> NativeEnrollmentFailureKind {
     precondition(!Thread.isMainThread)
     return stored_kind
+  }
+  override func introductionRefused() -> NativeIntroductionRefusal? {
+    precondition(!Thread.isMainThread)
+    return stored_introduction
   }
   override func storage() -> NativePrivateStateFailure? {
     precondition(!Thread.isMainThread)

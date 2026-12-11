@@ -132,3 +132,17 @@ func aChatThatCouldNotBeMadeHandsItsMessageBackOnceNobodyIsLooking() async throw
   #expect(outgoing.takeReturned(channel: nil)?.text == "Hello")
   #expect(outgoing.takeReturned(channel: nil) == nil)
 }
+
+@Test @MainActor
+func aSentMessageKeepsOneIdentityWhileSendingAndAfter() async throws {
+  let model = await connectedModel()
+  let outgoing = OutgoingMessagesViewModel()
+  let id = try #require(await model.create())
+  outgoing.send("Hello", attachments: [], reply: nil, to: id, store: model)
+  let message = try #require(outgoing.messages.first)
+  let execution = message.identity.executionID
+  // The transcript may show the turn before the send returns: it is already this message.
+  #expect(outgoing.sent(as: execution) == message.id)
+  await settle { outgoing.messages.isEmpty }
+  #expect(outgoing.sent(as: execution) == message.id)
+}

@@ -6,14 +6,17 @@ public struct NativeRetainedSessionFactory: RetainedSessionFactory {
   public init() {
     opening = { location in
       try await NativeSessionWorker.open(
-        root: location.root, directory: location.directory, address: location.address,
-        relay: location.relay)
+        root: location.root, directory: location.directory,
+        address: NativeRetainedSessionFactory.dialed(location.address), relay: location.relay)
     }
   }
   // Infrastructure-only seam for proving ownership after actual native construction.
   init(opening: @escaping @Sendable (RetainedSessionLocation) async throws -> NativeSessionWorker) {
     self.opening = opening
   }
+  /// The address the native opener dials: none for a desktop known only
+  /// through its relay, as one the Nessa account introduced.
+  static func dialed(_ address: String) -> String? { address.isEmpty ? nil : address }
   public func open(_ location: RetainedSessionLocation) async throws -> any RetainedSession {
     let opening = opening
     return try await NativeRetainedExecutor.run {
@@ -28,9 +31,29 @@ public struct NativeRetainedSessionFactory: RetainedSessionFactory {
   }
 }
 
-private final class NativeRetainedSession: RetainedSession {
+/// A retained session the Nessa account can introduce this phone on. Only
+/// sessions this factory opened are; the account adapter checks for it.
+protocol NativeIntroducing: Sendable {
+  func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String)
+    async throws -> CloudIntroduction
+}
+
+private final class NativeRetainedSession: RetainedSession, NativeIntroducing {
   private let worker: NativeSessionWorker
   init(worker: NativeSessionWorker) { self.worker = worker }
+
+  func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String)
+    async throws -> CloudIntroduction
+  {
+    try await NativeRetainedExecutor.run { [worker] in
+      let receipt = try await worker.introduce(
+        cloud: cloud, gateway: gateway, deviceName: deviceName,
+        capture: { NativeRetainedCapture.capture($0) })
+      // Only for the person to compare; a failed read leaves it out.
+      let fingerprint = try? await worker.enrollmentShortFingerprint()
+      return CloudIntroduction(receipt: receipt, fingerprint: fingerprint ?? nil)
+    }
+  }
 
   func localEnrollment() async throws -> RetainedLocalEnrollment? {
     try await NativeRetainedExecutor.run { [worker] in

@@ -15,6 +15,7 @@ extension NativeRetainedCapture {
       switch error {
       case .InvalidArgument: return .invalidArgument
       case .Session(let failure): return .session(capture(failure))
+      case .Cloud(let error): return .cloud(NativeNessaCloudAccount.failure(error))
       }
     }
     if let error = error as? NativeOwnerPreparationCallError {

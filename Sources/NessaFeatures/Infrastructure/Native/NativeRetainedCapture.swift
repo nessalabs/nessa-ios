@@ -57,6 +57,8 @@ enum NativeRetainedCapture {
     case .io: return .io
     case .entropy: return .entropy
     case .workerFault: return .workerFault
+    case .introductionRefused: return .introductionRefused
+    case .away: return .away
     }
   }
 
@@ -231,14 +233,28 @@ enum NativeRetainedCapture {
   }
 
   static func capture(_ value: any NativeEnrollmentFailureProtocol) -> RetainedEnrollmentFailure {
-    RetainedEnrollmentFailure(
+    let kind = value.kind()
+    return RetainedEnrollmentFailure(
       crypto: value.crypto().map { capture($0) },
       ioDiagnostic: value.ioDiagnostic(),
-      kind: capture(value.kind()),
+      kind: capture(kind),
       storage: value.storage().map { capture($0) },
       wire: value.wire().map { capture($0) },
-      worker: value.worker().map { capture($0) }
+      worker: value.worker().map { capture($0) },
+      // Read only for the failure that carries it.
+      introduction: kind == .introductionRefused
+        ? value.introductionRefused().map { capture($0) } : nil
     )
+  }
+
+  static func capture(_ value: NativeIntroductionRefusal) -> IntroductionRefusal {
+    switch value {
+    case .notThisAccount: return .notThisAccount
+    case .unavailable: return .unavailable
+    case .busy: return .busy
+    case .recentlyDeclined: return .recentlyDeclined
+    case .invalid: return .invalid
+    }
   }
 
   static func capture(_ value: any NativeEnrollmentReceiptProtocol) -> RetainedEnrollmentReceipt {

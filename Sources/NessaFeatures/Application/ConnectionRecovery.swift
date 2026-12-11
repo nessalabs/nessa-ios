@@ -32,12 +32,14 @@ public struct ConnectionRecovery: Sendable {
       case .busy, .closed: return true
       case .session:
         switch DesktopLinking.failure(error) {
-        case .denied, .wrongCode, .expired, .cancelled, .storage: return false
-        case .noDesktop, .away, .unreachable, .other: return true
+        case .denied, .wrongCode, .expired, .cancelled, .storage, .introductionRefused,
+          .signedOut:
+          return false
+        case .noDesktop, .away, .unreachable, .cloudUnavailable, .other: return true
         }
       // A call the native refused as malformed, or one that was cancelled, goes the same way
-      // however often it is tried.
-      case .invalidArgument, .ownerPreparation, .view, .cancelled, .bridge: return false
+      // however often it is tried. The account's own failures are for pairing, not reads.
+      case .invalidArgument, .ownerPreparation, .view, .cancelled, .bridge, .cloud: return false
       }
     }
     if let error = (error as? GatewayProductRejection)?.behavior ?? error as? NessaGatewayError {

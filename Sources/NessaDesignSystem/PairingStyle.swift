@@ -34,6 +34,9 @@ public enum PairingStyle {
   public static let stepAnimation = NessaMotion.standard(NessaMotion.normal)
   /// The code field, wide enough for `ABCD-2345` at the title size.
   public static let codeFont = Font.system(size: 24, weight: .semibold, design: .monospaced)
+  /// A key's short fingerprint (`F98D 04C0 7851 5FD8`), to compare with the
+  /// one the Mac shows: monospaced so the groups line up as they do there.
+  public static let fingerprintFont = Font.system(size: 20, weight: .semibold, design: .monospaced)
   /// Status badge pulse timing and sizing.
   public static let statusPulsePeriod: TimeInterval = 1.6
   public static let statusPulseMinOpacity: Double = 0.35

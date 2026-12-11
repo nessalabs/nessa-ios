@@ -6,6 +6,7 @@ import SwiftUI
 public struct NessaMessagesView: View {
   @State private var store: MessagesViewModel
   @State private var linkStore: DesktopLinkViewModel
+  @State private var cloudStore: NessaCloudViewModel
   @State private var organizationStore: OrganizationSignInViewModel
   private let dependencies: NessaDependencies
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
@@ -52,7 +53,9 @@ public struct NessaMessagesView: View {
   public init(dependencies: NessaDependencies) {
     self.dependencies = dependencies
     _store = State(initialValue: dependencies.makeMessagesViewModel())
-    _linkStore = State(initialValue: dependencies.makeDesktopLinkViewModel())
+    let linkStore = dependencies.makeDesktopLinkViewModel()
+    _linkStore = State(initialValue: linkStore)
+    _cloudStore = State(initialValue: dependencies.makeNessaCloudViewModel(link: linkStore))
     _organizationStore = State(
       wrappedValue: dependencies.makeOrganizationSignInViewModel())
     _homeDictation = State(initialValue: dependencies.makeDictationViewModel())
@@ -102,6 +105,8 @@ public struct NessaMessagesView: View {
       await linkStore.load()
       loaded = true
       enter()
+      // Only for Settings and the pairing sheet: the account decides no way in.
+      await cloudStore.load()
     }
     // A record read, made or removed moves the session to the way in the
     // phone now keeps; one made in the open pairing or sign-in sheet is the
@@ -172,7 +177,11 @@ public struct NessaMessagesView: View {
             outgoing: outgoing,
             onOpen: { id in path.append(.chat(id: id, focusComposer: false)) },
             // The default channel is no stored channel: a chat made without one lands there.
-            onStart: { start($0, channel: channel.isDefault ? nil : channel.channelId) },
+            onStart: { first, coordinator in
+              outgoing.start(
+                first, channel: channel.isDefault ? nil : channel.channelId,
+                conversationID: coordinator, agent: channel.agent, store: store)
+            },
             onShowThreads: { path.append(.projectThreads(channel)) })
         case .projectThreads(let channel):
           ProjectThreadsView(
@@ -182,7 +191,7 @@ public struct NessaMessagesView: View {
             onStart: { start($0, channel: channel.isDefault ? nil : channel.channelId) })
         case .settings:
           NessaSettingsView(
-            store: store, desktop: linkStore, organization: organizationStore,
+            store: store, desktop: linkStore, organization: organizationStore, cloud: cloudStore,
             onConnection: { path.append(.connection) },
             onArchived: { path.append(.archived) })
         case .archived:
@@ -201,7 +210,7 @@ public struct NessaMessagesView: View {
         }
       }
       .sheet(isPresented: $pairing) {
-        PairWithDesktopView(store: linkStore)
+        PairWithDesktopView(store: linkStore, cloud: cloudStore)
           .presentationBackground(MessagesStyle.background)
       }
       .sheet(isPresented: $signingIn) {

@@ -101,19 +101,50 @@ public actor DesktopLinking {
   ) async throws -> LinkedDesktop {
     guard let symbols = OrbCode.parse(code) else { throw DesktopLinkFailure.wrongCode }
     let formatted = OrbCode.format(symbols)
+    return try await pair(with: gateway, relay: nil, progress: progress) { session in
+      (try await session.enroll(code: formatted), .approving(gateway))
+    }
+  }
+
+  /// Introduce this phone, signed in to `cloud`, to `mac`, a Mac the same
+  /// account lists, then wait for its owner exactly as a code pairing does.
+  /// `progress` hears the fingerprint to compare once the Mac took the
+  /// introduction. Throws a `DesktopLinkFailure`.
+  public func introduce(
+    to mac: CloudMac, deviceName: String, through cloud: any NessaCloudAccountPort,
+    progress: @Sendable (DesktopLinkPhase) async -> Void = { _ in }
+  ) async throws -> LinkedDesktop {
+    let gateway = mac.gateway
+    return try await pair(with: gateway, relay: mac.relay, progress: progress) { session in
+      let introduction = try await cloud.introduce(mac, deviceName: deviceName, on: session)
+      return (introduction.receipt, .confirming(gateway, fingerprint: introduction.fingerprint))
+    }
+  }
+
+  /// Open a fresh directory for `gateway`, start pairing on it with `start`,
+  /// wait for the owner, and keep the desktop once it issued read access.
+  /// `start` answers the first receipt and the phase announced while the
+  /// owner decides.
+  private func pair(
+    with gateway: FoundGateway, relay: String?,
+    progress: @Sendable (DesktopLinkPhase) async -> Void,
+    start: (any RetainedSession) async throws -> (RetainedEnrollmentReceipt, DesktopLinkPhase)
+  ) async throws -> LinkedDesktop {
     let id = UUID()
     let session: any RetainedSession
     do {
       let location = try await locations.prepare(id: id, address: gateway.address)
-      session = try await sessions.open(location)
+      session = try await sessions.open(location.relaying(relay))
     } catch {
       await locations.discard(id: id)
       throw Self.failure(error)
     }
     let desktop: LinkedDesktop
     do {
+      let (first, approving) = try await start(session)
       desktop = try await enroll(
-        session, code: formatted, id: id, gateway: gateway, progress: progress)
+        session, first: first, approving: approving, id: id, gateway: gateway, relay: relay,
+        progress: progress)
     } catch {
       await abandon(session, id: id)
       throw Self.failure(error)
@@ -150,11 +181,12 @@ public actor DesktopLinking {
   private static let maxTransientPollFailures = 3
 
   private func enroll(
-    _ session: any RetainedSession, code: String, id: UUID, gateway: FoundGateway,
+    _ session: any RetainedSession, first: RetainedEnrollmentReceipt,
+    approving: DesktopLinkPhase, id: UUID, gateway: FoundGateway, relay: String?,
     progress: @Sendable (DesktopLinkPhase) async -> Void
   ) async throws -> LinkedDesktop {
     let deadline = elapsed() + UInt64(approvalSeconds * 1_000)
-    var receipt = try await session.enroll(code: code)
+    var receipt = first
     var announced = false
     var transientFailures = 0
     while true {
@@ -163,11 +195,11 @@ public actor DesktopLinking {
       if receipt.phase == .active, let receiver = receipt.receiver, !receiver.isEmpty {
         return LinkedDesktop(
           id: id, name: gateway.name, gateway: gateway.gateway, address: gateway.address,
-          receiver: receiver, linkedAtMs: now())
+          receiver: receiver, linkedAtMs: now(), relay: relay)
       }
       if !announced, receipt.phase != .pending {
         announced = true
-        await progress(.approving(gateway))
+        await progress(approving)
       }
       if elapsed() >= deadline { throw DesktopLinkFailure.expired }
       try await pause(statusSeconds)
@@ -403,6 +435,8 @@ public actor DesktopLinking {
       default: return .other("wire")
       }
     case .refused: return .wrongCode
+    case .introductionRefused: return .introductionRefused(failure.introduction ?? .unavailable)
+    case .away: return .away
     case .io, .handshake: return .unreachable
     case .storage: return .storage
     default: return .other(failure.kind.rawValue)
@@ -419,8 +453,19 @@ public actor DesktopLinking {
     }
   }
 
+  static func cloudFailure(_ failure: NessaCloudFailure) -> DesktopLinkFailure {
+    switch failure {
+    case .signedOut, .refused: return .signedOut
+    case .unreachable: return .cloudUnavailable
+    case .storage: return .storage
+    case .notFinished, .other: return .other("cloud")
+    }
+  }
+
   static func failure(_ error: Error) -> DesktopLinkFailure {
     if let failure = error as? DesktopLinkFailure { return failure }
+    if let failure = error as? NessaCloudFailure { return cloudFailure(failure) }
+    if case .cloud(let failure) = error as? RetainedSessionError { return cloudFailure(failure) }
     if let error = error as? RetainedSessionError, case .session(let session) = error {
       if let enrollment = session.enrollment { return enrollmentFailure(enrollment) }
       if let cache = session.cache { return readFailure(cache) }

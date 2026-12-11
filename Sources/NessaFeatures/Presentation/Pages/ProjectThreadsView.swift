@@ -30,7 +30,7 @@ struct ProjectThreadsView: View {
   }
 
   var body: some View {
-    let chats = filtered(store.conversations(inChannel: channel.id))
+    let chats = filtered(store.threads(in: channel))
     let grouped = group(chats)
 
     return List {

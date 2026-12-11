@@ -74,9 +74,11 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   }
   /// This desktop as a `server.reach` answer leaves it: an answer with no
   /// tunnel keeps the last one, since the desktop names none while its tunnel
-  /// is starting; the relay is always the one the answer names.
+  /// is starting; the relay is the one the answer names, except that a desktop
+  /// with no address (one the Nessa account introduced) keeps its last relay,
+  /// its only way in, when the answer names none.
   public func learning(_ reach: DesktopReach) -> LinkedDesktop {
-    reaching(tunnel: reach.tunnel ?? tunnel, relay: reach.relay)
+    reaching(tunnel: reach.tunnel ?? tunnel, relay: reach.relay ?? (address.isEmpty ? relay : nil))
   }
   /// Where this desktop's native state lives under the trusted root.
   public var nativeDirectoryComponents: [String] {
@@ -117,6 +119,12 @@ public enum DesktopLinkFailure: Error, Equatable, Sendable {
   case away
   /// This phone could not keep what pairing needs.
   case storage
+  /// The Mac turned down this account's phone.
+  case introductionRefused(IntroductionRefusal)
+  /// The Nessa account is signed out or its sign-in ran out: sign in again.
+  case signedOut
+  /// Nessa's device directory did not answer, or asked the phone to wait.
+  case cloudUnavailable
   /// Anything else; the detail is for diagnostics, not for the person.
   case other(String)
 }
@@ -132,6 +140,11 @@ public enum DesktopLinkPhase: Equatable, Sendable {
   case enrolling(FoundGateway)
   /// The code was accepted; the desktop's owner approves this phone there.
   case approving(FoundGateway)
+  /// Introducing this phone to a Mac the person's account lists.
+  case introducing(FoundGateway)
+  /// The Mac took the introduction; its owner compares `fingerprint` with
+  /// the one the Mac shows, then approves this phone there.
+  case confirming(FoundGateway, fingerprint: String?)
   case linked(LinkedDesktop)
   case failed(DesktopLinkFailure)
 }

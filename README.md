@@ -22,6 +22,24 @@ credential, then tap Connect. A real phone needs a gateway address it can
 reach. The credential is kept in the phone's Keychain. More in
 [backend connection details](docs/NESSA_BACKEND.md).
 
+## Nessa Cloud sign-in and privacy
+
+To pair without a code, tap Sign in with Nessa on the pairing screen. The
+phone lists the Macs signed in to the same Nessa account; with one, it
+connects on its own. Scan code instead still pairs with the orb.
+
+- Signing in stores your Nessa account id and a list of your devices (name,
+  platform, public keys and relay address) in Nessa's device directory, so
+  your phone can find your Mac.
+- The directory is encrypted at rest (AES-GCM), and account ids in it are
+  hashed with HMAC.
+- The first connection to a Mac always needs approval on that Mac. Check
+  that the fingerprint on the phone matches the one the Mac shows.
+- Deleting your Nessa account removes its directory entries.
+- No messages or other content go through the directory.
+- The phone keeps its sign-in in its Keychain, on this device only.
+  Signing out (Settings, Nessa account) does not unpair your Mac.
+
 ## Check your changes
 
 ```sh

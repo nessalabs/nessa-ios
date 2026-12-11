@@ -27,7 +27,10 @@ import Foundation
     case failed(String?)
   }
   /// Chats started here that the gateway hasn't made yet, with the channel each goes in.
-  private struct Unmade: Equatable { let channel: String? }
+  private struct Unmade: Equatable {
+    let channel: String?
+    var agent: String? = nil
+  }
 
   private(set) var messages: [Message] = []
   private var unmade: [String: Unmade] = [:]
@@ -42,9 +45,13 @@ import Foundation
 
   /// Starts a chat for `first` and returns its id, so the chat can open straight away; the
   /// chat is made and the message sent behind it.
-  func start(_ first: HomeFirstMessage, channel: String?, store: MessagesViewModel) -> String {
-    let conversationID = UUID().uuidString.lowercased()
-    unmade[conversationID] = Unmade(channel: channel)
+  /// `conversationID` names the chat to make (a project's coordinator), else a new one.
+  func start(
+    _ first: HomeFirstMessage, channel: String?, conversationID: String? = nil,
+    agent: String? = nil, store: MessagesViewModel
+  ) -> String {
+    let conversationID = conversationID ?? UUID().uuidString.lowercased()
+    unmade[conversationID] = Unmade(channel: channel, agent: agent)
     enqueue(
       Message(
         conversationID: conversationID, text: first.text, attachments: first.attachments,
@@ -67,6 +74,13 @@ import Foundation
     else { return }
     messages[index].state = .sending
     Task { await deliver(id, store: store) }
+  }
+
+  /// The message this phone sent as `execution`, once delivered or while still sending: the
+  /// transcript can show the turn before the send returns, and the row must keep one identity
+  /// through both, or the bubble is redrawn each time its identity changes.
+  func sent(as execution: String) -> UUID? {
+    delivered[execution] ?? messages.first { $0.identity.executionID == execution }?.id
   }
 
   /// The messages to draw in a chat: those whose turn it doesn't show yet.
@@ -159,7 +173,8 @@ import Foundation
       return await store.recoverCommand(pending.requestID, retry: true, report: report)
         == conversationID
     }
-    return await store.create(channel: chat.channel, conversationID: conversationID, report: report)
+    return await store.create(
+      agent: chat.agent, channel: chat.channel, conversationID: conversationID, report: report)
       == conversationID
   }
 

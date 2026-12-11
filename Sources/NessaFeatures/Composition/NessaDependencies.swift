@@ -20,6 +20,8 @@ import Foundation
   public let organizationSignIn: OrganizationSignIn?
   /// The organization's product session over its hosted gateway.
   let hostedProducts: (any HostedProductOpening)?
+  /// The person's Nessa account, for finding their Macs; live builds only.
+  let nessaCloud: (any NessaCloudAccountPort)?
   private let snapshots: PhoneSnapshotSession
   private let recovery: ConnectionRecovery
   private let speechFactory: @MainActor () -> any SpeechTranscribing
@@ -31,6 +33,7 @@ import Foundation
     speechFactory: (@MainActor () -> any SpeechTranscribing)? = nil,
     snapshots: PhoneSnapshotSession? = nil, recovery: ConnectionRecovery? = nil,
     retainedSessions: (any RetainedSessionFactory)? = nil,
+    nessaCloud: (any NessaCloudAccountPort)? = nil,
     phoneSync: (any PhoneSyncRunning)? = nil,
     shareIntents: (any PhoneConversationShareIntentStoring)? = nil,
     deletionIntents: (any PhoneDeletionIntentStoring)? = nil,
@@ -122,6 +125,10 @@ import Foundation
       organizationSignIn = nil
       hostedProducts = nil
     }
+    // Introductions open native sessions, so the account needs pairing's native side.
+    self.nessaCloud =
+      nessaCloud ?? (mode == .live && retainedSessions is NativeRetainedSessionFactory
+        ? NativeNessaCloudAccount() : nil)
     self.launchConnection = launchConnection
     self.speechFactory =
       speechFactory ?? {
@@ -173,6 +180,9 @@ import Foundation
   }
   public func makeDesktopLinkViewModel() -> DesktopLinkViewModel {
     DesktopLinkViewModel(linking: desktopLinking)
+  }
+  public func makeNessaCloudViewModel(link: DesktopLinkViewModel) -> NessaCloudViewModel {
+    NessaCloudViewModel(cloud: nessaCloud, link: link, deviceName: PhoneDeviceName.current())
   }
   public func makeOrganizationSignInViewModel() -> OrganizationSignInViewModel {
     OrganizationSignInViewModel(signIn: organizationSignIn)

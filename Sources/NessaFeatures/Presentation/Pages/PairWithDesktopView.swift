@@ -6,12 +6,16 @@ import SwiftUI
   import UIKit
 #endif
 
-/// Pair this phone with a desktop: point the camera at the orb in Settings ›
+/// Pair this phone with a desktop: sign in to the person's Nessa account and
+/// pick one of their Macs, or point the camera at the orb in Settings ›
 /// Linked devices › Pair a device on the Mac, or type the code beside it.
-/// The Mac's owner then approves the phone there.
+/// Either way the Mac's owner then approves the phone there.
 struct PairWithDesktopView: View {
   var store: DesktopLinkViewModel
+  var cloud: NessaCloudViewModel
   @State private var typed = ""
+  /// The person chose the code over their Nessa account.
+  @State private var scanInstead = false
   @State private var showManualEntry = false
   @State private var camera: CameraState = .asking
   @State private var orbSpotted = false
@@ -32,7 +36,18 @@ struct PairWithDesktopView: View {
         Group {
           switch store.phase {
           case .idle, .failed:
-            scanning
+            if showsCloud {
+              // A sign-in or listing still under way lands nowhere, so it cannot
+              // start connecting behind the camera; an account failure is not
+              // shown as the code's.
+              CloudPairingSection(cloud: cloud, link: store) {
+                cloud.reset()
+                store.reset()
+                scanInstead = true
+              }
+            } else {
+              scanning
+            }
           case .finding:
             stage(
               icon: "wifi",
@@ -53,6 +68,14 @@ struct PairWithDesktopView: View {
               title: "Approve on \(gateway.name)",
               detail: "On your Mac, click Approve in the Pair a device window to finish.",
               step: (current: 2, total: 3))
+          case .introducing(let gateway):
+            stage(
+              icon: "laptopcomputer",
+              title: "Connecting to \(gateway.name)…",
+              detail: "Reaching your Mac through your Nessa account.",
+              step: (current: 1, total: 3))
+          case .confirming(let gateway, let fingerprint):
+            confirming(gateway, fingerprint: fingerprint)
           case .linked(let desktop):
             linked(desktop)
           }
@@ -68,23 +91,35 @@ struct PairWithDesktopView: View {
     .messagesBar(edge: .top) { header.messagesHeaderGrain() }
     .foregroundStyle(MessagesStyle.foreground)
     .messagesAmbientGround()
-    .task { await startCamera() }
+    // The camera is asked for only once the person chose the code.
+    .task(id: showsCloud) {
+      if showsCloud {
+        #if os(iOS)
+          reader.stop()
+        #endif
+      } else {
+        await startCamera()
+      }
+    }
+    .onAppear { if cloud.available { cloud.start() } }
     .onDisappear {
       spottedClearTask?.cancel()
       #if os(iOS)
         reader.stop()
       #endif
       if store.busy { store.reset() }
+      cloud.reset()
     }
     .sensoryFeedback(.impact(weight: .medium), trigger: codeReads)
     .sensoryFeedback(.success, trigger: phaseKey) { _, key in key == "linked" }
+    .sensoryFeedback(.error, trigger: phaseKey) { _, key in key == "failed" }
     .onChange(of: phaseKey) { _, key in
       #if os(iOS)
         // Not on a failure: the Mac still shows the same orb, which would be
         // read and sent again at once. Scanning resumes from "Scan again".
         if key == "idle" {
           orbSpotted = false
-          if camera == .ready { start() }
+          if camera == .ready && !showsCloud { start() }
         } else {
           orbSpotted = false
           reader.stop()
@@ -102,10 +137,15 @@ struct PairWithDesktopView: View {
     case .choosing: return "choosing"
     case .enrolling: return "enrolling"
     case .approving: return "approving"
+    case .introducing: return "introducing"
+    case .confirming: return "confirming"
     case .linked: return "linked"
     case .failed: return "failed"
     }
   }
+
+  /// Pairing through the Nessa account is offered first, when this build has it.
+  private var showsCloud: Bool { cloud.available && !scanInstead }
 
   private var header: some View {
     HStack(spacing: NessaSpacing.sm) {
@@ -147,17 +187,9 @@ struct PairWithDesktopView: View {
       .animation(reduceMotion ? nil : NessaMotion.standard(), value: orbSpotted)
 
       if case .failed(let failure) = store.phase {
-        VStack(spacing: NessaSpacing.sm) {
-          Text(DesktopLinkViewModel.sentence(failure))
-            .font(MessagesStyle.caption)
-            .foregroundStyle(MessagesStyle.danger)
-            .multilineTextAlignment(.center)
-          Button("Scan again") { store.reset() }
-            .buttonStyle(.nessaPrimary)
-        }
-        .padding(NessaSpacing.md)
-        .frame(maxWidth: .infinity)
-        .nessaCard()
+        PairingFailureCard(
+          message: DesktopLinkViewModel.sentence(failure), action: "Scan again"
+        ) { store.reset() }
       }
 
       if showManualEntry || camera == .denied {
@@ -175,6 +207,14 @@ struct PairWithDesktopView: View {
             .padding(.vertical, NessaSpacing.xs)
         }
         .buttonStyle(.nessaPress)
+      }
+
+      if cloud.available {
+        PairingSecondaryButton("Use your Nessa account instead") {
+          store.reset()
+          scanInstead = false
+          cloud.start()
+        }
       }
     }
   }
@@ -260,10 +300,33 @@ struct PairWithDesktopView: View {
       tone: .active,
       step: step
     ) {
-      Button("Cancel") { store.reset() }
-        .font(MessagesStyle.body)
-        .foregroundStyle(MessagesStyle.secondary)
-        .buttonStyle(.nessaPress)
+      PairingSecondaryButton("Cancel") { store.reset() }
+    }
+  }
+
+  /// The Mac took the introduction: its owner compares this phone's key
+  /// fingerprint with the one the Mac shows, then allows it there.
+  private func confirming(_ gateway: FoundGateway, fingerprint: String?) -> some View {
+    NessaConnectionStageCard(
+      icon: "checkmark.shield",
+      title: "Approve on \(gateway.name)",
+      detail: "On your Mac, click Allow to finish connecting this phone.",
+      step: (current: 2, total: 3)
+    ) {
+      if let fingerprint {
+        VStack(spacing: NessaSpacing.xxs) {
+          Text("Check this matches on your Mac")
+            .font(MessagesStyle.caption)
+            .foregroundStyle(MessagesStyle.secondary)
+          Text(fingerprint)
+            .font(PairingStyle.fingerprintFont)
+            .foregroundStyle(MessagesStyle.foreground)
+            .speechSpellsOutCharacters()
+            .textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+      }
+      PairingSecondaryButton("Cancel") { store.reset() }
     }
   }
 
@@ -275,36 +338,15 @@ struct PairWithDesktopView: View {
           .font(MessagesStyle.caption)
           .foregroundStyle(MessagesStyle.secondary)
       }
-      VStack(spacing: 0) {
-        ForEach(Array(found.enumerated()), id: \.element.id) { index, gateway in
-          if index > 0 {
-            Rectangle().fill(NessaColor.hairline).frame(height: MessagesStyle.rowDivider)
-              .padding(.leading, NessaSpacing.md)
-          }
-          Button { store.choose(gateway) } label: {
-            HStack(spacing: NessaSpacing.sm) {
-              Image(systemName: "desktopcomputer")
-                .foregroundStyle(NessaColor.accentInk)
-              Text(gateway.name)
-              Spacer()
-              Image(systemName: "chevron.right").font(MessagesStyle.smallIcon)
-                .foregroundStyle(MessagesStyle.separator)
-            }
-            .padding(.horizontal, NessaSpacing.md)
-            .frame(maxWidth: .infinity, minHeight: MessagesStyle.controlHeight)
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.nessaPress)
-        }
+      PairingChoiceList(
+        choices: found.map { PairingChoice(id: $0.id, title: $0.name, detail: nil) }
+      ) { choice in
+        if let gateway = found.first(where: { $0.id == choice.id }) { store.choose(gateway) }
       }
-      .font(MessagesStyle.body).nessaCard()
 
-      Button("Cancel") { store.reset() }
-        .font(MessagesStyle.body)
-        .foregroundStyle(MessagesStyle.secondary)
+      PairingSecondaryButton("Cancel") { store.reset() }
         .frame(maxWidth: .infinity)
         .padding(.top, NessaSpacing.xs)
-        .buttonStyle(.nessaPress)
     }
   }
 

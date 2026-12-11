@@ -92,6 +92,10 @@ public final class MessagesViewModel {
     }
     return permissions.first
   }
+  /// A project's threads: its chats without the coordinator chat the project opens at.
+  public func threads(in channel: NessaChannel) -> [NessaConversation] {
+    conversations(inChannel: channel.id).filter { $0.id != channel.coordinator }
+  }
   /// The chats in a channel, newest first; a chat that names no channel is in the default one.
   public func conversations(inChannel id: String) -> [NessaConversation] {
     let archived = Set(archivedChats)
@@ -1266,7 +1270,8 @@ public final class MessagesViewModel {
   public var reconnectAddress: String? {
     switch offeredWay {
     case .organization(let organization): return organization.origin
-    case .desktop(let desktop): return desktop.address
+    // A Mac the Nessa account introduced has no address: it is reached through its relay.
+    case .desktop(let desktop): return desktop.address.isEmpty ? desktop.relay : desktop.address
     case .saved, nil: return savedReconnectGatewayAddress
     }
   }

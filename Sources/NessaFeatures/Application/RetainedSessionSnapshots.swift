@@ -46,6 +46,8 @@ public enum RetainedEnrollmentFailureKind: String, Codable, Equatable, Sendable 
   case io
   case entropy
   case workerFault
+  case introductionRefused
+  case away
 }
 
 public enum RetainedEnrollmentPhase: String, Codable, Equatable, Sendable {
@@ -222,9 +224,12 @@ public struct RetainedEnrollmentFailure: Codable, Equatable, Sendable {
   public let storage: RetainedPrivateStateFailure?
   public let wire: RetainedWireFailure?
   public let worker: RetainedWorkerFault?
+  /// Why the Mac turned down an account introduction (`kind == .introductionRefused`).
+  public let introduction: IntroductionRefusal?
   public init(
     crypto: RetainedCryptoFailure?, ioDiagnostic: String?, kind: RetainedEnrollmentFailureKind,
-    storage: RetainedPrivateStateFailure?, wire: RetainedWireFailure?, worker: RetainedWorkerFault?
+    storage: RetainedPrivateStateFailure?, wire: RetainedWireFailure?, worker: RetainedWorkerFault?,
+    introduction: IntroductionRefusal? = nil
   ) {
     self.crypto = crypto
     self.ioDiagnostic = ioDiagnostic
@@ -232,6 +237,7 @@ public struct RetainedEnrollmentFailure: Codable, Equatable, Sendable {
     self.storage = storage
     self.wire = wire
     self.worker = worker
+    self.introduction = introduction
   }
 }
 
@@ -514,6 +520,8 @@ public enum RetainedSessionError: Error, Equatable, Sendable {
   case ownerPreparation(RetainedOwnerPreparationCallFailure)
   case view(RetainedViewFailure)
   case busy, closed, cancelled, bridge
+  /// The Nessa account could not take part, before anything was dialed.
+  case cloud(NessaCloudFailure)
 }
 
 /// What the person reads when the paired Mac's link fails: plain words, never the native
@@ -525,8 +533,10 @@ extension RetainedSessionError: LocalizedError {
     case .wrongCode, .expired, .cancelled:
       "This phone's pairing has ended. Pair it again from Settings."
     case .storage: "This phone couldn't keep what it needs to talk to your Mac."
-    case .away: "Your Mac appears to be asleep or offline."
-    case .noDesktop, .unreachable, .other: "Can't reach your Mac right now."
+    case .away: "Your Mac is asleep or offline."
+    case .signedOut: "Sign in to Nessa again to reach your Mac."
+    case .introductionRefused, .noDesktop, .unreachable, .cloudUnavailable, .other:
+      "Can't reach your Mac right now."
     }
   }
 }

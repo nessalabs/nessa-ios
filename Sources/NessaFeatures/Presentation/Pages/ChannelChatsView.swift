@@ -1,8 +1,8 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// One project's workspace: lands directly in the project's coordinator chat, with
-/// the project's threads one tap away in the top bar.
+/// One project's workspace: lands directly in the project's coordinator chat (the one the
+/// gateway names for it), with the project's threads one tap away in the top bar.
 struct ChannelChatsView: View {
   var store: MessagesViewModel
   let channel: NessaChannel
@@ -10,8 +10,10 @@ struct ChannelChatsView: View {
   /// Hands back a first message whose chat couldn't be made.
   var outgoing: OutgoingMessagesViewModel
   let onOpen: (String) -> Void
-  /// Starts a chat in this project with the composer's message; the caller opens it at once.
-  let onStart: (HomeFirstMessage) -> Void
+  /// Starts a chat in this project with the composer's message, as the named conversation
+  /// when given (the coordinator), and returns its id; it is shown here, in place, so it is
+  /// never pushed on top of itself.
+  let onStart: (HomeFirstMessage, _ conversationID: String?) -> String
   /// Pushes the project's thread list.
   let onShowThreads: () -> Void
   /// The coordinator chat, kept once chosen so new activity in another thread
@@ -20,27 +22,33 @@ struct ChannelChatsView: View {
 
   var body: some View {
     let allChats = store.conversations(inChannel: channel.id)
-    let hasWaiting = allChats.contains { store.waitingPermission(in: $0.id) != nil }
+    let threads = store.threads(in: channel)
+    let hasWaiting = threads.contains { store.waitingPermission(in: $0.id) != nil }
+    // The gateway's coordinator once it exists; a chat just started here before the
+    // project's list has it; a guess only from a gateway that names none.
+    let named = channel.coordinator
     let coordinator =
-      allChats.first { $0.id == coordinatorID } ?? coordinatorConversation(in: allChats)
+      coordinatorID
+      ?? (named.flatMap { id in allChats.contains { $0.id == id } ? id : nil })
+      ?? (channel.coordinatorConversationId == nil ? coordinatorConversation(in: allChats)?.id : nil)
 
     Group {
       if let coordinator {
         NessaThreadView(
           store: store,
           outgoing: outgoing,
-          conversationID: coordinator.id,
+          conversationID: coordinator,
           dictation: dictation,
           autoFocusComposer: false,
           titleOverride: channel.name,
-          projectThreads: (count: allChats.count, waiting: hasWaiting, action: onShowThreads)
+          projectThreads: (count: threads.count, waiting: hasWaiting, action: onShowThreads)
         )
-        .id(coordinator.id)
+        .id(coordinator)
       } else {
         emptyCoordinatorView
       }
     }
-    .onChange(of: coordinator?.id, initial: true) { _, id in
+    .onChange(of: coordinator, initial: true) { _, id in
       if coordinatorID == nil, let id { coordinatorID = id }
     }
   }
@@ -78,7 +86,8 @@ struct ChannelChatsView: View {
     .messagesBar(edge: .bottom) {
       ProjectComposerBar(
         store: store, channel: channel, dictation: dictation, outgoing: outgoing,
-        placeholder: "Message \(channel.name) coordinator", onStart: onStart)
+        placeholder: "Message \(channel.name) coordinator",
+        onStart: { coordinatorID = onStart($0, channel.coordinator) })
     }
     .navigationTitle(channel.name)
     .nessaInlineNavigationTitle()

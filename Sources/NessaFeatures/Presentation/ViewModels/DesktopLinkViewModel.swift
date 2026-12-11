@@ -24,7 +24,7 @@ import Foundation
   public var chatsLoading: Bool { loadingDesktop != nil && loadingDesktop == linked?.id }
   public var busy: Bool {
     switch phase {
-    case .finding, .enrolling, .approving: return true
+    case .finding, .enrolling, .approving, .introducing, .confirming: return true
     default: return false
     }
   }
@@ -62,12 +62,35 @@ import Foundation
   private func pair(with gateway: FoundGateway) {
     guard let linking, let code = pendingCode else { return }
     phase = .enrolling(gateway)
+    attempt { progress in try await linking.link(code: code, with: gateway, progress: progress) }
+  }
+
+  /// Introduce this phone to `mac`, a Mac the Nessa account `cloud` lists,
+  /// then wait for its owner as a code pairing does.
+  public func introduce(
+    _ mac: CloudMac, deviceName: String, through cloud: any NessaCloudAccountPort
+  ) {
+    guard let linking, !busy else { return }
+    pendingCode = nil
+    phase = .introducing(mac.gateway)
+    attempt { progress in
+      try await linking.introduce(
+        to: mac, deviceName: deviceName, through: cloud, progress: progress)
+    }
+  }
+
+  /// Run one pairing to its end: keep the desktop it returns, or show why
+  /// it stopped. `reset` makes its answer land nowhere but `linked`.
+  private func attempt(
+    _ pairing: @escaping @Sendable (@escaping @Sendable (DesktopLinkPhase) async -> Void)
+      async throws -> LinkedDesktop
+  ) {
     let progress: @Sendable (DesktopLinkPhase) async -> Void = { [weak self] next in
       await self?.advance(to: next)
     }
     task = Task { [weak self] in
       do {
-        let desktop = try await linking.link(code: code, with: gateway, progress: progress)
+        let desktop = try await pairing(progress)
         guard let self else { return }
         // Kept even when cancelled: the desktop saved it, so this phone shows it.
         if self.linked?.id != desktop.id {
@@ -143,10 +166,22 @@ import Foundation
     case .expired: return "That code expired. Make a new one on your Mac."
     case .denied: return "Your Mac declined this phone."
     case .cancelled: return "The code was cancelled on your Mac."
-    case .away: return "Your Mac appears to be asleep or offline."
+    case .away: return "Your Mac is asleep or offline."
     case .unreachable: return "Couldn't reach your Mac right now."
     case .storage: return "This phone couldn't save the pairing."
+    case .introductionRefused(let refusal): return sentence(refusal)
+    case .signedOut: return "Your Nessa sign-in has ended. Sign in again to connect."
+    case .cloudUnavailable: return "Couldn't reach Nessa right now. Try again in a moment."
     case .other: return "Pairing stopped. Try again."
+    }
+  }
+
+  static func sentence(_ refusal: IntroductionRefusal) -> String {
+    switch refusal {
+    case .notThisAccount: return "This Mac is signed in to a different Nessa account."
+    case .busy: return "Your Mac is already reviewing a phone. Try again in a few minutes."
+    case .recentlyDeclined: return "Your Mac declined this phone. Try again later."
+    case .unavailable, .invalid: return "Your Mac couldn't take the request right now."
     }
   }
 }

@@ -177,8 +177,9 @@ final class WebSignInSheet: NSObject, NativeHostedBrowser, @unchecked Sendable {
       guard let start = URL(string: url) else { return nil }
       let finished = DispatchSemaphore(value: 0)
       let answer = Answer()
-      let anchor = SheetAnchor()
       DispatchQueue.main.async {
+        // Made here, not on the native core's thread: the anchor is the main actor's.
+        let anchor = MainActor.assumeIsolated { SheetAnchor() }
         let session = ASWebAuthenticationSession(url: start, callbackURLScheme: Self.scheme) {
           callback, _ in
           answer.set(callback?.absoluteString)

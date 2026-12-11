@@ -72,7 +72,7 @@ struct NessaThreadView: View {
     let shown = Set(turns.flatMap(\.executions))
     return turns.map { turn in
       ThreadRow.turn(
-        turn, adopted: turn.executions.lazy.compactMap { outgoing.delivered[$0] }.first)
+        turn, adopted: turn.executions.lazy.compactMap { outgoing.sent(as: $0) }.first)
     }
       + outgoing.messages(in: conversationID, shown: shown).map(ThreadRow.outgoing)
   }
@@ -224,13 +224,18 @@ struct NessaThreadView: View {
             ) { store.loadEarlier(conversationID) }
           }
           ForEach(shownRows) { row in
-            Group {
+            // A container, not a Group: a Group hands its transition to each branch, so the
+            // transcript taking over a sent message (outgoing → turn, one row id) removed the
+            // sent bubble and rose the turn's in a second time. The row rises once; the
+            // handoff swaps its content in place, the bubble staying where it is.
+            ZStack(alignment: .top) {
               switch row {
-              case .turn(let turn, _): turnView(turn, replies: replies)
+              case .turn(let turn, _): turnView(turn, replies: replies).transition(.identity)
               case .outgoing(let message):
                 OutgoingMessageView(message: message) {
                   outgoing.retry(message.id, store: store)
                 }
+                .transition(.identity)
               }
             }
             // A new turn arrives as the reader's own sent bubble, so the whole turn rises
