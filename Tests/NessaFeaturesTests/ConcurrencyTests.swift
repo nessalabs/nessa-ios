@@ -432,3 +432,49 @@ private func previewThread(_ text: String? = nil) -> NessaConversationView {
   #expect(!model.unreadChats.contains("codex"))
   #expect(!model.mutedChats.contains("codex"))
 }
+
+@Test func concurrentHandshakesForSameGatewayIDAdmitExactlyOneEntry() async {
+  for iteration in 0..<25 {
+    let registry = GatewayRegistry()
+    let macA = LinkedDesktop(
+      id: UUID(), name: "Studio A", gateway: "nk-a", address: "", receiver: "r1",
+      linkedAtMs: 1_000, relay: "relay.nessa.dev:443", fingerprint: "AAAA", nativeKey: "nk-a")
+    let macB = LinkedDesktop(
+      id: UUID(), name: "Studio B", gateway: "nk-b", address: "", receiver: "r2",
+      linkedAtMs: 2_000, relay: "relay.nessa.dev:443", fingerprint: "BBBB", nativeKey: "nk-b")
+    let keyA = GatewayEntryKey(macA.id)
+    let keyB = GatewayEntryKey(macB.id)
+    await registry.register(key: keyA, source: .accountMac(macA))
+    await registry.register(key: keyB, source: .accountMac(macB))
+
+    let reported = "gw-shared-\(iteration)"
+    let results = await withTaskGroup(of: (GatewayEntryKey, Bool).self) { group in
+      group.addTask {
+        let admitted = await registry.admit(keyA, reported: reported)
+        return (keyA, admitted)
+      }
+      group.addTask {
+        let admitted = await registry.admit(keyB, reported: reported)
+        return (keyB, admitted)
+      }
+      var collected: [(GatewayEntryKey, Bool)] = []
+      for await item in group {
+        collected.append(item)
+      }
+      return collected
+    }
+
+    let admitted = results.filter(\.1)
+    let refused = results.filter { !$0.1 }
+    #expect(admitted.count == 1)
+    #expect(refused.count == 1)
+
+    // Both approved Mac records remain registered; only the admitted entry is active.
+    let snapshots = await registry.currentSnapshots()
+    #expect(snapshots.count == 2)
+    let activeSnapshots = snapshots.filter { $0.status.isActiveSession }
+    #expect(activeSnapshots.count == 1)
+    #expect(activeSnapshots.first?.key == admitted.first?.0)
+    #expect(activeSnapshots.first?.gatewayID?.rawValue == reported)
+  }
+}

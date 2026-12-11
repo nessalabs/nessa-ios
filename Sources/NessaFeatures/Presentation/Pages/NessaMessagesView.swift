@@ -4,12 +4,13 @@ import SwiftUI
 /// Owns navigation and connection presentation: the home screen with the sidebar under it,
 /// and the chats it opens. Screen layouts live in their own views.
 public struct NessaMessagesView: View {
-  @State private var store: MessagesViewModel
+  @State private var gateways: GatewaysViewModel
   @State private var linkStore: DesktopLinkViewModel
   @State private var cloudStore: NessaCloudViewModel
   @State private var organizationStore: OrganizationSignInViewModel
-  @State private var tasksStore: TasksViewModel
   private let dependencies: NessaDependencies
+  private var store: MessagesViewModel { gateways.current }
+  private var tasksStore: TasksViewModel { gateways.currentTasks }
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
@@ -64,14 +65,13 @@ public struct NessaMessagesView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   public init(dependencies: NessaDependencies) {
     self.dependencies = dependencies
-    _store = State(initialValue: dependencies.makeMessagesViewModel())
+    _gateways = State(initialValue: dependencies.makeGatewaysViewModel())
     let linkStore = dependencies.makeDesktopLinkViewModel()
     _linkStore = State(initialValue: linkStore)
     _cloudStore = State(initialValue: dependencies.makeNessaCloudViewModel(link: linkStore))
     _organizationStore = State(
       wrappedValue: dependencies.makeOrganizationSignInViewModel())
     _homeDictation = State(initialValue: dependencies.makeDictationViewModel())
-    _tasksStore = State(initialValue: dependencies.makeTasksViewModel())
   }
   public var body: some View {
     // The edge drag opens the sidebar only on the home screen; anywhere deeper it is the
@@ -100,9 +100,8 @@ public struct NessaMessagesView: View {
     .task {
       if dependencies.mode == .development {
         fixed = true
-        await store.connect(
-          address: "mock://development", credential: "", instance: "development",
-          automatically: true)
+        await gateways.connectAddress(
+          "mock://development", credential: "", instance: "development")
         await cloudStore.load()
         return
       }
@@ -110,9 +109,8 @@ public struct NessaMessagesView: View {
       // A fixed launch connection is the way in for this run; nothing moves it.
       if let connection = dependencies.launchConnection {
         fixed = true
-        await store.connect(
-          address: connection.address, credential: connection.credential, instance: instance,
-          automatically: true)
+        await gateways.connectAddress(
+          connection.address, credential: connection.credential, instance: instance)
         if store.connected { address = connection.address }
         return
       }
@@ -134,28 +132,28 @@ public struct NessaMessagesView: View {
     .onChange(of: organizationStore.organization) { _, organization in
       enter(made: signingIn ? organization.map(WayIn.organization) : nil)
     }
-    .task(id: store.connectionRevision) {
+    .task(id: gateways.activeConnectionToken) {
       if store.connected { await store.watchInbox() }
     }
-    .task(id: store.connectionRevision) {
+    .task(id: gateways.activeConnectionToken) {
       if store.connected { await store.watchReviews() }
     }
     // Tasks follow each connection as the inbox does; a new one opens a new feed, and one in
     // another scope starts from nothing.
-    .task(id: store.connectionRevision) {
+    .task(id: gateways.activeConnectionToken) {
       await tasksStore.follow(scope: store.deliveryScopeRevision, connected: store.connected)
     }
     .task(id: scenePhase) {
       guard !Task.isCancelled else { return }
       if scenePhase == .background {
-        await store.suspendConnection()
+        await gateways.setForeground(false)
       } else if scenePhase == .active {
-        store.resumeConnection()
+        await gateways.setForeground(true)
       }
     }
-    .onChange(of: store.deliveryScopeRevision) { _, scope in
+    .onChange(of: gateways.activeScopeToken) { _, _ in
       // What another account or Mac held, tasks included, goes before anything new is read.
-      tasksStore.enter(scope: scope)
+      tasksStore.enter(scope: store.deliveryScopeRevision)
       path = []
     }
     // A light tap on every step back, by the back button or the edge swipe: the stack lost
@@ -313,23 +311,33 @@ public struct NessaMessagesView: View {
   }
 
   /// Moves the session to the way in the phone keeps, once launch has read
-  /// both records; the store decides whether that is a move at all.
+  /// both records; `GatewaysViewModel` keeps one live entry at a time.
   private func enter(made: WayIn? = nil, asked: Bool = false) {
     guard loaded else { return }
-    let hosted = dependencies.hostedProducts
-    let linked = dependencies.linkedProducts
-    let way = WayIn.of(
-      organization: hosted == nil ? nil : organizationStore.organization,
-      desktop: linked == nil ? nil : linkStore.current)
+    let desktops = linkStore.linkedDesktops
+    let currentDesktopID = linkStore.current?.id
+    let organization = organizationStore.organization
+    let savedAddress = address
+    let surfaceInstance = instance
     Task {
-      await store.enter(
-        way, address: address, instance: instance, hosted: hosted, linked: linked,
-        explicit: asked || made?.names(way) == true)
+      await gateways.sync(
+        desktops: desktops,
+        currentDesktopID: currentDesktopID,
+        organization: organization,
+        instance: surfaceInstance,
+        savedAddress: savedAddress,
+        made: made,
+        asked: asked
+      )
     }
   }
 
   private func connect() {
-    if fixed { Task { await store.reconnectSavedConnection() } } else { enter(asked: true) }
+    if fixed {
+      Task { await gateways.reconnectCurrent() }
+    } else {
+      enter(asked: true)
+    }
   }
 
   private func signIn() {

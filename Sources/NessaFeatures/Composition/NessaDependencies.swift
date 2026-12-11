@@ -27,6 +27,11 @@ import Foundation
   private let snapshots: PhoneSnapshotSession
   private let recovery: ConnectionRecovery
   private let speechFactory: @MainActor () -> any SpeechTranscribing
+  private let phoneOutboxRoot: URL?
+  private let shareIntents: (any PhoneConversationShareIntentStoring)?
+  private let injectedPhoneSync: (any PhoneSyncRunning)?
+  private let injectedTaskGateway: (any NessaTaskGateway)?
+  private let gatewayRepositoryFactory: (@MainActor (GatewaySource) -> any MessagingRepository)?
   let launchConnection: (address: String, credential: String)?
   public init(
     mode: Mode, repository: any MessagingRepository, directory: (any AgentDirectory)? = nil,
@@ -40,9 +45,15 @@ import Foundation
     shareIntents: (any PhoneConversationShareIntentStoring)? = nil,
     deletionIntents: (any PhoneDeletionIntentStoring)? = nil,
     phoneOutboxRoot: URL? = nil,
-    taskGateway: (any NessaTaskGateway)? = nil
+    taskGateway: (any NessaTaskGateway)? = nil,
+    gatewayRepositoryFactory: (@MainActor (GatewaySource) -> any MessagingRepository)? = nil
   ) {
     self.mode = mode
+    self.phoneOutboxRoot = phoneOutboxRoot
+    self.shareIntents = shareIntents
+    self.injectedPhoneSync = phoneSync
+    self.injectedTaskGateway = taskGateway
+    self.gatewayRepositoryFactory = gatewayRepositoryFactory
     self.service = MessagingService(
       repository: repository, directory: directory ?? (repository as? any AgentDirectory))
     self.credentials = credentials
@@ -181,6 +192,117 @@ import Foundation
       service: service, credentials: credentials, preferences: preferences,
       snapshots: snapshots, recovery: recovery, phoneSync: phoneSync,
       conversationSharing: conversationSharing, phoneChat: phoneChat)
+  }
+
+  /// Builds an isolated per-gateway `MessagesViewModel` with its own client,
+  /// service, snapshot session, phone sync, and product chat outbox. Disk roots
+  /// remain shared because files are keyed by `PhoneCacheScope.key`.
+  public func makeGatewayStore(
+    for source: GatewaySource,
+    admit: (@Sendable (String) async -> Bool)? = nil,
+    onRetire: (@Sendable () async -> Void)? = nil
+  ) -> MessagesViewModel {
+    let isAddressSource: Bool
+    if case .address = source {
+      isAddressSource = true
+    } else {
+      isAddressSource = false
+    }
+
+    let outboxDirectory =
+      phoneOutboxRoot
+      ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Nessa/PhoneOutbox", isDirectory: true)
+
+    let gatewayRepository: any MessagingRepository
+    let gatewaySnapshots: PhoneSnapshotSession
+    let gatewayPhoneChat: PhoneProductChat?
+
+    if let gatewayRepositoryFactory {
+      gatewayRepository = gatewayRepositoryFactory(source)
+      gatewaySnapshots = PhoneSnapshotSession(
+        store: mode == .live ? PhoneSnapshotStore() : InMemoryPhoneSnapshotStore())
+      gatewayPhoneChat = (gatewayRepository as? any PhoneProductTransportFactory).map {
+        PhoneProductChat(root: outboxDirectory, transport: $0)
+      }
+    } else if mode == .live {
+      let client = Self.liveRepository()
+      gatewayRepository = client
+      gatewaySnapshots = PhoneSnapshotSession(store: PhoneSnapshotStore())
+      gatewayPhoneChat = PhoneProductChat(root: outboxDirectory, transport: client)
+    } else {
+      gatewayRepository = isAddressSource ? service.repository : MockRepository()
+      gatewaySnapshots = PhoneSnapshotSession(store: InMemoryPhoneSnapshotStore())
+      gatewayPhoneChat = nil
+    }
+
+    let gatewayService = MessagingService(
+      repository: gatewayRepository,
+      directory: gatewayRepository as? any AgentDirectory)
+
+    let gatewayPhoneSync: (any PhoneSyncRunning)?
+    if let injectedPhoneSync {
+      gatewayPhoneSync = injectedPhoneSync
+    } else if mode == .live, let retainedSessions,
+      let identity = gatewayRepository as? any AuthenticatedGatewaySessionProviding,
+      let pairing = gatewayRepository as? any GatewayPairingManaging
+    {
+      let root = FileManager.default.urls(
+        for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Nessa/PhoneProfiles", isDirectory: true)
+      let profiles = PhoneProfileStore(root: root)
+      let profileCredentials = PhoneProfileCredentials()
+      let locations = PhoneNativeLocations(root: root)
+      gatewayPhoneSync = PhoneSyncRuntime(
+        profiles: profiles, credentials: profileCredentials,
+        factory: {
+          PhoneProfileCoordinator(
+            profiles: profiles, credentials: profileCredentials, locations: locations,
+            identity: identity, pairing: pairing, factory: retainedSessions,
+            withdrawal: gatewaySnapshots)
+        })
+    } else {
+      gatewayPhoneSync = nil
+    }
+
+    let gatewayConversationSharing: PhoneConversationSharing?
+    if let sync = gatewayPhoneSync,
+      gatewayRepository is any GatewayConversationSharingProviding
+    {
+      let root = FileManager.default.urls(
+        for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Nessa/PhoneProfiles", isDirectory: true)
+      gatewayConversationSharing = PhoneConversationSharing(
+        product: gatewayService, sync: sync,
+        store: shareIntents ?? PhoneConversationShareIntentStore(root: root))
+    } else {
+      gatewayConversationSharing = nil
+    }
+
+    return MessagesViewModel(
+      service: gatewayService, credentials: credentials, preferences: preferences,
+      snapshots: gatewaySnapshots, recovery: recovery, phoneSync: gatewayPhoneSync,
+      conversationSharing: gatewayConversationSharing, phoneChat: gatewayPhoneChat,
+      admit: admit, onConnectionRetired: onRetire)
+  }
+
+  public func makeTasksViewModel(for store: MessagesViewModel) -> TasksViewModel {
+    let gateway = injectedTaskGateway ?? (store.service.repository as? any NessaTaskGateway)
+    return TasksViewModel(service: gateway.map { TasksService(gateway: $0) })
+  }
+
+  public func makeGatewaysViewModel() -> GatewaysViewModel {
+    let registry = GatewayRegistry()
+    return GatewaysViewModel(
+      registry: registry,
+      linkedProducts: linkedProducts,
+      hostedProducts: hostedProducts,
+      storeFactory: { source, admit, onRetire in
+        self.makeGatewayStore(for: source, admit: admit, onRetire: onRetire)
+      },
+      tasksFactory: { store in
+        self.makeTasksViewModel(for: store)
+      })
   }
   private static func liveRepository() -> NessaGatewayClient {
     NessaGatewayClient(journal: PhoneCommandJournal(store: PhoneCommandStore()))

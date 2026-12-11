@@ -8,6 +8,11 @@ protocol PrivatePhoneFileAccess: Sendable {
   func read(_ key: String) throws -> Data?
   func write(_ data: Data, key: String) throws
   func withLock<Value>(_ key: String, body: () throws -> Value) throws -> Value
+  func quarantine(_ key: String) throws
+}
+
+extension PrivatePhoneFileAccess {
+  func quarantine(_ key: String) throws {}
 }
 
 /// Reusable bounded, atomic private-file I/O. Call on an infrastructure actor.
@@ -96,5 +101,25 @@ struct PrivatePhoneFiles: PrivatePhoneFileAccess {
     else { throw PrivatePhoneFileError.unavailable }
     defer { _ = flock(descriptor, LOCK_UN) }
     return try body()
+  }
+  /// Moves a damaged file out of the way so recovery can start fresh without losing evidence.
+  func quarantine(_ key: String) throws {
+    let source = try file(key)
+    var metadata = stat()
+    if lstat(source.path, &metadata) != 0 {
+      if errno == ENOENT { return }
+      throw PrivatePhoneFileError.unavailable
+    }
+    try validateRoot()
+    guard metadata.st_mode & S_IFMT == S_IFREG else { throw PrivatePhoneFileError.unavailable }
+    let quarantined = root.appendingPathComponent(
+      "\(key).corrupt.\(UUID().uuidString.lowercased()).json")
+    guard rename(source.path, quarantined.path) == 0 else {
+      throw PrivatePhoneFileError.unavailable
+    }
+    let directory = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+    guard directory >= 0 else { throw PrivatePhoneFileError.unavailable }
+    defer { close(directory) }
+    guard fsync(directory) == 0 else { throw PrivatePhoneFileError.unavailable }
   }
 }

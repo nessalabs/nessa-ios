@@ -122,7 +122,7 @@ public final class MessagesViewModel {
   @ObservationIgnored private var pinKey = ""
   @ObservationIgnored private var threadKey = ""
   @ObservationIgnored private(set) var currentPreferenceScope: GatewayPreferenceScope?
-  private let service: MessagingService
+  let service: MessagingService
   private let credentials: any NessaCredentialStoring
   @ObservationIgnored private var generation = 0
   public private(set) var connectionRevision = 0
@@ -163,7 +163,7 @@ public final class MessagesViewModel {
     }
     return nil
   }
-  private let snapshots: PhoneSnapshotSession?
+  let snapshots: PhoneSnapshotSession?
   @ObservationIgnored private var snapshotLease: PhoneSnapshotSession.Lease?
   private let recovery: ConnectionRecovery?
   @ObservationIgnored private var recoveryTask: Task<Void, Never>?
@@ -241,8 +241,10 @@ public final class MessagesViewModel {
     return nil
   }
   private let phoneSync: (any PhoneSyncRunning)?
-  private let phoneChat: PhoneProductChat?
+  let phoneChat: PhoneProductChat?
   private let conversationSharing: PhoneConversationSharing?
+  private let admit: (@Sendable (String) async -> Bool)?
+  private let onConnectionRetired: (@Sendable () async -> Void)?
   public private(set) var phoneOwnerChoices: NessaConversationList?
   public private(set) var pendingPhoneShares: [PhoneConversationShareIntent] = []
   public private(set) var phoneSharingMessage: String?
@@ -280,6 +282,12 @@ public final class MessagesViewModel {
   }
   public private(set) var phoneDeliveries: [PhoneOutboxView] = []
   public private(set) var accessRevoked = false
+  /// The gateway identity reported by the current authenticated session, if known.
+  public private(set) var connectedGatewayID: String?
+  /// The last desktop-link failure observed on this store's connection attempt, if any.
+  public private(set) var lastLinkFailure: DesktopLinkFailure?
+  /// True when the last handshake was refused as a duplicate by `GatewayRegistry`.
+  public private(set) var admissionRefused = false
   public var conversationAuthorityReady: Bool {
     if phoneChat != nil { return !phoneSetupBusy && !accessRevoked }
     return !phoneSetupBusy && (!nativeConfigured || nativeCommandReady)
@@ -292,7 +300,9 @@ public final class MessagesViewModel {
     service: MessagingService, credentials: any NessaCredentialStoring,
     preferences: any ChatPreferences, snapshots: PhoneSnapshotSession? = nil,
     recovery: ConnectionRecovery? = nil, phoneSync: (any PhoneSyncRunning)? = nil,
-    conversationSharing: PhoneConversationSharing? = nil, phoneChat: PhoneProductChat? = nil
+    conversationSharing: PhoneConversationSharing? = nil, phoneChat: PhoneProductChat? = nil,
+    admit: (@Sendable (String) async -> Bool)? = nil,
+    onConnectionRetired: (@Sendable () async -> Void)? = nil
   ) {
     self.credentials = credentials
     self.service = service
@@ -304,6 +314,8 @@ public final class MessagesViewModel {
     self.phoneSync = phoneSync
     self.phoneChat = phoneChat
     self.conversationSharing = conversationSharing
+    self.admit = admit
+    self.onConnectionRetired = onConnectionRetired
   }
   deinit {
     recoveryTask?.cancel()
@@ -941,6 +953,21 @@ public final class MessagesViewModel {
     automaticConnectionEnabled = enabled
     preferences.save([enabled ? "enabled" : "disabled"], forKey: Self.automaticConnectionKey)
   }
+  /// Syncs in-memory automatic connection preference from shared `preferences`.
+  func reloadAutomaticConnectionPreference() {
+    let preference = preferences.strings(forKey: Self.automaticConnectionKey)
+    automaticConnectionEnabled = preference == nil || preference == ["enabled"]
+  }
+  /// Suspends this store and clears its route state when another gateway becomes current,
+  /// so switching back later enters cleanly through `RouteMachine`.
+  func deactivateRoute() async {
+    connectAttempt += 1
+    connectingWay = nil
+    await serially {
+      self.routeState.taken = nil
+      await self.suspendConnection()
+    }
+  }
   public func reconnectSavedConnection() async {
     if let originalConnection {
       await connect(
@@ -1197,6 +1224,7 @@ public final class MessagesViewModel {
       }
     linkedDesktop = resolved
     linkedProducts = products
+    offeredWay = .desktop(resolved)
     await connect(
       Profile(
         address: resolved.address, credential: "", instance: instance,
@@ -1210,6 +1238,7 @@ public final class MessagesViewModel {
   ) async {
     hostedOrganization = organization
     hostedProducts = products
+    offeredWay = .organization(organization)
     await connect(
       Profile(
         address: organization.origin, credential: "", instance: instance,
@@ -1404,6 +1433,9 @@ public final class MessagesViewModel {
     busy = true
     connected = false
     acceptedLease = nil
+    connectedGatewayID = nil
+    lastLinkFailure = nil
+    admissionRefused = false
     nativeHistoryReady = false
     nativeCommandReady = false
     nativeOfflineEligible = false
@@ -1476,6 +1508,14 @@ public final class MessagesViewModel {
       if error is CancellationError {
         busy = false
         return
+      }
+      if error is GatewayAdmissionRefusal {
+        admissionRefused = true
+        busy = false
+        return
+      }
+      if error is RetainedSessionError || error is DesktopLinkFailure {
+        lastLinkFailure = DesktopLinking.failure(error)
       }
       if ConnectionRecovery.retryable(error), recovery != nil {
         manualAttempt = nil
@@ -1790,29 +1830,53 @@ public final class MessagesViewModel {
       }
       guard generation == expected, foreground, !Task.isCancelled else { throw CancellationError() }
       acceptedLease = receipt
-      if let receipt, case .desktop(let id) = profile.linked,
+      let needsSessionIdentity: Bool
+      if admit != nil {
+        needsSessionIdentity = true
+      } else if case .desktop = profile.linked {
+        needsSessionIdentity = true
+      } else {
+        needsSessionIdentity = false
+      }
+      let learnedGatewayID: String?
+      if needsSessionIdentity, let receipt,
         let session = try? await service.authenticatedSession(for: receipt)
       {
         guard generation == expected, foreground, !Task.isCancelled else {
           throw CancellationError()
         }
         let learned = session.snapshot.identity.gatewayID
-        if !learned.isEmpty {
-          if let desktop = linkedDesktop, desktop.id == id, desktop.gatewayID != learned {
-            linkedDesktop = desktop.binding(gatewayID: learned)
+        learnedGatewayID = learned.isEmpty ? nil : learned
+      } else {
+        learnedGatewayID = nil
+      }
+      if let admit, let learnedGatewayID {
+        let admitted = await admit(learnedGatewayID)
+        guard generation == expected, foreground, !Task.isCancelled else {
+          throw CancellationError()
+        }
+        guard admitted else {
+          throw GatewayAdmissionRefusal.duplicate
+        }
+      }
+      if let learnedGatewayID {
+        connectedGatewayID = learnedGatewayID
+        if case .desktop(let id) = profile.linked {
+          if let desktop = linkedDesktop, desktop.id == id, desktop.gatewayID != learnedGatewayID {
+            linkedDesktop = desktop.binding(gatewayID: learnedGatewayID)
           }
           if let currentOffer = offer, case .desktop(let offered) = currentOffer.way,
-            offered.id == id, offered.gatewayID != learned
+            offered.id == id, offered.gatewayID != learnedGatewayID
           {
-            let updated = offered.binding(gatewayID: learned)
+            let updated = offered.binding(gatewayID: learnedGatewayID)
             offer = Offer(
               way: .desktop(updated), address: currentOffer.address,
               instance: currentOffer.instance, hosted: currentOffer.hosted,
               linked: currentOffer.linked, explicit: currentOffer.explicit)
             offeredWay = .desktop(updated)
           }
-          if preferenceScope(profile, gatewayID: learned) != currentPreferenceScope {
-            loadPreferences(profile, gatewayID: learned)
+          if preferenceScope(profile, gatewayID: learnedGatewayID) != currentPreferenceScope {
+            loadPreferences(profile, gatewayID: learnedGatewayID)
           }
         }
       }
@@ -1884,6 +1948,7 @@ public final class MessagesViewModel {
     let deletes = Array(deletionDrains.values)
     clearPhoneSharing()
     acceptedLease = nil
+    connectedGatewayID = nil
     nativeHistoryReady = false
     nativeCommandReady = false
     nativeNeedsRestore = true
@@ -1904,6 +1969,7 @@ public final class MessagesViewModel {
     checkingCommands = []
     let service = service
     let phoneSync = phoneSync
+    let onConnectionRetired = onConnectionRetired
     let prior = retirementTask
     let retirement = Task { [weak self] in
       await prior?.value
@@ -1916,6 +1982,7 @@ public final class MessagesViewModel {
         }
       }
       await product
+      await onConnectionRetired?()
       _ = try? await startup?.value
       await read?.value
       _ = await setup?.value
@@ -1929,6 +1996,10 @@ public final class MessagesViewModel {
   public func resumeConnection() {
     foreground = true
     if automaticConnectionEnabled && !connected { startRecovery() }
+  }
+  /// Restores foreground eligibility before mounting a previously suspended store.
+  func markForeground() {
+    foreground = true
   }
   private func startRecovery() {
     guard !accessRevoked, automaticConnectionEnabled, !phoneSetupBusy, let recovery, let profile,

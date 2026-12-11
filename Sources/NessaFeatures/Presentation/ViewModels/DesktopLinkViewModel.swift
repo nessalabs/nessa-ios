@@ -84,7 +84,8 @@ import Foundation
 
   public func load() async {
     guard let linking else { return }
-    linkedDesktops = (try? await linking.linked()) ?? []
+    guard let loaded = try? await linking.linked() else { return }
+    linkedDesktops = loaded
     reconcileCurrent(persist: true)
   }
 

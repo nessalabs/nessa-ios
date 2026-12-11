@@ -3,10 +3,12 @@ import Foundation
 
 /// The linked desktops, kept as one private, atomically replaced v2 file.
 /// On first load when v2 is absent, any single v1 record is migrated in place
-/// (keeping its UUID) before clearing v1. A damaged v2 file throws without
-/// touching v1.
+/// (keeping its UUID) before clearing v1. A damaged v2 file is quarantined so
+/// pairing is never blocked forever, falling back to v1 if present or a fresh list.
+/// A v2 file whose version is newer than supported is left untouched and throws.
 public actor LinkedDesktopsFileStore: LinkedDesktopStoring {
   private struct V1Record: Codable { let desktop: LinkedDesktop? }
+  private struct VersionHeader: Decodable { let version: Int }
   private struct V2Record: Codable {
     let version: Int
     let desktops: [LinkedDesktop]
@@ -87,13 +89,22 @@ public actor LinkedDesktopsFileStore: LinkedDesktopStoring {
   }
 
   /// Reads v2 while holding the v2 lock. When v2 is absent, migrates any v1
-  /// record into v2 and clears v1; when v2 is present and damaged, throws
-  /// without reading or modifying v1.
+  /// record into v2 and clears v1; when v2 has a version newer than supported,
+  /// leaves it untouched and throws; when v2 is otherwise damaged, quarantines
+  /// it and falls back to migrating v1 (if present) or starting a fresh list.
   private func loadLocked() throws -> [LinkedDesktop] {
     if let data = try files.read(Self.v2Key) {
-      let record = try JSONDecoder().decode(V2Record.self, from: data)
-      guard record.version == Self.currentVersion else { throw DesktopLinkFailure.storage }
-      return record.desktops
+      if let header = try? JSONDecoder().decode(VersionHeader.self, from: data),
+        header.version > Self.currentVersion
+      {
+        throw DesktopLinkFailure.storage
+      }
+      if let record = try? JSONDecoder().decode(V2Record.self, from: data),
+        record.version == Self.currentVersion
+      {
+        return record.desktops
+      }
+      try files.quarantine(Self.v2Key)
     }
     return try files.withLock(Self.v1Key) {
       guard let v1Data = try files.read(Self.v1Key) else { return [] }
