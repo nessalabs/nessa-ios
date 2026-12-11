@@ -1,16 +1,18 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The person's settings, opened from their disc at the sidebar's foot: one card per group,
-/// each row leading to a page of its own: the connection, and the chats archived from Agents.
-/// The Nessa account row signs in or out in place.
+/// The person's settings, opened from their disc at the sidebar's foot: the Nessa account,
+/// the organization when signed in to one, then the devices, archived chats and About.
 struct NessaSettingsView: View {
   var store: MessagesViewModel
   var desktop: DesktopLinkViewModel
   var organization: OrganizationSignInViewModel
   var cloud: NessaCloudViewModel
-  let onConnection: () -> Void
+  let onAccount: () -> Void
+  let onOrganization: () -> Void
+  let onDevices: () -> Void
   let onArchived: () -> Void
+  let onAbout: () -> Void
 
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(
@@ -18,98 +20,69 @@ struct NessaSettingsView: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: MessagesStyle.settingsGroupGap) {
-        VStack(spacing: 0) {
-          row("Connection", action: onConnection) {
-            NessaStatusBadge(state: summary.state, label: summary.label)
-          }
-        }
-        .font(MessagesStyle.body).nessaCard()
-        if cloud.available {
-          VStack(alignment: .leading, spacing: NessaSpacing.xs) {
-            accountRow.font(MessagesStyle.body).nessaCard()
-            Text(accountNote)
-              .font(MessagesStyle.caption)
-              .foregroundStyle(MessagesStyle.secondary)
-              .padding(.horizontal, NessaSpacing.md)
-          }
-        }
-        VStack(spacing: 0) {
-          row("Archived chats", action: onArchived) { EmptyView() }
-        }
-        .font(MessagesStyle.body).nessaCard()
+    SettingsPage(title: "Settings") {
+      if cloud.accountAvailable {
+        NessaSettingsCard { accountRow }
       }
-      .padding(.horizontal, MessagesStyle.horizontal)
-      .padding(.top, NessaSpacing.xs)
-      .padding(.bottom, NessaSpacing.xl)
-    }
-    .messagesScrollEdges()
-    .foregroundStyle(MessagesStyle.foreground)
-    .messagesAmbientGround()
-    .navigationTitle("Settings")
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle("Settings") }
-  }
-
-  /// The Nessa account this phone is signed in to, and signing out of it.
-  private var accountRow: some View {
-    HStack(spacing: NessaSpacing.xs) {
-      VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
-        Text("Nessa account")
-        Text(accountDetail)
-          .font(MessagesStyle.caption)
-          .foregroundStyle(MessagesStyle.secondary)
-          .lineLimit(1)
-          .truncationMode(.middle)
+      if let signedIn = organization.organization {
+        NessaSettingsCard {
+          NessaSettingsIdentityRow(
+            signedIn.name, detail: "Organization account", mark: .symbol("building.2"),
+            action: onOrganization)
+        }
       }
-      .accessibilityElement(children: .combine)
-      Spacer(minLength: NessaSpacing.md)
-      if cloud.phase == .signingIn {
-        ProgressView()
-      } else if cloud.signedIn {
-        Button("Sign out") { Task { await cloud.signOut() } }
-          .foregroundStyle(MessagesStyle.danger)
-          .buttonStyle(.nessaPress)
-      } else {
-        Button("Sign in") { cloud.signIn(findingMacs: false) }
-          .foregroundStyle(MessagesStyle.link)
-          .buttonStyle(.nessaPress)
+      NessaSettingsCard {
+        NessaSettingsRow(
+          "Devices", symbol: "laptopcomputer.and.iphone", value: devicesValue,
+          presence: devicesValue == nil ? nil : summary.state, action: onDevices)
+        NessaSettingsDivider()
+        NessaSettingsRow(
+          "Archived chats", symbol: "archivebox", value: archivedValue, action: onArchived)
+      }
+      NessaSettingsCard {
+        NessaSettingsRow("About", symbol: "info.circle", action: onAbout)
       }
     }
-    .padding(.horizontal, NessaSpacing.md)
-    .padding(.vertical, NessaSpacing.xs)
-    .frame(maxWidth: .infinity, minHeight: MessagesStyle.settingsRowHeight)
+    .task(id: store.connected) { if store.connected { await store.loadArchived() } }
   }
 
-  private var accountNote: String {
+  /// Signed in: the account's page. Signed out: signing in, without pairing a Mac.
+  @ViewBuilder private var accountRow: some View {
+    if let account = cloud.account {
+      NessaSettingsIdentityRow(
+        account.shortName,
+        detail: account.expired ? "Nessa account · sign-in ended" : "Nessa account",
+        mark: AccountMark.of(account), action: onAccount)
+    } else {
+      NessaSettingsIdentityRow(
+        "Sign in to Nessa", detail: signInDetail, mark: .symbol("person"),
+        busy: cloud.phase == .signingIn
+      ) { cloud.signIn(findingMacs: false) }
+    }
+  }
+
+  private var signInDetail: String? {
     if case .failed(let failure) = cloud.phase { return NessaCloudViewModel.sentence(failure) }
-    return cloud.signedIn
-      ? "Signing out keeps your Mac paired."
-      : "Sign in with the account you use on your Mac so this phone can find it."
+    return nil
   }
 
-  private var accountDetail: String {
-    guard let account = cloud.account else { return "Not signed in" }
-    return account.expired ? "\(account.displayName) · sign-in ended" : account.displayName
+  /// What the phone is connected to: the paired Mac or the organization.
+  private var devicesValue: String? {
+    if let linked = desktop.linked { return linked.name }
+    if let signedIn = organization.organization { return signedIn.name }
+    return nil
   }
 
-  private func row<Detail: View>(
-    _ title: String, action: @escaping () -> Void, @ViewBuilder detail: () -> Detail
-  ) -> some View {
-    Button(action: action) {
-      HStack(spacing: NessaSpacing.xs) {
-        Text(title)
-        Spacer(minLength: NessaSpacing.md)
-        detail()
-        Image(systemName: "chevron.right").font(MessagesStyle.smallIcon)
-          .foregroundStyle(MessagesStyle.separator)
-      }
-      .padding(.horizontal, NessaSpacing.md)
-      .frame(maxWidth: .infinity, minHeight: MessagesStyle.settingsRowHeight)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.nessaPress)
-    .accessibilityElement(children: .combine)
+  private var archivedValue: String? {
+    let count = store.archivedConversations.count
+    return count > 0 ? String(count) : nil
+  }
+}
+
+/// The account's disc: the first letter of the name it goes by.
+enum AccountMark {
+  static func of(_ account: CloudAccount) -> NessaGraphiteDisc.Mark {
+    let letter = account.shortName.first.map(String.init) ?? "N"
+    return account.shortName == "Nessa account" ? .symbol("person") : .monogram(letter)
   }
 }

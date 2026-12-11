@@ -20,6 +20,8 @@ import Observation
   public private(set) var phase: Phase = .signedOut
   /// The account this phone is signed in to, once read or signed in.
   public private(set) var account: CloudAccount?
+  /// The Macs the account listed last, for Settings' Devices page.
+  public private(set) var listedMacs: [CloudMac] = []
   private let cloud: (any NessaCloudAccountPort)?
   private let link: DesktopLinkViewModel
   private let deviceName: String
@@ -36,6 +38,8 @@ import Observation
 
   /// Whether this build can sign in to Nessa and connect through it.
   public var available: Bool { cloud != nil && link.available }
+  /// Whether this build has a Nessa account to show at all, connecting or not.
+  public var accountAvailable: Bool { cloud != nil }
   public var busy: Bool { phase == .signingIn || phase == .findingMacs }
   /// Signed in with a sign-in that has not run out.
   public var signedIn: Bool { account.map { !$0.expired } ?? false }
@@ -94,6 +98,7 @@ import Observation
     phase = .findingMacs
     do {
       let macs = try await cloud.macs()
+      listedMacs = macs
       guard mine == generation else { return }
       phase = .macs(macs)
       if macs.count == 1 { connect(macs[0]) }
@@ -107,6 +112,22 @@ import Observation
   public func connect(_ mac: CloudMac) {
     guard let cloud, case .macs = phase else { return }
     link.introduce(mac, deviceName: deviceName, through: cloud)
+  }
+
+  /// Reads the Macs the account lists again, for Settings, without moving the
+  /// pairing's steps; a failed read keeps the last list.
+  public func refreshMacs() async {
+    guard let cloud, signedIn else { return }
+    if let macs = try? await cloud.macs() { listedMacs = macs }
+  }
+
+  /// Connect to `mac`, picked from Settings rather than from the pairing
+  /// sheet's list: it replaces the paired Mac once its owner approves.
+  public func connect(chosen mac: CloudMac) {
+    guard cloud != nil, available else { return }
+    link.reset()
+    advance(to: .macs(listedMacs.contains(mac) ? listedMacs : [mac]))
+    connect(mac)
   }
 
   /// After a pairing through the account stopped: sign in again when the
@@ -146,6 +167,7 @@ import Observation
     do {
       try await cloud.signOut()
       account = nil
+      listedMacs = []
     } catch {
       account = try? await cloud.account()
     }

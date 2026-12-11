@@ -1,9 +1,8 @@
 import Observation
 import Foundation
 
-/// Pairing with a desktop by its code, and reading the chats it shares.
-/// The code comes from the camera (the orb) or the keyboard; either way it
-/// goes through the same `submit`.
+/// Pairing with a Mac the person's Nessa account lists, and reading the chats
+/// it shares.
 @Observable
 @MainActor public final class DesktopLinkViewModel {
   public private(set) var phase: DesktopLinkPhase = .idle
@@ -12,12 +11,15 @@ import Foundation
   /// The desktop whose chats are being read, if any.
   private var loadingDesktop: UUID?
   public private(set) var chatsError: String?
-  /// The code being paired with, held while the person picks a desktop.
-  @ObservationIgnored private var pendingCode: String?
   @ObservationIgnored private var task: Task<Void, Never>?
   private let linking: DesktopLinking?
 
-  public init(linking: DesktopLinking?) { self.linking = linking }
+  /// `linked` stands in for the paired Mac where nothing is kept, as in
+  /// development; `load` reads the kept one otherwise.
+  public init(linking: DesktopLinking?, linked: LinkedDesktop? = nil) {
+    self.linking = linking
+    self.linked = linked
+  }
 
   public var available: Bool { linking != nil }
   /// Chats are being read from the linked desktop.
@@ -30,39 +32,8 @@ import Foundation
   }
 
   public func load() async {
-    linked = try? await linking?.linked()
-  }
-
-  /// Pair with the desktop showing `code`. With one desktop on the network
-  /// it is used; with several the person picks (`choose`).
-  public func submit(code: String) {
-    guard let linking, !busy else { return }
-    guard OrbCode.parse(code) != nil else {
-      phase = .failed(.wrongCode)
-      return
-    }
-    pendingCode = code
-    phase = .finding
-    task = Task { [weak self] in
-      let found = await linking.find()
-      guard let self, !Task.isCancelled else { return }
-      switch found.count {
-      case 0: self.phase = .failed(.noDesktop)
-      case 1: self.pair(with: found[0])
-      default: self.phase = .choosing(found)
-      }
-    }
-  }
-
-  public func choose(_ gateway: FoundGateway) {
-    guard case .choosing = phase else { return }
-    pair(with: gateway)
-  }
-
-  private func pair(with gateway: FoundGateway) {
-    guard let linking, let code = pendingCode else { return }
-    phase = .enrolling(gateway)
-    attempt { progress in try await linking.link(code: code, with: gateway, progress: progress) }
+    guard let linking else { return }
+    linked = try? await linking.linked()
   }
 
   /// Introduce this phone to `mac`, a Mac the Nessa account `cloud` lists,
@@ -71,7 +42,6 @@ import Foundation
     _ mac: CloudMac, deviceName: String, through cloud: any NessaCloudAccountPort
   ) {
     guard let linking, !busy else { return }
-    pendingCode = nil
     phase = .introducing(mac.gateway)
     attempt { progress in
       try await linking.introduce(
@@ -99,11 +69,9 @@ import Foundation
         }
         self.linked = desktop
         guard !Task.isCancelled else { return }
-        self.pendingCode = nil
         self.phase = .linked(desktop)
       } catch {
         guard let self, !Task.isCancelled else { return }
-        self.pendingCode = nil
         self.phase = .failed(DesktopLinking.failure(error))
       }
     }
@@ -114,11 +82,10 @@ import Foundation
     phase = next
   }
 
-  /// Back to scanning; a pairing in flight is abandoned on this phone.
+  /// Back to the start; a pairing in flight is abandoned on this phone.
   public func reset() {
     task?.cancel()
     task = nil
-    pendingCode = nil
     phase = .idle
   }
 

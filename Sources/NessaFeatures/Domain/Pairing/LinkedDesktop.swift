@@ -40,9 +40,12 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   /// sessions and reads go through it; the pinned key still decides it is
   /// the same desktop. The phone dials no relay the desktop did not name.
   public let relay: String?
+  /// The short fingerprint of this phone's key the Mac's owner compared when
+  /// approving it, when pairing heard one. Shown only, never checked.
+  public let fingerprint: String?
   public init(
     id: UUID, name: String, gateway: String, address: String, receiver: String,
-    linkedAtMs: UInt64, tunnel: String? = nil, relay: String? = nil
+    linkedAtMs: UInt64, tunnel: String? = nil, relay: String? = nil, fingerprint: String? = nil
   ) {
     self.id = id
     self.name = name
@@ -52,6 +55,7 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
     self.linkedAtMs = linkedAtMs
     self.tunnel = tunnel
     self.relay = relay
+    self.fingerprint = fingerprint
   }
   /// The longest tunnel origin kept, as the gateway bounds it.
   public static let maximumTunnelBytes = 270
@@ -70,7 +74,7 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   public func reaching(tunnel: String?, relay: String?) -> LinkedDesktop {
     LinkedDesktop(
       id: id, name: name, gateway: gateway, address: address, receiver: receiver,
-      linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay)
+      linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay, fingerprint: fingerprint)
   }
   /// This desktop as a `server.reach` answer leaves it: an answer with no
   /// tunnel keeps the last one, since the desktop names none while its tunnel

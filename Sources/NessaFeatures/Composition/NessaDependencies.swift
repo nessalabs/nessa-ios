@@ -144,7 +144,7 @@ import Foundation
   public static func development(repository: any MessagingRepository = MockRepository()) -> Self {
     Self(
       mode: .development, repository: repository, credentials: InMemoryCredentialStore(),
-      preferences: InMemoryChatPreferences())
+      preferences: InMemoryChatPreferences(), nessaCloud: MockNessaCloudAccount())
   }
   public static func configured(environment: [String: String] = ProcessInfo.processInfo.environment)
     -> Self
@@ -179,7 +179,9 @@ import Foundation
     NessaGatewayClient(journal: PhoneCommandJournal(store: PhoneCommandStore()))
   }
   public func makeDesktopLinkViewModel() -> DesktopLinkViewModel {
-    DesktopLinkViewModel(linking: desktopLinking)
+    DesktopLinkViewModel(
+      linking: desktopLinking,
+      linked: mode == .development ? MockNessaCloudAccount.pairedMac : nil)
   }
   public func makeNessaCloudViewModel(link: DesktopLinkViewModel) -> NessaCloudViewModel {
     NessaCloudViewModel(cloud: nessaCloud, link: link, deviceName: PhoneDeviceName.current())

@@ -12,6 +12,10 @@ public struct NessaMessagesView: View {
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
+  /// A Mac picked in Devices, which the pairing sheet connects to at once.
+  @State private var pairingMac: CloudMac?
+  /// The pairing sheet asked for the organization's sign-in, opened once it has closed.
+  @State private var organizationNext = false
   @State private var signingIn = false
   /// Launch has read the organization and the paired Mac, so a way in can be chosen.
   @State private var loaded = false
@@ -34,9 +38,13 @@ public struct NessaMessagesView: View {
     case decision(id: String, project: String?)
     /// Every agent at a glance.
     case agents
-    /// The person's settings, and the connection page under them.
+    /// The person's settings, and the pages under them.
     case settings
-    case connection
+    case account
+    case organization
+    case devices
+    case macDetail
+    case about
     /// The chats archived from Agents.
     case archived
     /// The chats the paired Mac shares, and one of them, read-only.
@@ -87,6 +95,7 @@ public struct NessaMessagesView: View {
         await store.connect(
           address: "mock://development", credential: "", instance: "development",
           automatically: true)
+        await cloudStore.load()
         return
       }
       if instance.isEmpty { instance = UUID().uuidString.lowercased() }
@@ -192,26 +201,59 @@ public struct NessaMessagesView: View {
         case .settings:
           NessaSettingsView(
             store: store, desktop: linkStore, organization: organizationStore, cloud: cloudStore,
-            onConnection: { path.append(.connection) },
-            onArchived: { path.append(.archived) })
+            onAccount: { path.append(.account) },
+            onOrganization: { path.append(.organization) },
+            onDevices: { path.append(.devices) },
+            onArchived: { path.append(.archived) },
+            onAbout: { path.append(.about) })
+        case .account:
+          AccountView(cloud: cloudStore) { pop(.account) }
+        case .organization:
+          OrganizationDetailView(
+            store: store, organization: organizationStore, onRouteChanged: { enter() },
+            onSignedOut: { pop(.organization) })
+        case .devices:
+          DevicesView(
+            store: store, desktop: linkStore, organization: organizationStore, cloud: cloudStore,
+            onPairedMac: { path.append(.macDetail) },
+            onOrganization: { path.append(.organization) },
+            onConnect: connect(to:))
+        case .macDetail:
+          MacDetailView(
+            store: store, desktop: linkStore, organization: organizationStore,
+            onShowChats: { path.append(.linkedChats) }, onConnect: connect,
+            canConnect: loaded || fixed, onRouteChanged: { enter() },
+            onForgotten: { pop(.macDetail) })
+        case .about:
+          AboutView()
         case .archived:
           ArchivedChatsView(store: store) { id in
             path.append(.chat(id: id, focusComposer: false))
           }
-        case .connection:
-          NessaConnectionView(
-            store: store, address: $address, instance: instance, desktop: linkStore,
-            organization: organizationStore, onPair: pair, onSignIn: signIn,
-            onShowChats: { path.append(.linkedChats) }, onRouteChanged: { enter() }, onConnect: connect, canConnect: loaded || fixed)
         case .linkedChats:
           LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
         case .linkedChat(let id):
           LinkedDesktopThreadView(store: linkStore, conversationID: id)
         }
       }
-      .sheet(isPresented: $pairing) {
-        PairWithDesktopView(store: linkStore, cloud: cloudStore)
-          .presentationBackground(MessagesStyle.background)
+      .sheet(
+        isPresented: $pairing,
+        onDismiss: {
+          pairingMac = nil
+          if organizationNext {
+            organizationNext = false
+            signIn()
+          }
+        }
+      ) {
+        PairWithDesktopView(
+          store: linkStore, cloud: cloudStore, organization: organizationStore,
+          chosen: pairingMac
+        ) {
+          organizationNext = true
+          pairing = false
+        }
+        .presentationBackground(MessagesStyle.background)
       }
       .sheet(isPresented: $signingIn) {
         OrganizationSignInView(store: organizationStore)
@@ -255,7 +297,20 @@ public struct NessaMessagesView: View {
 
   private func pair() {
     linkStore.reset()
+    pairingMac = nil
     pairing = true
+  }
+
+  /// Connect to `mac`, picked in Devices: the pairing sheet shows the approval on that Mac.
+  private func connect(to mac: CloudMac) {
+    linkStore.reset()
+    pairingMac = mac
+    pairing = true
+  }
+
+  /// Back from `route`'s page when what it showed is gone, if it is still on top.
+  private func pop(_ route: Route) {
+    if path.last == route { path.removeLast() }
   }
 
   private func openSidebar() {

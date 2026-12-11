@@ -173,6 +173,8 @@ private func linking(
   // Known only through its relay: no address to dial, the relay to reach it by.
   #expect(desktop.address.isEmpty && desktop.relay == "relay.nessa.dev:443")
   #expect(await factory.opened.map(\.relay) == ["relay.nessa.dev:443"])
+  // The fingerprint the owner compared stays with the Mac, for its page in Settings.
+  #expect(desktop.fingerprint == "F98D 04C0 7851 5FD8")
   #expect(await store.desktop == desktop)
   #expect(
     await heard.phases == [.confirming(studio.gateway, fingerprint: "F98D 04C0 7851 5FD8")])
@@ -453,4 +455,50 @@ private func linking(
   model.start()
   await eventually { model.phase == .macs([laptop, studio]) }
   #expect(model.phase == .macs([laptop, studio]) && model.account == person)
+}
+
+// MARK: Settings
+
+@Test func anAccountGoesByItsUsernameElseItsEmailsLocalPart() {
+  #expect(CloudAccount(userId: "u", email: "ada@example.com", username: "ada_l", expired: false)
+    .shortName == "ada_l")
+  #expect(CloudAccount(userId: "u", email: "ada@example.com", username: nil, expired: false)
+    .shortName == "ada")
+  #expect(CloudAccount(userId: "u", email: nil, username: "", expired: false)
+    .shortName == "Nessa account")
+}
+
+@Test func aKeptMacRemembersItsFingerprintAcrossReach() throws {
+  let kept = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "ab01", address: "", receiver: "r1", linkedAtMs: 1,
+    relay: "relay.nessa.dev:443", fingerprint: "F98D 04C0 7851 5FD8")
+  #expect(kept.learning(DesktopReach(tunnel: nil, relay: nil)).fingerprint == kept.fingerprint)
+  let decoded = try JSONDecoder().decode(
+    LinkedDesktop.self, from: try JSONEncoder().encode(kept))
+  #expect(decoded == kept)
+  // A record kept before fingerprints were kept still reads, with none.
+  let older = Data(
+    #"{"id":"6E1F5C8A-2B7D-4F0E-9A31-0C5D7E2B8F41","name":"Studio","gateway":"ab01","address":"","receiver":"r1","linkedAtMs":1}"#
+      .utf8)
+  #expect(try JSONDecoder().decode(LinkedDesktop.self, from: older).fingerprint == nil)
+}
+
+@MainActor @Test func settingsListsTheAccountsMacsWithoutMovingThePairingSteps() async {
+  let cloud = Cloud(kept: person)
+  await cloud.set(macs: .success([studio]))
+  let (model, _) = models(cloud)
+  await model.load()
+  await model.refreshMacs()
+  #expect(model.listedMacs == [studio])
+  #expect(model.phase == .signedOut)
+  await model.signOut()
+  #expect(model.listedMacs.isEmpty)
+}
+
+@MainActor @Test func aListedMacIsAwakeOnlyWhileRecentlyHeardFrom() {
+  let now = Date(timeIntervalSince1970: 100_000)
+  let fresh = CloudMac(id: "a", name: "A", platform: "macos", relay: nil, updatedAtMs: 99_900_000)
+  let stale = CloudMac(id: "b", name: "B", platform: "macos", relay: nil, updatedAtMs: 90_000_000)
+  #expect(DeviceStatus.listed(fresh, now: now) == "Available")
+  #expect(DeviceStatus.listed(stale, now: now) == "Asleep")
 }

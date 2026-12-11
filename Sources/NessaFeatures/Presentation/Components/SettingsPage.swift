@@ -1,0 +1,43 @@
+import NessaDesignSystem
+import SwiftUI
+
+/// One page under Settings: its large title in the content, under a bar that shows only the
+/// back button, then its cards with the settings gap between them.
+struct SettingsPage<Content: View>: View {
+  let title: String
+  /// Shown in place of the large title, as the Account page's disc and name.
+  var showsTitle = true
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        if showsTitle { NessaSettingsLargeTitle(title) }
+        VStack(alignment: .leading, spacing: SettingsStyle.groupGap) { content }
+      }
+      .padding(.horizontal, SettingsStyle.gutter)
+      .padding(.bottom, NessaSpacing.xl)
+    }
+    .messagesScrollEdges()
+    .foregroundStyle(MessagesStyle.foreground)
+    .messagesAmbientGround()
+    .navigationTitle(title)
+    .nessaInlineNavigationTitle()
+    .toolbar {
+      // The title is the page's own, in its content; the bar keeps only the back button.
+      ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+    }
+  }
+}
+
+/// A section of a settings page: its quiet label over one card.
+struct SettingsSection<Content: View>: View {
+  let header: String?
+  @ViewBuilder let content: Content
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let header { NessaSettingsSectionHeader(header) }
+      NessaSettingsCard { content }
+    }
+  }
+}

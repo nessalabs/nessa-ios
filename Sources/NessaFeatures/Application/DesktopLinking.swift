@@ -193,9 +193,11 @@ public actor DesktopLinking {
       try Task.checkCancellation()
       if let failure = Self.ended(receipt) { throw failure }
       if receipt.phase == .active, let receiver = receipt.receiver, !receiver.isEmpty {
+        var fingerprint: String?
+        if case .confirming(_, let heard) = approving { fingerprint = heard }
         return LinkedDesktop(
           id: id, name: gateway.name, gateway: gateway.gateway, address: gateway.address,
-          receiver: receiver, linkedAtMs: now(), relay: relay)
+          receiver: receiver, linkedAtMs: now(), relay: relay, fingerprint: fingerprint)
       }
       if !announced, receipt.phase != .pending {
         announced = true

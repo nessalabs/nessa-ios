@@ -41,7 +41,7 @@ struct NessaHomeView: View {
             .font(MessagesStyle.greetingDetail).foregroundStyle(MessagesStyle.secondary)
             .multilineTextAlignment(.center)
           Button(action: onPair) {
-            Label("Pair with your Mac", systemImage: "qrcode.viewfinder")
+            Label("Connect your Mac", systemImage: "laptopcomputer")
               .frame(maxWidth: .infinity)
           }
           .buttonStyle(.nessaPrimary)

@@ -22,6 +22,14 @@ public struct CloudAccount: Equatable, Sendable {
     }
     return "Nessa account"
   }
+  /// The short name the person goes by: the username, else the email's local part.
+  public var shortName: String {
+    if let username, !username.isEmpty { return username }
+    if let email, let local = email.split(separator: "@").first, !local.isEmpty {
+      return String(local)
+    }
+    return "Nessa account"
+  }
 }
 
 /// A Mac the person's account lists, verified by the native core. Listing

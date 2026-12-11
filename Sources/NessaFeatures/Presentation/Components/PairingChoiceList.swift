@@ -1,8 +1,7 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// One Mac to pick while pairing: heard on this network, or listed by the
-/// person's Nessa account.
+/// One Mac to pick while pairing, as the person's Nessa account lists it.
 struct PairingChoice: Identifiable, Equatable {
   let id: String
   let title: String
@@ -53,7 +52,7 @@ struct PairingChoiceList: View {
   }
 }
 
-/// A quiet text action under a pairing step: Cancel, Scan code instead.
+/// A quiet text action under a pairing step, such as Cancel.
 struct PairingSecondaryButton: View {
   let title: String
   let action: () -> Void

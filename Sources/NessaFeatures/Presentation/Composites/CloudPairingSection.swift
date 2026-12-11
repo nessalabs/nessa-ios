@@ -7,7 +7,8 @@ import SwiftUI
 struct CloudPairingSection: View {
   var cloud: NessaCloudViewModel
   var link: DesktopLinkViewModel
-  let onScanInstead: () -> Void
+  /// Sign in to an organization instead, when this build can.
+  let onOrganization: (() -> Void)?
 
   var body: some View {
     VStack(spacing: NessaSpacing.md) {
@@ -19,7 +20,6 @@ struct CloudPairingSection: View {
       } else {
         content
       }
-      PairingSecondaryButton("Scan code instead", action: onScanInstead)
     }
   }
 
@@ -63,7 +63,28 @@ struct CloudPairingSection: View {
     }
   }
 
-  private var signInCard: some View {
+  @ViewBuilder private var signInCard: some View {
+    if !cloud.available {
+      // No Nessa account in this build: the organization is the only way in.
+      organizationButton
+    } else {
+      nessaSignInCard
+    }
+  }
+
+  @ViewBuilder private var organizationButton: some View {
+    if let onOrganization {
+      Button(action: onOrganization) {
+        Label("Sign in to your organization", systemImage: "building.2")
+          .font(MessagesStyle.body)
+          .foregroundStyle(MessagesStyle.secondary)
+          .padding(.vertical, NessaSpacing.xs)
+      }
+      .buttonStyle(.nessaPress)
+    }
+  }
+
+  private var nessaSignInCard: some View {
     NessaConnectionStageCard(
       icon: "person.crop.circle.badge.checkmark",
       title: "Connect with your Nessa account",
@@ -75,6 +96,7 @@ struct CloudPairingSection: View {
       }
       .buttonStyle(.nessaPrimary)
       .accessibilityHint("Opens Nessa sign-in")
+      organizationButton
     }
   }
 
