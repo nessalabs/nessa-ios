@@ -71,10 +71,22 @@ import Foundation
     request(.compose)
   }
 
+  /// Why starting is blocked, in plain words, when the chosen computer isn't live.
+  var blockedReason: String? {
+    guard case .unavailable(let gatewayID) = resolution else { return nil }
+    let name = gateways.label(for: gatewayID) ?? "This computer"
+    return "\(name) isn’t connected"
+  }
+
   /// The sidebar's New chat: the computer to make a chat on when one is clear, else `nil`,
-  /// meaning go to Home with the chooser unresolved. It never picks a computer itself.
+  /// meaning go to Home. With no clear computer it asks there (see `pending`); it never picks
+  /// a computer itself.
   func sidebarNewChat() -> GatewaysViewModel.Destination? {
-    destination
+    guard case .ready = resolution else {
+      _ = compose()
+      return nil
+    }
+    return destination
   }
 
   /// Completes `request` on the chosen computer, which the chooser then keeps showing.
@@ -106,21 +118,24 @@ import Foundation
     guard draft.isEmpty, attachments.isEmpty else { return }
     let entries = outgoing.returnedEntries(channel: nil)
     guard !entries.isEmpty else { return }
-    let targetEntry = destination?.entry ?? gateways.currentDestination.entry
     let entry: GatewayEntryKey?
     var computer: GatewayID?
-    if entries.contains(targetEntry) {
-      entry = targetEntry
-    } else if gateways.showsComputerSwitcher,
-      let match = entries.lazy.compactMap({ key -> (GatewayEntryKey, GatewayID)? in
-        guard let key, let id = self.gateways.computerID(forEntry: key) else { return nil }
+    if gateways.showsComputerSwitcher {
+      // Every message comes back with its own computer, so it can only go where it was meant
+      // to; one whose computer isn't here stays returned.
+      let owned = entries.compactMap { key -> (GatewayEntryKey, GatewayID)? in
+        guard let key, let id = gateways.computerID(forEntry: key) else { return nil }
         return (key, id)
-      }).first
-    {
+      }
+      guard
+        let match = owned.first(where: { $0.1 == selectedTarget }) ?? owned.first
+      else { return }
       entry = match.0
       computer = match.1
     } else {
-      return
+      let current = gateways.currentDestination.entry
+      guard entries.contains(current) else { return }
+      entry = current
     }
     guard let first = outgoing.takeReturned(channel: nil, entry: entry) else { return }
     draft = first.text

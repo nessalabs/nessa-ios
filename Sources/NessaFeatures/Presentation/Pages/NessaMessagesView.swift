@@ -415,8 +415,8 @@ public struct NessaMessagesView: View {
     }
   }
 
-  /// The sidebar's New chat: on the computer that is clear, else Home, where the chooser is
-  /// still unresolved, rather than picking one here.
+  /// The sidebar's New chat: on the computer that is clear, else Home, which asks which
+  /// computer (or says why the chosen one can't start), rather than picking one here.
   private func newChatFromSidebar() {
     if let owner = homeComposer.sidebarNewChat() {
       compose(at: owner)

@@ -2922,9 +2922,11 @@ func sidebarNewChatWithNoClearComputerDoesNotPickOne() async {
   let gateways = setup.gateways
   let composer = HomeComposerModel(gateways: gateways, outgoing: OutgoingMessagesViewModel())
 
+  // No clear computer: New chat goes to Home and asks there, without picking one.
   #expect(composer.sidebarNewChat() == nil)
-  #expect(composer.pending == nil)
+  #expect(composer.pending == .compose)
   #expect(composer.picked == nil)
+  composer.cancel()
   #expect(gateways.lastUsedComputer == nil)
   #expect(composer.canStart)
 
@@ -2993,6 +2995,33 @@ func homeRestoresAFirstMessageBouncedByAnotherComputerAndPointsTheChooserAtIt() 
   #expect(composer.draft == "Bounced")
   #expect(composer.picked == setup.macBook.id)
   #expect(outgoing.returned.isEmpty)
+}
+
+@Test @MainActor
+func homeRestoresTheCurrentMacsBouncedMessageWithItsComputerWhileNoneIsChosen() async {
+  let setup = await makeTwoConnectedMacs()
+  let gateways = setup.gateways
+  let outgoing = OutgoingMessagesViewModel()
+  let composer = HomeComposerModel(gateways: gateways, outgoing: outgoing)
+  await setup.studio.repo.setFailCreates(true)
+
+  composer.picked = setup.studio.id
+  composer.draft = "From Studio"
+  guard case .chat = composer.send() else {
+    Issue.record("Send should start on the picked Mac")
+    return
+  }
+  let bounced = await waitUntil { outgoing.returned.count == 1 }
+  #expect(bounced)
+
+  // The chooser no longer names a computer (Home has nothing resolved): the message still comes
+  // back pointed at Studio, its own computer, never left to whatever the chip resolves to next.
+  composer.picked = nil
+  #expect(composer.destination == nil)
+  composer.restoreReturned()
+  #expect(composer.draft == "From Studio")
+  #expect(composer.picked == setup.studio.id)
+  #expect(composer.destination?.store === gateways.store(for: setup.studio.id))
 }
 
 @Test @MainActor

@@ -118,7 +118,9 @@ struct NessaHomeView: View {
     .safeAreaInset(edge: .top, spacing: 0) { topBar }
     .messagesBar(edge: .bottom) {
       VStack(spacing: NessaSpacing.xs) {
-        if composer.destination != nil || !showsChooser {
+        if let reason = composer.blockedReason {
+          MessagesStatusPill(reason, working: false)
+        } else if composer.destination != nil || !showsChooser {
           ConnectionStatusBanner(
             store: store, desktop: targetDesktop, organization: organization.organization)
         }

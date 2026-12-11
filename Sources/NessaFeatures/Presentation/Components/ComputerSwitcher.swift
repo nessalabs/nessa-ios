@@ -124,8 +124,7 @@ struct ComputerChooserChip: View {
       }
     } label: {
       NessaPropertyChip(
-        selected?.label ?? "Choose computer",
-        quiet: selected == nil
+        selected?.label ?? "Choose…"
       ) {
         Image(systemName: selected?.kind.symbolName ?? ComputerKind.mac.symbolName)
           .font(TasksStyle.chip)
