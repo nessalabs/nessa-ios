@@ -56,17 +56,22 @@ import Foundation
   private(set) var returned: [ReturnedKey: HomeFirstMessage] = [:]
   /// Chats open on screen now.
   @ObservationIgnored private var onScreen: Set<ScopeKey> = []
+  /// What to do once the gateway has made a chat started here, such as remembering its Mac.
+  @ObservationIgnored private var madeHandlers: [ScopeKey: @MainActor () -> Void] = [:]
 
   /// Starts a chat for `first` and returns its id, so the chat can open straight away; the
   /// chat is made and the message sent behind it.
   /// `conversationID` names the chat to make (a project's coordinator), else a new one.
+  /// `onMade` runs once the gateway has made the chat, never when it couldn't be made.
   func start(
     _ first: HomeFirstMessage, channel: String?, conversationID: String? = nil,
-    agent: String? = nil, entry: GatewayEntryKey? = nil, store: MessagesViewModel
+    agent: String? = nil, entry: GatewayEntryKey? = nil, store: MessagesViewModel,
+    onMade: (@MainActor () -> Void)? = nil
   ) -> String {
     let conversationID = conversationID ?? UUID().uuidString.lowercased()
     let key = ScopeKey(entry: entry, conversationID: conversationID)
     unmade[key] = Unmade(channel: channel, agent: agent)
+    madeHandlers[key] = onMade
     enqueue(
       Message(
         entry: entry, conversationID: conversationID, text: first.text,
@@ -122,6 +127,15 @@ import Foundation
     }
   }
 
+  /// The Mac entries holding a first message handed back for the composer of `channel`, in a
+  /// stable order (the fallback session, `nil`, first).
+  func returnedEntries(channel: String?) -> [GatewayEntryKey?] {
+    let channel = channel ?? ""
+    return returned.keys.filter { $0.channel == channel }.map(\.entry).sorted {
+      ($0?.description ?? "") < ($1?.description ?? "")
+    }
+  }
+
   /// Takes back a first message whose chat couldn't be made, for the composer of `channel`.
   func takeReturned(channel: String?, entry: GatewayEntryKey? = nil) -> HomeFirstMessage? {
     returned.removeValue(forKey: ReturnedKey(entry: entry, channel: channel ?? ""))
@@ -158,6 +172,7 @@ import Foundation
         return
       }
       unmade[key] = nil
+      madeHandlers.removeValue(forKey: key)?()
     }
     let report = SendFailureReport()
     let accepted =
@@ -217,6 +232,7 @@ import Foundation
       $0.entry == key.entry && $0.conversationID == key.conversationID
     }
     unmade[key] = nil
+    madeHandlers[key] = nil
     returned[ReturnedKey(entry: key.entry, channel: chat.channel ?? "")] = HomeFirstMessage(
       text: message.text, attachments: message.attachments)
   }

@@ -88,7 +88,7 @@ struct ComputerFilterMenu: View {
     } label: {
       HStack(spacing: NessaSpacing.xxs) {
         Text(label)
-          .font(MessagesStyle.title)
+          .font(MessagesStyle.sidebarTitle)
           .foregroundStyle(MessagesStyle.foreground)
           .lineLimit(1)
           .truncationMode(.tail)

@@ -17,6 +17,8 @@ private struct ImmediateRecoveryWait: RecoveryWaiting {
 }
 
 /// Wraps `MockRepository` with `ConnectionLeasing`, `LinkedProductConnecting`,
+private struct MockCreateRefused: Error {}
+
 /// `AuthenticatedGatewaySessionProviding`, and `NessaTaskGateway` so
 /// `GatewaysViewModel` can be exercised end-to-end with deterministic gateway
 /// IDs, failure injection, and per-gateway task abilities.
@@ -49,6 +51,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   private(set) var deletedIDs: [String] = []
   private(set) var answeredCalls: [(conversationID: String, optionID: String)] = []
   private(set) var sentCalls: [(conversationID: String, text: String)] = []
+  private var failCreates = false
 
   init(
     gatewayID: String? = "gw-default",
@@ -78,6 +81,10 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
 
   func enqueueConnectFailure(_ error: Error) {
     remainingConnectFailures.append(error)
+  }
+
+  func setFailCreates(_ fail: Bool) {
+    failCreates = fail
   }
 
   func setHoldNextDial(_ hold: Bool) {
@@ -280,6 +287,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   func create(conversationID: String, agent: String?, model: String?, channel: String?)
     async throws -> String
   {
+    if failCreates { throw MockCreateRefused() }
     if seededConversations != nil {
       seededConversations?.insert(
         NessaConversation(
@@ -2786,21 +2794,22 @@ func computerFilterFiltersRecentsProjectsDecisionsAndAgentsGlance() async {
   #expect(gateways.projects.allSatisfy { $0.headed })
 }
 
-@Test @MainActor
-func homeNewChatGoesToChosenComputerStoreAndUpdatesLastUsed() async {
+/// Two connected Macs (Studio current, MacBook not), filter `.all`, no last-used: Home must ask.
+@MainActor
+private func makeTwoConnectedMacs() async -> (
+  gateways: GatewaysViewModel, prefs: InMemoryChatPreferences,
+  studio: (id: GatewayID, repo: MockGatewayRepository),
+  macBook: (id: GatewayID, repo: MockGatewayRepository)
+) {
   let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
   let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
   let gwStudio = GatewayID(rawValue: "gw-studio")!
   let gwMacBook = GatewayID(rawValue: "gw-macbook")!
-
   let repoStudio = MockGatewayRepository(gatewayID: gwStudio.rawValue, conversations: [])
   let repoMacBook = MockGatewayRepository(gatewayID: gwMacBook.rawValue, conversations: [])
   let prefs = InMemoryChatPreferences()
   let gateways = makeMacGatewaysWithPreferences(
-    [(macStudio, repoStudio), (macBook, repoMacBook)],
-    preferences: prefs
-  )
-
+    [(macStudio, repoStudio), (macBook, repoMacBook)], preferences: prefs)
   await gateways.sync(
     desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
     instance: "phone-1")
@@ -2811,38 +2820,195 @@ func homeNewChatGoesToChosenComputerStoreAndUpdatesLastUsed() async {
       && gateways.store(for: gwMacBook)?.canCreateChat == true
   }
   #expect(bothConnected)
-
-  // Both connected, filter is .all, no lastUsed -> defaultNewChatGatewayID is nil (ask).
   #expect(gateways.defaultNewChatGatewayID == nil)
+  return (gateways, prefs, (gwStudio, repoStudio), (gwMacBook, repoMacBook))
+}
 
-  // User chooses MacBook (not the current Mac, which is Studio) and sends a first message.
-  let chosen = gateways.prepareNewChat(on: gwMacBook)
-  #expect(chosen.gateway == gwMacBook)
-  #expect(chosen.store === gateways.store(for: gwMacBook))
-  #expect(gateways.lastUsedComputer == gwMacBook)
-  #expect(prefs.strings(forKey: GatewaysViewModel.lastUsedPreferenceKey) == [gwMacBook.rawValue])
-  #expect(gateways.defaultNewChatGatewayID == gwMacBook)
-
+@Test @MainActor
+func homeSendWithNoDefaultAsksKeepsDraftAndDeliversToTheChosenMac() async {
+  let setup = await makeTwoConnectedMacs()
+  let gateways = setup.gateways
   let outgoing = OutgoingMessagesViewModel()
-  let chatID = outgoing.start(
-    HomeFirstMessage(text: "Hello MacBook", attachments: []),
-    channel: nil,
-    entry: chosen.entry,
-    store: chosen.store
-  )
-  outgoing.onScreen(chatID, entry: chosen.entry, true)
+  let composer = HomeComposerModel(gateways: gateways, outgoing: outgoing)
 
-  let delivered = await waitUntil {
-    outgoing.messages.allSatisfy { $0.state != .sending }
-  }
-  #expect(delivered)
+  composer.draft = "Hello MacBook"
+  #expect(composer.canStart)
+  // No clear computer: Send asks, and the draft stays in the composer until one is chosen.
+  #expect(composer.send() == nil)
+  let first = HomeFirstMessage(text: "Hello MacBook", attachments: [])
+  #expect(composer.pending == .send(first))
+  #expect(composer.draft == "Hello MacBook")
   #expect(outgoing.messages.isEmpty)
-  let macBookSentTexts = await repoMacBook.sentCalls.map(\.text)
-  let studioSentTexts = await repoStudio.sentCalls.map(\.text)
-  #expect(macBookSentTexts == ["Hello MacBook"])
-  #expect(studioSentTexts.isEmpty)
+  #expect(gateways.lastUsedComputer == nil)
 
-  // Filtering to Studio overrides lastUsed in NewChatTarget.choose.
-  gateways.setFilter(.one(gwStudio))
-  #expect(gateways.defaultNewChatGatewayID == gwStudio)
+  // The dialog may clear `pending` before running the chosen button: the request it presented
+  // still completes on the chosen Mac.
+  let request = composer.pending!
+  composer.cancel()
+  guard case .chat(let chatID) = composer.choose(setup.macBook.id, for: request) else {
+    Issue.record("Choosing a live Mac should open the chat")
+    return
+  }
+  #expect(chatID.gateway == setup.macBook.id)
+  #expect(composer.draft.isEmpty)
+  #expect(composer.picked == setup.macBook.id)
+  #expect(composer.selectedTarget == setup.macBook.id)
+
+  let delivered = await waitUntil { outgoing.messages.isEmpty }
+  #expect(delivered)
+  let macBookSent = await setup.macBook.repo.sentCalls.map(\.text)
+  let studioSent = await setup.studio.repo.sentCalls.map(\.text)
+  #expect(macBookSent == ["Hello MacBook"])
+  #expect(studioSent.isEmpty)
+  // Remembered only once the chat was made.
+  #expect(gateways.lastUsedComputer == setup.macBook.id)
+  #expect(
+    setup.prefs.strings(forKey: GatewaysViewModel.lastUsedPreferenceKey)
+      == [setup.macBook.id.rawValue])
+
+  // Filtering to Studio overrides last-used.
+  gateways.setFilter(.one(setup.studio.id))
+  #expect(gateways.defaultNewChatGatewayID == setup.studio.id)
+}
+
+@Test @MainActor
+func homeCancelKeepsTheDraftAndStartsNothing() async {
+  let setup = await makeTwoConnectedMacs()
+  let outgoing = OutgoingMessagesViewModel()
+  let composer = HomeComposerModel(gateways: setup.gateways, outgoing: outgoing)
+  composer.draft = "Keep me"
+
+  #expect(composer.send() == nil)
+  composer.cancel()
+  #expect(composer.pending == nil)
+  #expect(composer.draft == "Keep me")
+  #expect(outgoing.messages.isEmpty)
+  #expect(setup.gateways.lastUsedComputer == nil)
+
+  // Compose asks the same way and cancelling it starts nothing either.
+  #expect(composer.compose() == nil)
+  #expect(composer.pending == .compose)
+  composer.cancel()
+  #expect(composer.pending == nil)
+  #expect(setup.gateways.lastUsedComputer == nil)
+}
+
+@Test @MainActor
+func anUnresolvedChosenComputerNeverRoutesToAnotherMac() async {
+  let setup = await makeTwoConnectedMacs()
+  let gateways = setup.gateways
+  let ghost = GatewayID(rawValue: "gw-ghost")!
+
+  guard case .unavailable(let missing) = gateways.resolveNewChat(on: ghost) else {
+    Issue.record("A chosen computer with no live slot must not resolve to another Mac")
+    return
+  }
+  #expect(missing == ghost)
+  #expect(gateways.canStartNewChat(gateways.resolveNewChat(on: ghost)) == false)
+  #expect(gateways.lastUsedComputer == nil)
+
+  // A chosen live computer resolves to its own store, not the current Mac's.
+  guard case .ready(let macBook) = gateways.resolveNewChat(on: setup.macBook.id) else {
+    Issue.record("A live chosen computer should resolve")
+    return
+  }
+  #expect(macBook.store === gateways.store(for: setup.macBook.id))
+  #expect(macBook.store !== gateways.currentDestination.store)
+}
+
+@Test @MainActor
+func sidebarNewChatWithNoClearComputerDoesNotPickOne() async {
+  let setup = await makeTwoConnectedMacs()
+  let gateways = setup.gateways
+  let composer = HomeComposerModel(gateways: gateways, outgoing: OutgoingMessagesViewModel())
+
+  #expect(composer.sidebarNewChat() == nil)
+  #expect(composer.pending == nil)
+  #expect(composer.picked == nil)
+  #expect(gateways.lastUsedComputer == nil)
+  #expect(composer.canStart)
+
+  // Once a computer is clear (the filter names it), New chat goes there.
+  gateways.setFilter(.one(setup.macBook.id))
+  #expect(composer.sidebarNewChat()?.store === gateways.store(for: setup.macBook.id))
+}
+
+@Test @MainActor
+func lastUsedComputerIsWrittenOnlyAfterAChatIsMade() async {
+  let setup = await makeTwoConnectedMacs()
+  let gateways = setup.gateways
+  let outgoing = OutgoingMessagesViewModel()
+  let composer = HomeComposerModel(gateways: gateways, outgoing: outgoing)
+  await setup.macBook.repo.setFailCreates(true)
+
+  // Picking in the chip alone remembers nothing.
+  composer.picked = setup.macBook.id
+  #expect(gateways.lastUsedComputer == nil)
+
+  // A first message whose chat can't be made leaves last-used alone.
+  composer.draft = "Never made"
+  guard case .chat = composer.send() else {
+    Issue.record("Send should start on the picked Mac")
+    return
+  }
+  let failed = await waitUntil { outgoing.messages.isEmpty || outgoing.returned.count == 1 }
+  #expect(failed)
+  #expect(gateways.lastUsedComputer == nil)
+  #expect(setup.prefs.strings(forKey: GatewaysViewModel.lastUsedPreferenceKey) == nil)
+
+  // An empty chat that can't be made leaves it alone too; one that is made records it.
+  guard case .ready(let macBook) = gateways.resolveNewChat(on: setup.macBook.id),
+    case .ready(let studio) = gateways.resolveNewChat(on: setup.studio.id)
+  else {
+    Issue.record("Both Macs should resolve")
+    return
+  }
+  #expect(await composer.create(at: macBook) == nil)
+  #expect(gateways.lastUsedComputer == nil)
+  let made = await composer.create(at: studio)
+  #expect(made?.gateway == setup.studio.id)
+  #expect(gateways.lastUsedComputer == setup.studio.id)
+}
+
+@Test @MainActor
+func homeRestoresAFirstMessageBouncedByAnotherComputerAndPointsTheChooserAtIt() async {
+  let setup = await makeTwoConnectedMacs()
+  let gateways = setup.gateways
+  let outgoing = OutgoingMessagesViewModel()
+  let composer = HomeComposerModel(gateways: gateways, outgoing: outgoing)
+  await setup.macBook.repo.setFailCreates(true)
+
+  composer.picked = setup.macBook.id
+  composer.draft = "Bounced"
+  guard case .chat = composer.send() else {
+    Issue.record("Send should start on the picked Mac")
+    return
+  }
+  let bounced = await waitUntil { outgoing.returned.count == 1 }
+  #expect(bounced)
+
+  // The chip moved to Studio meanwhile; MacBook's bounced message still comes back.
+  composer.picked = setup.studio.id
+  composer.restoreReturned()
+  #expect(composer.draft == "Bounced")
+  #expect(composer.picked == setup.macBook.id)
+  #expect(outgoing.returned.isEmpty)
+}
+
+@Test @MainActor
+func setFilterRejectsStandInsForLiveSlotsAndTheFallback() async {
+  let setup = await makeTwoConnectedMacs()
+  let gateways = setup.gateways
+  gateways.setFilter(.one(setup.macBook.id))
+  let entryStandIns = gateways.slots.keys.map { GatewaysViewModel.entryGatewayID(for: $0) }
+  #expect(!entryStandIns.isEmpty)
+  for standIn in entryStandIns + [GatewaysViewModel.fallbackGatewayID] {
+    gateways.setFilter(.one(standIn))
+    #expect(gateways.filter == .one(setup.macBook.id))
+    #expect(
+      setup.prefs.strings(forKey: GatewaysViewModel.filterPreferenceKey)
+        == [setup.macBook.id.rawValue])
+    gateways.setLastUsedComputer(standIn)
+    #expect(gateways.lastUsedComputer == nil)
+  }
 }

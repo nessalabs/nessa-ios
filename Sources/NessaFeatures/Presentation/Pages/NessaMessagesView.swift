@@ -26,14 +26,21 @@ public struct NessaMessagesView: View {
   /// The sidebar under the home screen is uncovered.
   @State private var sidebar = false
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
-  @State private var outgoing = OutgoingMessagesViewModel()
+  @State private var outgoing: OutgoingMessagesViewModel
+  /// Home's draft and the computer a new chat goes to, shared with the sidebar's New chat.
+  @State private var homeComposer: HomeComposerModel
   @State private var homeDictation: DictationViewModel
   @State private var path: [NessaRoute] = []
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   public init(dependencies: NessaDependencies) {
     self.dependencies = dependencies
-    _gateways = State(initialValue: dependencies.makeGatewaysViewModel())
+    let gateways = dependencies.makeGatewaysViewModel()
+    let outgoing = OutgoingMessagesViewModel()
+    _gateways = State(initialValue: gateways)
+    _outgoing = State(initialValue: outgoing)
+    _homeComposer = State(
+      initialValue: HomeComposerModel(gateways: gateways, outgoing: outgoing))
     let linkStore = dependencies.makeDesktopLinkViewModel()
     _linkStore = State(initialValue: linkStore)
     _cloudStore = State(initialValue: dependencies.makeNessaCloudViewModel(link: linkStore))
@@ -59,7 +66,8 @@ public struct NessaMessagesView: View {
           : nil,
         onChannel: { show([.channel($0)]) },
         onOpenChat: { id in show([.chat(id: id, focusComposer: false)]) },
-        onNewChat: { compose(at: gateways.prepareNewChat(on: gateways.defaultNewChatGatewayID)) },
+        canStartNewChat: homeComposer.canStart,
+        onNewChat: newChatFromSidebar,
         onSettings: { show([.settings]) })
     } content: {
       stack
@@ -141,14 +149,14 @@ public struct NessaMessagesView: View {
   private var stack: some View {
     NavigationStack(path: $path) {
       NessaHomeView(
-        gateways: gateways, desktop: linkStore,
+        gateways: gateways, composer: homeComposer, desktop: linkStore,
         organization: organizationStore,
-        dictation: homeDictation, outgoing: outgoing,
+        dictation: homeDictation,
         onMenu: openSidebar,
         onPair: pair,
         onSignIn: signIn,
         onCompose: compose(at:),
-        onStart: { start($0, channel: nil, at: $1) }
+        onOpenChat: { path.append(.chat(id: $0, focusComposer: false)) }
       )
       .navigationDestination(for: NessaRoute.self) { route in
         switch route {
@@ -401,9 +409,19 @@ public struct NessaMessagesView: View {
   /// A new, empty chat, opened with its composer ready on `owner`.
   private func compose(at owner: GatewaysViewModel.Destination) {
     Task {
-      if let id = await owner.store.create() {
-        show([.chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: true)])
+      if let id = await homeComposer.create(at: owner) {
+        show([.chat(id: id, focusComposer: true)])
       }
+    }
+  }
+
+  /// The sidebar's New chat: on the computer that is clear, else Home, where the chooser is
+  /// still unresolved, rather than picking one here.
+  private func newChatFromSidebar() {
+    if let owner = homeComposer.sidebarNewChat() {
+      compose(at: owner)
+    } else {
+      show([])
     }
   }
 }

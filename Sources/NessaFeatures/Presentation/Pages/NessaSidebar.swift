@@ -14,6 +14,8 @@ struct NessaSidebar: View {
   var tasks: (active: Int, action: () -> Void)? = nil
   let onChannel: (GatewayItem<NessaChannel>) -> Void
   let onOpenChat: (GatewayItemID) -> Void
+  /// Whether New chat can start one: on the clear computer, or on any while none is clear.
+  let canStartNewChat: Bool
   let onNewChat: () -> Void
   let onSettings: () -> Void
 
@@ -216,7 +218,7 @@ struct NessaSidebar: View {
           .background(MessagesStyle.foreground, in: Capsule())
       }
       .buttonStyle(.nessaPress)
-      .disabled(!gateways.defaultNewChatDestination.store.canCreateChat)
+      .disabled(!canStartNewChat)
     }
     .padding(.horizontal, NessaSpacing.md)
     .padding(.bottom, NessaSpacing.xs)

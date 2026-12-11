@@ -172,27 +172,51 @@ extension GatewaysViewModel {
     )
   }
 
-  /// Resolves the `Destination` for starting a new chat on `target`, falling back to
-  /// `currentDestination` when fewer than 2 computers are present or `target` is unavailable.
-  func newChatDestination(for target: GatewayID?) -> Destination {
-    if let target, let resolved = destination(for: target) {
-      return resolved
-    }
-    return currentDestination
+  /// Where a new chat goes, or why it can't go anywhere yet.
+  enum NewChatResolution {
+    /// A computer is clear and live: the chat goes here.
+    case ready(Destination)
+    /// Several computers and none clear: the person picks one.
+    case ask
+    /// The chosen computer has no live connection here; nothing else stands in for it.
+    case unavailable(GatewayID)
   }
 
-  /// Default destination for a new chat started without an explicit override.
-  var defaultNewChatDestination: Destination {
-    newChatDestination(for: defaultNewChatGatewayID)
+  /// Where a new chat goes. With fewer than two computers it is the current Mac. Otherwise it
+  /// is `target` when one was picked, else the `NewChatTarget.choose` default; a chosen
+  /// computer that doesn't resolve is `.unavailable`, never another Mac.
+  func resolveNewChat(on target: GatewayID? = nil) -> NewChatResolution {
+    guard showsComputerSwitcher else { return .ready(currentDestination) }
+    guard let chosen = target ?? defaultNewChatGatewayID else { return .ask }
+    guard let destination = destination(for: chosen) else { return .unavailable(chosen) }
+    return .ready(destination)
   }
 
-  /// Records `lastUsedComputer` (for reported IDs) and returns the destination for a new chat.
-  func prepareNewChat(on target: GatewayID?) -> Destination {
-    let resolved = newChatDestination(for: target)
-    if !resolved.gateway.isStandIn {
-      setLastUsedComputer(resolved.gateway)
+  /// Whether a new chat can be started from `resolution`: the chosen computer can make one,
+  /// or, while asking, at least one computer can.
+  func canStartNewChat(_ resolution: NewChatResolution) -> Bool {
+    switch resolution {
+    case .ready(let destination):
+      return destination.store.canCreateChat
+    case .ask:
+      return computers.contains { store(for: $0.gatewayID)?.canCreateChat == true }
+    case .unavailable:
+      return false
     }
-    return resolved
+  }
+
+  /// Remembers `destination` as the last computer used, once a chat has been made there.
+  func noteNewChatMade(on destination: Destination) {
+    guard !destination.gateway.isStandIn else { return }
+    setLastUsedComputer(destination.gateway)
+  }
+
+  /// The computer an entry's live slot reports, when it is one of `computers`.
+  func computerID(forEntry key: GatewayEntryKey) -> GatewayID? {
+    guard let gatewayID = slots[key]?.snapshot.gatewayID,
+      computers.contains(where: { $0.gatewayID == gatewayID })
+    else { return nil }
+    return gatewayID
   }
 
   /// Human-readable label for a gateway, resolved via `Computers` first, then slots.

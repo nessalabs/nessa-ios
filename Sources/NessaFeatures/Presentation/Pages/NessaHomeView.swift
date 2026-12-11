@@ -10,55 +10,36 @@ struct HomeFirstMessage: Equatable {
 /// The screen the app opens on: a greeting and a composer. Sending starts a new chat with
 /// that message; the sidebar holds every chat there already is.
 struct NessaHomeView: View {
-  private enum PendingHomeAction {
-    case start(HomeFirstMessage)
-    case compose
-  }
-
   var gateways: GatewaysViewModel
+  /// The draft and which computer a new chat goes to; shared with the sidebar's New chat.
+  @Bindable var composer: HomeComposerModel
   var desktop: DesktopLinkViewModel
   var organization: OrganizationSignInViewModel
   var dictation: DictationViewModel
-  /// Hands back a first message whose chat couldn't be made.
-  var outgoing: OutgoingMessagesViewModel
   let onMenu: () -> Void
   let onPair: () -> Void
   let onSignIn: () -> Void
   let onCompose: (GatewaysViewModel.Destination) -> Void
-  /// Starts a chat with the composer's message; the caller opens it at once.
-  let onStart: (HomeFirstMessage, GatewaysViewModel.Destination) -> Void
-  @State private var draft = ""
+  /// Opens a chat Home started with the composer's message.
+  let onOpenChat: (GatewayItemID) -> Void
   @State private var reply: MessageReply?
-  @State private var attachments: [DraftAttachment] = []
   @State private var now = Date()
-  @State private var pickedComputer: GatewayID?
-  @State private var pendingAction: PendingHomeAction?
 
   private var showsChooser: Bool { gateways.showsComputerSwitcher }
 
-  private var selectedTarget: GatewayID? {
-    guard showsChooser else { return nil }
-    if let pickedComputer,
-      gateways.computers.contains(where: { $0.gatewayID == pickedComputer })
-    {
-      return pickedComputer
-    }
-    return gateways.defaultNewChatGatewayID
-  }
-
   private var selectedComputer: Computer? {
-    guard let selectedTarget else { return nil }
+    guard let selectedTarget = composer.selectedTarget else { return nil }
     return gateways.computers.first { $0.gatewayID == selectedTarget }
   }
 
-  private var targetDestination: GatewaysViewModel.Destination {
-    showsChooser ? gateways.newChatDestination(for: selectedTarget) : gateways.currentDestination
+  /// The chosen computer's store, or the current Mac's while none is chosen; only for what the
+  /// composer shows, never for where a chat goes.
+  private var store: MessagesViewModel {
+    (composer.destination ?? gateways.currentDestination).store
   }
 
-  private var store: MessagesViewModel { targetDestination.store }
-
   private var targetDesktop: LinkedDesktop? {
-    if let entry = targetDestination.entry,
+    if let entry = composer.destination?.entry,
       let matched = desktop.linkedDesktops.first(where: { $0.id == entry.rawValue })
     {
       return matched
@@ -106,41 +87,41 @@ struct NessaHomeView: View {
     // would float over the greeting with nothing to type into.
     .onAppear {
       NessaKeyboard.dismiss()
-      takeReturned()
+      composer.restoreReturned()
     }
-    .onChange(of: outgoing.returned.isEmpty) { _, _ in takeReturned() }
-    .onChange(of: targetDestination.entry) { _, _ in takeReturned() }
-    .onChange(of: gateways.shownFilter) { _, _ in pickedComputer = nil }
+    .onChange(of: composer.outgoing.returned.count) { _, _ in composer.restoreReturned() }
+    .onChange(of: composer.destination?.entry) { _, _ in composer.restoreReturned() }
+    .onChange(of: gateways.computers) { _, _ in composer.restoreReturned() }
+    .onChange(of: gateways.shownFilter) { _, _ in composer.picked = nil }
+    // The request rides in `presenting`, so a button still has it if the dialog clears
+    // `pending` as it closes; the draft stays in the composer until a computer is chosen.
     .confirmationDialog(
       "Choose a computer",
       isPresented: Binding(
-        get: { pendingAction != nil },
-        set: { if !$0 { pendingAction = nil } }
+        get: { composer.pending != nil },
+        set: { if !$0 { composer.cancel() } }
       ),
-      titleVisibility: .visible
-    ) {
+      titleVisibility: .visible,
+      presenting: composer.pending
+    ) { request in
       ForEach(gateways.computers) { computer in
         let status = ComputerDisplay.nonConnectedStatus(computer.status)
         let title = status.map { "\(computer.label) (\($0))" } ?? computer.label
         Button(title) {
-          completePendingAction(on: computer.gatewayID)
+          open(composer.choose(computer.gatewayID, for: request))
         }
         .disabled(gateways.store(for: computer.gatewayID)?.canCreateChat != true)
       }
-      Button("Cancel", role: .cancel) {
-        if case .start(let first) = pendingAction, draft.isEmpty, attachments.isEmpty {
-          draft = first.text
-          attachments = first.attachments
-        }
-        pendingAction = nil
-      }
+      Button("Cancel", role: .cancel) { composer.cancel() }
     }
     .messagesAmbientGround()
     .safeAreaInset(edge: .top, spacing: 0) { topBar }
     .messagesBar(edge: .bottom) {
       VStack(spacing: NessaSpacing.xs) {
-        ConnectionStatusBanner(
-          store: store, desktop: targetDesktop, organization: organization.organization)
+        if composer.destination != nil || !showsChooser {
+          ConnectionStatusBanner(
+            store: store, desktop: targetDesktop, organization: organization.organization)
+        }
         if !needsPairing {
           if showsChooser {
             HStack(spacing: TasksStyle.chipSpacing) {
@@ -148,22 +129,21 @@ struct NessaHomeView: View {
                 computers: gateways.computers,
                 selected: selectedComputer
               ) { chosen in
-                pickedComputer = chosen.gatewayID
-                gateways.setLastUsedComputer(chosen.gatewayID)
+                composer.picked = chosen.gatewayID
               }
               Spacer(minLength: 0)
             }
             .padding(.horizontal, MessagesStyle.horizontal)
           }
           MessageComposer(
-            draft: $draft, reply: $reply, attachments: $attachments,
+            draft: $composer.draft, reply: $reply, attachments: $composer.attachments,
             recipient: recipient, dictation: dictation,
-            sending: store.busy, connected: store.connected,
+            sending: store.busy, connected: connected,
             attachmentPolicy: store.attachmentPolicy,
             submissionAllowed: canStart,
             placeholder: composerPlaceholder,
             endsEditingOnSend: true,
-            onSend: start)
+            onSend: { open(composer.send()) })
         }
       }
       .padding(.bottom, MessagesStyle.bottomInset)
@@ -204,7 +184,7 @@ struct NessaHomeView: View {
       .buttonStyle(.nessaPress)
       .accessibilityLabel("Open sidebar")
       Spacer()
-      Button(action: compose) {
+      Button(action: { open(composer.compose()) }) {
         NessaIcon(.compose)
           .frame(width: MessagesStyle.homeButton, height: MessagesStyle.homeButton)
           // The whole disc takes the tap, not only the icon's thin strokes.
@@ -239,58 +219,21 @@ struct NessaHomeView: View {
       && organization.organization == nil
   }
 
-  /// The same conditions the gateway puts on making a chat. When multiple computers exist
-  /// with no unambiguous default yet, allow Send/Compose if any computer can create a chat.
-  private var canStart: Bool {
-    if showsChooser && selectedTarget == nil {
-      return gateways.computers.contains { gateways.store(for: $0.gatewayID)?.canCreateChat == true }
-    }
-    return store.canCreateChat
+  /// The composer's link: the chosen computer's, and down while a chosen computer isn't live.
+  private var connected: Bool {
+    if case .unavailable = composer.resolution { return false }
+    return store.connected
   }
 
-  /// A message whose chat couldn't be made comes back here, unless something new is typed.
-  private func takeReturned() {
-    guard draft.isEmpty, attachments.isEmpty,
-      let first = outgoing.takeReturned(channel: nil, entry: targetDestination.entry)
-    else { return }
-    draft = first.text
-    attachments = first.attachments
-  }
+  /// The same conditions the gateway puts on making a chat, on the chosen computer, or on any
+  /// computer while one is still to be chosen.
+  private var canStart: Bool { composer.canStart }
 
-  /// The draft moves to the new chat, which opens at once and shows whether it got through.
-  private func start() {
-    let first = HomeFirstMessage(text: draft, attachments: attachments)
-    draft = ""
-    attachments = []
-    if showsChooser && selectedTarget == nil {
-      pendingAction = .start(first)
-      return
-    }
-    let destination = gateways.prepareNewChat(on: selectedTarget)
-    onStart(first, destination)
-  }
-
-  private func compose() {
-    if showsChooser && selectedTarget == nil {
-      pendingAction = .compose
-      return
-    }
-    let destination = gateways.prepareNewChat(on: selectedTarget)
-    onCompose(destination)
-  }
-
-  private func completePendingAction(on gatewayID: GatewayID) {
-    let action = pendingAction
-    pendingAction = nil
-    pickedComputer = gatewayID
-    let destination = gateways.prepareNewChat(on: gatewayID)
-    switch action {
-    case .start(let first):
-      onStart(first, destination)
-    case .compose:
-      onCompose(destination)
-    case nil:
-      break
+  private func open(_ opened: HomeComposerModel.Opened?) {
+    switch opened {
+    case .chat(let id): onOpenChat(id)
+    case .compose(let destination): onCompose(destination)
+    case nil: break
     }
   }
 }
