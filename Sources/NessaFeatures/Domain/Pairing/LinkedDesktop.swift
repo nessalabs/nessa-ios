@@ -25,6 +25,10 @@ public struct FoundGateway: Equatable, Hashable, Sendable, Identifiable {
 public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   public let id: UUID
   public let name: String
+  /// Legacy gateway identifier: holds either the Bonjour audience id or the
+  /// account directory's native key depending on how the Mac was paired. New
+  /// code must not dedupe on this field; use `gatewayID`, `nativeKey`, or
+  /// `audience` instead.
   public let gateway: String
   public let address: String
   /// The native receiver the enrollment issued; reads are scoped to it.
@@ -43,9 +47,19 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   /// The short fingerprint of this phone's key the Mac's owner compared when
   /// approving it, when pairing heard one. Shown only, never checked.
   public let fingerprint: String?
+  /// The gateway's stable identity (`ProductSessionReady.gatewayId`), learned
+  /// at the product session handshake.
+  public let gatewayID: String?
+  /// The Mac's native key hex (`CloudMac.id`), set when introduced through
+  /// the Nessa account directory.
+  public let nativeKey: String?
+  /// The gateway's public audience id (`gw=` in Bonjour announcements), when
+  /// paired on the local network.
+  public let audience: String?
   public init(
     id: UUID, name: String, gateway: String, address: String, receiver: String,
-    linkedAtMs: UInt64, tunnel: String? = nil, relay: String? = nil, fingerprint: String? = nil
+    linkedAtMs: UInt64, tunnel: String? = nil, relay: String? = nil, fingerprint: String? = nil,
+    gatewayID: String? = nil, nativeKey: String? = nil, audience: String? = nil
   ) {
     self.id = id
     self.name = name
@@ -56,6 +70,9 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
     self.tunnel = tunnel
     self.relay = relay
     self.fingerprint = fingerprint
+    self.gatewayID = gatewayID
+    self.nativeKey = nativeKey
+    self.audience = audience
   }
   /// The longest tunnel origin kept, as the gateway bounds it.
   public static let maximumTunnelBytes = 270
@@ -74,7 +91,15 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   public func reaching(tunnel: String?, relay: String?) -> LinkedDesktop {
     LinkedDesktop(
       id: id, name: name, gateway: gateway, address: address, receiver: receiver,
-      linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay, fingerprint: fingerprint)
+      linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay, fingerprint: fingerprint,
+      gatewayID: gatewayID, nativeKey: nativeKey, audience: audience)
+  }
+  /// This desktop with `gatewayID` learned from the product session handshake.
+  public func binding(gatewayID: String) -> LinkedDesktop {
+    LinkedDesktop(
+      id: id, name: name, gateway: gateway, address: address, receiver: receiver,
+      linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay, fingerprint: fingerprint,
+      gatewayID: gatewayID, nativeKey: nativeKey, audience: audience)
   }
   /// This desktop as a `server.reach` answer leaves it: an answer with no
   /// tunnel keeps the last one, since the desktop names none while its tunnel

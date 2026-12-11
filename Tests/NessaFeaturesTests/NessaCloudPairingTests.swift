@@ -82,6 +82,9 @@ private actor Store: LinkedDesktopStoring {
   func save(_ desktop: LinkedDesktop) { self.desktop = desktop }
   func remove(_ id: UUID) { if desktop?.id == id { desktop = nil } }
   func remember(_ reach: DesktopReach, for id: UUID) {}
+  func bind(gatewayID: String, for id: UUID) {
+    if let kept = desktop, kept.id == id { desktop = kept.binding(gatewayID: gatewayID) }
+  }
 }
 
 private struct Locations: LinkedDesktopLocating {
@@ -175,6 +178,8 @@ private func linking(
   #expect(await factory.opened.map(\.relay) == ["relay.nessa.dev:443"])
   // The fingerprint the owner compared stays with the Mac, for its page in Settings.
   #expect(desktop.fingerprint == "F98D 04C0 7851 5FD8")
+  // Introduction records the Mac's native key separately from the legacy gateway field.
+  #expect(desktop.nativeKey == studio.id)
   #expect(await store.desktop == desktop)
   #expect(
     await heard.phases == [.confirming(studio.gateway, fingerprint: "F98D 04C0 7851 5FD8")])

@@ -44,7 +44,7 @@ public enum RouteMachine {
     case .enter(let way, let explicit, let automatic, let live):
       guard !state.leaving.contains(where: { $0.names(way) }) else { return .init() }
       guard explicit || automatic || way == .saved else { return .init() }
-      if state.taken == way, live || !explicit { return .init() }
+      if state.taken?.names(way) == true, live || !explicit { return .init() }
       state.taken = way
       return .init(dropAll: true, connect: way)
     case .forgetBegan(let way):

@@ -17,6 +17,10 @@ public protocol LinkedDesktopStoring: Sendable {
   /// Keep what `reach` says with the kept desktop if it is still `id`, in one
   /// step: a desktop forgotten or paired since is left as it is.
   func remember(_ reach: DesktopReach, for id: UUID) async throws
+  /// Keep `gatewayID` learned at the product session handshake with the kept
+  /// desktop if it is still `id`, in one step: a desktop forgotten or paired
+  /// since is left as it is.
+  func bind(gatewayID: String, for id: UUID) async throws
 }
 
 /// Prepares the private directory a desktop's native state lives in.
@@ -101,7 +105,9 @@ public actor DesktopLinking {
   ) async throws -> LinkedDesktop {
     guard let symbols = OrbCode.parse(code) else { throw DesktopLinkFailure.wrongCode }
     let formatted = OrbCode.format(symbols)
-    return try await pair(with: gateway, relay: nil, progress: progress) { session in
+    return try await pair(
+      with: gateway, relay: nil, nativeKey: nil, audience: gateway.gateway, progress: progress
+    ) { session in
       (try await session.enroll(code: formatted), .approving(gateway))
     }
   }
@@ -115,7 +121,9 @@ public actor DesktopLinking {
     progress: @Sendable (DesktopLinkPhase) async -> Void = { _ in }
   ) async throws -> LinkedDesktop {
     let gateway = mac.gateway
-    return try await pair(with: gateway, relay: mac.relay, progress: progress) { session in
+    return try await pair(
+      with: gateway, relay: mac.relay, nativeKey: mac.id, audience: nil, progress: progress
+    ) { session in
       let introduction = try await cloud.introduce(mac, deviceName: deviceName, on: session)
       return (introduction.receipt, .confirming(gateway, fingerprint: introduction.fingerprint))
     }
@@ -126,7 +134,7 @@ public actor DesktopLinking {
   /// `start` answers the first receipt and the phase announced while the
   /// owner decides.
   private func pair(
-    with gateway: FoundGateway, relay: String?,
+    with gateway: FoundGateway, relay: String?, nativeKey: String?, audience: String?,
     progress: @Sendable (DesktopLinkPhase) async -> Void,
     start: (any RetainedSession) async throws -> (RetainedEnrollmentReceipt, DesktopLinkPhase)
   ) async throws -> LinkedDesktop {
@@ -144,7 +152,7 @@ public actor DesktopLinking {
       let (first, approving) = try await start(session)
       desktop = try await enroll(
         session, first: first, approving: approving, id: id, gateway: gateway, relay: relay,
-        progress: progress)
+        nativeKey: nativeKey, audience: audience, progress: progress)
     } catch {
       await abandon(session, id: id)
       throw Self.failure(error)
@@ -183,6 +191,7 @@ public actor DesktopLinking {
   private func enroll(
     _ session: any RetainedSession, first: RetainedEnrollmentReceipt,
     approving: DesktopLinkPhase, id: UUID, gateway: FoundGateway, relay: String?,
+    nativeKey: String?, audience: String?,
     progress: @Sendable (DesktopLinkPhase) async -> Void
   ) async throws -> LinkedDesktop {
     let deadline = elapsed() + UInt64(approvalSeconds * 1_000)
@@ -197,7 +206,8 @@ public actor DesktopLinking {
         if case .confirming(_, let heard) = approving { fingerprint = heard }
         return LinkedDesktop(
           id: id, name: gateway.name, gateway: gateway.gateway, address: gateway.address,
-          receiver: receiver, linkedAtMs: now(), relay: relay, fingerprint: fingerprint)
+          receiver: receiver, linkedAtMs: now(), relay: relay, fingerprint: fingerprint,
+          nativeKey: nativeKey, audience: audience)
       }
       if !announced, receipt.phase != .pending {
         announced = true
@@ -290,10 +300,22 @@ public actor DesktopLinking {
     }
     return HeldProductExchange(
       exchange,
+      learnIdentity: { [weak self] ready in await self?.learnIdentity(desktop.id, from: ready) },
       ready: { [weak self] exchange in await self?.learnReach(desktop.id, from: exchange) },
       closed: { [weak self] released in
         await self?.productClosed(desktop.id, released: released)
       })
+  }
+
+  /// Learn the gateway's stable identity (`ProductSessionReady.gatewayId`) from
+  /// the product session's ready payload and bind it onto the stored record.
+  private func learnIdentity(_ id: UUID, from ready: Data) async {
+    guard let dto = try? JSONDecoder().decode(GatewayReadyDTO.self, from: ready),
+      !forgotten.contains(id)
+    else { return }
+    let gatewayID = dto.snapshot.identity.gatewayID
+    guard !gatewayID.isEmpty else { return }
+    try? await store.bind(gatewayID: gatewayID, for: id)
   }
 
   /// Ask the desktop where else it can be reached and keep the answer with its
@@ -493,6 +515,7 @@ private struct ReachFrame: Decodable {
 /// it first closed, and whether its native session let go then.
 private final class HeldProductExchange: GatewayProductExchange, @unchecked Sendable {
   private let inner: any GatewayProductExchange
+  private let learnIdentity: @Sendable (Data) async -> Void
   private let readied: @Sendable (any GatewayProductExchange) async -> Void
   private let closed: @Sendable (Bool) async -> Void
   private let lock = NSLock()
@@ -500,10 +523,12 @@ private final class HeldProductExchange: GatewayProductExchange, @unchecked Send
   private var reported = false
   init(
     _ inner: any GatewayProductExchange,
+    learnIdentity: @escaping @Sendable (Data) async -> Void,
     ready: @escaping @Sendable (any GatewayProductExchange) async -> Void,
     closed: @escaping @Sendable (Bool) async -> Void
   ) {
     self.inner = inner
+    self.learnIdentity = learnIdentity
     self.readied = ready
     self.closed = closed
   }
@@ -513,8 +538,12 @@ private final class HeldProductExchange: GatewayProductExchange, @unchecked Send
       defer { announced = true }
       return !announced
     }
-    // Off the caller's path: the session is usable before the answer comes.
-    if first { Task { [inner, readied] in await readied(inner) } }
+    // Bind identity before returning so callers see the learned gatewayID right away;
+    // reach discovery stays off the caller's path.
+    if first {
+      await learnIdentity(ready)
+      Task { [inner, readied] in await readied(inner) }
+    }
     return ready
   }
   func request(method: String, parameters: Data) async throws -> Data {

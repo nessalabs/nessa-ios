@@ -8,6 +8,10 @@ import Foundation
   public func mapping(forKey key: String) -> [String: String]? { dictionaries[key] }
   public func save(_ value: [String], forKey key: String) { arrays[key] = value }
   public func save(_ value: [String: String], forKey key: String) { dictionaries[key] = value }
+  public func remove(forKey key: String) {
+    arrays.removeValue(forKey: key)
+    dictionaries.removeValue(forKey: key)
+  }
 }
 
 public struct InMemoryCredentialStore: NessaCredentialStoring {

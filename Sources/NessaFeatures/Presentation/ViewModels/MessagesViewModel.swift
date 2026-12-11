@@ -121,6 +121,7 @@ public final class MessagesViewModel {
   private var agentThreads: [String: String] = [:]
   @ObservationIgnored private var pinKey = ""
   @ObservationIgnored private var threadKey = ""
+  @ObservationIgnored private(set) var currentPreferenceScope: GatewayPreferenceScope?
   private let service: MessagingService
   private let credentials: any NessaCredentialStoring
   @ObservationIgnored private var generation = 0
@@ -1179,14 +1180,27 @@ public final class MessagesViewModel {
   /// Connect to the paired Mac over its native link: the whole product
   /// session, as the owner's phone, with no gateway address or credential.
   func connectLinked(
-    _ desktop: LinkedDesktop, instance: String, products: any LinkedProductOpening
+    _ desktop: LinkedDesktop, instance: String, products: any LinkedProductOpening,
+    stillWanted: @MainActor () -> Bool = { true }
   ) async {
-    linkedDesktop = desktop
+    let stored = await products.storedDesktop(id: desktop.id)
+    guard stillWanted() else { return }
+    let knownGatewayID: String? =
+      [stored?.gatewayID, desktop.gatewayID, linkedDesktop?.id == desktop.id ? linkedDesktop?.gatewayID : nil]
+      .compactMap { $0 }
+      .first { !$0.isEmpty }
+    let resolved =
+      if let knownGatewayID, desktop.gatewayID != knownGatewayID {
+        desktop.binding(gatewayID: knownGatewayID)
+      } else {
+        desktop
+      }
+    linkedDesktop = resolved
     linkedProducts = products
     await connect(
       Profile(
-        address: desktop.address, credential: "", instance: instance,
-        linked: .desktop(desktop.id)),
+        address: resolved.address, credential: "", instance: instance,
+        linked: .desktop(resolved.id)),
       restoringSavedProfile: false, automatically: false)
   }
   /// Connect to the organization's hosted gateway with this phone's sign-in
@@ -1250,7 +1264,7 @@ public final class MessagesViewModel {
     self.offer = offer
     offeredWay = way
     await serially {
-      let live = self.connected || self.connectingWay == way
+      let live = self.connected || self.connectingWay?.names(way) == true
       await self.apply(
         .enter(way, explicit: explicit, automatic: self.automaticConnectionEnabled, live: live),
         offer: offer)
@@ -1295,20 +1309,24 @@ public final class MessagesViewModel {
     routeState = state
     if let way = effects.dropOnly, holds(way) { await dropNow() }
     if effects.dropAll { await dropNow() }
-    guard let way = effects.connect, let offer, offer.way == way else { return }
+    guard let way = effects.connect, let offer, offer.way.names(way) else { return }
     connectAttempt += 1
     let attempt = connectAttempt
     connectingWay = way
     connecting = Task { @MainActor in
       defer { if self.connectAttempt == attempt { self.connectingWay = nil } }
-      guard self.routeState.taken == way else { return }
+      guard self.routeState.taken?.names(way) == true else { return }
       switch way {
       case .organization(let organization):
         guard let hosted = offer.hosted else { return }
         await self.connectHosted(organization, instance: offer.instance, products: hosted)
       case .desktop(let desktop):
         guard let linked = offer.linked else { return }
-        await self.connectLinked(desktop, instance: offer.instance, products: linked)
+        await self.connectLinked(
+          desktop, instance: offer.instance, products: linked,
+          stillWanted: {
+            self.connectAttempt == attempt && self.routeState.taken?.names(way) == true
+          })
       case .saved:
         guard !self.connected else { return }
         if offer.explicit { return await self.reconnectSavedConnection() }
@@ -1665,19 +1683,69 @@ public final class MessagesViewModel {
       agentProfiles = saved.agents
     }
   }
-  private func loadPreferences(_ profile: Profile) {
-    let scope = profile.address + ":" + profile.instance
-    pinKey = "nessa.pinnedChats." + scope
-    threadKey = "nessa.agentThreads." + scope
-    identityKey = "nessa.conversationAgents." + scope
+  private func preferenceScope(
+    _ profile: Profile, gatewayID explicitGatewayID: String? = nil
+  ) -> GatewayPreferenceScope {
+    switch profile.linked {
+    case .desktop(let id):
+      let knownGatewayID =
+        explicitGatewayID ?? (linkedDesktop?.id == id ? linkedDesktop?.gatewayID : nil)
+      return GatewayPreferenceScope.resolve(
+        gatewayID: knownGatewayID,
+        linkedDesktopID: id,
+        address: profile.address,
+        instance: profile.instance)
+    case .organization, nil:
+      return .legacy(address: profile.address, instance: profile.instance)
+    }
+  }
+  private func hasSavedPlainAddressConnection(address: String, instance: String) -> Bool {
+    guard !address.isEmpty else { return false }
+    if let original = originalConnection, original.linked == nil,
+      original.address == address, original.instance == instance
+    {
+      return true
+    }
+    if let saved = phoneProfile?.profile,
+      saved.productAddress == address, saved.instance == instance
+    {
+      return true
+    }
+    if let saved = preferences.mapping(forKey: Self.savedConnectionKey),
+      saved["address"] == address, saved["instance"] == instance
+    {
+      return true
+    }
+    return false
+  }
+  private func loadPreferences(_ profile: Profile, gatewayID explicitGatewayID: String? = nil) {
+    let scope = preferenceScope(profile, gatewayID: explicitGatewayID)
+    if case .desktop(let id) = profile.linked, let gatewayID = scope.gatewayID {
+      let keepLegacy = hasSavedPlainAddressConnection(
+        address: profile.address, instance: profile.instance)
+      GatewayPreferenceScope.migrateLegacyBucket(
+        address: profile.address,
+        instance: profile.instance,
+        toGatewayID: gatewayID,
+        in: preferences,
+        deleteLegacy: !keepLegacy)
+      GatewayPreferenceScope.migrateLinkedDesktopBucket(
+        id: id,
+        toGatewayID: gatewayID,
+        in: preferences)
+    }
+    currentPreferenceScope = scope
+    pinKey = scope.pinKey
+    threadKey = scope.threadKey
+    identityKey = scope.identityKey
     conversationAgents = preferences.mapping(forKey: identityKey) ?? [:]
-    reactionKey = "nessa.reactions." + scope
+    reactionKey = scope.reactionKey
     reactions = preferences.mapping(forKey: reactionKey) ?? [:]
-    replyKey = "nessa.replies." + scope
+    replyKey = scope.replyKey
     replyTargets = preferences.mapping(forKey: replyKey) ?? [:]
-    statusKey = "nessa.status." + scope
-    unreadChats = preferences.strings(forKey: statusKey + ".unread") ?? []
-    mutedChats = preferences.strings(forKey: statusKey + ".muted") ?? []
+    statusKey = scope.statusKey
+    unreadChats = preferences.strings(forKey: scope.unreadKey) ?? []
+    mutedChats = preferences.strings(forKey: scope.mutedKey) ?? []
     archivedConversations = []
     previewViews = [:]
     let savedPins = preferences.strings(forKey: pinKey) ?? []
@@ -1722,6 +1790,32 @@ public final class MessagesViewModel {
       }
       guard generation == expected, foreground, !Task.isCancelled else { throw CancellationError() }
       acceptedLease = receipt
+      if let receipt, case .desktop(let id) = profile.linked,
+        let session = try? await service.authenticatedSession(for: receipt)
+      {
+        guard generation == expected, foreground, !Task.isCancelled else {
+          throw CancellationError()
+        }
+        let learned = session.snapshot.identity.gatewayID
+        if !learned.isEmpty {
+          if let desktop = linkedDesktop, desktop.id == id, desktop.gatewayID != learned {
+            linkedDesktop = desktop.binding(gatewayID: learned)
+          }
+          if let currentOffer = offer, case .desktop(let offered) = currentOffer.way,
+            offered.id == id, offered.gatewayID != learned
+          {
+            let updated = offered.binding(gatewayID: learned)
+            offer = Offer(
+              way: .desktop(updated), address: currentOffer.address,
+              instance: currentOffer.instance, hosted: currentOffer.hosted,
+              linked: currentOffer.linked, explicit: currentOffer.explicit)
+            offeredWay = .desktop(updated)
+          }
+          if preferenceScope(profile, gatewayID: learned) != currentPreferenceScope {
+            loadPreferences(profile, gatewayID: learned)
+          }
+        }
+      }
       let agents = try await service.agents()
       guard generation == expected, !Task.isCancelled else { throw CancellationError() }
       agentProfiles = agents

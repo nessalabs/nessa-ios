@@ -11,4 +11,5 @@ import Foundation
   public func save(_ value: [String: String], forKey key: String) {
     defaults.set(value, forKey: key)
   }
+  public func remove(forKey key: String) { defaults.removeObject(forKey: key) }
 }

@@ -154,4 +154,24 @@ import Testing
       RouteMachine.reduce(&state, .enter(Self.desktop, explicit: false, automatic: true, live: false))
         .connect == Self.desktop)
   }
+
+  @Test func reEnteringSameDesktopAfterBindingGatewayIDDoesNotDropOrReconnect() {
+    var state = RouteState()
+    let initial = LinkedDesktop(
+      id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, name: "Studio",
+      gateway: "gateway", address: "192.0.2.4:7777", receiver: "receiver", linkedAtMs: 1)
+    let bound = initial.binding(gatewayID: "gw-studio")
+
+    let first = RouteMachine.reduce(
+      &state, .enter(.desktop(initial), explicit: false, automatic: true, live: false))
+    #expect(first.connect == .desktop(initial))
+
+    let afterBindAuto = RouteMachine.reduce(
+      &state, .enter(.desktop(bound), explicit: false, automatic: true, live: true))
+    #expect(afterBindAuto == RouteEffects())
+
+    let afterBindExplicit = RouteMachine.reduce(
+      &state, .enter(.desktop(bound), explicit: true, automatic: true, live: true))
+    #expect(afterBindExplicit == RouteEffects())
+  }
 }

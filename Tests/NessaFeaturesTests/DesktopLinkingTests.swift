@@ -98,6 +98,11 @@ private actor Store: LinkedDesktopStoring {
   func remember(_ reach: DesktopReach, for id: UUID) {
     if let kept = desktop, kept.id == id { desktop = kept.learning(reach) }
   }
+  func bind(gatewayID: String, for id: UUID) {
+    if let kept = desktop, kept.id == id, !gatewayID.isEmpty {
+      desktop = kept.binding(gatewayID: gatewayID)
+    }
+  }
 }
 
 private struct BrokenStore: LinkedDesktopStoring {
@@ -105,6 +110,7 @@ private struct BrokenStore: LinkedDesktopStoring {
   func save(_ desktop: LinkedDesktop) throws { throw DesktopLinkFailure.storage }
   func remove(_ id: UUID) {}
   func remember(_ reach: DesktopReach, for id: UUID) throws { throw DesktopLinkFailure.storage }
+  func bind(gatewayID: String, for id: UUID) throws { throw DesktopLinkFailure.storage }
 }
 
 private actor Locations: LinkedDesktopLocating {
@@ -663,4 +669,121 @@ private struct RecordingFactory: RetainedSessionFactory {
   await #expect(throws: DesktopLinkFailure.unreachable) {
     _ = try await linking(native).link(code: "abcd2345", with: mac)
   }
+}
+
+@Test func oldLinkedDesktopJSONDecodesCompatibly() throws {
+  let id = UUID()
+  let oldJSON: [String: Any] = [
+    "id": id.uuidString,
+    "name": "Studio",
+    "gateway": "gw-legacy",
+    "address": "192.168.1.20:47650",
+    "receiver": "r1",
+    "linkedAtMs": 1_234,
+    "tunnel": "https://studio.example.com",
+    "relay": "relay.nessa.dev:443",
+    "fingerprint": "ABCD 1234",
+  ]
+  let data = try JSONSerialization.data(withJSONObject: oldJSON)
+  let decoded = try JSONDecoder().decode(LinkedDesktop.self, from: data)
+  #expect(decoded.id == id)
+  #expect(decoded.name == "Studio")
+  #expect(decoded.gateway == "gw-legacy")
+  #expect(decoded.address == "192.168.1.20:47650")
+  #expect(decoded.receiver == "r1")
+  #expect(decoded.linkedAtMs == 1_234)
+  #expect(decoded.tunnel == "https://studio.example.com")
+  #expect(decoded.relay == "relay.nessa.dev:443")
+  #expect(decoded.fingerprint == "ABCD 1234")
+  #expect(decoded.gatewayID == nil)
+  #expect(decoded.nativeKey == nil)
+  #expect(decoded.audience == nil)
+}
+
+@Test func learningAReachPreservesIdentityFields() {
+  let desktop = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "nk-1", address: "", receiver: "r1",
+    linkedAtMs: 1, relay: "relay.nessa.dev:443", gatewayID: "gw-stable-1",
+    nativeKey: "nk-1", audience: "aud-1")
+  let updated = desktop.learning(
+    DesktopReach(tunnel: "https://studio.example.com", relay: "relay2.nessa.dev:443"))
+  #expect(updated.gatewayID == "gw-stable-1")
+  #expect(updated.nativeKey == "nk-1")
+  #expect(updated.audience == "aud-1")
+}
+
+private final class StubProductExchange: GatewayProductExchange, @unchecked Sendable {
+  let readyPayload: Data
+  init(readyPayload: Data) { self.readyPayload = readyPayload }
+  func ready() async throws -> Data { readyPayload }
+  func request(method: String, parameters: Data) async throws -> Data {
+    Data("{\"ok\":false}".utf8)
+  }
+  func events() async throws -> [Data] { [] }
+  func requestClose() {}
+  func close() async -> GatewayProductCloseObservation {
+    GatewayProductCloseObservation(released: true, failure: nil)
+  }
+}
+
+private struct StubProductOpener: LinkedProductOpening {
+  let exchange: StubProductExchange
+  func open(_ desktop: LinkedDesktop, instance: String) async throws -> any GatewayProductExchange {
+    exchange
+  }
+}
+
+private func productReadyJSON(gatewayID: String) throws -> Data {
+  let payload: [String: Any] = [
+    "version": 1,
+    "gatewayId": gatewayID,
+    "principalId": "owner",
+    "organizationId": "org",
+    "membershipId": "membership",
+    "credentialId": "credential",
+    "audienceId": "audience",
+    "buildVersion": "0.0.0",
+    "complete": true,
+    "expiresAt": NSNull(),
+    "methods": ["conversation.read"],
+    "grants": [["action": "record.read", "resource": ["organizationId": "org", "id": gatewayID]]],
+  ]
+  return try JSONSerialization.data(withJSONObject: payload)
+}
+
+@Test func heldProductExchangeReadyBindsGatewayID() async throws {
+  let desktop = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "nk-studio", address: "", receiver: "r1",
+    linkedAtMs: 1, relay: "relay.nessa.dev:443", nativeKey: "nk-studio")
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let store = LinkedDesktopFileStore(root: root)
+  try await store.save(desktop)
+  let linker = linking(Native(first: receipt(.claimed)), store: store)
+  let exchange = try await linker.openProduct(
+    desktop, instance: "phone",
+    through: StubProductOpener(
+      exchange: StubProductExchange(readyPayload: try productReadyJSON(gatewayID: "gw-studio-42"))))
+  _ = try await exchange.ready()
+  let reloaded = try await store.load()
+  #expect(reloaded?.gatewayID == "gw-studio-42")
+  #expect(reloaded?.nativeKey == "nk-studio")
+  _ = await exchange.close()
+}
+
+@Test func bindGatewayIDIgnoresForgottenOrReplacedDesktop() async throws {
+  let first = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "nk-1", address: "", receiver: "r1", linkedAtMs: 1)
+  let second = LinkedDesktop(
+    id: UUID(), name: "Laptop", gateway: "nk-2", address: "", receiver: "r2", linkedAtMs: 2)
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let store = LinkedDesktopFileStore(root: root)
+  try await store.bind(gatewayID: "gw-1", for: first.id)
+  #expect(try await store.load() == nil)
+  try await store.save(second)
+  try await store.bind(gatewayID: "gw-1", for: first.id)
+  #expect(try await store.load() == second)
+  try await store.bind(gatewayID: "gw-2", for: second.id)
+  #expect(try await store.load() == second.binding(gatewayID: "gw-2"))
 }

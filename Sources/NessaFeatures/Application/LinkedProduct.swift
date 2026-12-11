@@ -6,6 +6,11 @@ import Foundation
 protocol LinkedProductOpening: Sendable {
   func open(_ desktop: LinkedDesktop, instance: String) async throws
     -> any GatewayProductExchange
+  func storedDesktop(id: UUID) async -> LinkedDesktop?
+}
+
+extension LinkedProductOpening {
+  func storedDesktop(id: UUID) async -> LinkedDesktop? { nil }
 }
 
 /// A repository that can serve the product session over a paired Mac's native
@@ -27,5 +32,9 @@ struct LinkedDesktopProducts: LinkedProductOpening {
     -> any GatewayProductExchange
   {
     try await linking.openProduct(desktop, instance: instance, through: native)
+  }
+  func storedDesktop(id: UUID) async -> LinkedDesktop? {
+    guard let kept = try? await linking.linked(), kept.id == id else { return nil }
+    return kept
   }
 }

@@ -37,6 +37,17 @@ public actor LinkedDesktopFileStore: LinkedDesktopStoring {
         JSONEncoder().encode(Record(desktop: kept.learning(reach))), key: Self.key)
     }
   }
+  public func bind(gatewayID: String, for id: UUID) throws {
+    guard !gatewayID.isEmpty else { return }
+    try files.withLock(Self.key) {
+      guard let data = try files.read(Self.key),
+        let kept = try JSONDecoder().decode(Record.self, from: data).desktop,
+        kept.id == id, kept.gatewayID != gatewayID
+      else { return }
+      try files.write(
+        JSONEncoder().encode(Record(desktop: kept.binding(gatewayID: gatewayID))), key: Self.key)
+    }
+  }
   public func remove(_ id: UUID) throws {
     try files.withLock(Self.key) {
       guard let data = try files.read(Self.key),
