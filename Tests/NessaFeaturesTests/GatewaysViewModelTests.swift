@@ -28,6 +28,9 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   let reportedGatewayID: String?
   let taskAbilitiesOffered: NessaTaskAbilities
   let tasksSnapshot: [NessaTask]
+  private var seededConversations: [NessaConversation]?
+  private var seededChannels: [NessaChannel]?
+  private var seededPermissions: [String: [NessaPermission]]
   private var activeLease: GatewayConnectionLease?
   private var remainingConnectFailures: [Error]
   private var failAuthenticatedSession: Bool
@@ -42,6 +45,10 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   private(set) var waitingReviewsCount = 0
   private(set) var taskAbilitiesCount = 0
   private(set) var followTasksCount = 0
+  private(set) var archivedCalls: [(archived: Bool, conversationID: String)] = []
+  private(set) var deletedIDs: [String] = []
+  private(set) var answeredCalls: [(conversationID: String, optionID: String)] = []
+  private(set) var sentCalls: [(conversationID: String, text: String)] = []
 
   init(
     gatewayID: String? = "gw-default",
@@ -50,7 +57,10 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     failAuthenticatedSession: Bool = false,
     holdNextDial: Bool = false,
     taskAbilities: NessaTaskAbilities = [.follow],
-    tasksSnapshot: [NessaTask] = []
+    tasksSnapshot: [NessaTask] = [],
+    conversations: [NessaConversation]? = nil,
+    channels: [NessaChannel]? = nil,
+    permissions: [String: [NessaPermission]] = [:]
   ) {
     self.inner = inner
     self.reportedGatewayID = gatewayID
@@ -59,6 +69,9 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     self.holdNextDial = holdNextDial
     self.taskAbilitiesOffered = taskAbilities
     self.tasksSnapshot = tasksSnapshot
+    self.seededConversations = conversations
+    self.seededChannels = channels
+    self.seededPermissions = permissions
   }
 
   nonisolated var attachmentPolicy: AttachmentPolicy { inner.attachmentPolicy }
@@ -212,13 +225,40 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   // MARK: - MessagingRepository
 
   func agents() async throws -> [AgentProfile] { try await inner.agents() }
-  func channels() async throws -> [NessaChannel] { try await inner.channels() }
-  func list() async throws -> NessaConversationList { try await inner.list() }
+  func channels() async throws -> [NessaChannel] {
+    if let seededChannels { return seededChannels }
+    return try await inner.channels()
+  }
+  func list() async throws -> NessaConversationList {
+    if let seededConversations {
+      return NessaConversationList(conversations: seededConversations, complete: true)
+    }
+    return try await inner.list()
+  }
   func listArchived() async throws -> NessaConversationList { try await inner.listArchived() }
   func setArchived(_ archived: Bool, conversationID: String) async throws {
+    archivedCalls.append((archived, conversationID))
+    if seededConversations != nil {
+      seededConversations?.removeAll { $0.id == conversationID }
+      return
+    }
     try await inner.setArchived(archived, conversationID: conversationID)
   }
-  func read(_ id: String) async throws -> NessaConversationView { try await inner.read(id) }
+  func read(_ id: String) async throws -> NessaConversationView {
+    if let seededConversations,
+      seededConversations.contains(where: { $0.id == id })
+    {
+      return NessaConversationView(
+        conversationId: id,
+        messages: [],
+        permissions: seededPermissions[id] ?? [],
+        truncated: false,
+        interactionViewError: nil,
+        runtime: NessaRuntime(agent: "nessa", model: nil)
+      )
+    }
+    return try await inner.read(id)
+  }
   func create(agent: String?, model: String?) async throws -> String {
     try await inner.create(agent: agent, model: model)
   }
@@ -228,7 +268,11 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   func send(_ text: String, attachments: [DraftAttachment], conversationID: String) async throws
     -> String
   {
-    try await inner.send(text, attachments: attachments, conversationID: conversationID)
+    sentCalls.append((conversationID, text))
+    if seededConversations != nil {
+      return "exec-\(sentCalls.count)"
+    }
+    return try await inner.send(text, attachments: attachments, conversationID: conversationID)
   }
   func imageData(for attachment: NessaStoredAttachment) async throws -> Data? {
     try await inner.imageData(for: attachment)
@@ -236,9 +280,19 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   func answer(
     _ permission: NessaPermission, option: NessaPermission.Option, conversationID: String
   ) async throws {
+    answeredCalls.append((conversationID, option.id))
+    if seededPermissions[conversationID] != nil {
+      seededPermissions[conversationID]?.removeAll { $0.id == permission.id }
+      return
+    }
     try await inner.answer(permission, option: option, conversationID: conversationID)
   }
   func delete(_ conversationID: String) async throws {
+    deletedIDs.append(conversationID)
+    if seededConversations != nil {
+      seededConversations?.removeAll { $0.id == conversationID }
+      return
+    }
     try await inner.delete(conversationID)
   }
 
@@ -247,6 +301,18 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   {
     followCount += 1
     activeFollowCount += 1
+    if seededConversations != nil {
+      return AsyncThrowingStream { continuation in
+        let holdTask = Task {
+          try? await Task.sleep(for: .seconds(600))
+          continuation.finish()
+        }
+        continuation.onTermination = { _ in
+          holdTask.cancel()
+          Task { await self.decrementActiveFollow() }
+        }
+      }
+    }
     let innerStream = try await inner.follow(id, after: after)
     return AsyncThrowingStream { continuation in
       let forwardTask = Task {
@@ -272,6 +338,23 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
 
   func waitingReviews() async -> AsyncStream<WaitingReviews> {
     waitingReviewsCount += 1
+    if !seededPermissions.isEmpty {
+      let reviews: [WaitingReviews.Review] = seededPermissions.flatMap { conversationID, perms in
+        perms.map { perm in
+          WaitingReviews.Review(
+            conversationId: conversationID,
+            executionId: perm.executionId,
+            permissionId: perm.permissionId,
+            tool: perm.toolName,
+            title: perm.title
+          )
+        }
+      }
+      return AsyncStream { continuation in
+        continuation.yield(WaitingReviews(reviews: reviews))
+        continuation.finish()
+      }
+    }
     return await inner.waitingReviews()
   }
 }
@@ -1618,4 +1701,457 @@ func staleMarkInactiveDoesNotMarkLiveDemotedMacOffline() async {
   await registry.markInactive(keyA, ifMount: activeMount + 99)
   #expect(await registry.entry(for: keyA)?.status == .connected)
   #expect(await registry.machineState(for: keyA)?.phase == .connected)
+}
+
+// MARK: - Merged lists, qualified routes & per-gateway path pruning (slice 6)
+
+private func makeConversation(
+  id: String,
+  title: String,
+  updatedAtMs: Double,
+  running: Bool = false,
+  channelId: String? = nil,
+  preview: String? = nil
+) -> NessaConversation {
+  NessaConversation(
+    conversationId: id,
+    title: title,
+    preview: preview ?? "Preview for \(title)",
+    updatedAtMs: updatedAtMs,
+    running: running,
+    channelId: channelId
+  )
+}
+
+private func makePermission(id: String, title: String) -> NessaPermission {
+  NessaPermission(
+    review: "rev-\(id)",
+    executionId: "exec-\(id)",
+    permissionId: "perm-\(id)",
+    title: title,
+    toolName: "shell",
+    argumentsJson: "{\"cmd\":\"echo hi\"}",
+    options: [
+      NessaPermission.Option(id: "allow", label: "Allow", effect: "allow"),
+      NessaPermission.Option(id: "deny", label: "Deny", effect: "deny"),
+    ]
+  )
+}
+
+@Test @MainActor
+func mergedRecentsAndProjectsKeepCollidingC1DistinctAndSortedByUpdatedAt() async throws {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+
+  let studioChannel = NessaChannel(channelId: "ch-1", name: "Studio App", folder: "/studio/app")
+  let macBookChannel = NessaChannel(channelId: "ch-1", name: "Book API", folder: "/book/api")
+
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    conversations: [
+      makeConversation(id: "c1", title: "Studio C1", updatedAtMs: 2_000, channelId: "ch-1"),
+      makeConversation(id: "c2", title: "Studio C2", updatedAtMs: 3_000),
+    ],
+    channels: [studioChannel]
+  )
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [
+      makeConversation(id: "c1", title: "MacBook C1", updatedAtMs: 5_000, channelId: "ch-1")
+    ],
+    channels: [macBookChannel]
+  )
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macStudio.id: macStudio, macBook.id: macBook]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macBook)) ? repoMacBook : repoStudio
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+
+  let bothConnected = await waitUntil {
+    gateways.store(for: gwStudio)?.connected == true
+      && gateways.store(for: gwMacBook)?.connected == true
+  }
+  #expect(bothConnected)
+
+  // Both Macs' "c1" appear with distinct GatewayItemIDs, sorted newest first across Macs.
+  let recents = gateways.recents
+  #expect(recents.count == 3)
+  #expect(recents.map(\.id) == [
+    GatewayItemID(gateway: gwMacBook, raw: "c1"),
+    GatewayItemID(gateway: gwStudio, raw: "c2"),
+    GatewayItemID(gateway: gwStudio, raw: "c1"),
+  ])
+  #expect(recents[0].value.title == "MacBook C1")
+  #expect(recents[2].value.title == "Studio C1")
+
+  // Memoization returns identical result on repeated reads without recomputing.
+  #expect(gateways.recents == recents)
+
+  // Routes resolve to distinct per-gateway stores.
+  let studioStore = try #require(gateways.store(for: gwStudio))
+  let macBookStore = try #require(gateways.store(for: gwMacBook))
+  #expect(studioStore !== macBookStore)
+  #expect(studioStore.conversations.first(where: { $0.id == "c1" })?.title == "Studio C1")
+  #expect(macBookStore.conversations.first(where: { $0.id == "c1" })?.title == "MacBook C1")
+
+  // Projects are grouped under per-Mac headers in Computers alphabetical order (MacBook, Studio).
+  let groups = gateways.projects
+  #expect(groups.count == 2)
+  #expect(groups[0].headed == true)
+  #expect(groups[0].computer?.gatewayID == gwMacBook)
+  #expect(groups[0].channels.map(\.id) == [GatewayItemID(gateway: gwMacBook, raw: "ch-1")])
+  #expect(groups[1].headed == true)
+  #expect(groups[1].computer?.gatewayID == gwStudio)
+  #expect(groups[1].channels.map(\.id) == [GatewayItemID(gateway: gwStudio, raw: "ch-1")])
+}
+
+@Test @MainActor
+func perRowActionsAndOpenChatSendHitOnlyOwningStoreForCollidingC1() async throws {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+  let studioC1 = GatewayItemID(gateway: gwStudio, raw: "c1")
+  let macBookC1 = GatewayItemID(gateway: gwMacBook, raw: "c1")
+
+  let permStudio = makePermission(id: "studio", title: "Run build on Studio?")
+  let permMacBook = makePermission(id: "macbook", title: "Run test on MacBook?")
+
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    conversations: [makeConversation(id: "c1", title: "Studio C1", updatedAtMs: 2_000)],
+    permissions: ["c1": [permStudio]]
+  )
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [makeConversation(id: "c1", title: "MacBook C1", updatedAtMs: 5_000)],
+    permissions: ["c1": [permMacBook]]
+  )
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macStudio.id: macStudio, macBook.id: macBook]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macBook)) ? repoMacBook : repoStudio
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let bothReady = await waitUntil {
+    gateways.store(for: gwStudio)?.connected == true
+      && gateways.store(for: gwMacBook)?.connected == true
+  }
+  #expect(bothReady)
+
+  let studioStore = try #require(gateways.store(for: gwStudio))
+  let macBookStore = try #require(gateways.store(for: gwMacBook))
+
+  // Pin MacBook's c1 -> only MacBook pins c1.
+  gateways.togglePin(macBookC1)
+  #expect(macBookStore.isPinned("c1"))
+  #expect(!studioStore.isPinned("c1"))
+
+  // Mute Studio's c1 -> only Studio mutes c1.
+  gateways.toggleAlerts(studioC1)
+  #expect(studioStore.mutedChats.contains("c1"))
+  #expect(!macBookStore.mutedChats.contains("c1"))
+
+  // Mark MacBook's c1 unread -> only MacBook marks c1 unread.
+  gateways.markUnread(macBookC1)
+  #expect(macBookStore.unreadChats.contains("c1"))
+  #expect(!studioStore.unreadChats.contains("c1"))
+
+  // Sending from an open chat on MacBook goes to MacBook's store, not Studio (which is current).
+  let outgoing = OutgoingMessagesViewModel()
+  outgoing.send(
+    "Hello MacBook", attachments: [], reply: nil, to: macBookC1.raw,
+    gateway: macBookC1.gateway, store: macBookStore)
+  let sent = await waitUntil { outgoing.messages.isEmpty }
+  #expect(sent)
+  #expect(await repoMacBook.sentCalls.map(\.text) == ["Hello MacBook"])
+  #expect(await repoStudio.sentCalls.isEmpty)
+
+  // Answer permission on MacBook's c1 -> hits repoMacBook only.
+  await gateways.answer(permMacBook, option: permMacBook.options[0], in: macBookC1)
+  #expect(await repoMacBook.answeredCalls.count == 1)
+  #expect(await repoMacBook.answeredCalls.first?.conversationID == "c1")
+  #expect(await repoStudio.answeredCalls.isEmpty)
+
+  // Archive Studio's c1 -> hits repoStudio only.
+  await gateways.setArchived(true, conversationID: studioC1)
+  #expect(await repoStudio.archivedCalls.count == 1)
+  #expect(await repoStudio.archivedCalls.first?.conversationID == "c1")
+  #expect(await repoMacBook.archivedCalls.isEmpty)
+
+  // Delete MacBook's c1 -> hits repoMacBook only.
+  await gateways.deleteConversation(macBookC1)
+  #expect(await repoMacBook.deletedIDs == ["c1"])
+  #expect(await repoStudio.deletedIDs.isEmpty)
+}
+
+@Test @MainActor
+func labelsAndProjectGroupsOnlyAppearWithTwoOrMoreComputers() async {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    conversations: [makeConversation(id: "c1", title: "Studio chat", updatedAtMs: 2_000)],
+    channels: [NessaChannel(channelId: "ch-a", name: "App", folder: "/app")],
+    permissions: ["c1": [makePermission(id: "s1", title: "Approve Studio?")]]
+  )
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [makeConversation(id: "c1", title: "MacBook chat", updatedAtMs: 3_000)],
+    channels: [NessaChannel(channelId: "ch-b", name: "CLI", folder: "/cli")],
+    permissions: ["c1": [makePermission(id: "m1", title: "Approve MacBook?")]]
+  )
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macStudio.id: macStudio, macBook.id: macBook]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macBook)) ? repoMacBook : repoStudio
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  // 1 computer: no Mac labels, unheaded project group.
+  await gateways.sync(
+    desktops: [macStudio], currentDesktopID: macStudio.id, organization: nil, instance: "phone-1")
+  let studioReady = await waitUntil {
+    gateways.store(for: gwStudio)?.connected == true
+      && gateways.decisions.count == 1
+  }
+  #expect(studioReady)
+  #expect(gateways.computers.count == 1)
+  #expect(gateways.showsComputerLabels == false)
+  #expect(gateways.projects.count == 1)
+  #expect(gateways.projects[0].headed == false)
+  #expect(gateways.decisions.allSatisfy { $0.computerLabel == nil })
+
+  // 2 computers: Mac labels appear and projects split into headed per-Mac groups.
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let bothReady = await waitUntil {
+    gateways.computers.count == 2 && gateways.decisions.count == 2
+  }
+  #expect(bothReady)
+  #expect(gateways.showsComputerLabels == true)
+  #expect(gateways.projects.count == 2)
+  #expect(gateways.projects.allSatisfy { $0.headed })
+  #expect(gateways.projects.map { $0.computer?.label } == ["MacBook", "Studio"])
+  #expect(Set(gateways.decisions.compactMap(\.computerLabel)) == ["MacBook", "Studio"])
+}
+
+@Test @MainActor
+func mergedDecisionsAndAgentsGlanceSumAcrossLiveMacs() async {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    conversations: [
+      makeConversation(id: "c1", title: "Studio decision", updatedAtMs: 4_000),
+      makeConversation(id: "c2", title: "Studio worker", updatedAtMs: 3_000, running: true),
+      makeConversation(id: "c3", title: "Studio unread", updatedAtMs: 2_000),
+    ],
+    permissions: ["c1": [makePermission(id: "s1", title: "Studio review")]]
+  )
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [
+      makeConversation(id: "c1", title: "MacBook decision", updatedAtMs: 6_000),
+      makeConversation(id: "c4", title: "MacBook worker 1", updatedAtMs: 5_000, running: true),
+      makeConversation(id: "c5", title: "MacBook worker 2", updatedAtMs: 1_500, running: true),
+      makeConversation(id: "c6", title: "MacBook earlier", updatedAtMs: 1_000),
+    ],
+    permissions: ["c1": [makePermission(id: "m1", title: "MacBook review")]]
+  )
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macStudio.id: macStudio, macBook.id: macBook]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macBook)) ? repoMacBook : repoStudio
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let bothReady = await waitUntil {
+    gateways.agentsGlance.count(.needsYou) == 2 && gateways.agentsGlance.count(.working) == 3
+  }
+  #expect(bothReady)
+
+  gateways.markUnread(GatewayItemID(gateway: gwStudio, raw: "c3"))
+
+  let glance = gateways.agentsGlance
+  #expect(glance.count(.needsYou) == 2)
+  #expect(glance.ids(.needsYou) == [
+    GatewayItemID(gateway: gwMacBook, raw: "c1"),
+    GatewayItemID(gateway: gwStudio, raw: "c1"),
+  ])
+  #expect(glance.count(.working) == 3)
+  #expect(glance.count(.finished) == 1)
+  #expect(glance.ids(.finished) == [GatewayItemID(gateway: gwStudio, raw: "c3")])
+  #expect(glance.count(.earlier) == 1)
+  #expect(glance.ids(.earlier) == [GatewayItemID(gateway: gwMacBook, raw: "c6")])
+
+  let decisions = gateways.decisions
+  #expect(decisions.count == 2)
+  #expect(decisions.map(\.id) == [
+    GatewayItemID(gateway: gwMacBook, raw: "c1"),
+    GatewayItemID(gateway: gwStudio, raw: "c1"),
+  ])
+  #expect(decisions[0].computerLabel == "MacBook")
+  #expect(decisions[1].computerLabel == "Studio")
+}
+
+@Test @MainActor
+func pathPruningOnForgetAndScopeChangeRemovesOnlyAffectedMacRoutesAndMissingGatewayResolvesNil()
+  async
+{
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+
+  let repoStudio = MockGatewayRepository(gatewayID: gwStudio.rawValue)
+  let repoMacBook = MockGatewayRepository(gatewayID: gwMacBook.rawValue)
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macStudio.id: macStudio, macBook.id: macBook]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macBook)) ? repoMacBook : repoStudio
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let bothReady = await waitUntil {
+    gateways.store(for: gwStudio)?.connected == true
+      && gateways.store(for: gwMacBook)?.connected == true
+  }
+  #expect(bothReady)
+
+  let studioC1 = GatewayItemID(gateway: gwStudio, raw: "c1")
+  let macBookC1 = GatewayItemID(gateway: gwMacBook, raw: "c1")
+  let macBookProject = GatewayItem(
+    gateway: gwMacBook,
+    value: NessaChannel(channelId: "ch-1", name: "API", folder: "/api")
+  )
+  let initialPath: [NessaRoute] = [
+    .agents,
+    .chat(id: studioC1, focusComposer: false),
+    .channel(macBookProject),
+    .chat(id: macBookC1, focusComposer: false),
+    .decision(id: studioC1, project: nil),
+    .settings,
+  ]
+
+  // 1. Forget Studio: only Studio's routes are pruned; MacBook and cross-Mac routes stay.
+  let scopesBeforeForget = gateways.gatewayScopeRevisions
+  await gateways.sync(
+    desktops: [macBook], currentDesktopID: macBook.id, organization: nil, instance: "phone-1")
+  let scopesAfterForget = gateways.gatewayScopeRevisions
+  let affectedByForget = GatewaysViewModel.affectedGateways(
+    from: scopesBeforeForget, to: scopesAfterForget)
+  #expect(affectedByForget.contains(gwStudio))
+  #expect(!affectedByForget.contains(gwMacBook))
+
+  let prunedAfterForget = NessaRoute.pruning(initialPath, removing: affectedByForget)
+  #expect(prunedAfterForget == [
+    .agents,
+    .channel(macBookProject),
+    .chat(id: macBookC1, focusComposer: false),
+    .settings,
+  ])
+
+  // A route to the disappeared gateway resolves to nil (rendering DisconnectedGatewayView).
+  #expect(gateways.store(for: gwStudio) == nil)
+  #expect(gateways.store(for: gwMacBook) != nil)
+  #expect(DisconnectedGatewayView.title == "This Mac isn't connected")
+
+  // 2. Delivery scope change on one gateway prunes only that gateway's routes.
+  let affectedByScopeChange = GatewaysViewModel.affectedGateways(
+    from: [gwStudio: 1, gwMacBook: 1],
+    to: [gwStudio: 1, gwMacBook: 2]
+  )
+  #expect(affectedByScopeChange == [gwMacBook])
+  let prunedByScope = NessaRoute.pruning(initialPath, removing: affectedByScopeChange)
+  #expect(prunedByScope == [
+    .agents,
+    .chat(id: studioC1, focusComposer: false),
+    .decision(id: studioC1, project: nil),
+    .settings,
+  ])
 }

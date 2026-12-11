@@ -5,10 +5,12 @@ import SwiftUI
 /// options as buttons. In a chat it stands alone; in the Agents view it also names the chat
 /// it waits in, and that name opens the chat.
 struct PermissionCard: View {
-  /// The chat it waits in, its channel (nil in the default one), and how to open it.
+  /// The chat it waits in, its channel (nil in the default one), optional Mac label when 2+ Macs
+  /// are present, and how to open it.
   struct Source {
     let chatName: String
     let channelName: String?
+    var macName: String? = nil
     let onOpen: () -> Void
   }
   let permission: NessaPermission
@@ -28,6 +30,9 @@ struct PermissionCard: View {
               if let channelName = source.channelName {
                 Text(channelName).font(MessagesStyle.preview)
                   .foregroundStyle(MessagesStyle.secondary).lineLimit(1)
+              }
+              if let macName = source.macName {
+                MacSourceLabel(name: macName)
               }
             }
             Text(permission.title).font(MessagesStyle.preview)

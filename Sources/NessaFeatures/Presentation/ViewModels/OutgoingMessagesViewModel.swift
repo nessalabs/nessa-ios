@@ -10,6 +10,7 @@ import Foundation
 @MainActor final class OutgoingMessagesViewModel {
   struct Message: Identifiable, Equatable {
     let id = UUID()
+    let gatewayID: GatewayID?
     let conversationID: String
     let text: String
     let attachments: [DraftAttachment]
@@ -32,39 +33,52 @@ import Foundation
     var agent: String? = nil
   }
 
+  private struct ScopeKey: Hashable {
+    let gatewayID: GatewayID?
+    let conversationID: String
+  }
+
+  struct ReturnedKey: Hashable {
+    let gatewayID: GatewayID?
+    let channel: String
+  }
+
   private(set) var messages: [Message] = []
-  private var unmade: [String: Unmade] = [:]
+  private var unmade: [ScopeKey: Unmade] = [:]
   /// The turn each delivered message became, so its row in the chat keeps one identity as the
   /// transcript takes it over and doesn't rise in a second time.
   private(set) var delivered: [String: UUID] = [:]
   /// First messages of chats that couldn't be made and are no longer on screen, handed back to
-  /// the composer they came from (keyed by channel, "" for none) so they are never stranded.
-  private(set) var returned: [String: HomeFirstMessage] = [:]
+  /// the composer they came from (keyed by gateway + channel, "" for none) so they are never stranded.
+  private(set) var returned: [ReturnedKey: HomeFirstMessage] = [:]
   /// Chats open on screen now.
-  @ObservationIgnored private var onScreen: Set<String> = []
+  @ObservationIgnored private var onScreen: Set<ScopeKey> = []
 
   /// Starts a chat for `first` and returns its id, so the chat can open straight away; the
   /// chat is made and the message sent behind it.
   /// `conversationID` names the chat to make (a project's coordinator), else a new one.
   func start(
     _ first: HomeFirstMessage, channel: String?, conversationID: String? = nil,
-    agent: String? = nil, store: MessagesViewModel
+    agent: String? = nil, gateway: GatewayID? = nil, store: MessagesViewModel
   ) -> String {
     let conversationID = conversationID ?? UUID().uuidString.lowercased()
-    unmade[conversationID] = Unmade(channel: channel, agent: agent)
+    let key = ScopeKey(gatewayID: gateway, conversationID: conversationID)
+    unmade[key] = Unmade(channel: channel, agent: agent)
     enqueue(
       Message(
-        conversationID: conversationID, text: first.text, attachments: first.attachments,
-        reply: nil), store: store)
+        gatewayID: gateway, conversationID: conversationID, text: first.text,
+        attachments: first.attachments, reply: nil), store: store)
     return conversationID
   }
 
   func send(
     _ text: String, attachments: [DraftAttachment], reply: MessageReply?, to conversationID: String,
-    store: MessagesViewModel
+    gateway: GatewayID? = nil, store: MessagesViewModel
   ) {
     enqueue(
-      Message(conversationID: conversationID, text: text, attachments: attachments, reply: reply),
+      Message(
+        gatewayID: gateway, conversationID: conversationID, text: text,
+        attachments: attachments, reply: reply),
       store: store)
   }
 
@@ -84,36 +98,44 @@ import Foundation
   }
 
   /// The messages to draw in a chat: those whose turn it doesn't show yet.
-  func messages(in conversationID: String, shown turns: Set<String>) -> [Message] {
+  func messages(in conversationID: String, gateway: GatewayID? = nil, shown turns: Set<String>)
+    -> [Message]
+  {
     messages.filter {
-      $0.conversationID == conversationID && !turns.contains($0.identity.executionID)
+      $0.gatewayID == gateway && $0.conversationID == conversationID
+        && !turns.contains($0.identity.executionID)
     }
   }
 
   /// A chat's screen came into view or left it. Leaving a chat that couldn't be made hands its
   /// message back to the composer it came from.
-  func onScreen(_ conversationID: String, _ visible: Bool) {
+  func onScreen(_ conversationID: String, gateway: GatewayID? = nil, _ visible: Bool) {
+    let key = ScopeKey(gatewayID: gateway, conversationID: conversationID)
     if visible {
-      onScreen.insert(conversationID)
+      onScreen.insert(key)
     } else {
-      onScreen.remove(conversationID)
-      returnIfStranded(conversationID)
+      onScreen.remove(key)
+      returnIfStranded(key)
     }
   }
 
   /// Takes back a first message whose chat couldn't be made, for the composer of `channel`.
-  func takeReturned(channel: String?) -> HomeFirstMessage? {
-    returned.removeValue(forKey: channel ?? "")
+  func takeReturned(channel: String?, gateway: GatewayID? = nil) -> HomeFirstMessage? {
+    returned.removeValue(forKey: ReturnedKey(gatewayID: gateway, channel: channel ?? ""))
   }
 
   /// The gateway hasn't made this chat yet: nothing else can be sent to it, and it has
   /// nothing to watch.
-  func isUnmade(_ conversationID: String) -> Bool { unmade[conversationID] != nil }
+  func isUnmade(_ conversationID: String, gateway: GatewayID? = nil) -> Bool {
+    unmade[ScopeKey(gatewayID: gateway, conversationID: conversationID)] != nil
+  }
 
   /// A message is in flight to this chat; the composer waits for it, as the gateway takes one
   /// send at a time.
-  func isSending(in conversationID: String) -> Bool {
-    messages.contains { $0.conversationID == conversationID && $0.state == .sending }
+  func isSending(in conversationID: String, gateway: GatewayID? = nil) -> Bool {
+    messages.contains {
+      $0.gatewayID == gateway && $0.conversationID == conversationID && $0.state == .sending
+    }
   }
 
   private func enqueue(_ message: Message, store: MessagesViewModel) {
@@ -124,14 +146,15 @@ import Foundation
   private func deliver(_ id: UUID, store: MessagesViewModel) async {
     guard let message = messages.first(where: { $0.id == id }) else { return }
     let conversationID = message.conversationID
-    if let chat = unmade[conversationID] {
+    let key = ScopeKey(gatewayID: message.gatewayID, conversationID: conversationID)
+    if let chat = unmade[key] {
       let report = SendFailureReport()
       guard await make(conversationID, chat, store: store, report: report) else {
         fail(id, report.words ?? "This chat couldn’t be started.")
-        returnIfStranded(conversationID)
+        returnIfStranded(key)
         return
       }
-      unmade[conversationID] = nil
+      unmade[key] = nil
     }
     let report = SendFailureReport()
     let accepted =
@@ -180,14 +203,18 @@ import Foundation
 
   /// A chat that couldn't be made, with nobody looking at it, exists nowhere else: its message
   /// goes back to the composer it came from rather than being lost with it.
-  private func returnIfStranded(_ conversationID: String) {
-    guard let chat = unmade[conversationID], !onScreen.contains(conversationID),
-      let message = messages.first(where: { $0.conversationID == conversationID }),
+  private func returnIfStranded(_ key: ScopeKey) {
+    guard let chat = unmade[key], !onScreen.contains(key),
+      let message = messages.first(where: {
+        $0.gatewayID == key.gatewayID && $0.conversationID == key.conversationID
+      }),
       case .failed = message.state
     else { return }
-    messages.removeAll { $0.conversationID == conversationID }
-    unmade[conversationID] = nil
-    returned[chat.channel ?? ""] = HomeFirstMessage(
+    messages.removeAll {
+      $0.gatewayID == key.gatewayID && $0.conversationID == key.conversationID
+    }
+    unmade[key] = nil
+    returned[ReturnedKey(gatewayID: key.gatewayID, channel: chat.channel ?? "")] = HomeFirstMessage(
       text: message.text, attachments: message.attachments)
   }
 

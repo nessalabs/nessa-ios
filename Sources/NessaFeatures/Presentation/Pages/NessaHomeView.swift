@@ -11,6 +11,7 @@ struct HomeFirstMessage: Equatable {
 /// that message; the sidebar holds every chat there already is.
 struct NessaHomeView: View {
   var store: MessagesViewModel
+  var gatewayID: GatewayID? = nil
   var desktop: DesktopLinkViewModel
   var organization: OrganizationSignInViewModel
   var dictation: DictationViewModel
@@ -159,7 +160,8 @@ struct NessaHomeView: View {
 
   /// A message whose chat couldn't be made comes back here, unless something new is typed.
   private func takeReturned() {
-    guard draft.isEmpty, attachments.isEmpty, let first = outgoing.takeReturned(channel: nil)
+    guard draft.isEmpty, attachments.isEmpty,
+      let first = outgoing.takeReturned(channel: nil, gateway: gatewayID)
     else { return }
     draft = first.text
     attachments = first.attachments

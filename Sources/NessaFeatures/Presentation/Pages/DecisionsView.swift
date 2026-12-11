@@ -1,29 +1,29 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The Decisions inbox: every decision waiting on the person across projects.
+/// The Decisions inbox: every decision waiting on the person across projects and live Macs.
 /// Tapping one opens its design doc; deciding moves straight on to the next.
 struct DecisionsView: View {
-  var store: MessagesViewModel
-  let onOpen: (String) -> Void
+  var gateways: GatewaysViewModel
+  let onOpen: (GatewayItemID) -> Void
   /// Opens the decision pager on a decision, limited to the project filtered here, if any.
-  let onInspect: (_ id: String, _ project: String?) -> Void
-  @State private var selectedProject: String?
+  let onInspect: (_ id: GatewayItemID, _ project: GatewayItemID?) -> Void
+  @State private var selectedProject: GatewayItemID?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  /// One waiting chat, resolved once per render instead of once per field.
-  private struct Item: Identifiable {
-    let id: String
-    let permission: NessaPermission?
-    let source: DecisionSource
+  private struct ProjectFilter: Identifiable {
+    let id: GatewayItemID
+    let title: String
   }
 
   var body: some View {
-    let waiting = store.agentsGlance.ids(.needsYou).map {
-      Item(id: $0, permission: store.waitingPermission(in: $0), source: store.decisionSource(for: $0))
-    }
+    let waiting = gateways.decisions
     let projects = Self.uniqueProjects(waiting)
-    let shown = waiting.filter { selectedProject == nil || $0.source.projectName == selectedProject }
+    let shown = waiting.filter {
+      guard let selectedProject else { return true }
+      return $0.id.gateway == selectedProject.gateway
+        && $0.source.projectName == selectedProject.raw
+    }
 
     ScrollView {
       LazyVStack(alignment: .leading, spacing: NessaSpacing.sm) {
@@ -33,7 +33,11 @@ struct DecisionsView: View {
           header(total: waiting.count, projects: projects)
           ForEach(shown) { item in
             if let permission = item.permission {
-              DecisionQueueRow(permission: permission, source: item.source) {
+              DecisionQueueRow(
+                permission: permission,
+                source: item.source,
+                computerLabel: item.computerLabel
+              ) {
                 onInspect(item.id, selectedProject)
               }
             } else {
@@ -47,13 +51,12 @@ struct DecisionsView: View {
       .padding(.bottom, NessaSpacing.xl)
     }
     .refreshable {
-      guard store.connected else { return await store.reconnectLinked() }
-      do { try await store.refreshList() } catch { store.error = error.localizedDescription }
+      await gateways.refreshAll()
     }
     .messagesScrollEdges()
     .messagesAmbientGround()
     .messagesBar(edge: .bottom) {
-      ConnectionStatusBanner(store: store)
+      ConnectionStatusBanner(store: gateways.current)
         .padding(.bottom, MessagesStyle.bottomInset)
     }
     .foregroundStyle(MessagesStyle.foreground)
@@ -61,16 +64,34 @@ struct DecisionsView: View {
     .nessaInlineNavigationTitle()
     .toolbar { BarTitle("Decisions") }
     .onChange(of: waiting.map(\.id)) {
-      if let selectedProject, !projects.contains(selectedProject) { self.selectedProject = nil }
+      if let selectedProject, !projects.contains(where: { $0.id == selectedProject }) {
+        self.selectedProject = nil
+      }
     }
   }
 
-  private static func uniqueProjects(_ items: [Item]) -> [String] {
-    var seen: Set<String> = []
-    return items.map(\.source.projectName).filter { seen.insert($0).inserted }
+  private static func uniqueProjects(_ items: [GatewaysViewModel.MergedDecision]) -> [ProjectFilter] {
+    var seen: Set<GatewayItemID> = []
+    var nameCounts: [String: Int] = [:]
+    var rawEntries: [(id: GatewayItemID, name: String, computerLabel: String?)] = []
+    for item in items {
+      let id = GatewayItemID(gateway: item.id.gateway, raw: item.source.projectName)
+      guard seen.insert(id).inserted else { continue }
+      nameCounts[item.source.projectName, default: 0] += 1
+      rawEntries.append((id, item.source.projectName, item.computerLabel))
+    }
+    return rawEntries.map { entry in
+      let title: String
+      if nameCounts[entry.name, default: 0] > 1, let mac = entry.computerLabel {
+        title = "\(entry.name) · \(mac)"
+      } else {
+        title = entry.name
+      }
+      return ProjectFilter(id: entry.id, title: title)
+    }
   }
 
-  private func header(total: Int, projects: [String]) -> some View {
+  private func header(total: Int, projects: [ProjectFilter]) -> some View {
     VStack(alignment: .leading, spacing: NessaSpacing.sm) {
       Text(total == 1 ? "1 decision waiting on you" : "\(total) decisions waiting on you")
         .font(MessagesStyle.caption)
@@ -79,9 +100,9 @@ struct DecisionsView: View {
         ScrollView(.horizontal) {
           HStack(spacing: NessaSpacing.xs) {
             filterChip("All", selected: selectedProject == nil) { selectedProject = nil }
-            ForEach(projects, id: \.self) { project in
-              filterChip(project, selected: selectedProject == project) {
-                selectedProject = selectedProject == project ? nil : project
+            ForEach(projects) { project in
+              filterChip(project.title, selected: selectedProject == project.id) {
+                selectedProject = selectedProject == project.id ? nil : project.id
               }
             }
           }
@@ -130,7 +151,7 @@ struct DecisionsView: View {
   }
 
   /// A chat waiting on the person whose decision hasn't loaded yet: opens the chat.
-  private func waitingRow(_ item: Item) -> some View {
+  private func waitingRow(_ item: GatewaysViewModel.MergedDecision) -> some View {
     Button { onOpen(item.id) } label: {
       HStack(spacing: MessagesStyle.agentsRowGap) {
         WaitingMark()
@@ -144,6 +165,9 @@ struct DecisionsView: View {
             .lineLimit(1)
         }
         Spacer(minLength: 0)
+        if let macLabel = item.computerLabel {
+          MacSourceLabel(name: macLabel)
+        }
         Image(systemName: "chevron.right")
           .font(MessagesStyle.smallIcon)
           .foregroundStyle(MessagesStyle.separator)
@@ -161,13 +185,18 @@ struct DecisionsView: View {
 private struct DecisionQueueRow: View {
   let permission: NessaPermission
   let source: DecisionSource
+  let computerLabel: String?
   let onInspect: () -> Void
 
   var body: some View {
     Button(action: onInspect) {
       VStack(alignment: .leading, spacing: NessaSpacing.sm) {
         DecisionMetaLine(
-          parts: [source.projectName, source.updatedAtMs.map { RelativeAge.short(sinceMs: $0) } ?? ""],
+          parts: [
+            source.projectName,
+            computerLabel ?? "",
+            source.updatedAtMs.map { RelativeAge.short(sinceMs: $0) } ?? "",
+          ],
           toolName: permission.toolName, emphasizedCategory: false)
         Text(permission.title)
           .font(MessagesStyle.title)
@@ -196,22 +225,22 @@ private struct DecisionQueueRow: View {
 /// Steps through the queue one decision doc at a time. Answering slides the next
 /// waiting decision in from the trailing edge; answering the last one goes back.
 struct DecisionPager: View {
-  var store: MessagesViewModel
+  var gateways: GatewaysViewModel
   /// Limits the queue to one project, as filtered in the inbox.
-  let project: String?
-  let onOpenThread: (String) -> Void
-  @State private var current: String
+  let project: GatewayItemID?
+  let onOpenThread: (GatewayItemID) -> Void
+  @State private var current: GatewayItemID
   /// Decisions answered here. An answer reaches the gateway after the pager has moved on,
   /// so until the store drops them they are kept out of the queue and never shown again.
-  @State private var answered: Set<String> = []
+  @State private var answered: Set<GatewayItemID> = []
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(
-    store: MessagesViewModel, startID: String, project: String?,
-    onOpenThread: @escaping (String) -> Void
+    gateways: GatewaysViewModel, startID: GatewayItemID, project: GatewayItemID?,
+    onOpenThread: @escaping (GatewayItemID) -> Void
   ) {
-    self.store = store
+    self.gateways = gateways
     self.project = project
     self.onOpenThread = onOpenThread
     _current = State(initialValue: startID)
@@ -222,7 +251,7 @@ struct DecisionPager: View {
     removal: .move(edge: .leading).combined(with: .opacity))
 
   /// The decision after `current` in the list as it stands once `current` is gone.
-  static func next(after current: String, in list: [String]) -> String? {
+  static func next<ID: Equatable>(after current: ID, in list: [ID]) -> ID? {
     guard let index = list.firstIndex(of: current) else { return list.first }
     let remaining = list.filter { $0 != current }
     guard !remaining.isEmpty else { return nil }
@@ -230,9 +259,13 @@ struct DecisionPager: View {
   }
 
   var body: some View {
-    let queue = store.agentsGlance.ids(.needsYou).filter {
-      !answered.contains($0)
-        && (project == nil || (store.projectName(of: $0) ?? "General") == project)
+    let queue = gateways.agentsGlance.ids(.needsYou).filter { itemID in
+      guard !answered.contains(itemID) else { return false }
+      guard let project else { return true }
+      guard itemID.gateway == project.gateway,
+        let owner = gateways.store(for: itemID.gateway)
+      else { return false }
+      return (owner.projectName(of: itemID.raw) ?? "General") == project.raw
     }
     ZStack {
       page(current, queue: queue)
@@ -244,31 +277,35 @@ struct DecisionPager: View {
     .sensoryFeedback(.success, trigger: answered.count)
   }
 
-  @ViewBuilder private func page(_ id: String, queue: [String]) -> some View {
-    if let permission = store.waitingPermission(in: id) {
-      DecisionDetailView(
-        permission: permission,
-        source: store.decisionSource(for: id),
-        background: store.decisionBackground(for: id),
-        queuePosition: queue.firstIndex(of: id).map { ($0 + 1, queue.count) },
-        onOpenThread: { onOpenThread(id) },
-        onAnswer: { option in
-          let next = Self.next(after: id, in: queue)
-          answered.insert(id)
-          Task { await store.answer(permission, option: option, in: id) }
-          if let next {
-            withAnimation(reduceMotion ? nil : NessaMotion.enter) { current = next }
-          } else {
-            dismiss()
+  @ViewBuilder private func page(_ id: GatewayItemID, queue: [GatewayItemID]) -> some View {
+    if let owner = gateways.store(for: id.gateway) {
+      if let permission = owner.waitingPermission(in: id.raw) {
+        DecisionDetailView(
+          permission: permission,
+          source: owner.decisionSource(for: id.raw),
+          background: owner.decisionBackground(for: id.raw),
+          queuePosition: queue.firstIndex(of: id).map { ($0 + 1, queue.count) },
+          onOpenThread: { onOpenThread(id) },
+          onAnswer: { option in
+            let next = Self.next(after: id, in: queue)
+            answered.insert(id)
+            Task { await owner.answer(permission, option: option, in: id.raw) }
+            if let next {
+              withAnimation(reduceMotion ? nil : NessaMotion.enter) { current = next }
+            } else {
+              dismiss()
+            }
           }
-        }
-      )
+        )
+      } else {
+        ScrollView { DecisionsView.emptyState }
+          .padding(.horizontal, MessagesStyle.horizontal)
+          .navigationTitle("Decisions")
+          .nessaInlineNavigationTitle()
+          .toolbar { BarTitle("Decisions") }
+      }
     } else {
-      ScrollView { DecisionsView.emptyState }
-        .padding(.horizontal, MessagesStyle.horizontal)
-        .navigationTitle("Decisions")
-        .nessaInlineNavigationTitle()
-        .toolbar { BarTitle("Decisions") }
+      DisconnectedGatewayView()
     }
   }
 }

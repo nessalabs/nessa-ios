@@ -1,13 +1,27 @@
 import Foundation
 
 /// What a decision screen shows about the chat a decision came from.
-struct DecisionSource: Equatable {
-  let chatName: String
-  let agentName: String
+public struct DecisionSource: Equatable, Sendable {
+  public let chatName: String
+  public let agentName: String
   /// The project the chat belongs to; "General" for the default channel.
-  let projectName: String
-  let updatedAtMs: Double?
-  let preview: String?
+  public let projectName: String
+  public let updatedAtMs: Double?
+  public let preview: String?
+
+  public init(
+    chatName: String,
+    agentName: String,
+    projectName: String,
+    updatedAtMs: Double?,
+    preview: String?
+  ) {
+    self.chatName = chatName
+    self.agentName = agentName
+    self.projectName = projectName
+    self.updatedAtMs = updatedAtMs
+    self.preview = preview
+  }
 }
 
 extension MessagesViewModel {

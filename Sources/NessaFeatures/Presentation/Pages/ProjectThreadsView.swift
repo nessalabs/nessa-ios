@@ -6,6 +6,7 @@ import SwiftUI
 struct ProjectThreadsView: View {
   var store: MessagesViewModel
   let channel: NessaChannel
+  var gatewayID: GatewayID? = nil
   var dictation: DictationViewModel
   /// Hands back a first message whose chat couldn't be made.
   var outgoing: OutgoingMessagesViewModel
@@ -101,7 +102,8 @@ struct ProjectThreadsView: View {
     .messagesAmbientGround()
     .messagesBar(edge: .bottom) {
       ProjectComposerBar(
-        store: store, channel: channel, dictation: dictation, outgoing: outgoing,
+        store: store, channel: channel, gatewayID: gatewayID, dictation: dictation,
+        outgoing: outgoing,
         placeholder: "Start a new thread in \(channel.name)", onStart: onStart)
     }
     .navigationTitle("Threads")

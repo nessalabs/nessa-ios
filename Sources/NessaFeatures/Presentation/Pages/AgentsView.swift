@@ -5,8 +5,8 @@ import SwiftUI
 /// person first, then what is working, what finished, and the rest. A chip narrows the list
 /// to one group. A swipe on a chat archives or deletes it, each asked in an alert first.
 struct AgentsView: View {
-  var store: MessagesViewModel
-  let onOpen: (String) -> Void
+  var gateways: GatewaysViewModel
+  let onOpen: (GatewayItemID) -> Void
   @State private var shown: AgentsGroup?
   /// A Delete or Archive waiting on the system's alert.
   @State private var asking: ChatRemoval?
@@ -14,12 +14,14 @@ struct AgentsView: View {
   /// then leave the list on the layout spring (`leaving`), so the rows below close the gap
   /// through empty space rather than through fading text. The store's own change lands
   /// later, outside any animation, once there is nothing left to see go.
-  @State private var fading: Set<String> = []
-  @State private var leaving: Set<String> = []
+  @State private var fading: Set<GatewayItemID> = []
+  @State private var leaving: Set<GatewayItemID> = []
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let glance = store.agentsGlance
+    let glance = gateways.agentsGlance
+    let entries = gateways.activeEntries
+    let showMacLabel = gateways.showsComputerLabels
     // A row on its way out no longer counts, so a chip never reads one chat it can't show.
     let counts = Dictionary(
       uniqueKeysWithValues: AgentsGroup.allCases.map { group in
@@ -35,9 +37,15 @@ struct AgentsView: View {
     List {
       Group {
         chips(counts, showing: showing)
-        if store.pendingLoadError != nil { PendingDeliveryUnavailable(store: store) }
-        ForEach(store.pendingCreations, id: \.requestID) { command in
-          PendingCommandActions(command: command, store: store, onCreated: onOpen)
+        ForEach(entries, id: \.gatewayID) { entry in
+          if entry.store.pendingLoadError != nil {
+            PendingDeliveryUnavailable(store: entry.store)
+          }
+          ForEach(entry.store.pendingCreations, id: \.requestID) { command in
+            PendingCommandActions(command: command, store: entry.store) { createdID in
+              onOpen(GatewayItemID(gateway: entry.gatewayID, raw: createdID))
+            }
+          }
         }
         ForEach(AgentsGroup.allCases, id: \.self) { group in
           let ids = glance.ids(group).filter { !leaving.contains($0) }
@@ -48,22 +56,27 @@ struct AgentsView: View {
               .padding(.top, MessagesStyle.agentsSectionGap).padding(.bottom, NessaSpacing.xs)
               .accessibilityAddTraits(.isHeader)
             ForEach(ids, id: \.self) { id in
-              Group {
-                if group == .needsYou, let permission = store.waitingPermission(in: id) {
-                  approval(id, permission: permission)
-                } else {
-                  row(id, group: group)
+              if let owner = gateways.store(for: id.gateway) {
+                let macLabel = showMacLabel ? gateways.label(for: id.gateway) : nil
+                Group {
+                  if group == .needsYou, let permission = owner.waitingPermission(in: id.raw) {
+                    approval(id, permission: permission, owner: owner, macLabel: macLabel)
+                  } else {
+                    row(id, group: group, owner: owner, macLabel: macLabel)
+                  }
+                }
+                .opacity(fading.contains(id) ? 0 : 1)
+                // A row leaving collapses inside its own bounds, so its text never slides over
+                // the row moving up into its place.
+                .mask { Rectangle() }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                  removals(id, owner: owner)
                 }
               }
-              .opacity(fading.contains(id) ? 0 : 1)
-              // A row leaving collapses inside its own bounds, so its text never slides over
-              // the row moving up into its place.
-              .mask { Rectangle() }
-              .swipeActions(edge: .trailing, allowsFullSwipe: false) { removals(id) }
             }
           }
         }
-        if !store.listComplete {
+        if entries.contains(where: { !$0.store.listComplete }) {
           Text("Some conversations could not be listed.").font(MessagesStyle.caption)
             .foregroundStyle(MessagesStyle.secondary)
             .padding(.horizontal, MessagesStyle.horizontal).padding(.top, NessaSpacing.md)
@@ -79,16 +92,14 @@ struct AgentsView: View {
     .contentMargins(.bottom, NessaSpacing.xl, for: .scrollContent)
     .onChange(of: showing) { _, now in if now == nil { shown = nil } }
     .refreshable {
-      // A paired Mac that dropped is tried again; a live connection reads its list afresh.
-      guard store.connected else { return await store.reconnectLinked() }
-      do { try await store.refreshList() } catch { store.error = error.localizedDescription }
+      await gateways.refreshAll()
     }
-    .onChange(of: store.connected) { _, _ in asking = nil }
+    .onChange(of: gateways.current.connected) { _, _ in asking = nil }
     // An alert, centred with its own Cancel: a confirmation dialog on iOS 26 is a popover
     // anchored to the list, pointing at none of the rows that asked.
     .alert(asking?.title ?? "", isPresented: askingShown, presenting: asking) { ask in
       Button(ask.verb, role: ask.action == .delete ? .destructive : nil) { perform(ask) }
-        .disabled(ask.action == .delete && !canDelete)
+        .disabled(ask.action == .delete && !canDelete(for: ask.id.gateway))
       Button("Cancel", role: .cancel) {}
     } message: { ask in
       if ask.action == .delete { Text("This can't be undone.") }
@@ -96,7 +107,7 @@ struct AgentsView: View {
     .messagesScrollEdges()
     .messagesAmbientGround()
     .messagesBar(edge: .bottom) {
-      ConnectionStatusBanner(store: store)
+      ConnectionStatusBanner(store: gateways.current)
         .padding(.bottom, MessagesStyle.bottomInset)
     }
     // The title sits in the bar beside the back button, not as a large title under it, so
@@ -107,27 +118,34 @@ struct AgentsView: View {
   }
 
   /// Each asks first; nothing goes on one swipe.
-  @ViewBuilder private func removals(_ id: String) -> some View {
+  @ViewBuilder private func removals(_ id: GatewayItemID, owner: MessagesViewModel) -> some View {
     Button {
       ask(id, .delete)
     } label: {
       Label("Delete", systemImage: "trash")
     }
     .tint(MessagesStyle.danger)
-    .disabled(!canDelete)
+    .disabled(!canDelete(owner))
     // Archived chats come back from Settings, under Archived chats.
     Button("Archive", systemImage: "archivebox") { ask(id, .archive) }
       .tint(MessagesStyle.archiveAction)
-      .disabled(!store.connected)
+      .disabled(!owner.connected)
   }
 
-  private var canDelete: Bool { store.connected && store.conversationAuthorityReady }
+  private func canDelete(_ owner: MessagesViewModel) -> Bool {
+    owner.connected && owner.conversationAuthorityReady
+  }
+
+  private func canDelete(for gatewayID: GatewayID) -> Bool {
+    guard let owner = gateways.store(for: gatewayID) else { return false }
+    return canDelete(owner)
+  }
 
   private var askingShown: Binding<Bool> {
     Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })
   }
 
-  private func ask(_ id: String, _ action: ChatRemoval.Action) {
+  private func ask(_ id: GatewayItemID, _ action: ChatRemoval.Action) {
     // Asked on the next turn of the run loop, after the swipe that asked has begun closing:
     // presented in the same update, the alert could be dropped.
     Task { asking = ChatRemoval(id: id, action: action) }
@@ -146,12 +164,12 @@ struct AgentsView: View {
       switch ask.action {
       case .delete:
         // The store hides a chat the moment its deletion starts.
-        await store.deleteConversations([id])
+        await gateways.deleteConversation(id)
       case .archive:
         // The store moves the chat only once the list has closed up, outside any animation,
         // so its update can't jolt the list mid-close.
         try? await Task.sleep(for: .seconds(MessagesStyle.rowSettle))
-        await store.setArchived(true, conversationID: id)
+        await gateways.setArchived(true, conversationID: id)
       }
       // A chat the gateway kept comes back on the same spring.
       withAnimation(reduceMotion ? nil : NessaMotion.enter) {
@@ -161,12 +179,16 @@ struct AgentsView: View {
     }
   }
 
-  private func approval(_ id: String, permission: NessaPermission) -> some View {
-    let channelName = store.projectName(of: id)
+  private func approval(
+    _ id: GatewayItemID, permission: NessaPermission, owner: MessagesViewModel, macLabel: String?
+  ) -> some View {
+    let channelName = owner.projectName(of: id.raw)
     return PermissionCard(
       permission: permission,
-      source: .init(chatName: store.chatName(id), channelName: channelName, onOpen: { onOpen(id) })
-    ) { option in Task { await store.answer(permission, option: option, in: id) } }
+      source: .init(
+        chatName: owner.chatName(id.raw), channelName: channelName, macName: macLabel,
+        onOpen: { onOpen(id) })
+    ) { option in Task { await gateways.answer(permission, option: option, in: id) } }
     .padding(.horizontal, MessagesStyle.agentsCardGutter)
   }
 
@@ -208,21 +230,26 @@ struct AgentsView: View {
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  private func row(_ id: String, group: AgentsGroup) -> some View {
-    let conversation = store.conversations.first { $0.id == id }
+  private func row(
+    _ id: GatewayItemID, group: AgentsGroup, owner: MessagesViewModel, macLabel: String?
+  ) -> some View {
+    let conversation = owner.conversations.first { $0.id == id.raw }
     return Button { onOpen(id) } label: {
       HStack(spacing: MessagesStyle.agentsRowGap) {
         NessaIcon(.chats, size: MessagesStyle.rowIcon)
           .foregroundStyle(group == .earlier ? MessagesStyle.secondary : MessagesStyle.foreground)
         VStack(alignment: .leading, spacing: MessagesStyle.rowLineGap) {
-          Text(store.chatName(id)).font(MessagesStyle.sidebarRow)
+          Text(owner.chatName(id.raw)).font(MessagesStyle.sidebarRow)
             .fontWeight(group == .finished ? .semibold : .regular)
             .lineLimit(1)
-          Text(detail(conversation, group: group)).font(MessagesStyle.preview)
+          Text(detail(conversation, group: group, owner: owner)).font(MessagesStyle.preview)
             .foregroundStyle(MessagesStyle.secondary).lineLimit(1)
             .nessaShimmer(active: group == .working)
         }
         Spacer(minLength: 0)
+        if let macLabel {
+          MacSourceLabel(name: macLabel)
+        }
         if group == .needsYou || group == .working {
           Circle().fill(NessaColor.accent)
             .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
@@ -234,13 +261,17 @@ struct AgentsView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)
-    .accessibilityLabel("\(store.chatName(id)), \(group.title)")
+    .accessibilityLabel(
+      macLabel.map { "\(owner.chatName(id.raw)), \($0), \(group.title)" }
+        ?? "\(owner.chatName(id.raw)), \(group.title)")
   }
 
-  private func detail(_ conversation: NessaConversation?, group: AgentsGroup) -> String {
+  private func detail(
+    _ conversation: NessaConversation?, group: AgentsGroup, owner: MessagesViewModel
+  ) -> String {
     switch group {
     case .needsYou: return "Waiting for your answer"
-    case .working: return "\(store.agentName(for: conversation?.id ?? "")) is working…"
+    case .working: return "\(owner.agentName(for: conversation?.id ?? "")) is working…"
     case .finished, .earlier: return conversation?.preview ?? "New conversation"
     }
   }
@@ -249,7 +280,7 @@ struct AgentsView: View {
 /// A chat waiting on the alert, and what will happen to it.
 private struct ChatRemoval {
   enum Action { case delete, archive }
-  let id: String
+  let id: GatewayItemID
   let action: Action
   var verb: String { action == .delete ? "Delete" : "Archive" }
   var title: String { "\(verb) this chat?" }

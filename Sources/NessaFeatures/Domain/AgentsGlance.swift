@@ -38,3 +38,15 @@ public struct AgentsGlance: Equatable, Sendable {
   public func ids(_ group: AgentsGroup) -> [String] { groups[group] ?? [] }
   public func count(_ group: AgentsGroup) -> Int { ids(group).count }
 }
+
+/// Every chat across live gateways sorted into its `AgentsGroup`, newest first.
+public struct GatewayAgentsGlance: Equatable, Sendable {
+  private var groups: [AgentsGroup: [GatewayItemID]]
+
+  public init(groups: [AgentsGroup: [GatewayItemID]] = [:]) {
+    self.groups = groups
+  }
+
+  public func ids(_ group: AgentsGroup) -> [GatewayItemID] { groups[group] ?? [] }
+  public func count(_ group: AgentsGroup) -> Int { ids(group).count }
+}

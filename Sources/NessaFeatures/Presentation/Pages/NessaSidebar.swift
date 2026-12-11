@@ -5,17 +5,19 @@ import SwiftUI
 /// icons), and Recents for quick thread access, with Settings and New chat at
 /// its foot.
 struct NessaSidebar: View {
-  var store: MessagesViewModel
+  var gateways: GatewaysViewModel
   var desktop: LinkedDesktop?
   var organization: HostedOrganization?
   let onDecisions: () -> Void
   let onAgents: () -> Void
   /// Every project's tasks, and how many are in progress; nil where the Mac keeps no tasks.
   var tasks: (active: Int, action: () -> Void)? = nil
-  let onChannel: (NessaChannel) -> Void
-  let onOpenChat: (String) -> Void
+  let onChannel: (GatewayItem<NessaChannel>) -> Void
+  let onOpenChat: (GatewayItemID) -> Void
   let onNewChat: () -> Void
   let onSettings: () -> Void
+
+  private var store: MessagesViewModel { gateways.current }
 
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(store: store, desktop: desktop, organization: organization)
@@ -26,18 +28,20 @@ struct NessaSidebar: View {
     return !addr.hasPrefix("mock://")
   }
 
-  private var recentChats: [NessaConversation] {
-    Array(store.visibleConversations.prefix(7))
+  private var recentChats: [GatewayItem<NessaConversation>] {
+    Array(gateways.recents.prefix(7))
   }
 
   var body: some View {
+    let projectGroups = gateways.projects.filter { !$0.channels.isEmpty }
+    let showMacLabel = gateways.showsComputerLabels
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         row(
           "Decisions",
           icon: .decisions,
           trailing: decisionsHint,
-          highlight: store.agentsGlance.count(.needsYou) > 0,
+          highlight: gateways.agentsGlance.count(.needsYou) > 0,
           action: onDecisions)
         row("Agents", icon: .agents, trailing: agentsHint, action: onAgents)
         if let tasks {
@@ -46,17 +50,22 @@ struct NessaSidebar: View {
             action: tasks.action)
         }
 
-        if !store.channels.isEmpty {
+        if !projectGroups.isEmpty {
           section("Projects")
-          ForEach(store.channels) { channel in
-            projectRow(channel)
+          ForEach(Array(projectGroups.enumerated()), id: \.offset) { _, group in
+            if group.headed, let computer = group.computer {
+              MacGroupHeader(computer: computer)
+            }
+            ForEach(group.channels) { item in
+              projectRow(item)
+            }
           }
         }
 
         if !recentChats.isEmpty {
           section("Recents")
-          ForEach(recentChats) { conversation in
-            recentRow(conversation)
+          ForEach(recentChats) { item in
+            recentRow(item, macLabel: showMacLabel ? gateways.label(for: item.gateway) : nil)
           }
         }
       }
@@ -99,10 +108,12 @@ struct NessaSidebar: View {
     .background(MessagesStyle.background)
   }
 
-  private func projectRow(_ channel: NessaChannel) -> some View {
-    let unread = hasUnread(channel)
-    let waiting = hasWaiting(channel)
-    return Button { onChannel(channel) } label: {
+  private func projectRow(_ item: GatewayItem<NessaChannel>) -> some View {
+    let channel = item.value
+    let owner = gateways.store(for: item.gateway)
+    let unread = owner.map { hasUnread(channel, in: $0) } ?? false
+    let waiting = owner.map { hasWaiting(channel, in: $0) } ?? false
+    return Button { onChannel(item) } label: {
       HStack(spacing: NessaSpacing.sm) {
         NessaIcon(.folder)
           .frame(width: MessagesStyle.sidebarIcon)
@@ -123,11 +134,13 @@ struct NessaSidebar: View {
     .accessibilityLabel(Self.label(channel.name, waiting: waiting, unread: unread))
   }
 
-  private func recentRow(_ conversation: NessaConversation) -> some View {
-    let waiting = store.waitingPermission(in: conversation.id) != nil
-    let unread = store.unreadChats.contains(conversation.id)
-    let name = store.chatName(conversation.id)
-    return Button { onOpenChat(conversation.id) } label: {
+  private func recentRow(_ item: GatewayItem<NessaConversation>, macLabel: String?) -> some View {
+    let conversation = item.value
+    let owner = gateways.store(for: item.gateway)
+    let waiting = owner?.waitingPermission(in: conversation.id) != nil
+    let unread = owner?.unreadChats.contains(conversation.id) == true
+    let name = owner?.chatName(conversation.id) ?? conversation.title ?? "New conversation"
+    return Button { onOpenChat(item.id) } label: {
       HStack(spacing: NessaSpacing.xs) {
         Text(name)
           .font(MessagesStyle.sidebarRow)
@@ -135,6 +148,9 @@ struct NessaSidebar: View {
           .lineLimit(1)
           .truncationMode(.tail)
         Spacer(minLength: 0)
+        if let macLabel {
+          MacSourceLabel(name: macLabel)
+        }
         stateDot(waiting: waiting, unread: unread)
       }
       .padding(.horizontal, NessaSpacing.sm)
@@ -142,7 +158,8 @@ struct NessaSidebar: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)
-    .accessibilityLabel(Self.label(name, waiting: waiting, unread: unread))
+    .accessibilityLabel(
+      Self.label(name, macLabel: macLabel, waiting: waiting, unread: unread))
   }
 
   /// Amber when a chat waits on the person, the accent when it is only unread.
@@ -155,17 +172,22 @@ struct NessaSidebar: View {
     }
   }
 
-  private static func label(_ name: String, waiting: Bool, unread: Bool) -> String {
-    waiting ? "\(name), waiting on you" : unread ? "\(name), unread" : name
+  private static func label(
+    _ name: String, macLabel: String? = nil, waiting: Bool, unread: Bool
+  ) -> String {
+    var parts = [name]
+    if let macLabel { parts.append(macLabel) }
+    if waiting { parts.append("waiting on you") } else if unread { parts.append("unread") }
+    return parts.joined(separator: ", ")
   }
 
-  private func hasUnread(_ channel: NessaChannel) -> Bool {
-    store.conversations(inChannel: channel.id).contains { store.unreadChats.contains($0.id) }
+  private func hasUnread(_ channel: NessaChannel, in owner: MessagesViewModel) -> Bool {
+    owner.conversations(inChannel: channel.id).contains { owner.unreadChats.contains($0.id) }
   }
 
-  private func hasWaiting(_ channel: NessaChannel) -> Bool {
-    store.conversations(inChannel: channel.id).contains {
-      store.waitingPermission(in: $0.id) != nil
+  private func hasWaiting(_ channel: NessaChannel, in owner: MessagesViewModel) -> Bool {
+    owner.conversations(inChannel: channel.id).contains {
+      owner.waitingPermission(in: $0.id) != nil
     }
   }
 
@@ -214,15 +236,15 @@ struct NessaSidebar: View {
       .accessibilityAddTraits(.isHeader)
   }
 
-  /// How many decisions are waiting on the person right now.
+  /// How many decisions are waiting on the person right now across all live Macs.
   private var decisionsHint: String? {
-    let waiting = store.agentsGlance.count(.needsYou)
+    let waiting = gateways.agentsGlance.count(.needsYou)
     return waiting > 0 ? "\(waiting)" : nil
   }
 
-  /// What the Agents row says beside its name: how many work right now, if any.
+  /// What the Agents row says beside its name: how many work right now across all live Macs.
   private var agentsHint: String? {
-    let working = store.agentsGlance.count(.working)
+    let working = gateways.agentsGlance.count(.working)
     return working > 0 ? "\(working) working" : nil
   }
 

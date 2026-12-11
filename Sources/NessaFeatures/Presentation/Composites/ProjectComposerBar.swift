@@ -7,6 +7,7 @@ import SwiftUI
 struct ProjectComposerBar: View {
   var store: MessagesViewModel
   let channel: NessaChannel
+  let gatewayID: GatewayID?
   /// Kept from the first one handed in: the navigation destination that builds this bar
   /// makes a fresh model each time it re-renders, which must not cut off a dictation.
   @State private var dictation: DictationViewModel
@@ -19,12 +20,14 @@ struct ProjectComposerBar: View {
   @State private var attachments: [DraftAttachment] = []
 
   init(
-    store: MessagesViewModel, channel: NessaChannel, dictation: DictationViewModel,
+    store: MessagesViewModel, channel: NessaChannel, gatewayID: GatewayID? = nil,
+    dictation: DictationViewModel,
     outgoing: OutgoingMessagesViewModel, placeholder: String,
     onStart: @escaping (HomeFirstMessage) -> Void
   ) {
     self.store = store
     self.channel = channel
+    self.gatewayID = gatewayID
     _dictation = State(initialValue: dictation)
     self.outgoing = outgoing
     self.placeholder = placeholder
@@ -51,7 +54,8 @@ struct ProjectComposerBar: View {
 
   private func takeReturned() {
     guard draft.isEmpty, attachments.isEmpty,
-      let first = outgoing.takeReturned(channel: channel.isDefault ? nil : channel.channelId)
+      let first = outgoing.takeReturned(
+        channel: channel.isDefault ? nil : channel.channelId, gateway: gatewayID)
     else { return }
     draft = first.text
     attachments = first.attachments
