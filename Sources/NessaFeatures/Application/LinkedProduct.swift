@@ -34,7 +34,6 @@ struct LinkedDesktopProducts: LinkedProductOpening {
     try await linking.openProduct(desktop, instance: instance, through: native)
   }
   func storedDesktop(id: UUID) async -> LinkedDesktop? {
-    guard let kept = try? await linking.linked(), kept.id == id else { return nil }
-    return kept
+    (try? await linking.linked())?.first { $0.id == id }
   }
 }

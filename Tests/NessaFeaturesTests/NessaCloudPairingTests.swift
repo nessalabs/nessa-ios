@@ -76,14 +76,28 @@ private actor Factory: RetainedSessionFactory {
 }
 
 private actor Store: LinkedDesktopStoring {
-  var desktop: LinkedDesktop?
-  init(desktop: LinkedDesktop? = nil) { self.desktop = desktop }
-  func load() -> LinkedDesktop? { desktop }
-  func save(_ desktop: LinkedDesktop) { self.desktop = desktop }
-  func remove(_ id: UUID) { if desktop?.id == id { desktop = nil } }
+  var desktops: [LinkedDesktop]
+  init(desktops: [LinkedDesktop] = []) { self.desktops = desktops }
+  init(desktop: LinkedDesktop?) { self.desktops = desktop.map { [$0] } ?? [] }
+  func load() -> [LinkedDesktop] { desktops }
+  func save(_ desktop: LinkedDesktop) {
+    if let index = desktops.firstIndex(where: { $0.id == desktop.id }) {
+      desktops[index] = desktop
+    } else {
+      desktops.append(desktop)
+    }
+  }
+  func remove(_ id: UUID) { desktops.removeAll { $0.id == id } }
   func remember(_ reach: DesktopReach, for id: UUID) {}
   func bind(gatewayID: String, for id: UUID) {
-    if let kept = desktop, kept.id == id { desktop = kept.binding(gatewayID: gatewayID) }
+    if let index = desktops.firstIndex(where: { $0.id == id }) {
+      desktops[index] = desktops[index].binding(gatewayID: gatewayID)
+    }
+  }
+  func update(address: String?, relay: String?, for id: UUID) {
+    if let index = desktops.firstIndex(where: { $0.id == id }) {
+      desktops[index] = desktops[index].updating(address: address, relay: relay)
+    }
   }
 }
 
@@ -180,7 +194,7 @@ private func linking(
   #expect(desktop.fingerprint == "F98D 04C0 7851 5FD8")
   // Introduction records the Mac's native key separately from the legacy gateway field.
   #expect(desktop.nativeKey == studio.id)
-  #expect(await store.desktop == desktop)
+  #expect(await store.desktops == [desktop])
   #expect(
     await heard.phases == [.confirming(studio.gateway, fingerprint: "F98D 04C0 7851 5FD8")])
 }
@@ -194,7 +208,7 @@ private func linking(
     await #expect(throws: DesktopLinkFailure.introductionRefused(why)) {
       try await linking.introduce(to: studio, deviceName: "x", through: cloud)
     }
-    #expect(await store.desktop == nil)
+    #expect(await store.desktops.isEmpty)
   }
 }
 
@@ -285,7 +299,7 @@ private func linking(
     Issue.record("not linked: \(link.phase)")
     return
   }
-  #expect(desktop.name == "Studio" && link.linked == desktop)
+  #expect(desktop.name == "Studio" && link.current == desktop)
   #expect(await cloud.journal == ["sign in Ada's iPhone", "macs", "introduce Studio as Ada's iPhone"])
 }
 
@@ -317,7 +331,7 @@ private func linking(
   model.connect(studio)
   #expect(link.phase == .introducing(studio.gateway))
   await eventually { if case .linked = link.phase { true } else { false } }
-  #expect(link.linked?.name == "Studio")
+  #expect(link.current?.name == "Studio")
 }
 
 @MainActor @Test func aRefusedIntroductionIsToldAndTriedAgain() async {
@@ -365,8 +379,8 @@ private func linking(
   #expect(model.account == person)
   await model.signOut()
   #expect(model.account == nil && model.phase == .signedOut)
-  let kept = await store.desktop
-  #expect(link.linked == desktop && kept == desktop)
+  let kept = await store.desktops
+  #expect(link.current == desktop && kept == [desktop])
 }
 
 @MainActor @Test func macsReadByNameAndWhenLastSeen() {
@@ -506,4 +520,160 @@ private func linking(
   let stale = CloudMac(id: "b", name: "B", platform: "macos", relay: nil, updatedAtMs: 90_000_000)
   #expect(DeviceStatus.listed(fresh, now: now) == "Available")
   #expect(DeviceStatus.listed(stale, now: now) == "Asleep")
+}
+
+// MARK: Multiple approved Macs
+
+/// A session that holds in `.claimed` until `approve()` is called, so two
+/// concurrent introductions can be driven independently.
+private actor GatedSession: RetainedSession {
+  private var approved = false
+  private var waiter: CheckedContinuation<Void, Never>?
+  func approve() {
+    approved = true
+    waiter?.resume()
+    waiter = nil
+  }
+  func localEnrollment() -> RetainedLocalEnrollment? { nil }
+  func enroll(code: String) throws -> RetainedEnrollmentReceipt {
+    throw RetainedSessionError.invalidArgument
+  }
+  func retry(code: String) throws -> RetainedRetry { throw RetainedSessionError.invalidArgument }
+  func status() async throws -> RetainedStatus {
+    if !approved {
+      await withCheckedContinuation { waiter = $0 }
+    }
+    return statusOf(receipt(.active, receiver: "r-gated"))
+  }
+  func refresh() throws -> RetainedRefresh { throw RetainedSessionError.invalidArgument }
+  func cataloguePage(after: RetainedEntryKey?, maximum: UInt32) -> RetainedCataloguePage? { nil }
+  func transcript(conversation: String, revision: UUID) throws -> RetainedTranscript {
+    throw RetainedSessionError.invalidArgument
+  }
+  func purgeReceipt(receiver: String) -> RetainedPurge? { nil }
+  func close() {}
+}
+
+private actor PerMacSessionFactory: RetainedSessionFactory {
+  private var queue: [GatedSession]
+  init(_ sessions: [GatedSession]) { self.queue = sessions }
+  func open(_ location: RetainedSessionLocation) -> any RetainedSession {
+    queue.removeFirst()
+  }
+}
+
+@MainActor @Test func twoMacsApproveConcurrentlyWithPerTargetPhases() async {
+  let studioSession = GatedSession()
+  let laptopSession = GatedSession()
+  let store = Store()
+  let linker = DesktopLinking(
+    finder: NoFinder(), store: store, locations: Locations(),
+    sessions: PerMacSessionFactory([studioSession, laptopSession]),
+    pause: { _ in }, now: { 1_000 }, elapsed: { 1_000 })
+  let link = DesktopLinkViewModel(linking: linker)
+  let cloud = Cloud(kept: person)
+
+  link.introduce(studio, deviceName: "Phone", through: cloud)
+  link.introduce(laptop, deviceName: "Phone", through: cloud)
+
+  await eventually {
+    if case .confirming = link.phase(for: studio.id),
+      case .confirming = link.phase(for: laptop.id)
+    {
+      return true
+    }
+    return false
+  }
+  #expect(link.busy(for: studio.id) && link.busy(for: laptop.id))
+
+  // Approving Studio finishes it while Laptop is still waiting for approval.
+  await studioSession.approve()
+  await eventually {
+    if case .linked = link.phase(for: studio.id) { return true }
+    return false
+  }
+  #expect(!link.busy(for: studio.id) && link.busy(for: laptop.id))
+  #expect(link.linkedDesktops.map(\.name) == ["Studio"])
+
+  // Approving Laptop keeps both Macs in `linkedDesktops`.
+  await laptopSession.approve()
+  await eventually {
+    if case .linked = link.phase(for: laptop.id) { return true }
+    return false
+  }
+  #expect(link.linkedDesktops.map(\.name) == ["Studio", "Laptop"])
+  #expect(link.current?.name == "Laptop")
+}
+
+@MainActor @Test func switchingCurrentMacPersistsWithoutReApprovalAndUnlinkKeepsTheOther() async {
+  let first = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "ab01", address: "", receiver: "r1",
+    linkedAtMs: 1, relay: "relay.nessa.dev:443", nativeKey: "ab01")
+  let second = LinkedDesktop(
+    id: UUID(), name: "Laptop", gateway: "cd02", address: "", receiver: "r2",
+    linkedAtMs: 2, relay: "relay.nessa.dev:443", nativeKey: "cd02")
+  let store = Store(desktops: [first, second])
+  let prefs = InMemoryChatPreferences()
+  let linker = linking(approving(), store: store).0
+  let link = DesktopLinkViewModel(linking: linker, preferences: prefs)
+
+  await link.load()
+  #expect(link.linkedDesktops == [first, second])
+  #expect(link.current == first)
+
+  // Switch to the second Mac without approving again.
+  link.select(second.id)
+  #expect(link.current == second)
+
+  // A fresh view model restores the persisted current selection.
+  let reloaded = DesktopLinkViewModel(linking: linker, preferences: prefs)
+  await reloaded.load()
+  #expect(reloaded.current == second)
+
+  // Forgetting the current Mac removes only it and falls back to the remaining Mac.
+  await reloaded.unlink(id: second.id)
+  #expect(reloaded.linkedDesktops == [first])
+  #expect(reloaded.current == first)
+  #expect(await store.desktops == [first])
+}
+
+@MainActor @Test func aCancelledPairingRetriedAtOnceStaysCancellableAndNeverBecomesCurrent() async {
+  let home = LinkedDesktop(
+    id: UUID(), name: "Home", gateway: "ee05", address: "", receiver: "r-home",
+    linkedAtMs: 1, relay: "relay.nessa.dev:443", nativeKey: "ee05")
+  let first = GatedSession()
+  let second = GatedSession()
+  let store = Store(desktops: [home])
+  let linker = DesktopLinking(
+    finder: NoFinder(), store: store, locations: Locations(),
+    sessions: PerMacSessionFactory([first, second]),
+    pause: { _ in }, now: { 1_000 }, elapsed: { 1_000 })
+  let link = DesktopLinkViewModel(linking: linker)
+  await link.load()
+  let cloud = Cloud(kept: person)
+
+  link.introduce(studio, deviceName: "Phone", through: cloud)
+  await eventually {
+    if case .confirming = link.phase(for: studio.id) { return true }
+    return false
+  }
+  link.reset(for: studio.id)
+  link.introduce(studio, deviceName: "Phone", through: cloud)
+  await eventually {
+    if case .confirming = link.phase(for: studio.id) { return true }
+    return false
+  }
+
+  // The first, cancelled attempt unwinds while the retry is waiting.
+  await first.approve()
+  for _ in 0..<50 { await Task.yield() }
+  #expect(link.busy(for: studio.id))
+
+  // Closing the sheet must still cancel the retry.
+  link.reset(for: studio.id)
+  await second.approve()
+  for _ in 0..<50 { await Task.yield() }
+
+  #expect(link.current?.id == home.id)
+  #expect(link.phase(for: studio.id) == .idle)
 }

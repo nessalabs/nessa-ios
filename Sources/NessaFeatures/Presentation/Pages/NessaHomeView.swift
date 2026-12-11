@@ -75,7 +75,7 @@ struct NessaHomeView: View {
     .messagesBar(edge: .bottom) {
       VStack(spacing: NessaSpacing.xs) {
         ConnectionStatusBanner(
-          store: store, desktop: desktop.linked, organization: organization.organization)
+          store: store, desktop: desktop.current, organization: organization.organization)
         if !needsPairing {
           MessageComposer(
             draft: $draft, reply: $reply, attachments: $attachments,
@@ -150,7 +150,7 @@ struct NessaHomeView: View {
 
   /// Not connected, not on the way back, and no Mac or organization to connect to.
   private var needsPairing: Bool {
-    !store.connected && !store.reconnecting && desktop.linked == nil
+    !store.connected && !store.reconnecting && desktop.current == nil
       && organization.organization == nil
   }
 

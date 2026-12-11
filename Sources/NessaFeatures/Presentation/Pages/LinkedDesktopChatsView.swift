@@ -5,14 +5,18 @@ import SwiftUI
 /// read again from the Mac each time it opens; what was read stays in this
 /// pairing's private native cache, which the Mac's revoke withdraws.
 struct LinkedDesktopChatsView: View {
+  let desktopID: UUID
   var store: DesktopLinkViewModel
   let onOpen: (String) -> Void
 
   var body: some View {
-    let title = store.linked?.name ?? "Your Mac"
+    let title = store.linkedDesktops.first { $0.id == desktopID }?.name ?? "Your Mac"
+    let ours = store.loadedChatsDesktop == desktopID
+    let chats = ours ? store.chats : []
+    let chatsError = ours ? store.chatsError : nil
     List {
       Group {
-        if let error = store.chatsError {
+        if let error = chatsError {
           Text(error)
             .font(MessagesStyle.caption)
             .foregroundStyle(MessagesStyle.danger)
@@ -21,7 +25,7 @@ struct LinkedDesktopChatsView: View {
             .nessaCard()
             .padding(.vertical, NessaSpacing.xs)
         }
-        if store.chatsLoading && store.chats.isEmpty {
+        if store.chatsLoading(for: desktopID) && chats.isEmpty {
           HStack(spacing: NessaSpacing.sm) {
             ProgressView()
             Text("Loading shared chats…")
@@ -30,7 +34,7 @@ struct LinkedDesktopChatsView: View {
           }
           .frame(maxWidth: .infinity)
           .padding(.vertical, NessaSpacing.xl)
-        } else if store.chats.isEmpty, store.chatsError == nil {
+        } else if chats.isEmpty, chatsError == nil {
           VStack(spacing: NessaSpacing.xs) {
             Text("No shared chats yet")
               .font(MessagesStyle.title)
@@ -43,7 +47,7 @@ struct LinkedDesktopChatsView: View {
           .frame(maxWidth: .infinity)
           .padding(.vertical, NessaSpacing.xl)
         }
-        ForEach(store.chats) { conversation in
+        ForEach(chats) { conversation in
           Button { onOpen(conversation.id) } label: {
             ConversationRow(conversation: conversation, agentName: "Nessa")
               .contentShape(Rectangle())
@@ -66,14 +70,15 @@ struct LinkedDesktopChatsView: View {
     .navigationTitle(title)
     .nessaInlineNavigationTitle()
     .toolbar { BarTitle(title) }
-    .refreshable { await store.refreshChats() }
-    .task { await store.refreshChats() }
+    .refreshable { await store.refreshChats(for: desktopID) }
+    .task(id: desktopID) { await store.refreshChats(for: desktopID) }
     .foregroundStyle(MessagesStyle.foreground)
   }
 }
 
 /// One shared chat, read-only: the person's messages and Nessa's replies.
 struct LinkedDesktopThreadView: View {
+  let desktopID: UUID
   var store: DesktopLinkViewModel
   let conversationID: String
   @State private var view: NessaConversationView?
@@ -127,7 +132,7 @@ struct LinkedDesktopThreadView: View {
       loading = true
       failed = false
       do {
-        view = try await store.transcript(conversationID)
+        view = try await store.transcript(conversationID, for: desktopID)
       } catch {
         failed = true
       }

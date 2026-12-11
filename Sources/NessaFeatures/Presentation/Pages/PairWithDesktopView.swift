@@ -56,7 +56,9 @@ struct PairWithDesktopView: View {
       }
     }
     .onDisappear {
-      if store.busy { store.reset() }
+      if let target = store.activeTargetID, store.busy(for: target) {
+        store.reset(for: target)
+      }
       cloud.reset()
     }
     .sensoryFeedback(.success, trigger: phaseKey) { _, key in key == "linked" }
@@ -96,7 +98,7 @@ struct PairWithDesktopView: View {
     NessaConnectionStageCard(
       icon: icon, title: title, detail: detail, tone: .active, step: (current: 1, total: 3)
     ) {
-      PairingSecondaryButton("Cancel") { store.reset() }
+      PairingSecondaryButton("Cancel") { cancelActivePairing() }
     }
   }
 
@@ -122,7 +124,15 @@ struct PairWithDesktopView: View {
         }
         .accessibilityElement(children: .combine)
       }
-      PairingSecondaryButton("Cancel") { store.reset() }
+      PairingSecondaryButton("Cancel") { cancelActivePairing() }
+    }
+  }
+
+  private func cancelActivePairing() {
+    if let target = store.activeTargetID {
+      store.reset(for: target)
+    } else {
+      store.reset()
     }
   }
 

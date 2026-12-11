@@ -34,20 +34,30 @@ private struct PreferenceScopeHostedOpener: HostedProductOpening {
 }
 
 private actor PreferenceScopeDesktopStore: LinkedDesktopStoring {
-  private var current: LinkedDesktop?
-  init(_ desktop: LinkedDesktop? = nil) { self.current = desktop }
-  func load() async throws -> LinkedDesktop? { current }
-  func save(_ desktop: LinkedDesktop) async throws { current = desktop }
+  private var desktops: [LinkedDesktop]
+  init(_ desktop: LinkedDesktop? = nil) { self.desktops = desktop.map { [$0] } ?? [] }
+  func load() async throws -> [LinkedDesktop] { desktops }
+  func save(_ desktop: LinkedDesktop) async throws {
+    if let i = desktops.firstIndex(where: { $0.id == desktop.id }) {
+      desktops[i] = desktop
+    } else {
+      desktops.append(desktop)
+    }
+  }
   func remove(_ id: UUID) async throws {
-    if current?.id == id { current = nil }
+    desktops.removeAll { $0.id == id }
   }
   func remember(_ reach: DesktopReach, for id: UUID) async throws {
-    guard let desktop = current, desktop.id == id else { return }
-    current = desktop.learning(reach)
+    guard let i = desktops.firstIndex(where: { $0.id == id }) else { return }
+    desktops[i] = desktops[i].learning(reach)
   }
   func bind(gatewayID: String, for id: UUID) async throws {
-    guard let desktop = current, desktop.id == id else { return }
-    current = desktop.binding(gatewayID: gatewayID)
+    guard let i = desktops.firstIndex(where: { $0.id == id }) else { return }
+    desktops[i] = desktops[i].binding(gatewayID: gatewayID)
+  }
+  func update(address: String?, relay: String?, for id: UUID) async throws {
+    guard let i = desktops.firstIndex(where: { $0.id == id }) else { return }
+    desktops[i] = desktops[i].updating(address: address, relay: relay)
   }
 }
 
@@ -495,7 +505,7 @@ func learnIdentityEndToEndWithViewModelPersistsAndReusesGatewayScope() async thr
   await store.connectLinked(mac, instance: "phone", products: products)
   #expect(store.connected)
   #expect(store.currentPreferenceScope == .gateway("gw-e2e"))
-  #expect(try await desktopStore.load()?.gatewayID == "gw-e2e")
+  #expect(try await desktopStore.load().first?.gatewayID == "gw-e2e")
 
   store.togglePin("chat-a")
 

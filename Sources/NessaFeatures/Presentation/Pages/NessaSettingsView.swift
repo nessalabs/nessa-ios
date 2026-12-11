@@ -16,7 +16,7 @@ struct NessaSettingsView: View {
 
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(
-      store: store, desktop: desktop.linked, organization: organization.organization)
+      store: store, desktop: desktop.current, organization: organization.organization)
   }
 
   var body: some View {
@@ -66,9 +66,9 @@ struct NessaSettingsView: View {
     return nil
   }
 
-  /// What the phone is connected to: the paired Mac or the organization.
+  /// What the phone is connected to: the current Mac or the organization.
   private var devicesValue: String? {
-    if let linked = desktop.linked { return linked.name }
+    if let current = desktop.current { return current.name }
     if let signedIn = organization.organization { return signedIn.name }
     return nil
   }

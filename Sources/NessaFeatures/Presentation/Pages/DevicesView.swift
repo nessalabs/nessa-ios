@@ -1,15 +1,15 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Where this phone connects: the paired Mac, the other Macs the Nessa account lists, and the
-/// organization when signed in to one. Another Mac is connected through the account, and
-/// replaces the paired one once its owner approves this phone there.
+/// Where this phone connects: the approved Macs, the other Macs the Nessa account lists,
+/// and the organization when signed in to one. Another Mac can be approved alongside existing
+/// ones, and any approved Mac can be chosen as the current Mac without approving again.
 struct DevicesView: View {
   var store: MessagesViewModel
   var desktop: DesktopLinkViewModel
   var organization: OrganizationSignInViewModel
   var cloud: NessaCloudViewModel
-  let onPairedMac: () -> Void
+  let onMacDetail: (UUID) -> Void
   let onOrganization: () -> Void
   /// Connect to another of the account's Macs; the pairing sheet shows the approval.
   let onConnect: (CloudMac) -> Void
@@ -17,13 +17,18 @@ struct DevicesView: View {
 
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(
-      store: store, desktop: desktop.linked, organization: organization.organization)
+      store: store, desktop: desktop.current, organization: organization.organization)
   }
 
-  /// The account's Macs other than the paired one.
+  /// Whether `mac` already has an approval kept on this phone.
+  private func isApproved(_ mac: CloudMac) -> Bool {
+    desktop.linkedDesktops.contains { ($0.nativeKey ?? $0.gateway) == mac.id }
+  }
+
+  /// The account's Macs that are not approved on this phone yet.
   private var otherMacs: [CloudMac] {
     guard cloud.signedIn else { return [] }
-    return cloud.listedMacs.filter { $0.id != desktop.linked?.gateway }
+    return cloud.listedMacs.filter { !isApproved($0) }
   }
 
   var body: some View {
@@ -40,19 +45,15 @@ struct DevicesView: View {
     }
     .task(id: cloud.account?.userId) { await cloud.refreshMacs() }
     .confirmationDialog(
-      confirming.map { "Connect to \($0.name)?" } ?? "",
+      confirming.map { "Approve \($0.name)?" } ?? "",
       isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
       titleVisibility: .visible,
       presenting: confirming
     ) { mac in
-      Button("Connect") { onConnect(mac) }
+      Button("Continue") { onConnect(mac) }
       Button("Cancel", role: .cancel) {}
     } message: { mac in
-      if let linked = desktop.linked {
-        Text("\(mac.name) replaces \(linked.name) on this phone once you approve it on \(mac.name).")
-      } else {
-        Text("Approve this phone on \(mac.name) to finish.")
-      }
+      Text("Approve this phone on \(mac.name) to finish.")
     }
   }
 
@@ -66,7 +67,7 @@ struct DevicesView: View {
     case none
     var id: String {
       switch self {
-      case .paired: return "paired"
+      case .paired(let linked): return "paired-" + linked.id.uuidString
       case .gateway: return "gateway"
       case .listed(let mac): return "mac-" + mac.id
       case .signIn: return "sign-in"
@@ -77,8 +78,8 @@ struct DevicesView: View {
 
   private var macRows: [MacRow] {
     var rows: [MacRow] = []
-    if let linked = desktop.linked {
-      rows.append(.paired(linked))
+    if !desktop.linkedDesktops.isEmpty {
+      rows += desktop.linkedDesktops.map(MacRow.paired)
     } else if organization.organization == nil, store.connected || store.reconnectTarget != nil {
       rows.append(.gateway)
     }
@@ -98,9 +99,12 @@ struct DevicesView: View {
   @ViewBuilder private func macRow(_ row: MacRow) -> some View {
     switch row {
     case .paired(let linked):
+      let isCurrent = linked.id == desktop.current?.id
       NessaSettingsRow(
-        linked.name, symbol: "macbook", value: DeviceStatus.label(summary),
-        presence: summary.state, action: onPairedMac)
+        linked.name, symbol: "macbook",
+        value: isCurrent ? DeviceStatus.label(summary) : "Approved",
+        presence: isCurrent ? summary.state : .disconnected,
+        action: { onMacDetail(linked.id) })
     case .gateway:
       NessaSettingsRow(
         summary.targetName, symbol: "server.rack", value: DeviceStatus.label(summary),
@@ -109,6 +113,7 @@ struct DevicesView: View {
       NessaSettingsRow(
         mac.name, symbol: "display", value: DeviceStatus.listed(mac),
         presence: .disconnected,
+        busy: desktop.busy(for: mac.id),
         action: cloud.available ? { confirming = mac } : nil)
     case .signIn:
       NessaSettingsRow(

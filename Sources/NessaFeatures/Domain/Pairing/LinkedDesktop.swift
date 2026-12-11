@@ -101,6 +101,14 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
       linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay, fingerprint: fingerprint,
       gatewayID: gatewayID, nativeKey: nativeKey, audience: audience)
   }
+  /// This desktop with an updated address and/or relay; nil parameters keep
+  /// the existing value.
+  public func updating(address: String?, relay: String?) -> LinkedDesktop {
+    LinkedDesktop(
+      id: id, name: name, gateway: gateway, address: address ?? self.address, receiver: receiver,
+      linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay ?? self.relay, fingerprint: fingerprint,
+      gatewayID: gatewayID, nativeKey: nativeKey, audience: audience)
+  }
   /// This desktop as a `server.reach` answer leaves it: an answer with no
   /// tunnel keeps the last one, since the desktop names none while its tunnel
   /// is starting; the relay is the one the answer names, except that a desktop

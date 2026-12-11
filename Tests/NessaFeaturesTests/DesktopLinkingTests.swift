@@ -91,26 +91,42 @@ private struct Finder: GatewayFinding {
 }
 
 private actor Store: LinkedDesktopStoring {
-  var desktop: LinkedDesktop?
-  func load() -> LinkedDesktop? { desktop }
-  func save(_ desktop: LinkedDesktop) { self.desktop = desktop }
-  func remove(_ id: UUID) { if desktop?.id == id { desktop = nil } }
+  var desktops: [LinkedDesktop] = []
+  func load() -> [LinkedDesktop] { desktops }
+  func save(_ desktop: LinkedDesktop) {
+    if let index = desktops.firstIndex(where: { $0.id == desktop.id }) {
+      desktops[index] = desktop
+    } else {
+      desktops.append(desktop)
+    }
+  }
+  func remove(_ id: UUID) { desktops.removeAll { $0.id == id } }
   func remember(_ reach: DesktopReach, for id: UUID) {
-    if let kept = desktop, kept.id == id { desktop = kept.learning(reach) }
+    if let index = desktops.firstIndex(where: { $0.id == id }) {
+      desktops[index] = desktops[index].learning(reach)
+    }
   }
   func bind(gatewayID: String, for id: UUID) {
-    if let kept = desktop, kept.id == id, !gatewayID.isEmpty {
-      desktop = kept.binding(gatewayID: gatewayID)
+    if let index = desktops.firstIndex(where: { $0.id == id }), !gatewayID.isEmpty {
+      desktops[index] = desktops[index].binding(gatewayID: gatewayID)
+    }
+  }
+  func update(address: String?, relay: String?, for id: UUID) {
+    if let index = desktops.firstIndex(where: { $0.id == id }) {
+      desktops[index] = desktops[index].updating(address: address, relay: relay)
     }
   }
 }
 
 private struct BrokenStore: LinkedDesktopStoring {
-  func load() throws -> LinkedDesktop? { nil }
+  func load() throws -> [LinkedDesktop] { [] }
   func save(_ desktop: LinkedDesktop) throws { throw DesktopLinkFailure.storage }
   func remove(_ id: UUID) {}
   func remember(_ reach: DesktopReach, for id: UUID) throws { throw DesktopLinkFailure.storage }
   func bind(gatewayID: String, for id: UUID) throws { throw DesktopLinkFailure.storage }
+  func update(address: String?, relay: String?, for id: UUID) throws {
+    throw DesktopLinkFailure.storage
+  }
 }
 
 private actor Locations: LinkedDesktopLocating {
@@ -153,7 +169,7 @@ private func linking(
   #expect(await native.enrolled == ["ABCD-2345"])
   #expect(desktop.receiver == "r1")
   #expect(desktop.address == mac.address && desktop.name == "Studio")
-  #expect(await store.desktop == desktop)
+  #expect(await store.desktops == [desktop])
   #expect(await heard.phases == [.approving(mac)])
   #expect(await locations.prepared == [mac.address])
   #expect(await locations.discarded.isEmpty)
@@ -168,7 +184,7 @@ private func linking(
   await #expect(throws: DesktopLinkFailure.denied) {
     try await linking(native, store: store, locations: locations).link(code: "ABCD-2345", with: mac)
   }
-  #expect(await store.desktop == nil)
+  #expect(await store.desktops.isEmpty)
   #expect(await locations.discarded.count == 1)
   #expect(await native.closes == 1)
 }
@@ -221,19 +237,42 @@ private func linking(
   }
 }
 
-@Test func pairingAgainForgetsThePreviousDesktop() async throws {
-  let old = LinkedDesktop(
-    id: UUID(), name: "Old", gateway: "gw-0", address: mac.address, receiver: "r0",
-    linkedAtMs: 1)
+@Test func pairingASecondMacKeepsTheFirstAndItsDirectory() async throws {
+  let first = LinkedDesktop(
+    id: UUID(), name: "First", gateway: "nk-first", address: mac.address, receiver: "r0",
+    linkedAtMs: 1, nativeKey: "nk-first")
   let store = Store()
-  await store.save(old)
+  await store.save(first)
   let locations = Locations()
   let native = Native(first: receipt(.active, receiver: "r1"))
   let linker = linking(native, store: store, locations: locations)
-  let desktop = try await linker.link(code: "ABCD-2345", with: mac)
-  #expect(await store.desktop == desktop)
+  let second = try await linker.link(code: "ABCD-2345", with: mac)
+  #expect(await store.desktops == [first, second])
   await linker.settled()
-  #expect(await locations.discarded == [old.id])
+  #expect(await locations.discarded.isEmpty)
+}
+
+@Test func reintroducingSameNativeKeyRetiresOnlyTheOlderRecord() async throws {
+  let studioOld = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "nk-studio", address: "", receiver: "r0",
+    linkedAtMs: 1, relay: "relay.nessa.dev:443", nativeKey: "nk-studio")
+  let laptop = LinkedDesktop(
+    id: UUID(), name: "Laptop", gateway: "nk-laptop", address: "", receiver: "r-lap",
+    linkedAtMs: 2, relay: "relay.nessa.dev:443", nativeKey: "nk-laptop")
+  let store = Store()
+  await store.save(studioOld)
+  await store.save(laptop)
+  let locations = Locations()
+  let native = Native(first: receipt(.active, receiver: "r1"))
+  let linker = linking(native, store: store, locations: locations)
+  let cloud = StubCloud(receipt: receipt(.active, receiver: "r1"))
+  let cloudMac = CloudMac(
+    id: "nk-studio", name: "Studio", platform: "macos", relay: "relay.nessa.dev:443",
+    updatedAtMs: 3)
+  let studioNew = try await linker.introduce(to: cloudMac, deviceName: "Phone", through: cloud)
+  await linker.settled()
+  #expect(await store.desktops == [laptop, studioNew])
+  #expect(await locations.discarded == [studioOld.id])
 }
 
 @Test func aForgottenDesktopIsNotReadAgain() async throws {
@@ -245,13 +284,39 @@ private func linking(
   let locations = Locations()
   let native = Native(first: receipt(.claimed))
   let linker = linking(native, store: store, locations: locations)
-  try await linker.unlink()
-  #expect(await store.desktop == nil)
+  try await linker.unlink(id: desktop.id)
+  #expect(await store.desktops.isEmpty)
   #expect(await locations.discarded == [desktop.id])
   await #expect(throws: DesktopLinkFailure.other("forgotten")) {
     try await linker.chats(of: desktop)
   }
   #expect(await locations.prepared.isEmpty)
+}
+
+@Test func unlinkByIDDrainsOnlyThatDesktopAndKeepsOthers() async throws {
+  let first = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "gw-1", address: mac.address, receiver: "r1",
+    linkedAtMs: 1)
+  let second = LinkedDesktop(
+    id: UUID(), name: "Laptop", gateway: "gw-2", address: mac.address, receiver: "r2",
+    linkedAtMs: 2)
+  let store = Store()
+  await store.save(first)
+  await store.save(second)
+  let locations = Locations()
+  let native = Native(first: receipt(.claimed))
+  await native.hold()
+  let linker = linking(native, store: store, locations: locations)
+  // A read on `second` is in flight; unlinking `first` must not block on `second`
+  // or discard `second`'s directory.
+  let readingSecond = Task { try await linker.chats(of: second) }
+  while await native.held == nil { await Task.yield() }
+  try await linker.unlink(id: first.id)
+  #expect(await store.desktops == [second])
+  #expect(await locations.discarded == [first.id])
+  await native.release()
+  _ = try? await readingSecond.value
+  #expect(await locations.discarded == [first.id])
 }
 
 @Test func forgettingWaitsForAReadUnderWay() async throws {
@@ -266,8 +331,8 @@ private func linking(
   let linker = linking(native, store: store, locations: locations)
   let reading = Task { try await linker.chats(of: desktop) }
   while await native.held == nil { await Task.yield() }
-  let forgetting = Task { try await linker.unlink() }
-  while await store.desktop != nil { await Task.yield() }
+  let forgetting = Task { try await linker.unlink(id: desktop.id) }
+  while !(await store.desktops.isEmpty) { await Task.yield() }
   for _ in 0..<100 { await Task.yield() }
   #expect(await locations.discarded.isEmpty)
   await native.release()
@@ -287,8 +352,8 @@ private func linking(
   await native.failClose()
   let linker = linking(native, store: store, locations: locations)
   _ = try await linker.chats(of: desktop)
-  try await linker.unlink()
-  #expect(await store.desktop == nil)
+  try await linker.unlink(id: desktop.id)
+  #expect(await store.desktops.isEmpty)
   #expect(await locations.discarded.isEmpty)
 }
 
@@ -299,8 +364,8 @@ private func linking(
   let locations = Locations()
   let linker = linking(native, store: store, locations: locations)
   let desktop = try await linker.link(code: "ABCD-2345", with: mac)
-  #expect(await store.desktop == desktop)
-  try await linker.unlink()
+  #expect(await store.desktops == [desktop])
+  try await linker.unlink(id: desktop.id)
   #expect(await locations.discarded.isEmpty)
 }
 
@@ -316,10 +381,10 @@ private func linking(
   #expect(await locations.discarded.isEmpty)
 }
 
-@Test func pairingDoesNotWaitForAReadOfThePreviousDesktop() async throws {
+@Test func reintroducingSameMacDoesNotWaitForAReadOfItsPreviousRecord() async throws {
   let old = LinkedDesktop(
-    id: UUID(), name: "Old", gateway: "gw-0", address: mac.address, receiver: "r1",
-    linkedAtMs: 1)
+    id: UUID(), name: "Old", gateway: "nk-same", address: mac.address, receiver: "r1",
+    linkedAtMs: 1, nativeKey: "nk-same")
   let store = Store()
   await store.save(old)
   let locations = Locations()
@@ -329,13 +394,32 @@ private func linking(
   let linker = linking(native, store: store, locations: locations)
   let reading = Task { try await linker.chats(of: old) }
   while await native.held == nil { await Task.yield() }
-  let desktop = try await linker.link(code: "ABCD-2345", with: mac)
-  #expect(await store.desktop == desktop)
+  let cloud = StubCloud(receipt: receipt(.active, receiver: "r1"))
+  let cloudMac = CloudMac(
+    id: "nk-same", name: "Studio", platform: "macos", relay: "relay.nessa.dev:443",
+    updatedAtMs: 2)
+  let desktop = try await linker.introduce(to: cloudMac, deviceName: "Phone", through: cloud)
+  #expect(await store.desktops == [desktop])
   #expect(await locations.discarded.isEmpty)
   await native.release()
   _ = try? await reading.value
   await linker.settled()
   #expect(await locations.discarded == [old.id])
+}
+
+private struct StubCloud: NessaCloudAccountPort {
+  let receipt: RetainedEnrollmentReceipt
+  func account() async throws -> CloudAccount? { nil }
+  func signIn(deviceName: String) async throws -> CloudAccount {
+    throw NessaCloudFailure.signedOut
+  }
+  func signOut() async throws {}
+  func macs() async throws -> [CloudMac] { [] }
+  func introduce(_ mac: CloudMac, deviceName: String, on session: any RetainedSession)
+    async throws -> CloudIntroduction
+  {
+    CloudIntroduction(receipt: receipt, fingerprint: "ABCD 1234")
+  }
 }
 
 @Test func aPairingThatCannotBeSavedOrClosedKeepsItsDirectory() async throws {
@@ -353,15 +437,15 @@ private func linking(
 @Test func theFileStoreForgetsOnlyTheDesktopItWasAskedTo() async throws {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
-  let store = LinkedDesktopFileStore(root: root)
+  let store = LinkedDesktopsFileStore(root: root)
   let paired = LinkedDesktop(
     id: UUID(), name: "New", gateway: "gw-2", address: mac.address, receiver: "r2",
     linkedAtMs: 2)
   try await store.save(paired)
   try await store.remove(UUID())
-  #expect(try await store.load() == paired)
+  #expect(try await store.load() == [paired])
   try await store.remove(paired.id)
-  #expect(try await store.load() == nil)
+  #expect(try await store.load().isEmpty)
 }
 
 @Test func sharedChatsAreReadNewestFirstWithoutDeletedOrArchived() async throws {
@@ -442,8 +526,8 @@ private struct Products: LinkedProductOpening {
     let inner = Exchange(released: released)
     let product = try await linker.openProduct(
       desktop, instance: "phone", through: Products(exchange: inner))
-    let forgetting = Task { try await linker.unlink() }
-    while await store.desktop != nil { await Task.yield() }
+    let forgetting = Task { try await linker.unlink(id: desktop.id) }
+    while !(await store.desktops.isEmpty) { await Task.yield() }
     for _ in 0..<100 { await Task.yield() }
     #expect(await locations.discarded.isEmpty)
     _ = await product.close()
@@ -521,11 +605,11 @@ private struct DialingProducts: LinkedProductOpening {
     let deadline = ContinuousClock.now + .seconds(5)
     // The second pass starts with the tunnel kept: wait for its own ask too.
     while ContinuousClock.now < deadline {
-      let kept = await store.desktop?.tunnel
+      let kept = await store.desktops.first?.tunnel
       if !reaching.methods.isEmpty, kept == origin { break }
       try await Task.sleep(for: .milliseconds(1))
     }
-    #expect(await store.desktop == desktop.reaching(tunnel: origin, relay: relay))
+    #expect(await store.desktops == [desktop.reaching(tunnel: origin, relay: relay)])
     #expect(reaching.methods == ["server.reach"])
     _ = await product.close()
   }
@@ -621,20 +705,20 @@ private struct RecordingFactory: RetainedSessionFactory {
     linkedAtMs: 2)
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
-  let store = LinkedDesktopFileStore(root: root)
+  let store = LinkedDesktopsFileStore(root: root)
   let reach = DesktopReach(tunnel: "https://gateway.example.com", relay: "relay.nessalabs.ai:443")
   try await store.remember(reach, for: desktop.id)
-  #expect(try await store.load() == nil)
+  #expect(try await store.load().isEmpty)
   try await store.save(other)
   try await store.remember(reach, for: desktop.id)
-  #expect(try await store.load() == other)
+  #expect(try await store.load() == [other])
   try await store.remember(reach, for: other.id)
   #expect(
     try await store.load()
-      == other.reaching(tunnel: "https://gateway.example.com", relay: "relay.nessalabs.ai:443"))
+      == [other.reaching(tunnel: "https://gateway.example.com", relay: "relay.nessalabs.ai:443")])
   try await store.remember(DesktopReach(tunnel: nil, relay: nil), for: other.id)
   #expect(
-    try await store.load() == other.reaching(tunnel: "https://gateway.example.com", relay: nil))
+    try await store.load() == [other.reaching(tunnel: "https://gateway.example.com", relay: nil)])
 }
 
 
@@ -654,7 +738,7 @@ private struct RecordingFactory: RetainedSessionFactory {
   let store = Store()
   let desktop = try await linking(native, store: store).link(code: "abcd2345", with: mac)
   #expect(desktop.receiver == "r1")
-  #expect(await store.desktop == desktop)
+  #expect(await store.desktops == [desktop])
 }
 
 @Test func repeatedTransientPollFailuresDuringApprovalStopPairing() async {
@@ -757,7 +841,7 @@ private func productReadyJSON(gatewayID: String) throws -> Data {
     linkedAtMs: 1, relay: "relay.nessa.dev:443", nativeKey: "nk-studio")
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
-  let store = LinkedDesktopFileStore(root: root)
+  let store = LinkedDesktopsFileStore(root: root)
   try await store.save(desktop)
   let linker = linking(Native(first: receipt(.claimed)), store: store)
   let exchange = try await linker.openProduct(
@@ -765,7 +849,7 @@ private func productReadyJSON(gatewayID: String) throws -> Data {
     through: StubProductOpener(
       exchange: StubProductExchange(readyPayload: try productReadyJSON(gatewayID: "gw-studio-42"))))
   _ = try await exchange.ready()
-  let reloaded = try await store.load()
+  let reloaded = try await store.load().first { $0.id == desktop.id }
   #expect(reloaded?.gatewayID == "gw-studio-42")
   #expect(reloaded?.nativeKey == "nk-studio")
   _ = await exchange.close()
@@ -778,12 +862,33 @@ private func productReadyJSON(gatewayID: String) throws -> Data {
     id: UUID(), name: "Laptop", gateway: "nk-2", address: "", receiver: "r2", linkedAtMs: 2)
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
-  let store = LinkedDesktopFileStore(root: root)
+  let store = LinkedDesktopsFileStore(root: root)
   try await store.bind(gatewayID: "gw-1", for: first.id)
-  #expect(try await store.load() == nil)
+  #expect(try await store.load().isEmpty)
   try await store.save(second)
   try await store.bind(gatewayID: "gw-1", for: first.id)
-  #expect(try await store.load() == second)
+  #expect(try await store.load() == [second])
   try await store.bind(gatewayID: "gw-2", for: second.id)
-  #expect(try await store.load() == second.binding(gatewayID: "gw-2"))
+  #expect(try await store.load() == [second.binding(gatewayID: "gw-2")])
+}
+
+@Test func updateAddressAndRelayUpdatesOnlyThatDesktop() async throws {
+  let first = LinkedDesktop(
+    id: UUID(), name: "Studio", gateway: "nk-1", address: "192.168.1.10:47650", receiver: "r1",
+    linkedAtMs: 1, relay: "relay1.nessa.dev:443")
+  let second = LinkedDesktop(
+    id: UUID(), name: "Laptop", gateway: "nk-2", address: "", receiver: "r2",
+    linkedAtMs: 2, relay: "relay1.nessa.dev:443")
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let store = LinkedDesktopsFileStore(root: root)
+  try await store.save(first)
+  try await store.save(second)
+  try await store.update(address: "192.168.1.99:47650", relay: nil, for: first.id)
+  try await store.update(address: nil, relay: "relay2.nessa.dev:443", for: second.id)
+  let loaded = try await store.load()
+  #expect(loaded == [
+    first.updating(address: "192.168.1.99:47650", relay: nil),
+    second.updating(address: nil, relay: "relay2.nessa.dev:443"),
+  ])
 }

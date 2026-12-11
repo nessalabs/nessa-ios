@@ -47,13 +47,13 @@ public struct NessaMessagesView: View {
     case account
     case organization
     case devices
-    case macDetail
+    case macDetail(UUID)
     case about
     /// The chats archived from Agents.
     case archived
-    /// The chats the paired Mac shares, and one of them, read-only.
-    case linkedChats
-    case linkedChat(String)
+    /// The chats an approved Mac shares, and one of them, read-only.
+    case linkedChats(UUID)
+    case linkedChat(UUID, String)
     var conversationID: String? {
       if case .chat(let id, _) = self { return id }
       return nil
@@ -79,7 +79,7 @@ public struct NessaMessagesView: View {
     NessaSideDrawer(isOpen: $sidebar, edgeDragEnabled: path.isEmpty) {
       NessaSidebar(
         store: store,
-        desktop: linkStore.linked,
+        desktop: linkStore.current,
         organization: organizationStore.organization,
         onDecisions: { show([.decisions]) },
         onAgents: { show([.agents]) },
@@ -128,8 +128,8 @@ public struct NessaMessagesView: View {
     // A record read, made or removed moves the session to the way in the
     // phone now keeps; one made in the open pairing or sign-in sheet is the
     // person asking for it.
-    .onChange(of: linkStore.linked) { _, linked in
-      enter(made: pairing ? linked.map(WayIn.desktop) : nil)
+    .onChange(of: linkStore.current) { _, current in
+      enter(made: pairing ? current.map(WayIn.desktop) : nil)
     }
     .onChange(of: organizationStore.organization) { _, organization in
       enter(made: signingIn ? organization.map(WayIn.organization) : nil)
@@ -241,25 +241,31 @@ public struct NessaMessagesView: View {
         case .devices:
           DevicesView(
             store: store, desktop: linkStore, organization: organizationStore, cloud: cloudStore,
-            onPairedMac: { path.append(.macDetail) },
+            onMacDetail: { path.append(.macDetail($0)) },
             onOrganization: { path.append(.organization) },
             onConnect: connect(to:))
-        case .macDetail:
+        case .macDetail(let id):
           MacDetailView(
-            store: store, desktop: linkStore, organization: organizationStore,
-            onShowChats: { path.append(.linkedChats) }, onConnect: connect,
+            desktopID: id, store: store, desktop: linkStore, organization: organizationStore,
+            onShowChats: { path.append(.linkedChats(id)) }, onConnect: connect,
+            onSwitch: {
+              linkStore.select(id)
+              enter(asked: true)
+            },
             canConnect: loaded || fixed, onRouteChanged: { enter() },
-            onForgotten: { pop(.macDetail) })
+            onForgotten: { pop(.macDetail(id)) })
         case .about:
           AboutView()
         case .archived:
           ArchivedChatsView(store: store) { id in
             path.append(.chat(id: id, focusComposer: false))
           }
-        case .linkedChats:
-          LinkedDesktopChatsView(store: linkStore) { path.append(.linkedChat($0)) }
-        case .linkedChat(let id):
-          LinkedDesktopThreadView(store: linkStore, conversationID: id)
+        case .linkedChats(let id):
+          LinkedDesktopChatsView(desktopID: id, store: linkStore) {
+            path.append(.linkedChat(id, $0))
+          }
+        case .linkedChat(let desktopID, let id):
+          LinkedDesktopThreadView(desktopID: desktopID, store: linkStore, conversationID: id)
         }
       }
       .sheet(
@@ -314,7 +320,7 @@ public struct NessaMessagesView: View {
     let linked = dependencies.linkedProducts
     let way = WayIn.of(
       organization: hosted == nil ? nil : organizationStore.organization,
-      desktop: linked == nil ? nil : linkStore.linked)
+      desktop: linked == nil ? nil : linkStore.current)
     Task {
       await store.enter(
         way, address: address, instance: instance, hosted: hosted, linked: linked,

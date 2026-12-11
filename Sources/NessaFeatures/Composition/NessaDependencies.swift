@@ -108,7 +108,7 @@ import Foundation
         .appendingPathComponent("Nessa/LinkedDesktops", isDirectory: true)
       let locations = LinkedDesktopLocations(root: root)
       let linking = DesktopLinking(
-        finder: BonjourGatewayFinder(), store: LinkedDesktopFileStore(root: root),
+        finder: BonjourGatewayFinder(), store: LinkedDesktopsFileStore(root: root),
         locations: locations, sessions: retainedSessions)
       desktopLinking = linking
       linkedProducts = LinkedDesktopProducts(
@@ -188,7 +188,8 @@ import Foundation
   public func makeDesktopLinkViewModel() -> DesktopLinkViewModel {
     DesktopLinkViewModel(
       linking: desktopLinking,
-      linked: mode == .development ? MockNessaCloudAccount.pairedMac : nil)
+      linkedDesktops: mode == .development ? MockNessaCloudAccount.pairedMacs : [],
+      preferences: preferences)
   }
   public func makeNessaCloudViewModel(link: DesktopLinkViewModel) -> NessaCloudViewModel {
     NessaCloudViewModel(cloud: nessaCloud, link: link, deviceName: PhoneDeviceName.current())

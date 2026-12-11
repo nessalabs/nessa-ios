@@ -7,20 +7,22 @@ public protocol GatewayFinding: Sendable {
   func find(within seconds: Double) async -> [FoundGateway]
 }
 
-/// Keeps the one desktop this phone is linked to.
+/// Keeps the desktops this phone is linked to.
 public protocol LinkedDesktopStoring: Sendable {
-  func load() async throws -> LinkedDesktop?
+  func load() async throws -> [LinkedDesktop]
+  /// Append `desktop`, or replace the kept entry with the same `id`.
   func save(_ desktop: LinkedDesktop) async throws
-  /// Forget the kept desktop if it is still `id`; a desktop paired since
-  /// stays.
+  /// Forget the kept desktop with `id`; other kept desktops stay.
   func remove(_ id: UUID) async throws
-  /// Keep what `reach` says with the kept desktop if it is still `id`, in one
-  /// step: a desktop forgotten or paired since is left as it is.
+  /// Keep what `reach` says with the kept desktop `id`, in one step: a desktop
+  /// forgotten since is left as it is.
   func remember(_ reach: DesktopReach, for id: UUID) async throws
   /// Keep `gatewayID` learned at the product session handshake with the kept
-  /// desktop if it is still `id`, in one step: a desktop forgotten or paired
-  /// since is left as it is.
+  /// desktop `id`, in one step: a desktop forgotten since is left as it is.
   func bind(gatewayID: String, for id: UUID) async throws
+  /// Update `address` and/or `relay` on the kept desktop `id`, in one step:
+  /// nil parameters keep the existing value, and a forgotten desktop is left as it is.
+  func update(address: String?, relay: String?, for id: UUID) async throws
 }
 
 /// Prepares the private directory a desktop's native state lives in.
@@ -89,7 +91,7 @@ public actor DesktopLinking {
     self.approvalSeconds = approvalSeconds
   }
 
-  public func linked() async throws -> LinkedDesktop? { try await store.load() }
+  public func linked() async throws -> [LinkedDesktop] { try await store.load() }
 
   /// The desktops on this network.
   public func find() async -> [FoundGateway] {
@@ -162,15 +164,18 @@ public actor DesktopLinking {
     do {
       // A pairing cancelled on this phone keeps nothing, even once approved.
       try Task.checkCancellation()
-      let previous = try? await store.load()
+      let existing = (try? await store.load()) ?? []
       try await store.save(desktop)
-      // Retired in the background: a read of the old desktop may sit on the
-      // network, and this pairing is done. New reads of it are refused now.
-      if let previous, previous.id != desktop.id {
-        forgotten.insert(previous.id)
-        retiring[previous.id] = Task {
-          await self.retire(previous.id)
-          self.retiring[previous.id] = nil
+      // Pairing appends; retire only an earlier record for the same Mac
+      // (matching nativeKey), so pairing a second Mac keeps the first intact.
+      if let key = desktop.nativeKey, !key.isEmpty {
+        for previous in existing where previous.id != desktop.id && previous.nativeKey == key {
+          try? await store.remove(previous.id)
+          forgotten.insert(previous.id)
+          retiring[previous.id] = Task {
+            await self.retire(previous.id)
+            self.retiring[previous.id] = nil
+          }
         }
       }
       return desktop
@@ -243,12 +248,11 @@ public actor DesktopLinking {
     failure == .unreachable || failure == .away
   }
 
-  /// Forget the linked desktop on this phone. Access itself is revoked on
+  /// Forget one linked desktop on this phone. Access itself is revoked on
   /// the desktop, in Settings › Linked devices.
-  public func unlink() async throws {
-    guard let desktop = try await store.load() else { return }
-    try await store.remove(desktop.id)
-    await retire(desktop.id)
+  public func unlink(id: UUID) async throws {
+    try await store.remove(id)
+    await retire(id)
   }
 
   /// Waits for previous desktops still being retired.
@@ -285,12 +289,14 @@ public actor DesktopLinking {
   ) async throws -> any GatewayProductExchange {
     guard !forgotten.contains(desktop.id) else { throw DesktopLinkFailure.other("forgotten") }
     reads[desktop.id, default: 0] += 1
-    // The kept record is the one place the tunnel and relay are learned into:
-    // a caller's copy of the desktop can be older than the last `server.reach`.
-    let kept = try? await store.load()
+    // The kept record is the one place the tunnel, relay, and address are
+    // learned into: a caller's copy can be older than the last update.
+    let kept = (try? await store.load())?.first { $0.id == desktop.id }
     let dialed =
-      kept?.id == desktop.id
-      ? desktop.reaching(tunnel: kept?.tunnel, relay: kept?.relay) : desktop
+      kept.map {
+        desktop.updating(address: $0.address, relay: nil).reaching(
+          tunnel: $0.tunnel, relay: $0.relay)
+      } ?? desktop
     let exchange: any GatewayProductExchange
     do {
       exchange = try await products.open(dialed, instance: instance)
@@ -403,9 +409,10 @@ public actor DesktopLinking {
     defer { endRead(desktop.id) }
     let session: any RetainedSession
     do {
-      let kept = try? await store.load()
-      let relay = kept?.id == desktop.id ? kept?.relay : desktop.relay
-      let location = try await locations.prepare(id: desktop.id, address: desktop.address)
+      let kept = (try? await store.load())?.first { $0.id == desktop.id }
+      let address = kept?.address ?? desktop.address
+      let relay = kept != nil ? kept?.relay : desktop.relay
+      let location = try await locations.prepare(id: desktop.id, address: address)
       session = try await sessions.open(location.relaying(relay))
     } catch {
       throw Self.failure(error)

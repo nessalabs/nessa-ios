@@ -122,10 +122,13 @@ import Observation
   }
 
   /// Connect to `mac`, picked from Settings rather than from the pairing
-  /// sheet's list: it replaces the paired Mac once its owner approves.
+  /// sheet's list: it is added alongside existing approved Macs once its owner
+  /// approves.
   public func connect(chosen mac: CloudMac) {
     guard cloud != nil, available else { return }
-    link.reset()
+    if !link.busy(for: mac.id) {
+      link.reset(for: mac.id)
+    }
     advance(to: .macs(listedMacs.contains(mac) ? listedMacs : [mac]))
     connect(mac)
   }
@@ -133,7 +136,11 @@ import Observation
   /// After a pairing through the account stopped: sign in again when the
   /// sign-in ended, else list the Macs again (connecting again with one).
   public func recover(from failure: DesktopLinkFailure) {
-    link.reset()
+    if let target = link.activeTargetID {
+      link.reset(for: target)
+    } else {
+      link.reset()
+    }
     if failure == .signedOut {
       reset()
       signIn()
