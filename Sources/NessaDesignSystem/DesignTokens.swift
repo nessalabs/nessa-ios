@@ -31,6 +31,8 @@ public enum NessaDocumentStyle {
   public static let categoryWash = NessaColor.accent.opacity(0.14)
   /// The outline around the selected choice in the decision sheet.
   public static let selectedStroke: CGFloat = 1.5
+  /// A finished checklist item's box.
+  public static let taskDoneInk = Color(hex: 0x5E6AD2)
 }
 extension Color {
   public init(hex: UInt, opacity: Double = 1) {

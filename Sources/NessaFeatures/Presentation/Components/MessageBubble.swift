@@ -51,7 +51,8 @@ extension View {
   }
 }
 
-private enum MessageClipboard {
+/// The system pasteboard, on either platform.
+enum MessageClipboard {
   static func copy(_ text: String) {
     #if os(iOS)
       UIPasteboard.general.string = text

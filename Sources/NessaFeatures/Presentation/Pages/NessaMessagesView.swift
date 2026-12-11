@@ -8,6 +8,7 @@ public struct NessaMessagesView: View {
   @State private var linkStore: DesktopLinkViewModel
   @State private var cloudStore: NessaCloudViewModel
   @State private var organizationStore: OrganizationSignInViewModel
+  @State private var tasksStore: TasksViewModel
   private let dependencies: NessaDependencies
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
@@ -38,6 +39,9 @@ public struct NessaMessagesView: View {
     case decision(id: String, project: String?)
     /// Every agent at a glance.
     case agents
+    /// Tasks: every project's, or one project's.
+    case tasks(project: String?)
+    case task(String)
     /// The person's settings, and the pages under them.
     case settings
     case account
@@ -67,6 +71,7 @@ public struct NessaMessagesView: View {
     _organizationStore = State(
       wrappedValue: dependencies.makeOrganizationSignInViewModel())
     _homeDictation = State(initialValue: dependencies.makeDictationViewModel())
+    _tasksStore = State(initialValue: dependencies.makeTasksViewModel())
   }
   public var body: some View {
     // The edge drag opens the sidebar only on the home screen; anywhere deeper it is the
@@ -78,6 +83,9 @@ public struct NessaMessagesView: View {
         organization: organizationStore.organization,
         onDecisions: { show([.decisions]) },
         onAgents: { show([.agents]) },
+        tasks: tasksStore.available
+          ? (tasksStore.counts(projectID: nil)[.active] ?? 0, { show([.tasks(project: nil)]) })
+          : nil,
         onChannel: { show([.channel($0)]) },
         onOpenChat: { id in show([.chat(id: id, focusComposer: false)]) },
         onNewChat: compose,
@@ -132,6 +140,11 @@ public struct NessaMessagesView: View {
     .task(id: store.connectionRevision) {
       if store.connected { await store.watchReviews() }
     }
+    // Tasks follow each connection as the inbox does; a new one opens a new feed, and one in
+    // another scope starts from nothing.
+    .task(id: store.connectionRevision) {
+      await tasksStore.follow(scope: store.deliveryScopeRevision, connected: store.connected)
+    }
     .task(id: scenePhase) {
       guard !Task.isCancelled else { return }
       if scenePhase == .background {
@@ -140,7 +153,9 @@ public struct NessaMessagesView: View {
         store.resumeConnection()
       }
     }
-    .onChange(of: store.deliveryScopeRevision) { _, _ in
+    .onChange(of: store.deliveryScopeRevision) { _, scope in
+      // What another account or Mac held, tasks included, goes before anything new is read.
+      tasksStore.enter(scope: scope)
       path = []
     }
     // A light tap on every step back, by the back button or the edge swipe: the stack lost
@@ -180,6 +195,12 @@ public struct NessaMessagesView: View {
         case .agents:
           AgentsView(
             store: store, onOpen: { id in path.append(.chat(id: id, focusComposer: false)) })
+        case .tasks(let project):
+          TasksView(
+            tasks: tasksStore, store: store, projectID: project,
+            onOpen: { path.append(.task($0)) })
+        case .task(let id):
+          TaskDetailView(tasks: tasksStore, store: store, taskID: id)
         case .channel(let channel):
           ChannelChatsView(
             store: store, channel: channel, dictation: dependencies.makeDictationViewModel(),
@@ -197,7 +218,12 @@ public struct NessaMessagesView: View {
             store: store, channel: channel, dictation: dependencies.makeDictationViewModel(),
             outgoing: outgoing,
             onOpen: { id in path.append(.chat(id: id, focusComposer: false)) },
-            onStart: { start($0, channel: channel.isDefault ? nil : channel.channelId) })
+            onStart: { start($0, channel: channel.isDefault ? nil : channel.channelId) },
+            tasks: tasksStore.available
+              ? (
+                tasksStore.counts(projectID: channel.channelId)[.active] ?? 0,
+                { path.append(.tasks(project: channel.channelId)) }
+              ) : nil)
         case .settings:
           NessaSettingsView(
             store: store, desktop: linkStore, organization: organizationStore, cloud: cloudStore,
@@ -258,6 +284,16 @@ public struct NessaMessagesView: View {
       .sheet(isPresented: $signingIn) {
         OrganizationSignInView(store: organizationStore)
           .presentationBackground(MessagesStyle.background)
+      }
+      // One alert for every task screen: the list and a task's page are in the stack at once.
+      .alert(
+        "Tasks",
+        isPresented: Binding(
+          get: { tasksStore.error != nil }, set: { if !$0 { tasksStore.error = nil } })
+      ) {
+        Button("OK") { tasksStore.error = nil }
+      } message: {
+        Text(tasksStore.error ?? "")
       }
       .alert(
         "Nessa connection",

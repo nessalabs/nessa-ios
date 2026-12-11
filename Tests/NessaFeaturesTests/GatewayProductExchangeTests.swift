@@ -111,11 +111,20 @@ private actor ProductExchangeFixture: GatewayProductExchange {
   }
 }
 
-private func productReady() -> Data {
-  Data(
-    #"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","buildVersion":"0.0.0","complete":true,"expiresAt":null,"grants":[],"methods":["conversation.list","conversation.subscribeList","conversation.subscribe","conversation.unsubscribe"]}"#
-      .utf8)
+private func productReady(adding extra: [String] = []) -> Data {
+  let methods = [
+    "conversation.list", "conversation.subscribeList", "conversation.subscribe",
+    "conversation.unsubscribe",
+  ] + extra
+  let listed = methods.map { "\"\($0)\"" }.joined(separator: ",")
+  return Data(
+    (#"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","buildVersion":"0.0.0","complete":true,"expiresAt":null,"grants":[],"methods":["#
+      + listed + "]}").utf8)
 }
+private let issueMethods = [
+  "issue.subscribe", "issue.page", "issue.unsubscribe", "issue.read", "issue.setStatus",
+  "issue.handOff", "issue.update", "issue.comment", "issue.create",
+]
 private func registered(_ id: String) -> Data {
   Data(
     "{\"type\":\"res\",\"id\":\"18446744073709551614\",\"ok\":true,\"payload\":{\"subscriptionId\":\"\(id)\"}}"
@@ -703,5 +712,118 @@ private func reviewPieces() throws -> (answers: [Data], split: Int) {
   let view = try await MessagingService(repository: client).read(waitingChat)
   #expect(view.reviews.count == 1)
   #expect(view.permissions.isEmpty)
+  await client.disconnect()
+}
+
+private func issueCard(_ number: Int, status: String, seq: Int) -> String {
+  "{\"issueId\":\"iss_\(String(repeating: "0", count: 30))\(String(format: "%02d", number))\",\"number\":\(number),\"projectId\":\"default\",\"title\":\"Task \(number)\",\"descriptionBytes\":0,\"status\":\"\(status)\",\"priority\":\"none\",\"labels\":[],\"external\":[],\"createdBy\":{\"kind\":\"person\",\"id\":\"p\"},\"createdAt\":1,\"updatedAt\":2,\"version\":1,\"changeSeq\":\(seq),\"helpers\":[],\"childCount\":0,\"doneChildren\":0,\"helperCount\":0,\"entryCount\":0,\"lastEntryAt\":0}"
+}
+
+@Test func tasksFollowSubscribesPagesAndAppliesChangeFrames() async throws {
+  let exchange = ProductExchangeFixture(ready: productReady(adding: issueMethods), scripted: [
+    "issue.subscribe": [
+      answered(
+        #"{"subscriptionId":"sub-t","head":{"incarnation":"a","changeSeq":1},"resumed":false}"#)
+    ],
+    "issue.page": [
+      answered("{\"issues\":[\(issueCard(1, status: "todo", seq: 1))],\"complete\":false,\"cursor\":{\"number\":1}}"),
+      answered("{\"issues\":[\(issueCard(2, status: "done", seq: 1))],\"complete\":true}"),
+    ],
+    "issue.setStatus": [
+      Data(
+        #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"issue_stale","message":"stale"}}"#
+          .utf8)
+    ],
+  ])
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  #expect(await client.taskAbilities() == .all)
+  let feed = try await client.followTasks(in: nil)
+  #expect(feed.snapshot.map(\.number) == [1, 2])
+  let pages = await exchange.allParameters("issue.page").compactMap {
+    try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+  }
+  #expect(pages.count == 2 && pages[0]["subscriptionId"] as? String == "sub-t")
+  #expect(pages[0]["closedSince"] != nil && pages[1]["cursor"] != nil)
+  await exchange.emit(
+    Data(
+      "{\"type\":\"event\",\"event\":\"issue.changed\",\"payload\":{\"subscriptionId\":\"sub-t\",\"after\":{\"incarnation\":\"a\",\"changeSeq\":1},\"cursor\":{\"incarnation\":\"a\",\"changeSeq\":3},\"issues\":[\(issueCard(1, status: "working", seq: 3))]}}"
+        .utf8))
+  var changes = feed.changes.makeAsyncIterator()
+  #expect(try await changes.next()?.first?.status == .working)
+  await #expect(throws: NessaTaskRefusal(code: "issue_stale")) {
+    _ = try await client.moveTask(feed.snapshot[0], by: .setStatus(.close))
+  }
+  let release = try #require(await exchange.parameters("issue.setStatus"))
+  let sent = try #require(JSONSerialization.jsonObject(with: release) as? [String: Any])
+  #expect(sent["action"] as? String == "close" && sent["version"] as? Int == 1)
+  await client.disconnect()
+  await #expect(throws: (any Error).self) { _ = try await changes.next() }
+}
+
+@Test func tasksAreNotAskedOfAMacThatDoesNotAdvertiseThem() async throws {
+  let exchange = ProductExchangeFixture()
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  #expect(await client.taskAbilities().isEmpty)
+  do {
+    _ = try await client.followTasks(in: nil)
+    Issue.record("followed tasks the Mac does not advertise")
+  } catch let refusal as NessaTaskRefusal {
+    #expect(refusal.reason == .unsupported)
+  }
+  #expect(await exchange.allParameters("issue.subscribe").isEmpty)
+  await client.disconnect()
+  #expect(await client.taskAbilities().isEmpty)
+}
+
+@Test func aForbiddenTaskReadIsAnOlderMacNotARefusedChange() async throws {
+  let exchange = ProductExchangeFixture(
+    ready: productReady(adding: ["issue.subscribe", "issue.page"]),
+    scripted: [
+      "issue.subscribe": [
+        Data(
+          #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"forbidden","message":"denied"}}"#
+            .utf8)
+      ]
+    ])
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  #expect(await client.taskAbilities() == .follow)
+  do {
+    _ = try await client.followTasks(in: nil)
+    Issue.record("a forbidden follow succeeded")
+  } catch let refusal as NessaTaskRefusal {
+    #expect(refusal.reason == .unsupported)
+    #expect(TaskCopy.message(refusal) == "Tasks need a newer Nessa on your Mac.")
+  }
+  await client.disconnect()
+}
+
+@Test func oneUnreadableCardLeavesTheRestOfThePage() async throws {
+  let unknown = issueCard(2, status: "todo", seq: 1).replacingOccurrences(
+    of: #""status":"todo""#, with: #""status":"someday""#)
+  let exchange = ProductExchangeFixture(
+    ready: productReady(adding: issueMethods),
+    scripted: [
+      "issue.subscribe": [
+        answered(
+          #"{"subscriptionId":"sub-u","head":{"incarnation":"a","changeSeq":1},"resumed":false}"#)
+      ],
+      "issue.page": [
+        answered(
+          "{\"issues\":[\(issueCard(1, status: "todo", seq: 1)),\(unknown),{\"issueId\":7}],\"complete\":true}")
+      ],
+    ])
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  let feed = try await client.followTasks(in: nil)
+  #expect(feed.snapshot.map(\.number) == [1])
+  await exchange.emit(
+    Data(
+      "{\"type\":\"event\",\"event\":\"issue.changed\",\"payload\":{\"subscriptionId\":\"sub-u\",\"after\":{\"incarnation\":\"a\",\"changeSeq\":1},\"cursor\":{\"incarnation\":\"a\",\"changeSeq\":3},\"issues\":[\(unknown),\(issueCard(1, status: "done", seq: 3))]}}"
+        .utf8))
+  var changes = feed.changes.makeAsyncIterator()
+  #expect(try await changes.next()?.map(\.status) == [.done])
   await client.disconnect()
 }

@@ -1,0 +1,175 @@
+import NessaDesignSystem
+import SwiftUI
+
+/// One task: where it is in the bar, its title and properties, its description in Markdown,
+/// then its activity, with a comment field pinned under it.
+struct TaskDetailView: View {
+  var tasks: TasksViewModel
+  var store: MessagesViewModel
+  let taskID: String
+  @State private var draft = ""
+  @State private var posting = false
+
+  var body: some View {
+    let names = TaskNames(store: store)
+    let detail = tasks.details[taskID]
+    Group {
+      if let task = detail?.task ?? tasks.task(taskID) {
+        content(task, detail: detail, names: names)
+      } else if let error = tasks.detailErrors[taskID] {
+        unavailable(error)
+      } else {
+        ProgressView().tint(MessagesStyle.secondary)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+    .messagesAmbientGround()
+    .task(id: taskID) { await tasks.loadDetail(taskID) }
+    .nessaInlineNavigationTitle()
+    .toolbar {
+      if let task = tasks.task(taskID) {
+        ToolbarItem(placement: .principal) { crumb(task, names: names) }
+        ToolbarItem(placement: .automatic) { moreMenu(task) }
+      }
+    }
+  }
+
+  private func content(_ task: NessaTask, detail: NessaTaskDetail?, names: TaskNames)
+    -> some View
+  {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        Text(task.title)
+          .font(TasksStyle.title)
+          .tracking(TasksStyle.titleTracking)
+          .foregroundStyle(MessagesStyle.foreground)
+          .textSelection(.enabled)
+          .padding(.horizontal, MessagesStyle.horizontal)
+          .padding(.top, NessaSpacing.sm)
+          .padding(.bottom, NessaSpacing.sm)
+        TaskPropertyChips(
+          status: task.status, priority: task.priority,
+          lead: task.leadThreadID.map { NessaTaskActor(kind: .thread, id: $0) },
+          labels: task.labels, names: names, statuses: NessaTaskStatus.menuOrder,
+          canMove: { tasks.canMove(task, to: $0) },
+          canSetPriority: tasks.abilities.contains(.setPriority),
+          onStatus: { status in Task { await tasks.setStatus(status, of: task.id) } },
+          onPriority: { priority in Task { await tasks.setPriority(priority, of: task.id) } })
+        description(detail)
+          .padding(.horizontal, MessagesStyle.horizontal)
+          .padding(.top, NessaSpacing.lg)
+        Rectangle().fill(TasksStyle.divider).frame(height: SettingsStyle.dividerHeight)
+          .padding(.horizontal, MessagesStyle.horizontal)
+          .padding(.top, NessaSpacing.md)
+        if let detail {
+          TaskActivity(
+            entries: detail.entries, names: names, sending: tasks.sendingComments,
+            moreEntries: detail.moreEntries
+          )
+          .padding(.horizontal, MessagesStyle.horizontal)
+          .padding(.top, NessaSpacing.md)
+        }
+      }
+      .padding(.bottom, NessaSpacing.xl)
+    }
+    .scrollDismissesKeyboard(.interactively)
+    .messagesScrollEdges()
+    .messagesBar(edge: .bottom) {
+      if tasks.abilities.contains(.comment) {
+        TaskCommentBar(text: $draft, sending: posting) { post(on: task.id) }
+      }
+    }
+  }
+
+  @ViewBuilder private func description(_ detail: NessaTaskDetail?) -> some View {
+    if let detail {
+      VStack(alignment: .leading, spacing: NessaSpacing.sm) {
+        if detail.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          Text("No description.")
+            .font(NessaDocumentStyle.body)
+            .foregroundStyle(TasksStyle.placeholderInk)
+        } else {
+          MessageMarkdown(detail.description, editorial: true)
+            .font(NessaDocumentStyle.body)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if detail.descriptionCut {
+          Text("The rest is on your Mac.")
+            .font(TasksStyle.event).foregroundStyle(TasksStyle.eventInk)
+        }
+      }
+    } else if let error = tasks.detailErrors[taskID] {
+      Text(error).font(TasksStyle.event).foregroundStyle(TasksStyle.eventInk)
+    } else {
+      ProgressView().tint(MessagesStyle.secondary).frame(maxWidth: .infinity)
+    }
+  }
+
+  private func crumb(_ task: NessaTask, names: TaskNames) -> some View {
+    HStack(spacing: NessaSpacing.xs) {
+      HStack(spacing: TasksStyle.chipGap) {
+        NessaProjectMark()
+        Text(names.project(task.projectID)).foregroundStyle(TasksStyle.crumbProjectInk)
+      }
+      Text("›").foregroundStyle(TasksStyle.crumbInk)
+      Text(task.reference).foregroundStyle(TasksStyle.crumbInk)
+    }
+    .font(TasksStyle.crumb)
+    .lineLimit(1)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("\(names.project(task.projectID)), task \(task.number)")
+  }
+
+  private func moreMenu(_ task: NessaTask) -> some View {
+    Menu {
+      if tasks.canMove(task, to: .done) {
+        Button("Mark done", systemImage: "checkmark.circle") {
+          Task { await tasks.setStatus(.done, of: task.id) }
+        }
+      }
+      if tasks.canMove(task, to: .todo), !task.status.isOpen {
+        Button("Reopen", systemImage: "arrow.uturn.backward") {
+          Task { await tasks.setStatus(.todo, of: task.id) }
+        }
+      }
+      // Only open work is canceled; a done task is reopened first.
+      if tasks.canMove(task, to: .canceled) {
+        Button("Cancel task", systemImage: "xmark.circle", role: .destructive) {
+          Task { await tasks.setStatus(.canceled, of: task.id) }
+        }
+      }
+      Button("Copy \(task.reference)", systemImage: "number") {
+        MessageClipboard.copy("\(task.reference) \(task.title)")
+      }
+    } label: {
+      Image(systemName: "ellipsis")
+        .foregroundStyle(MessagesStyle.foreground)
+    }
+    .menuIndicator(.hidden)
+    .accessibilityLabel("More")
+  }
+
+  private func unavailable(_ message: String) -> some View {
+    VStack(spacing: NessaSpacing.xxs) {
+      Text("This task isn't available.")
+        .font(MessagesStyle.title).foregroundStyle(MessagesStyle.foreground)
+      Text(message).font(MessagesStyle.preview).foregroundStyle(MessagesStyle.secondary)
+    }
+    .multilineTextAlignment(.center)
+    .padding(.horizontal, MessagesStyle.horizontal)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func post(on id: String) {
+    let body = draft
+    draft = ""
+    posting = true
+    Task {
+      let posted = await tasks.comment(body, on: id, author: NessaTaskActor(kind: .person, id: "you"))
+      posting = false
+      // A refused comment goes back in the field, unless the person has started another.
+      if !posted && draft.isEmpty { draft = body }
+    }
+  }
+}

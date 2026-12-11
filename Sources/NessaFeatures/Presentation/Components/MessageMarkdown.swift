@@ -53,10 +53,13 @@ private struct MarkdownBlockView: View {
       .padding(.leading, CGFloat(depth - 1) * MessagesStyle.markdownListIndent)
     case .task(let done, let depth):
       HStack(alignment: .firstTextBaseline, spacing: MessagesStyle.markdownMarkerGap) {
-        Image(systemName: done ? "checkmark.square" : "square")
+        // In a document a finished item is checked in the accent and struck through.
+        Image(systemName: done ? (editorial ? "checkmark.square.fill" : "checkmark.square") : "square")
           .font(MessagesStyle.markdownTaskBox)
-          .foregroundStyle(MessagesStyle.secondary)
+          .foregroundStyle(
+            done && editorial ? NessaDocumentStyle.taskDoneInk : MessagesStyle.secondary)
         Text(block.text)
+          .strikethrough(done && editorial, color: MessagesStyle.secondary)
           .foregroundStyle(done ? MessagesStyle.secondary : MessagesStyle.foreground)
           .frame(maxWidth: .infinity, alignment: .leading)
       }

@@ -25,6 +25,14 @@ public enum NessaIconName: Sendable {
   case folder
   case pin
   case search
+  /// Three lines narrowing downward: filter what a list shows.
+  case filter
+  /// A circle with a check, as a list of things to do.
+  case tasks
+  /// A cross: close a sheet.
+  case close
+  /// An arrow pointing up: send.
+  case send
 }
 
 public struct NessaIcon: View {
@@ -164,6 +172,25 @@ struct NessaIconShape: Shape {
     case .search:
       p.addEllipse(in: CGRect(origin: pt(4.5, 4.5), size: CGSize(width: 11 * unit, height: 11 * unit)))
       line((14, 14), (19.5, 19.5))
+    case .filter:
+      line((4.5, 7), (19.5, 7))
+      line((7.5, 12), (16.5, 12))
+      line((10.5, 17), (13.5, 17))
+    case .tasks:
+      p.addRoundedRect(
+        in: CGRect(origin: pt(4, 4), size: CGSize(width: 16 * unit, height: 16 * unit)),
+        cornerSize: CGSize(width: 4.5 * unit, height: 4.5 * unit))
+      p.move(to: pt(8.5, 12.2))
+      p.addLine(to: pt(11, 14.6))
+      p.addLine(to: pt(15.6, 9.6))
+    case .close:
+      line((6.5, 6.5), (17.5, 17.5))
+      line((17.5, 6.5), (6.5, 17.5))
+    case .send:
+      line((12, 19), (12, 5.5))
+      p.move(to: pt(6.5, 11))
+      p.addLine(to: pt(12, 5.5))
+      p.addLine(to: pt(17.5, 11))
     }
     return p
   }

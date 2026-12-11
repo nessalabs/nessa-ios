@@ -100,6 +100,17 @@ struct NativeProductLinkFailure: LocalizedError, Sendable {
     return "Something went wrong talking to your Mac. Try again."
   }
 
+  /// The native failure's kind, where the native layer named one.
+  static func kind(_ error: any Error) -> NativeProductFailureKind? {
+    if let link = error as? NativeProductLinkFailure { return kind(link.underlying) }
+    if let capture = error as? NativeProductCaptureFailure { return kind(capture.underlying) }
+    if let delivery = error as? NativeProductDeliveryFailure { return delivery.failure?.kind() }
+    if let call = error as? NativeProductCallError, case .Product(let failure) = call {
+      return failure.kind()
+    }
+    return nil
+  }
+
   static func sentence(_ kind: NativeProductFailureKind) -> String {
     switch kind {
     case .timedOut: "Your Mac didn’t answer in time. Try again."

@@ -37,6 +37,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   /// ended until the next connection.
   private var reviewsUnreadable = false
   private var subscriptions = GatewaySubscriptions()
+  /// The task feeds this connection carries; they end with it.
+  var taskFeeds = GatewayTaskFeeds()
   private struct RegistrationWaiter {
     let inbox: Bool?
     let continuation: CheckedContinuation<Void, Never>
@@ -289,6 +291,22 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     uploadURL = components.url
   }
 
+  /// A request on the live connection for a feature adapter in this module, its refusal kept
+  /// with the gateway's code.
+  func productRequest<P: Encodable, R: Decodable>(_ method: String, params: P) async throws -> R {
+    try requireConnection()
+    return try await request(method, params: params, preserveRefusal: true)
+  }
+  /// Throws while there is no live connection.
+  func requireLiveConnection() throws { try requireConnection() }
+  /// The methods the current session's Ready advertised; none while disconnected.
+  var advertisedMethods: Set<String> {
+    guard let publication = authenticatedPublication, publication.connection == connectionLease
+    else { return [] }
+    return Set(publication.snapshot.methods)
+  }
+  /// Which connection is current, so work begun on one can tell it has been replaced.
+  var currentConnectionGeneration: Int { connectionGeneration }
   public func list() async throws -> NessaConversationList {
     try requireConnection()
     return try await request("conversation.list", params: Empty())
@@ -918,6 +936,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
     subscriptions.finishAll(error)
+    taskFeeds.finishAll(error)
     endReviews()
     reviewsUnreadable = false
     failPending(error)
@@ -1083,6 +1102,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         else { throw NessaGatewayError.invalidFrame }
         let bytes = try JSONSerialization.data(withJSONObject: payload, options: .fragmentsAllowed)
         if receiveReviews(name, payload: bytes) { continue }
+        if taskFeeds.receive(name, payload: bytes) { continue }
         if let stopped = subscriptions.receive(name, payload: bytes) {
           _ = beginCleanup(stopped, generation: generation)
         }
@@ -1178,6 +1198,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       {
         let bytes = try JSONSerialization.data(withJSONObject: payload)
         if receiveReviews(name, payload: bytes) { return }
+        if taskFeeds.receive(name, payload: bytes) { return }
         if let stopped = subscriptions.receive(name, payload: bytes) {
           let generation = connectionGeneration
           _ = beginCleanup(stopped, generation: generation)

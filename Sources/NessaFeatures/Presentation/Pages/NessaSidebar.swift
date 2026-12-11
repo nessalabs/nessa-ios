@@ -10,6 +10,8 @@ struct NessaSidebar: View {
   var organization: HostedOrganization?
   let onDecisions: () -> Void
   let onAgents: () -> Void
+  /// Every project's tasks, and how many are in progress; nil where the Mac keeps no tasks.
+  var tasks: (active: Int, action: () -> Void)? = nil
   let onChannel: (NessaChannel) -> Void
   let onOpenChat: (String) -> Void
   let onNewChat: () -> Void
@@ -38,6 +40,11 @@ struct NessaSidebar: View {
           highlight: store.agentsGlance.count(.needsYou) > 0,
           action: onDecisions)
         row("Agents", icon: .agents, trailing: agentsHint, action: onAgents)
+        if let tasks {
+          row(
+            "Tasks", icon: .tasks, trailing: tasks.active > 0 ? "\(tasks.active) active" : nil,
+            action: tasks.action)
+        }
 
         if !store.channels.isEmpty {
           section("Projects")

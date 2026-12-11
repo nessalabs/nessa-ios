@@ -12,6 +12,9 @@ struct ProjectThreadsView: View {
   let onOpen: (String) -> Void
   /// Starts a chat in this project with the composer's message; the caller opens it at once.
   let onStart: (HomeFirstMessage) -> Void
+  /// How many of the project's tasks are active, and opening its task list; nil where the
+  /// connected Mac offers no tasks.
+  var tasks: (active: Int, action: () -> Void)? = nil
   @State private var searching = false
   @State private var query = ""
   @State private var collapsed: Set<SectionKind> = []
@@ -39,6 +42,11 @@ struct ProjectThreadsView: View {
           searchBar
             .padding(.top, NessaSpacing.xs)
             .padding(.bottom, NessaSpacing.xs)
+        }
+
+        if let tasks, !searching {
+          ProjectTasksRow(active: tasks.active, action: tasks.action)
+            .padding(.top, NessaSpacing.xs)
         }
 
         if chats.isEmpty {

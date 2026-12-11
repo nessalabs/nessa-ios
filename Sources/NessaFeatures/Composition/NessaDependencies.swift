@@ -22,6 +22,8 @@ import Foundation
   let hostedProducts: (any HostedProductOpening)?
   /// The person's Nessa account, for finding their Macs; live builds only.
   let nessaCloud: (any NessaCloudAccountPort)?
+  /// The connected gateway's tasks; nil where the repository keeps none.
+  public let tasks: TasksService?
   private let snapshots: PhoneSnapshotSession
   private let recovery: ConnectionRecovery
   private let speechFactory: @MainActor () -> any SpeechTranscribing
@@ -37,7 +39,8 @@ import Foundation
     phoneSync: (any PhoneSyncRunning)? = nil,
     shareIntents: (any PhoneConversationShareIntentStoring)? = nil,
     deletionIntents: (any PhoneDeletionIntentStoring)? = nil,
-    phoneOutboxRoot: URL? = nil
+    phoneOutboxRoot: URL? = nil,
+    taskGateway: (any NessaTaskGateway)? = nil
   ) {
     self.mode = mode
     self.service = MessagingService(
@@ -129,6 +132,9 @@ import Foundation
     self.nessaCloud =
       nessaCloud ?? (mode == .live && retainedSessions is NativeRetainedSessionFactory
         ? NativeNessaCloudAccount() : nil)
+    self.tasks = (taskGateway ?? repository as? any NessaTaskGateway).map {
+      TasksService(gateway: $0)
+    }
     self.launchConnection = launchConnection
     self.speechFactory =
       speechFactory ?? {
@@ -144,7 +150,8 @@ import Foundation
   public static func development(repository: any MessagingRepository = MockRepository()) -> Self {
     Self(
       mode: .development, repository: repository, credentials: InMemoryCredentialStore(),
-      preferences: InMemoryChatPreferences(), nessaCloud: MockNessaCloudAccount())
+      preferences: InMemoryChatPreferences(), nessaCloud: MockNessaCloudAccount(),
+      taskGateway: MockTaskGateway())
   }
   public static func configured(environment: [String: String] = ProcessInfo.processInfo.environment)
     -> Self
@@ -188,6 +195,9 @@ import Foundation
   }
   public func makeOrganizationSignInViewModel() -> OrganizationSignInViewModel {
     OrganizationSignInViewModel(signIn: organizationSignIn)
+  }
+  public func makeTasksViewModel() -> TasksViewModel {
+    TasksViewModel(service: tasks)
   }
   public func makeDictationViewModel() -> DictationViewModel {
     DictationViewModel(transcriber: speechFactory())
