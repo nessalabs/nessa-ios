@@ -84,6 +84,18 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     holdNextDial = hold
   }
 
+  func seed(conversations: [NessaConversation]) {
+    seededConversations = conversations
+  }
+
+  func seed(channels: [NessaChannel]) {
+    seededChannels = channels
+  }
+
+  func seed(permissions: [NessaPermission], in conversationID: String) {
+    seededPermissions[conversationID] = permissions
+  }
+
   func waitForDialStart() async {
     if dialGate != nil || connectCount > 0 { return }
     await withCheckedContinuation { continuation in
@@ -1892,11 +1904,16 @@ func perRowActionsAndOpenChatSendHitOnlyOwningStoreForCollidingC1() async throws
   #expect(macBookStore.unreadChats.contains("c1"))
   #expect(!studioStore.unreadChats.contains("c1"))
 
-  // Sending from an open chat on MacBook goes to MacBook's store, not Studio (which is current).
+  // Sending from an open chat on MacBook goes where the chat's route resolves (the same
+  // `destination(for:)` the navigation stack uses): MacBook's store, not Studio (which is
+  // current), filed under MacBook's stable entry.
   let outgoing = OutgoingMessagesViewModel()
+  let macBookOwner = try #require(gateways.destination(for: macBookC1.gateway))
+  #expect(macBookOwner.entry == GatewayEntryKey(macBook.id))
+  #expect(macBookOwner.store === macBookStore)
   outgoing.send(
     "Hello MacBook", attachments: [], reply: nil, to: macBookC1.raw,
-    gateway: macBookC1.gateway, store: macBookStore)
+    entry: macBookOwner.entry, store: macBookOwner.store)
   let sent = await waitUntil { outgoing.messages.isEmpty }
   #expect(sent)
   #expect(await repoMacBook.sentCalls.map(\.text) == ["Hello MacBook"])
@@ -2154,4 +2171,429 @@ func pathPruningOnForgetAndScopeChangeRemovesOnlyAffectedMacRoutesAndMissingGate
     .decision(id: studioC1, project: nil),
     .settings,
   ])
+}
+
+// MARK: - Slice 6 review fixes
+
+@MainActor
+private func makeMacGateways(
+  _ macs: [(desktop: LinkedDesktop, repo: MockGatewayRepository)],
+  registry: GatewayRegistry = GatewayRegistry()
+) -> GatewaysViewModel {
+  let sharedPreferences = InMemoryChatPreferences()
+  var desktops: [UUID: LinkedDesktop] = [:]
+  for mac in macs { desktops[mac.desktop.id] = mac.desktop }
+  return GatewaysViewModel(
+    registry: registry,
+    linkedProducts: StubLinkedProducts(desktops: desktops),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo =
+        macs.first { source == .accountMac($0.desktop) }?.repo ?? macs[0].repo
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+}
+
+@MainActor
+private func makeIdleStore(_ repo: MockGatewayRepository) -> MessagesViewModel {
+  MessagesViewModel(
+    service: MessagingService(repository: repo, directory: repo),
+    credentials: InMemoryCredentialStore(),
+    preferences: InMemoryChatPreferences(),
+    recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()))
+}
+
+@Test @MainActor
+func outgoingMessagesForSharedC1AreScopedToTheirOwnMac() async {
+  // Neither store is connected, so each chat can't be made and its message stays, failed.
+  let storeA = makeIdleStore(MockGatewayRepository(gatewayID: "gw-a"))
+  let storeB = makeIdleStore(MockGatewayRepository(gatewayID: "gw-b"))
+  let entryA = GatewayEntryKey()
+  let entryB = GatewayEntryKey()
+  let outgoing = OutgoingMessagesViewModel()
+
+  // Each chat opens on screen as it starts, as the navigation stack opens it.
+  _ = outgoing.start(
+    HomeFirstMessage(text: "to A", attachments: []), channel: nil, conversationID: "c1",
+    entry: entryA, store: storeA)
+  outgoing.onScreen("c1", entry: entryA, true)
+  // In flight on A only.
+  #expect(outgoing.isSending(in: "c1", entry: entryA))
+  #expect(!outgoing.isSending(in: "c1", entry: entryB))
+  #expect(!outgoing.isUnmade("c1", entry: entryB))
+
+  _ = outgoing.start(
+    HomeFirstMessage(text: "to B", attachments: []), channel: nil, conversationID: "c1",
+    entry: entryB, store: storeB)
+  outgoing.onScreen("c1", entry: entryB, true)
+  let bothFailed = await waitUntil {
+    outgoing.messages.count == 2
+      && outgoing.messages.allSatisfy { if case .failed = $0.state { true } else { false } }
+  }
+  #expect(bothFailed)
+
+  #expect(outgoing.messages(in: "c1", entry: entryA, shown: []).map(\.text) == ["to A"])
+  #expect(outgoing.messages(in: "c1", entry: entryB, shown: []).map(\.text) == ["to B"])
+  #expect(outgoing.isUnmade("c1", entry: entryA))
+  #expect(outgoing.isUnmade("c1", entry: entryB))
+
+  // Leaving A's chat hands back only A's message, to A's composer.
+  outgoing.onScreen("c1", entry: entryA, false)
+  #expect(!outgoing.isUnmade("c1", entry: entryA))
+  #expect(outgoing.isUnmade("c1", entry: entryB))
+  #expect(outgoing.takeReturned(channel: nil, entry: entryB) == nil)
+  #expect(outgoing.takeReturned(channel: nil, entry: entryA)?.text == "to A")
+  #expect(outgoing.messages(in: "c1", entry: entryB, shown: []).map(\.text) == ["to B"])
+}
+
+@Test @MainActor
+func homeMessageSentWhileMacConnectsIsFoundUnderItsReportedIDAfterHandshake() async throws {
+  let mac = makeDesktop(name: "MacBook", linkedAtMs: 1_000)
+  let key = GatewayEntryKey(mac.id)
+  let gwMac = GatewayID(rawValue: "gw-macbook")!
+  let repo = MockGatewayRepository(gatewayID: gwMac.rawValue, holdNextDial: true)
+  let gateways = makeMacGateways([(mac, repo)])
+
+  let syncing = Task {
+    await gateways.sync(
+      desktops: [mac], currentDesktopID: mac.id, organization: nil, instance: "phone-1")
+  }
+  await repo.waitForDialStart()
+  let connecting = await waitUntil { gateways.currentKey == key }
+  #expect(connecting)
+
+  // Still connecting: the Mac has no reported id yet, so Home files under its stand-in.
+  let before = gateways.currentDestination
+  #expect(before.gateway == GatewaysViewModel.entryGatewayID(for: key))
+  #expect(before.entry == key)
+  let outgoing = OutgoingMessagesViewModel()
+  let chat = outgoing.start(
+    HomeFirstMessage(text: "while connecting", attachments: []), channel: nil,
+    entry: before.entry, store: before.store)
+  outgoing.onScreen(chat, entry: before.entry, true)
+  let failed = await waitUntil {
+    if case .failed = outgoing.messages.first?.state { true } else { false }
+  }
+  #expect(failed)
+
+  await repo.releaseDial()
+  await syncing.value
+  let connected = await waitUntil {
+    gateways.current.connected && gateways.currentGatewayID == gwMac
+  }
+  #expect(connected)
+
+  // Reopened from Recents under the reported id: still the same Mac's failed bubble.
+  let after = try #require(gateways.destination(for: gwMac))
+  #expect(after.entry == key)
+  #expect(outgoing.isUnmade(chat, entry: after.entry))
+  #expect(
+    outgoing.messages(in: chat, entry: after.entry, shown: []).map(\.text) == ["while connecting"])
+
+  // Leaving it hands the message back to Home, which now asks under the reported id.
+  outgoing.onScreen(chat, entry: after.entry, false)
+  #expect(
+    outgoing.takeReturned(channel: nil, entry: gateways.currentDestination.entry)?.text
+      == "while connecting")
+}
+
+@Test @MainActor
+func homeNewChatGoesToCurrentMacEvenWhenAnotherMacIsNewestInRecents() async throws {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    conversations: [makeConversation(id: "s1", title: "Studio", updatedAtMs: 1_000)])
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [makeConversation(id: "m1", title: "MacBook", updatedAtMs: 9_000)])
+  let gateways = makeMacGateways([(macStudio, repoStudio), (macBook, repoMacBook)])
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let ready = await waitUntil {
+    gateways.store(for: gwStudio)?.canCreateChat == true
+      && gateways.store(for: gwMacBook)?.connected == true && gateways.recents.count == 2
+  }
+  #expect(ready)
+  #expect(gateways.recents.first?.gateway == gwMacBook)
+
+  let home = gateways.currentDestination
+  #expect(home.gateway == gwStudio)
+  #expect(home.entry == GatewayEntryKey(macStudio.id))
+  #expect(home.store === gateways.store(for: gwStudio))
+
+  // The chat Home starts is Studio's: filed under Studio's entry, never MacBook's.
+  let outgoing = OutgoingMessagesViewModel()
+  let chat = outgoing.start(
+    HomeFirstMessage(text: "new on Studio", attachments: []), channel: nil,
+    entry: home.entry, store: home.store)
+  outgoing.onScreen(chat, entry: home.entry, true)
+  #expect(
+    outgoing.messages(in: chat, entry: home.entry, shown: []).map(\.text) == ["new on Studio"])
+  #expect(outgoing.messages(in: chat, entry: GatewayEntryKey(macBook.id), shown: []).isEmpty)
+  let settled = await waitUntil {
+    outgoing.messages.allSatisfy { $0.state != .sending }
+  }
+  #expect(settled)
+  #expect(await repoMacBook.sentCalls.isEmpty)
+  #expect(gateways.store(for: gwMacBook)?.pendingCreations.isEmpty == true)
+}
+
+@Test @MainActor
+func standInGatewayIDsNeverEqualAnIDAGatewayReports() throws {
+  let key = GatewayEntryKey()
+  let reportedFallback = GatewayID(rawValue: "fallback")!
+  let reportedEntry = GatewayID(rawValue: "entry:\(key.description)")!
+  #expect(GatewaysViewModel.fallbackGatewayID != reportedFallback)
+  #expect(GatewaysViewModel.entryGatewayID(for: key) != reportedEntry)
+  #expect(Set([GatewaysViewModel.fallbackGatewayID, reportedFallback]).count == 2)
+
+  let standInItem = GatewayItemID(gateway: GatewaysViewModel.fallbackGatewayID, raw: "c1")
+  let reportedItem = GatewayItemID(gateway: reportedFallback, raw: "c1")
+  #expect(standInItem != reportedItem)
+  #expect(standInItem.token != reportedItem.token)
+  #expect(GatewayItemID(token: standInItem.token) == nil)
+  #expect(GatewayItemID(token: reportedItem.token) == reportedItem)
+  #expect(throws: EncodingError.self) {
+    try JSONEncoder().encode(GatewaysViewModel.fallbackGatewayID)
+  }
+}
+
+@Test @MainActor
+func macReportingFallbackAsItsIDStillResolvesToItsOwnStore() async throws {
+  let mac = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let reported = GatewayID(rawValue: "fallback")!
+  let repo = MockGatewayRepository(gatewayID: reported.rawValue)
+  let gateways = makeMacGateways([(mac, repo)])
+  await gateways.sync(
+    desktops: [mac], currentDesktopID: mac.id, organization: nil, instance: "phone-1")
+  let connected = await waitUntil {
+    gateways.current.connected && gateways.currentGatewayID == reported
+  }
+  #expect(connected)
+  #expect(gateways.store(for: reported) === gateways.current)
+  #expect(gateways.store(for: GatewaysViewModel.fallbackGatewayID) == nil)
+}
+
+@Test @MainActor
+func slotsClaimingOneGatewayResolveToTheSamePreferredSlotEverywhere() async throws {
+  let shared = GatewayID(rawValue: "gw-same")!
+  // Dictionary order varies with keys: many fresh pairs make a first-match lookup disagree.
+  for _ in 0..<12 {
+    let gateways = makeMacGateways([
+      (makeDesktop(name: "Unused"), MockGatewayRepository(gatewayID: "gw-unused"))
+    ])
+    let preferredRepo = MockGatewayRepository(gatewayID: shared.rawValue)
+    let preferredStore = makeIdleStore(preferredRepo)
+    await preferredStore.connect(address: "mock://preferred", credential: "c", instance: "i")
+    #expect(preferredStore.connected)
+    #expect(preferredStore.deliveryScopeRevision > 0)
+    let otherStore = makeIdleStore(MockGatewayRepository(gatewayID: shared.rawValue))
+    #expect(otherStore.deliveryScopeRevision == 0)
+
+    let preferredDesktop = makeDesktop(name: "Preferred")
+    let otherDesktop = makeDesktop(name: "Other")
+    let preferredKey = GatewayEntryKey(preferredDesktop.id)
+    let otherKey = GatewayEntryKey(otherDesktop.id)
+    let preferredTasks = TasksViewModel(service: nil)
+    gateways.slots[preferredKey] = GatewaysViewModel.Slot(
+      snapshot: GatewaySnapshot(
+        key: preferredKey, gatewayID: shared, label: "Preferred", kind: .mac,
+        status: .connected),
+      source: .accountMac(preferredDesktop), store: preferredStore, tasks: preferredTasks)
+    gateways.slots[otherKey] = GatewaysViewModel.Slot(
+      snapshot: GatewaySnapshot(
+        key: otherKey, gatewayID: shared, label: "Other", kind: .mac, status: .idle),
+      source: .accountMac(otherDesktop), store: otherStore,
+      tasks: TasksViewModel(service: nil))
+
+    #expect(gateways.store(for: shared) === preferredStore)
+    #expect(gateways.tasks(for: shared) === preferredTasks)
+    #expect(gateways.destination(for: shared)?.entry == preferredKey)
+    #expect(gateways.activeEntries.first { $0.gatewayID == shared }?.store === preferredStore)
+    #expect(gateways.gatewayScopeRevisions[shared] == preferredStore.deliveryScopeRevision)
+    #expect(gateways.label(for: shared) == "Preferred")
+  }
+}
+
+@Test @MainActor
+func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() async throws {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+  let repoStudio = MockGatewayRepository(gatewayID: gwStudio.rawValue)
+  let repoMacBook = MockGatewayRepository(gatewayID: gwMacBook.rawValue)
+  let gateways = makeMacGateways([(macStudio, repoStudio), (macBook, repoMacBook)])
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let bothReady = await waitUntil {
+    gateways.store(for: gwStudio)?.connected == true
+      && gateways.store(for: gwMacBook)?.connected == true
+  }
+  #expect(bothReady)
+  let studioStore = try #require(gateways.store(for: gwStudio))
+  let macBookStore = try #require(gateways.store(for: gwMacBook))
+  let currentBefore = gateways.currentKey
+
+  let macBookProject = GatewayItem(
+    gateway: gwMacBook, value: NessaChannel(channelId: "ch-1", name: "API", folder: "/api"))
+  let path: [NessaRoute] = [
+    .settings,
+    .archived(gwStudio),
+    .tasks(gateway: gwStudio, project: nil),
+    .chat(id: GatewayItemID(gateway: gwStudio, raw: "c1"), focusComposer: false),
+    .channel(macBookProject),
+    .tasks(gateway: gwMacBook, project: "ch-1"),
+    .archived(gwMacBook),
+    .chat(id: GatewayItemID(gateway: gwMacBook, raw: "c1"), focusComposer: false),
+  ]
+
+  // A real delivery-scope change on MacBook only (another account on the same Mac).
+  let scopesBefore = gateways.gatewayScopeRevisions
+  let revisionBefore = macBookStore.deliveryScopeRevision
+  await macBookStore.connect(address: "mock://macbook", credential: "other", instance: "phone-1")
+  #expect(macBookStore.deliveryScopeRevision > revisionBefore)
+  #expect(gateways.currentKey == currentBefore)
+  let affected = GatewaysViewModel.affectedGateways(
+    from: scopesBefore, to: gateways.gatewayScopeRevisions)
+  #expect(affected.contains(gwMacBook))
+  #expect(!affected.contains(gwStudio))
+  #expect(
+    NessaRoute.pruning(path, removing: affected) == [
+      .settings,
+      .archived(gwStudio),
+      .tasks(gateway: gwStudio, project: nil),
+      .chat(id: GatewayItemID(gateway: gwStudio, raw: "c1"), focusComposer: false),
+    ])
+
+  // Switching the current Mac never turns Studio's Archived or Tasks into MacBook's: they
+  // name Studio, and resolve to Studio's store (or are pruned with it).
+  let scopesBeforeSwitch = gateways.gatewayScopeRevisions
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macBook.id, organization: nil,
+    instance: "phone-1")
+  let switched = await waitUntil {
+    gateways.currentKey == GatewayEntryKey(macBook.id) && gateways.current === macBookStore
+  }
+  #expect(switched)
+  let afterSwitch = NessaRoute.pruning(
+    [.archived(gwStudio), .tasks(gateway: gwStudio, project: nil)],
+    removing: GatewaysViewModel.affectedGateways(
+      from: scopesBeforeSwitch, to: gateways.gatewayScopeRevisions))
+  for route in afterSwitch {
+    #expect(route.gatewayID == gwStudio)
+    #expect(gateways.destination(for: gwStudio)?.store === studioStore)
+    #expect(gateways.destination(for: gwStudio)?.store !== gateways.current)
+  }
+}
+
+@Test @MainActor
+func archiveAndDeleteAreUnavailableOnceTheOwningNonCurrentMacDrops() async throws {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+  let repoStudio = MockGatewayRepository(gatewayID: gwStudio.rawValue)
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [makeConversation(id: "c1", title: "MacBook", updatedAtMs: 1_000)])
+  let registry = GatewayRegistry()
+  let gateways = makeMacGateways(
+    [(macStudio, repoStudio), (macBook, repoMacBook)], registry: registry)
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let macBookC1 = GatewayItemID(gateway: gwMacBook, raw: "c1")
+  let ready = await waitUntil {
+    gateways.store(for: gwStudio)?.connected == true && gateways.canArchive(macBookC1)
+  }
+  #expect(ready)
+
+  #expect(gateways.canDelete(macBookC1))
+
+  // MacBook (not current) goes away; Studio stays connected and current.
+  await gateways.sync(
+    desktops: [macStudio], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  #expect(gateways.store(for: gwMacBook) == nil)
+  #expect(gateways.current.connected)
+  #expect(!gateways.canArchive(macBookC1))
+  #expect(!gateways.canDelete(macBookC1))
+}
+
+@Test @MainActor
+func mergedListsRefreshWhenOneMacGainsAConversationChannelOrPermission() async throws {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyMacBook = GatewayEntryKey(macBook.id)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    conversations: [makeConversation(id: "c1", title: "Studio", updatedAtMs: 1_000)],
+    channels: [NessaChannel(channelId: "ch-s", name: "Studio App", folder: "/s")])
+  let macBookConversation = makeConversation(id: "c1", title: "MacBook", updatedAtMs: 2_000)
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [macBookConversation],
+    channels: [NessaChannel(channelId: "ch-m", name: "Book API", folder: "/m")])
+  let registry = GatewayRegistry()
+  let gateways = makeMacGateways(
+    [(macStudio, repoStudio), (macBook, repoMacBook)], registry: registry)
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let ready = await waitUntil {
+    gateways.recents.count == 2 && gateways.projects.flatMap(\.channels).count == 2
+  }
+  #expect(ready)
+  #expect(gateways.decisions.isEmpty)
+  let macBookStore = try #require(gateways.store(for: gwMacBook))
+
+  // A new conversation, waiting on a decision, arrives on MacBook alone.
+  let permission = makePermission(id: "new", title: "Approve on MacBook?")
+  await repoMacBook.seed(conversations: [
+    makeConversation(id: "c9", title: "MacBook new", updatedAtMs: 3_000), macBookConversation,
+  ])
+  await repoMacBook.seed(permissions: [permission], in: "c9")
+  try await macBookStore.refreshList()
+  await macBookStore.refresh("c9")
+  let refreshed = await waitUntil {
+    gateways.recents.first?.id == GatewayItemID(gateway: gwMacBook, raw: "c9")
+      && gateways.decisions.map(\.id) == [GatewayItemID(gateway: gwMacBook, raw: "c9")]
+  }
+  #expect(refreshed)
+  #expect(gateways.recents.count == 3)
+  #expect(gateways.decisions.first?.permission == permission)
+
+  // A new project arrives on MacBook (projects are read when it connects).
+  await repoMacBook.seed(channels: [
+    NessaChannel(channelId: "ch-m", name: "Book API", folder: "/m"),
+    NessaChannel(channelId: "ch-n", name: "Book CLI", folder: "/n"),
+  ])
+  let mount = await registry.machineState(for: keyMacBook)?.mount ?? 1
+  await registry.reportOutcome(key: keyMacBook, event: .away(mount: mount, atMs: 5_000))
+  await gateways.reconnect(keyMacBook)
+  let projectArrived = await waitUntil {
+    gateways.projects.flatMap(\.channels).map(\.id).contains(
+      GatewayItemID(gateway: gwMacBook, raw: "ch-n"))
+  }
+  #expect(projectArrived)
 }

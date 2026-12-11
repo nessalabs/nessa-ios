@@ -10,7 +10,9 @@ import Foundation
 @MainActor final class OutgoingMessagesViewModel {
   struct Message: Identifiable, Equatable {
     let id = UUID()
-    let gatewayID: GatewayID?
+    /// The Mac it goes to, by its stable entry rather than its gateway id, which a Mac still
+    /// connecting learns only after the message is sent; `nil` for the fallback session.
+    let entry: GatewayEntryKey?
     let conversationID: String
     let text: String
     let attachments: [DraftAttachment]
@@ -34,12 +36,12 @@ import Foundation
   }
 
   private struct ScopeKey: Hashable {
-    let gatewayID: GatewayID?
+    let entry: GatewayEntryKey?
     let conversationID: String
   }
 
   struct ReturnedKey: Hashable {
-    let gatewayID: GatewayID?
+    let entry: GatewayEntryKey?
     let channel: String
   }
 
@@ -49,7 +51,8 @@ import Foundation
   /// transcript takes it over and doesn't rise in a second time.
   private(set) var delivered: [String: UUID] = [:]
   /// First messages of chats that couldn't be made and are no longer on screen, handed back to
-  /// the composer they came from (keyed by gateway + channel, "" for none) so they are never stranded.
+  /// the composer they came from (keyed by Mac entry + channel, "" for none) so they are never
+  /// stranded.
   private(set) var returned: [ReturnedKey: HomeFirstMessage] = [:]
   /// Chats open on screen now.
   @ObservationIgnored private var onScreen: Set<ScopeKey> = []
@@ -59,25 +62,25 @@ import Foundation
   /// `conversationID` names the chat to make (a project's coordinator), else a new one.
   func start(
     _ first: HomeFirstMessage, channel: String?, conversationID: String? = nil,
-    agent: String? = nil, gateway: GatewayID? = nil, store: MessagesViewModel
+    agent: String? = nil, entry: GatewayEntryKey? = nil, store: MessagesViewModel
   ) -> String {
     let conversationID = conversationID ?? UUID().uuidString.lowercased()
-    let key = ScopeKey(gatewayID: gateway, conversationID: conversationID)
+    let key = ScopeKey(entry: entry, conversationID: conversationID)
     unmade[key] = Unmade(channel: channel, agent: agent)
     enqueue(
       Message(
-        gatewayID: gateway, conversationID: conversationID, text: first.text,
+        entry: entry, conversationID: conversationID, text: first.text,
         attachments: first.attachments, reply: nil), store: store)
     return conversationID
   }
 
   func send(
     _ text: String, attachments: [DraftAttachment], reply: MessageReply?, to conversationID: String,
-    gateway: GatewayID? = nil, store: MessagesViewModel
+    entry: GatewayEntryKey? = nil, store: MessagesViewModel
   ) {
     enqueue(
       Message(
-        gatewayID: gateway, conversationID: conversationID, text: text,
+        entry: entry, conversationID: conversationID, text: text,
         attachments: attachments, reply: reply),
       store: store)
   }
@@ -98,19 +101,19 @@ import Foundation
   }
 
   /// The messages to draw in a chat: those whose turn it doesn't show yet.
-  func messages(in conversationID: String, gateway: GatewayID? = nil, shown turns: Set<String>)
+  func messages(in conversationID: String, entry: GatewayEntryKey? = nil, shown turns: Set<String>)
     -> [Message]
   {
     messages.filter {
-      $0.gatewayID == gateway && $0.conversationID == conversationID
+      $0.entry == entry && $0.conversationID == conversationID
         && !turns.contains($0.identity.executionID)
     }
   }
 
   /// A chat's screen came into view or left it. Leaving a chat that couldn't be made hands its
   /// message back to the composer it came from.
-  func onScreen(_ conversationID: String, gateway: GatewayID? = nil, _ visible: Bool) {
-    let key = ScopeKey(gatewayID: gateway, conversationID: conversationID)
+  func onScreen(_ conversationID: String, entry: GatewayEntryKey? = nil, _ visible: Bool) {
+    let key = ScopeKey(entry: entry, conversationID: conversationID)
     if visible {
       onScreen.insert(key)
     } else {
@@ -120,21 +123,21 @@ import Foundation
   }
 
   /// Takes back a first message whose chat couldn't be made, for the composer of `channel`.
-  func takeReturned(channel: String?, gateway: GatewayID? = nil) -> HomeFirstMessage? {
-    returned.removeValue(forKey: ReturnedKey(gatewayID: gateway, channel: channel ?? ""))
+  func takeReturned(channel: String?, entry: GatewayEntryKey? = nil) -> HomeFirstMessage? {
+    returned.removeValue(forKey: ReturnedKey(entry: entry, channel: channel ?? ""))
   }
 
   /// The gateway hasn't made this chat yet: nothing else can be sent to it, and it has
   /// nothing to watch.
-  func isUnmade(_ conversationID: String, gateway: GatewayID? = nil) -> Bool {
-    unmade[ScopeKey(gatewayID: gateway, conversationID: conversationID)] != nil
+  func isUnmade(_ conversationID: String, entry: GatewayEntryKey? = nil) -> Bool {
+    unmade[ScopeKey(entry: entry, conversationID: conversationID)] != nil
   }
 
   /// A message is in flight to this chat; the composer waits for it, as the gateway takes one
   /// send at a time.
-  func isSending(in conversationID: String, gateway: GatewayID? = nil) -> Bool {
+  func isSending(in conversationID: String, entry: GatewayEntryKey? = nil) -> Bool {
     messages.contains {
-      $0.gatewayID == gateway && $0.conversationID == conversationID && $0.state == .sending
+      $0.entry == entry && $0.conversationID == conversationID && $0.state == .sending
     }
   }
 
@@ -146,7 +149,7 @@ import Foundation
   private func deliver(_ id: UUID, store: MessagesViewModel) async {
     guard let message = messages.first(where: { $0.id == id }) else { return }
     let conversationID = message.conversationID
-    let key = ScopeKey(gatewayID: message.gatewayID, conversationID: conversationID)
+    let key = ScopeKey(entry: message.entry, conversationID: conversationID)
     if let chat = unmade[key] {
       let report = SendFailureReport()
       guard await make(conversationID, chat, store: store, report: report) else {
@@ -206,15 +209,15 @@ import Foundation
   private func returnIfStranded(_ key: ScopeKey) {
     guard let chat = unmade[key], !onScreen.contains(key),
       let message = messages.first(where: {
-        $0.gatewayID == key.gatewayID && $0.conversationID == key.conversationID
+        $0.entry == key.entry && $0.conversationID == key.conversationID
       }),
       case .failed = message.state
     else { return }
     messages.removeAll {
-      $0.gatewayID == key.gatewayID && $0.conversationID == key.conversationID
+      $0.entry == key.entry && $0.conversationID == key.conversationID
     }
     unmade[key] = nil
-    returned[ReturnedKey(gatewayID: key.gatewayID, channel: chat.channel ?? "")] = HomeFirstMessage(
+    returned[ReturnedKey(entry: key.entry, channel: chat.channel ?? "")] = HomeFirstMessage(
       text: message.text, attachments: message.attachments)
   }
 

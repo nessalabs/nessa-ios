@@ -19,3 +19,18 @@ struct DisconnectedGatewayView: View {
     }
   }
 }
+
+/// A pushed route's screen on the Mac that owns it, or `DisconnectedGatewayView` when that
+/// Mac has gone.
+struct GatewayRouteContent<Content: View>: View {
+  let destination: GatewaysViewModel.Destination?
+  @ViewBuilder let content: (GatewaysViewModel.Destination) -> Content
+
+  var body: some View {
+    if let destination {
+      content(destination)
+    } else {
+      DisconnectedGatewayView()
+    }
+  }
+}

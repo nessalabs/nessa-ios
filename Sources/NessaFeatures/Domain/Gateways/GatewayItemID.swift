@@ -35,9 +35,12 @@ public struct GatewayItemID: Hashable, Codable, Sendable, CustomStringConvertibl
     }
   }
 
-  /// Canonical string token: `gw:<encodeId(gateway)>:<encodeId(raw)>`.
+  /// Canonical string token: `gw:<encodeId(gateway)>:<encodeId(raw)>`. A stand-in gateway's
+  /// segment starts with `!`, which `encodeId` always escapes, so its token never equals a
+  /// reported gateway's and never parses back.
   public var token: String {
-    "gw:\(Self.encodeID(gateway.rawValue)):\(Self.encodeID(raw))"
+    let gatewayPart = Self.encodeID(gateway.rawValue)
+    return "gw:\(gateway.isStandIn ? "!" : "")\(gatewayPart):\(Self.encodeID(raw))"
   }
 
   /// Parses a canonical `gw:<encodeId(gateway)>:<encodeId(raw)>` token, returning `nil` if

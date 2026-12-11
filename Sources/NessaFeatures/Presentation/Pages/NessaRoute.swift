@@ -2,8 +2,10 @@ import Foundation
 
 /// Navigation destinations in `NessaMessagesView`'s `NavigationStack`.
 ///
-/// Every destination that names a conversation, channel, project, decision, or task carries
-/// a gateway-qualified identifier so it always resolves to its owning per-gateway store.
+/// Every destination that reads one gateway's store (a conversation, channel, project,
+/// decision, task, a Mac's task list, or its archived chats) carries that gateway, so it always
+/// resolves to its owning per-gateway store and never shows another Mac's content when the
+/// current Mac changes underneath it.
 enum NessaRoute: Hashable {
   case chat(id: GatewayItemID, focusComposer: Bool)
   /// One project: its coordinator chat.
@@ -16,8 +18,8 @@ enum NessaRoute: Hashable {
   case decision(id: GatewayItemID, project: GatewayItemID?)
   /// Every agent at a glance.
   case agents
-  /// Tasks: every project's (nil), or one project's on its owning gateway.
-  case tasks(project: GatewayItemID?)
+  /// One gateway's tasks: every project's (nil), or one project's.
+  case tasks(gateway: GatewayID, project: String?)
   case task(GatewayItemID)
   /// The person's settings, and the pages under them.
   case settings
@@ -26,8 +28,8 @@ enum NessaRoute: Hashable {
   case devices
   case macDetail(UUID)
   case about
-  /// The chats archived from Agents.
-  case archived
+  /// One gateway's chats archived from Agents.
+  case archived(GatewayID)
   /// The chats an approved Mac shares, and one of them, read-only.
   case linkedChats(UUID)
   case linkedChat(UUID, String)
@@ -46,12 +48,12 @@ enum NessaRoute: Hashable {
       return item.gateway
     case .decision(let id, _):
       return id.gateway
-    case .tasks(let project):
-      return project?.gateway
+    case .tasks(let gateway, _), .archived(let gateway):
+      return gateway
     case .task(let id):
       return id.gateway
     case .decisions, .agents, .settings, .account, .organization, .devices,
-      .macDetail, .about, .archived, .linkedChats, .linkedChat:
+      .macDetail, .about, .linkedChats, .linkedChat:
       return nil
     }
   }

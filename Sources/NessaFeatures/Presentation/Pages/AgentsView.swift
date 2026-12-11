@@ -70,7 +70,7 @@ struct AgentsView: View {
                 // the row moving up into its place.
                 .mask { Rectangle() }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                  removals(id, owner: owner)
+                  removals(id)
                 }
               }
             }
@@ -94,12 +94,14 @@ struct AgentsView: View {
     .refreshable {
       await gateways.refreshAll()
     }
-    .onChange(of: gateways.current.connected) { _, _ in asking = nil }
+    // A question about a chat goes with the Mac that holds it: once that Mac drops, nothing
+    // it asked can be done, whichever Mac is current.
+    .onChange(of: askingPossible) { _, possible in if !possible { asking = nil } }
     // An alert, centred with its own Cancel: a confirmation dialog on iOS 26 is a popover
     // anchored to the list, pointing at none of the rows that asked.
     .alert(asking?.title ?? "", isPresented: askingShown, presenting: asking) { ask in
       Button(ask.verb, role: ask.action == .delete ? .destructive : nil) { perform(ask) }
-        .disabled(ask.action == .delete && !canDelete(for: ask.id.gateway))
+        .disabled(!canPerform(ask))
       Button("Cancel", role: .cancel) {}
     } message: { ask in
       if ask.action == .delete { Text("This can't be undone.") }
@@ -118,27 +120,30 @@ struct AgentsView: View {
   }
 
   /// Each asks first; nothing goes on one swipe.
-  @ViewBuilder private func removals(_ id: GatewayItemID, owner: MessagesViewModel) -> some View {
+  @ViewBuilder private func removals(_ id: GatewayItemID) -> some View {
     Button {
       ask(id, .delete)
     } label: {
       Label("Delete", systemImage: "trash")
     }
     .tint(MessagesStyle.danger)
-    .disabled(!canDelete(owner))
+    .disabled(!gateways.canDelete(id))
     // Archived chats come back from Settings, under Archived chats.
     Button("Archive", systemImage: "archivebox") { ask(id, .archive) }
       .tint(MessagesStyle.archiveAction)
-      .disabled(!owner.connected)
+      .disabled(!gateways.canArchive(id))
   }
 
-  private func canDelete(_ owner: MessagesViewModel) -> Bool {
-    owner.connected && owner.conversationAuthorityReady
+  private func canPerform(_ ask: ChatRemoval) -> Bool {
+    switch ask.action {
+    case .delete: return gateways.canDelete(ask.id)
+    case .archive: return gateways.canArchive(ask.id)
+    }
   }
 
-  private func canDelete(for gatewayID: GatewayID) -> Bool {
-    guard let owner = gateways.store(for: gatewayID) else { return false }
-    return canDelete(owner)
+  /// The open question can still be done on the Mac that holds its chat.
+  private var askingPossible: Bool {
+    asking.map(canPerform) ?? true
   }
 
   private var askingShown: Binding<Bool> {
@@ -152,6 +157,7 @@ struct AgentsView: View {
   }
 
   private func perform(_ ask: ChatRemoval) {
+    guard canPerform(ask) else { return }
     let id = ask.id
     // Fades the row out where it stands, then takes it away. Timed rather than waiting on the
     // fade's completion, which can fire at once when the list redraws the row.

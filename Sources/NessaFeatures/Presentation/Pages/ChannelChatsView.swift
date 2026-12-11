@@ -6,7 +6,7 @@ import SwiftUI
 struct ChannelChatsView: View {
   var store: MessagesViewModel
   let channel: NessaChannel
-  var gatewayID: GatewayID? = nil
+  var gatewayEntry: GatewayEntryKey? = nil
   var dictation: DictationViewModel
   /// Hands back a first message whose chat couldn't be made.
   var outgoing: OutgoingMessagesViewModel
@@ -39,7 +39,7 @@ struct ChannelChatsView: View {
           store: store,
           outgoing: outgoing,
           conversationID: coordinator,
-          gatewayID: gatewayID,
+          gatewayEntry: gatewayEntry,
           dictation: dictation,
           autoFocusComposer: false,
           titleOverride: channel.name,
@@ -87,7 +87,7 @@ struct ChannelChatsView: View {
     .messagesAmbientGround()
     .messagesBar(edge: .bottom) {
       ProjectComposerBar(
-        store: store, channel: channel, gatewayID: gatewayID, dictation: dictation,
+        store: store, channel: channel, gatewayEntry: gatewayEntry, dictation: dictation,
         outgoing: outgoing,
         placeholder: "Message \(channel.name) coordinator",
         onStart: { coordinatorID = onStart($0, channel.coordinator) })

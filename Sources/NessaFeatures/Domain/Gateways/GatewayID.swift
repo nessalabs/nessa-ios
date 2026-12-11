@@ -14,6 +14,11 @@ public struct GatewayID: Hashable, Codable, Sendable, RawRepresentable, CustomSt
   public static let reservedLocalID = "local"
 
   public let rawValue: String
+  /// Names something on this phone that has no reported identity yet (a Mac still connecting,
+  /// or the session with no registered gateway), never an id a gateway reported. A stand-in
+  /// never equals a reported id, even one with the same text, since a gateway may report any
+  /// text at all.
+  public let isStandIn: Bool
 
   public init?(rawValue: String) {
     let count = rawValue.utf8.count
@@ -22,15 +27,27 @@ public struct GatewayID: Hashable, Codable, Sendable, RawRepresentable, CustomSt
       !rawValue.utf8.elementsEqual(Self.reservedLocalID.utf8)
     else { return nil }
     self.rawValue = rawValue
+    self.isStandIn = false
   }
 
-  public var description: String { rawValue }
+  private init(standIn name: String) {
+    self.rawValue = name
+    self.isStandIn = true
+  }
+
+  /// A phone-local stand-in named `name`, distinct from every id a gateway can report.
+  public static func standIn(_ name: String) -> GatewayID {
+    GatewayID(standIn: name)
+  }
+
+  public var description: String { isStandIn ? "standIn(\(rawValue))" : rawValue }
 
   public static func == (lhs: GatewayID, rhs: GatewayID) -> Bool {
-    lhs.rawValue.utf8.elementsEqual(rhs.rawValue.utf8)
+    lhs.isStandIn == rhs.isStandIn && lhs.rawValue.utf8.elementsEqual(rhs.rawValue.utf8)
   }
 
   public func hash(into hasher: inout Hasher) {
+    hasher.combine(isStandIn)
     hasher.combine(rawValue.utf8.count)
     for byte in rawValue.utf8 {
       hasher.combine(byte)
@@ -50,7 +67,15 @@ public struct GatewayID: Hashable, Codable, Sendable, RawRepresentable, CustomSt
     self = id
   }
 
+  /// Only reported ids are written: a stand-in read back would become a reported id.
   public func encode(to encoder: any Encoder) throws {
+    guard !isStandIn else {
+      throw EncodingError.invalidValue(
+        self,
+        EncodingError.Context(
+          codingPath: encoder.codingPath,
+          debugDescription: "A stand-in GatewayID names nothing a gateway reported"))
+    }
     var container = encoder.singleValueContainer()
     try container.encode(rawValue)
   }

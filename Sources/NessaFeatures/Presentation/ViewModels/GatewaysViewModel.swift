@@ -171,22 +171,9 @@ public final class GatewaysViewModel {
     slots[key]?.store
   }
 
-  /// Looks up a per-gateway store by its learned `GatewayID` (or synthetic entry/fallback ID).
+  /// Looks up a per-gateway store by its learned `GatewayID` (or stand-in entry/fallback ID).
   public func store(for gatewayID: GatewayID) -> MessagesViewModel? {
-    if gatewayID == Self.fallbackGatewayID {
-      return currentKey == nil ? fallbackStore : nil
-    }
-    if let matched = slots.values.first(where: {
-      $0.snapshot.gatewayID == gatewayID && !$0.store.admissionRefused
-    }) {
-      return matched.store
-    }
-    if let byEntry = slots.values.first(where: {
-      Self.entryGatewayID(for: $0.snapshot.key) == gatewayID && !$0.store.admissionRefused
-    }) {
-      return byEntry.store
-    }
-    return nil
+    destination(for: gatewayID)?.store
   }
 
   /// Looks up a per-gateway tasks view model by its registry entry key.
@@ -196,20 +183,7 @@ public final class GatewaysViewModel {
 
   /// Looks up a per-gateway tasks view model by its `GatewayID`.
   public func tasks(for gatewayID: GatewayID) -> TasksViewModel? {
-    if gatewayID == Self.fallbackGatewayID {
-      return currentKey == nil ? fallbackTasks : nil
-    }
-    if let matched = slots.values.first(where: {
-      $0.snapshot.gatewayID == gatewayID && !$0.store.admissionRefused
-    }) {
-      return matched.tasks
-    }
-    if let byEntry = slots.values.first(where: {
-      Self.entryGatewayID(for: $0.snapshot.key) == gatewayID && !$0.store.admissionRefused
-    }) {
-      return byEntry.tasks
-    }
-    return nil
+    destination(for: gatewayID)?.tasks
   }
 
   /// Ensures `GatewayRegistry`'s mounting port and snapshot stream are wired.

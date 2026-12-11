@@ -6,14 +6,14 @@ struct NessaThreadView: View {
   /// What this phone sent that the transcript doesn't show yet, drawn in line with it.
   var outgoing: OutgoingMessagesViewModel
   let conversationID: String
-  let gatewayID: GatewayID?
+  let gatewayEntry: GatewayEntryKey?
   @State private var dictation: DictationViewModel
   let autoFocusComposer: Bool
   let titleOverride: String?
   let projectThreads: (count: Int, waiting: Bool, action: () -> Void)?
   init(
     store: MessagesViewModel, outgoing: OutgoingMessagesViewModel, conversationID: String,
-    gatewayID: GatewayID? = nil,
+    gatewayEntry: GatewayEntryKey? = nil,
     dictation: DictationViewModel, autoFocusComposer: Bool = false,
     titleOverride: String? = nil,
     projectThreads: (count: Int, waiting: Bool, action: () -> Void)? = nil
@@ -21,7 +21,7 @@ struct NessaThreadView: View {
     self.store = store
     self.outgoing = outgoing
     self.conversationID = conversationID
-    self.gatewayID = gatewayID
+    self.gatewayEntry = gatewayEntry
     self.autoFocusComposer = autoFocusComposer
     self.titleOverride = titleOverride
     self.projectThreads = projectThreads
@@ -77,7 +77,8 @@ struct NessaThreadView: View {
       ThreadRow.turn(
         turn, adopted: turn.executions.lazy.compactMap { outgoing.sent(as: $0) }.first)
     }
-      + outgoing.messages(in: conversationID, gateway: gatewayID, shown: shown).map(ThreadRow.outgoing)
+      + outgoing.messages(in: conversationID, entry: gatewayEntry, shown: shown)
+      .map(ThreadRow.outgoing)
   }
   // Content edits keep their identity, so streamed text doesn't replay the entrance.
   private var messageStructure: [String] {
@@ -184,8 +185,8 @@ struct NessaThreadView: View {
         }
       )
     }
-    .onAppear { outgoing.onScreen(conversationID, gateway: gatewayID, true) }
-    .onDisappear { outgoing.onScreen(conversationID, gateway: gatewayID, false) }
+    .onAppear { outgoing.onScreen(conversationID, entry: gatewayEntry, true) }
+    .onDisappear { outgoing.onScreen(conversationID, entry: gatewayEntry, false) }
     // A chat the gateway hasn't made yet has nothing to watch; watching starts once it has.
     .task(id: WatchKey(revision: store.connectionRevision, made: !unmade)) {
       guard !unmade else { return }
@@ -193,7 +194,7 @@ struct NessaThreadView: View {
     }
   }
 
-  private var unmade: Bool { outgoing.isUnmade(conversationID, gateway: gatewayID) }
+  private var unmade: Bool { outgoing.isUnmade(conversationID, entry: gatewayEntry) }
   private func readEarlier() {
     guard current?.earlier == true, !store.loadingEarlier(conversationID),
       !store.earlierFailed(conversationID)
@@ -391,7 +392,8 @@ struct NessaThreadView: View {
                 draft: $composer.text, reply: $composer.reply, attachments: $composer.attachments,
                 recipient: name,
                 dictation: dictation,
-                sending: store.sending || outgoing.isSending(in: conversationID, gateway: gatewayID),
+                sending: store.sending
+                  || outgoing.isSending(in: conversationID, entry: gatewayEntry),
                 connected: store.connected,
                 attachmentPolicy: store.attachmentPolicy,
                 submissionAllowed: store.canSubmit(in: conversationID) && !unmade,
@@ -412,7 +414,7 @@ struct NessaThreadView: View {
     readerScrolled = false
     outgoing.send(
       composer.text, attachments: composer.attachments, reply: composer.reply,
-      to: conversationID, gateway: gatewayID, store: store)
+      to: conversationID, entry: gatewayEntry, store: store)
     composer.text = ""
     composer.attachments = []
   }

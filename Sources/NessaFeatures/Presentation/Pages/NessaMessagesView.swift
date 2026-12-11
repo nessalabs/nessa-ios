@@ -52,7 +52,10 @@ public struct NessaMessagesView: View {
         onDecisions: { show([.decisions]) },
         onAgents: { show([.agents]) },
         tasks: tasksStore.available
-          ? (tasksStore.counts(projectID: nil)[.active] ?? 0, { show([.tasks(project: nil)]) })
+          ? (
+            tasksStore.counts(projectID: nil)[.active] ?? 0,
+            { show([.tasks(gateway: gateways.currentGatewayID, project: nil)]) }
+          )
           : nil,
         onChannel: { show([.channel($0)]) },
         onOpenChat: { id in show([.chat(id: id, focusComposer: false)]) },
@@ -138,27 +141,23 @@ public struct NessaMessagesView: View {
   private var stack: some View {
     NavigationStack(path: $path) {
       NessaHomeView(
-        store: store, gatewayID: gateways.currentGatewayID, desktop: linkStore,
+        store: store, gatewayEntry: gateways.currentDestination.entry, desktop: linkStore,
         organization: organizationStore,
         dictation: homeDictation, outgoing: outgoing,
         onMenu: openSidebar,
         onPair: pair,
         onSignIn: signIn,
         onCompose: compose,
-        onStart: {
-          start($0, channel: nil, gateway: gateways.currentGatewayID, targetStore: store)
-        }
+        onStart: { start($0, channel: nil, at: gateways.currentDestination) }
       )
       .navigationDestination(for: NessaRoute.self) { route in
         switch route {
         case .chat(let id, let focusComposer):
-          if let targetStore = gateways.store(for: id.gateway) {
+          GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
             NessaThreadView(
-              store: targetStore, outgoing: outgoing, conversationID: id.raw,
-              gatewayID: id.gateway,
+              store: owner.store, outgoing: outgoing, conversationID: id.raw,
+              gatewayEntry: owner.entry,
               dictation: dependencies.makeDictationViewModel(), autoFocusComposer: focusComposer)
-          } else {
-            DisconnectedGatewayView()
           }
         case .decisions:
           DecisionsView(
@@ -166,50 +165,31 @@ public struct NessaMessagesView: View {
             onOpen: { id in path.append(.chat(id: id, focusComposer: false)) },
             onInspect: { id, project in path.append(.decision(id: id, project: project)) })
         case .decision(let id, let project):
-          if gateways.store(for: id.gateway) != nil {
+          GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { _ in
             // Opening the chat replaces the pager, so going back returns to the inbox.
             DecisionPager(gateways: gateways, startID: id, project: project) { opened in
               path.removeLast()
               path.append(.chat(id: opened, focusComposer: false))
             }
-          } else {
-            DisconnectedGatewayView()
           }
         case .agents:
           AgentsView(
             gateways: gateways, onOpen: { id in path.append(.chat(id: id, focusComposer: false)) })
-        case .tasks(let project):
-          if let project {
-            if let targetStore = gateways.store(for: project.gateway),
-              let targetTasks = gateways.tasks(for: project.gateway)
-            {
-              TasksView(
-                tasks: targetTasks, store: targetStore, projectID: project.raw,
-                onOpen: {
-                  path.append(.task(GatewayItemID(gateway: project.gateway, raw: $0)))
-                })
-            } else {
-              DisconnectedGatewayView()
-            }
-          } else {
-            let gw = gateways.currentGatewayID
+        case .tasks(let gateway, let project):
+          GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
             TasksView(
-              tasks: tasksStore, store: store, projectID: nil,
-              onOpen: { path.append(.task(GatewayItemID(gateway: gw, raw: $0))) })
+              tasks: owner.tasks, store: owner.store, projectID: project,
+              onOpen: { path.append(.task(GatewayItemID(gateway: gateway, raw: $0))) })
           }
         case .task(let id):
-          if let targetStore = gateways.store(for: id.gateway),
-            let targetTasks = gateways.tasks(for: id.gateway)
-          {
-            TaskDetailView(tasks: targetTasks, store: targetStore, taskID: id.raw)
-          } else {
-            DisconnectedGatewayView()
+          GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
+            TaskDetailView(tasks: owner.tasks, store: owner.store, taskID: id.raw)
           }
         case .channel(let item):
-          if let targetStore = gateways.store(for: item.gateway) {
+          GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
             let channel = item.value
             ChannelChatsView(
-              store: targetStore, channel: channel, gatewayID: item.gateway,
+              store: owner.store, channel: channel, gatewayEntry: owner.entry,
               dictation: dependencies.makeDictationViewModel(),
               outgoing: outgoing,
               onOpen: { rawID in
@@ -222,18 +202,15 @@ public struct NessaMessagesView: View {
                 outgoing.start(
                   first, channel: channel.isDefault ? nil : channel.channelId,
                   conversationID: coordinator, agent: channel.agent,
-                  gateway: item.gateway, store: targetStore)
+                  entry: owner.entry, store: owner.store)
               },
               onShowThreads: { path.append(.projectThreads(item)) })
-          } else {
-            DisconnectedGatewayView()
           }
         case .projectThreads(let item):
-          if let targetStore = gateways.store(for: item.gateway) {
+          GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
             let channel = item.value
-            let targetTasks = gateways.tasks(for: item.gateway)
             ProjectThreadsView(
-              store: targetStore, channel: channel, gatewayID: item.gateway,
+              store: owner.store, channel: channel, gatewayEntry: owner.entry,
               dictation: dependencies.makeDictationViewModel(),
               outgoing: outgoing,
               onOpen: { rawID in
@@ -242,21 +219,15 @@ public struct NessaMessagesView: View {
                     id: GatewayItemID(gateway: item.gateway, raw: rawID), focusComposer: false))
               },
               onStart: {
-                start(
-                  $0, channel: channel.isDefault ? nil : channel.channelId,
-                  gateway: item.gateway, targetStore: targetStore)
+                start($0, channel: channel.isDefault ? nil : channel.channelId, at: owner)
               },
-              tasks: targetTasks?.available == true
+              tasks: owner.tasks.available
                 ? (
-                  targetTasks?.counts(projectID: channel.channelId)[.active] ?? 0,
+                  owner.tasks.counts(projectID: channel.channelId)[.active] ?? 0,
                   {
-                    path.append(
-                      .tasks(
-                        project: GatewayItemID(gateway: item.gateway, raw: channel.channelId)))
+                    path.append(.tasks(gateway: item.gateway, project: channel.channelId))
                   }
                 ) : nil)
-          } else {
-            DisconnectedGatewayView()
           }
         case .settings:
           NessaSettingsView(
@@ -264,7 +235,7 @@ public struct NessaMessagesView: View {
             onAccount: { path.append(.account) },
             onOrganization: { path.append(.organization) },
             onDevices: { path.append(.devices) },
-            onArchived: { path.append(.archived) },
+            onArchived: { path.append(.archived(gateways.currentGatewayID)) },
             onAbout: { path.append(.about) })
         case .account:
           AccountView(cloud: cloudStore) { pop(.account) }
@@ -292,10 +263,12 @@ public struct NessaMessagesView: View {
             onForgotten: { pop(.macDetail(id)) })
         case .about:
           AboutView()
-        case .archived:
-          let gw = gateways.currentGatewayID
-          ArchivedChatsView(store: store) { rawID in
-            path.append(.chat(id: GatewayItemID(gateway: gw, raw: rawID), focusComposer: false))
+        case .archived(let gateway):
+          GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
+            ArchivedChatsView(store: owner.store) { rawID in
+              path.append(
+                .chat(id: GatewayItemID(gateway: gateway, raw: rawID), focusComposer: false))
+            }
           }
         case .linkedChats(let id):
           LinkedDesktopChatsView(desktopID: id, store: linkStore) {
@@ -419,19 +392,18 @@ public struct NessaMessagesView: View {
   /// Opens a new chat with `first` already in it, while the chat is made and the message sent
   /// behind it: a slow or failed send shows in the chat, never in the composer it left.
   private func start(
-    _ first: HomeFirstMessage, channel: String?, gateway: GatewayID, targetStore: MessagesViewModel
+    _ first: HomeFirstMessage, channel: String?, at owner: GatewaysViewModel.Destination
   ) {
-    let id = outgoing.start(first, channel: channel, gateway: gateway, store: targetStore)
-    path.append(.chat(id: GatewayItemID(gateway: gateway, raw: id), focusComposer: false))
+    let id = outgoing.start(first, channel: channel, entry: owner.entry, store: owner.store)
+    path.append(.chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: false))
   }
 
   /// A new, empty chat, opened with its composer ready (on the current Mac).
   private func compose() {
-    let targetStore = store
-    let gateway = gateways.currentGatewayID
+    let owner = gateways.currentDestination
     Task {
-      if let id = await targetStore.create() {
-        show([.chat(id: GatewayItemID(gateway: gateway, raw: id), focusComposer: true)])
+      if let id = await owner.store.create() {
+        show([.chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: true)])
       }
     }
   }

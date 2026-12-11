@@ -1,13 +1,68 @@
 import Foundation
 
 extension GatewaysViewModel {
-  /// Synthetic `GatewayID` used to qualify routes when no registered gateway entry is active
-  /// (i.e. while the fallback store owns the session).
-  public static let fallbackGatewayID = GatewayID(rawValue: "fallback")!
+  /// Stand-in `GatewayID` used to qualify routes when no registered gateway entry is active
+  /// (i.e. while the fallback store owns the session). Never equal to a reported id.
+  public static let fallbackGatewayID = GatewayID.standIn("fallback")
 
-  /// Synthetic `GatewayID` for a registered slot that has not learned its server `GatewayID` yet.
+  /// Stand-in `GatewayID` for a registered slot that has not learned its server `GatewayID` yet.
+  /// Never equal to a reported id.
   static func entryGatewayID(for key: GatewayEntryKey) -> GatewayID {
-    GatewayID(rawValue: "entry:\(key.description)")!
+    GatewayID.standIn("entry:\(key.description)")
+  }
+
+  /// Everything a route to one gateway needs: its store and tasks, and the stable entry that
+  /// state kept for it (such as messages still being sent) is filed under, so that state
+  /// survives the gateway's id being learned mid-send. `entry` is `nil` for the fallback session.
+  struct Destination {
+    let gateway: GatewayID
+    let entry: GatewayEntryKey?
+    let store: MessagesViewModel
+    let tasks: TasksViewModel
+  }
+
+  /// Where a route qualified by `gatewayID` goes, or `nil` when that gateway is gone.
+  func destination(for gatewayID: GatewayID) -> Destination? {
+    if gatewayID == Self.fallbackGatewayID {
+      guard currentKey == nil else { return nil }
+      return Destination(
+        gateway: gatewayID, entry: nil, store: fallbackStore, tasks: fallbackTasks)
+    }
+    guard let (key, slot) = slot(for: gatewayID) else { return nil }
+    return Destination(gateway: gatewayID, entry: key, store: slot.store, tasks: slot.tasks)
+  }
+
+  /// Where something started from Home goes: always the current Mac, whichever Mac's chat
+  /// is newest in Recents.
+  var currentDestination: Destination {
+    if let currentKey, let slot = slots[currentKey] {
+      return Destination(
+        gateway: gatewayID(for: slot), entry: currentKey, store: slot.store, tasks: slot.tasks)
+    }
+    return Destination(
+      gateway: Self.fallbackGatewayID, entry: nil, store: fallbackStore, tasks: fallbackTasks)
+  }
+
+  /// The one slot a `GatewayID` (reported or stand-in) resolves to. When several slots claim
+  /// the same gateway, the same priority as the merged lists picks one (current, then
+  /// connected), so a route, its actions, and its scope revision always agree.
+  func slot(for gatewayID: GatewayID) -> (key: GatewayEntryKey, slot: Slot)? {
+    preferred(
+      slots.filter { key, slot in
+        !slot.store.admissionRefused
+          && (slot.snapshot.gatewayID == gatewayID || Self.entryGatewayID(for: key) == gatewayID)
+      })
+  }
+
+  /// Whether the chat `id` can be archived now: its Mac is here and connected.
+  public func canArchive(_ id: GatewayItemID) -> Bool {
+    store(for: id.gateway)?.connected == true
+  }
+
+  /// Whether the chat `id` can be deleted now: its Mac is here, connected and ready.
+  public func canDelete(_ id: GatewayItemID) -> Bool {
+    guard let owner = store(for: id.gateway) else { return false }
+    return owner.connected && owner.conversationAuthorityReady
   }
 
   /// One waiting decision across all live gateways.
@@ -100,12 +155,7 @@ extension GatewaysViewModel {
     if let computer = computers.first(where: { $0.gatewayID == gatewayID }) {
       return computer.label
     }
-    if let slot = slots.values.first(where: {
-      $0.snapshot.gatewayID == gatewayID || Self.entryGatewayID(for: $0.snapshot.key) == gatewayID
-    }) {
-      return slot.snapshot.label
-    }
-    return nil
+    return slot(for: gatewayID)?.slot.snapshot.label
   }
 
   /// Active `(gatewayID, store)` pairs participating in merged lists.
@@ -119,7 +169,7 @@ extension GatewaysViewModel {
       }
     }
 
-    let macSlots = slots.values.filter { slot in
+    let macSlots = slots.filter { _, slot in
       guard case .accountMac = slot.source else { return false }
       return !slot.store.admissionRefused && slot.snapshot.status != .refused
     }
@@ -132,21 +182,12 @@ extension GatewaysViewModel {
     }
 
     // Deduplicate by GatewayID, preferring the current slot, then connected slots.
-    var byGateway: [GatewayID: Slot] = [:]
-    for slot in macSlots {
-      let gwID = gatewayID(for: slot)
-      if let existing = byGateway[gwID] {
-        if slotPriority(slot) > slotPriority(existing) {
-          byGateway[gwID] = slot
-        }
-      } else {
-        byGateway[gwID] = slot
-      }
-    }
+    let byGateway = Dictionary(grouping: macSlots, by: { gatewayID(for: $0.value) })
+      .compactMapValues { preferred($0) }
 
     return byGateway
       .sorted { $0.key.rawValue.utf8.lexicographicallyPrecedes($1.key.rawValue.utf8) }
-      .map { ($0.key, $0.value.store) }
+      .map { ($0.key, $0.value.slot.store) }
   }
 
   /// Merged recent conversations across all live Macs, newest first (`updatedAtMs`),
@@ -307,10 +348,12 @@ extension GatewaysViewModel {
     }
     var revisions: [GatewayID: Int] = [:]
     for (key, slot) in slots where !slot.store.admissionRefused {
-      let revision = slot.store.deliveryScopeRevision
-      revisions[Self.entryGatewayID(for: key)] = revision
-      if let gwID = slot.snapshot.gatewayID {
-        revisions[gwID] = revision
+      revisions[Self.entryGatewayID(for: key)] = slot.store.deliveryScopeRevision
+      // A reported id several slots claim takes the revision of the slot it resolves to.
+      if let gwID = slot.snapshot.gatewayID, revisions[gwID] == nil,
+        let owner = self.slot(for: gwID)
+      {
+        revisions[gwID] = owner.slot.store.deliveryScopeRevision
       }
     }
     if currentKey == nil {
@@ -417,6 +460,20 @@ extension GatewaysViewModel {
     if slot.store.connected { score += 2 }
     if slot.snapshot.status == .connected { score += 1 }
     return score
+  }
+
+  /// The highest-priority slot of `candidates`, ties broken by entry key so the choice never
+  /// depends on dictionary order.
+  private func preferred<Candidates: Collection>(_ candidates: Candidates)
+    -> (key: GatewayEntryKey, slot: Slot)?
+  where Candidates.Element == (key: GatewayEntryKey, value: Slot) {
+    candidates.max { lhs, rhs in
+      let left = slotPriority(lhs.value)
+      let right = slotPriority(rhs.value)
+      if left != right { return left < right }
+      // Larger is preferred by `max`, so the smaller key wins a tie.
+      return lhs.key.description > rhs.key.description
+    }.map { (key: $0.key, slot: $0.value) }
   }
 
   private func snapshotPriority(_ snapshot: GatewaySnapshot) -> Int {
