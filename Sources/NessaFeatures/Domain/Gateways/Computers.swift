@@ -43,20 +43,22 @@ public enum ComputerFilter: Equatable, Hashable, Codable, Sendable {
     return .one(gatewayID)
   }
 
-  /// Serializes this filter for persistence.
+  /// Serializes this filter for persistence. Stand-in IDs are never persisted and fall back to `"all"`.
   public var serialized: String {
     switch self {
     case .all:
       return Self.allToken
     case .one(let gatewayID):
-      return gatewayID.rawValue
+      return gatewayID.isStandIn ? Self.allToken : gatewayID.rawValue
     }
   }
 
   /// Effective filter shown in UI: falls back to `.all` when there are fewer than
-  /// two computers or the chosen computer is no longer present.
+  /// two computers, the ID is a stand-in, or the chosen computer is no longer present.
   public func shown(for computers: [Computer]) -> ComputerFilter {
-    guard case .one(let gatewayID) = self, computers.count >= 2 else { return .all }
+    guard case .one(let gatewayID) = self, !gatewayID.isStandIn, computers.count >= 2 else {
+      return .all
+    }
     return computers.contains(where: { $0.gatewayID == gatewayID }) ? self : .all
   }
 

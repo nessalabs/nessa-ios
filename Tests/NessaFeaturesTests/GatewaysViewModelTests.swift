@@ -277,6 +277,21 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   func create(agent: String?, model: String?, channel: String?) async throws -> String {
     try await inner.create(agent: agent, model: model, channel: channel)
   }
+  func create(conversationID: String, agent: String?, model: String?, channel: String?)
+    async throws -> String
+  {
+    if seededConversations != nil {
+      seededConversations?.insert(
+        NessaConversation(
+          conversationId: conversationID, title: "New conversation", preview: "",
+          updatedAtMs: Date().timeIntervalSince1970 * 1000, running: false, channelId: channel),
+        at: 0
+      )
+      return conversationID
+    }
+    return try await inner.create(
+      conversationID: conversationID, agent: agent, model: model, channel: channel)
+  }
   func send(_ text: String, attachments: [DraftAttachment], conversationID: String) async throws
     -> String
   {
@@ -2596,4 +2611,238 @@ func mergedListsRefreshWhenOneMacGainsAConversationChannelOrPermission() async t
       GatewayItemID(gateway: gwMacBook, raw: "ch-n"))
   }
   #expect(projectArrived)
+}
+
+// MARK: - Slice 7: Computer filter & Mac chooser
+
+@MainActor
+private func makeMacGatewaysWithPreferences(
+  _ macs: [(desktop: LinkedDesktop, repo: MockGatewayRepository)],
+  preferences: InMemoryChatPreferences,
+  registry: GatewayRegistry = GatewayRegistry()
+) -> GatewaysViewModel {
+  var desktops: [UUID: LinkedDesktop] = [:]
+  for mac in macs { desktops[mac.desktop.id] = mac.desktop }
+  return GatewaysViewModel(
+    registry: registry,
+    linkedProducts: StubLinkedProducts(desktops: desktops),
+    hostedProducts: nil,
+    preferences: preferences,
+    storeFactory: { source, admit, onRetire in
+      let repo =
+        macs.first { source == .accountMac($0.desktop) }?.repo ?? macs[0].repo
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: preferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+}
+
+@Test @MainActor
+func filterAndLastUsedPersistRejectStandInsAndFallbackWithFewerThanTwoComputers() async {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+  let standIn = GatewayID.standIn("entry:fake")
+
+  let prefs = InMemoryChatPreferences()
+  let repoStudio = MockGatewayRepository(gatewayID: gwStudio.rawValue, conversations: [])
+  let repoMacBook = MockGatewayRepository(gatewayID: gwMacBook.rawValue, conversations: [])
+
+  let gateways = makeMacGatewaysWithPreferences(
+    [(macStudio, repoStudio), (macBook, repoMacBook)],
+    preferences: prefs
+  )
+
+  // 0 computers: switcher hidden, shownFilter is .all.
+  #expect(gateways.showsComputerSwitcher == false)
+  #expect(gateways.shownFilter == .all)
+
+  // 1 computer: switcher/chip still hidden even if filter was set.
+  await gateways.sync(
+    desktops: [macStudio], currentDesktopID: macStudio.id, organization: nil, instance: "phone-1")
+  let oneConnected = await waitUntil { gateways.computers.count == 1 }
+  #expect(oneConnected)
+  #expect(gateways.showsComputerSwitcher == false)
+
+  gateways.setFilter(.one(gwStudio))
+  #expect(gateways.filter == .one(gwStudio))
+  #expect(prefs.strings(forKey: GatewaysViewModel.filterPreferenceKey) == [gwStudio.rawValue])
+  #expect(gateways.shownFilter == .all)
+
+  // Stand-in IDs are rejected by both setFilter and setLastUsedComputer.
+  gateways.setFilter(.one(standIn))
+  #expect(gateways.filter == .one(gwStudio))
+  #expect(prefs.strings(forKey: GatewaysViewModel.filterPreferenceKey) == [gwStudio.rawValue])
+
+  gateways.setLastUsedComputer(gwMacBook)
+  #expect(gateways.lastUsedComputer == gwMacBook)
+  #expect(prefs.strings(forKey: GatewaysViewModel.lastUsedPreferenceKey) == [gwMacBook.rawValue])
+
+  gateways.setLastUsedComputer(standIn)
+  #expect(gateways.lastUsedComputer == gwMacBook)
+  #expect(prefs.strings(forKey: GatewaysViewModel.lastUsedPreferenceKey) == [gwMacBook.rawValue])
+
+  // 2 computers: switcher visible and persisted filter becomes active.
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let twoConnected = await waitUntil { gateways.computers.count == 2 }
+  #expect(twoConnected)
+  #expect(gateways.showsComputerSwitcher == true)
+  #expect(gateways.shownFilter == .one(gwStudio))
+
+  // Reloading a fresh GatewaysViewModel with the same preferences restores filter and lastUsed.
+  let reloaded = makeMacGatewaysWithPreferences(
+    [(macStudio, MockGatewayRepository(gatewayID: gwStudio.rawValue)),
+     (macBook, MockGatewayRepository(gatewayID: gwMacBook.rawValue))],
+    preferences: prefs
+  )
+  #expect(reloaded.filter == .one(gwStudio))
+  #expect(reloaded.lastUsedComputer == gwMacBook)
+
+  // Removing the filtered computer falls back to .all.
+  await gateways.sync(
+    desktops: [macBook], currentDesktopID: macBook.id, organization: nil, instance: "phone-1")
+  let studioGone = await waitUntil { gateways.computers.map(\.gatewayID) == [gwMacBook] }
+  #expect(studioGone)
+  #expect(gateways.showsComputerSwitcher == false)
+  #expect(gateways.shownFilter == .all)
+}
+
+@Test @MainActor
+func computerFilterFiltersRecentsProjectsDecisionsAndAgentsGlance() async {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    conversations: [
+      makeConversation(id: "c1", title: "Studio decision", updatedAtMs: 4_000),
+      makeConversation(id: "c2", title: "Studio worker", updatedAtMs: 3_000, running: true),
+    ],
+    channels: [NessaChannel(channelId: "ch-s", name: "Studio App", folder: "/s")],
+    permissions: ["c1": [makePermission(id: "p-s", title: "Studio review")]]
+  )
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: [
+      makeConversation(id: "c1", title: "MacBook decision", updatedAtMs: 6_000),
+      makeConversation(id: "c4", title: "MacBook worker", updatedAtMs: 5_000, running: true),
+    ],
+    channels: [NessaChannel(channelId: "ch-m", name: "MacBook Web", folder: "/m")],
+    permissions: ["c1": [makePermission(id: "p-m", title: "MacBook review")]]
+  )
+
+  let prefs = InMemoryChatPreferences()
+  let gateways = makeMacGatewaysWithPreferences(
+    [(macStudio, repoStudio), (macBook, repoMacBook)],
+    preferences: prefs
+  )
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let bothReady = await waitUntil {
+    gateways.computers.count == 2
+      && gateways.recents.count == 4
+      && gateways.decisions.count == 2
+      && gateways.projects.flatMap(\.channels).count == 2
+  }
+  #expect(bothReady)
+  #expect(gateways.showsComputerLabels == true)
+  #expect(gateways.projects.count == 2)
+  #expect(gateways.projects.allSatisfy { $0.headed })
+
+  // Filter to MacBook: Recents, Projects, Decisions, and Agents all show only MacBook.
+  gateways.setFilter(.one(gwMacBook))
+  #expect(gateways.shownFilter == .one(gwMacBook))
+  #expect(gateways.showsComputerSwitcher == true)
+  #expect(gateways.showsComputerLabels == false)
+
+  #expect(gateways.recents.map(\.gateway) == [gwMacBook, gwMacBook])
+  #expect(gateways.projects.count == 1)
+  #expect(gateways.projects[0].headed == false)
+  #expect(gateways.projects[0].channels.map(\.gateway) == [gwMacBook])
+  #expect(gateways.decisions.map(\.id) == [GatewayItemID(gateway: gwMacBook, raw: "c1")])
+  #expect(gateways.decisions[0].computerLabel == nil)
+  #expect(gateways.agentsGlance.count(.needsYou) == 1)
+  #expect(gateways.agentsGlance.count(.working) == 1)
+  #expect(gateways.agentsGlance.ids(.working) == [GatewayItemID(gateway: gwMacBook, raw: "c4")])
+
+  // Switching back to .all restores both Macs and headed project groups.
+  gateways.setFilter(.all)
+  #expect(gateways.recents.count == 4)
+  #expect(gateways.decisions.count == 2)
+  #expect(gateways.projects.count == 2)
+  #expect(gateways.projects.allSatisfy { $0.headed })
+}
+
+@Test @MainActor
+func homeNewChatGoesToChosenComputerStoreAndUpdatesLastUsed() async {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+
+  let repoStudio = MockGatewayRepository(gatewayID: gwStudio.rawValue, conversations: [])
+  let repoMacBook = MockGatewayRepository(gatewayID: gwMacBook.rawValue, conversations: [])
+  let prefs = InMemoryChatPreferences()
+  let gateways = makeMacGatewaysWithPreferences(
+    [(macStudio, repoStudio), (macBook, repoMacBook)],
+    preferences: prefs
+  )
+
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let bothConnected = await waitUntil {
+    gateways.computers.count == 2
+      && gateways.computers.allSatisfy { $0.status == .connected }
+      && gateways.store(for: gwStudio)?.canCreateChat == true
+      && gateways.store(for: gwMacBook)?.canCreateChat == true
+  }
+  #expect(bothConnected)
+
+  // Both connected, filter is .all, no lastUsed -> defaultNewChatGatewayID is nil (ask).
+  #expect(gateways.defaultNewChatGatewayID == nil)
+
+  // User chooses MacBook (not the current Mac, which is Studio) and sends a first message.
+  let chosen = gateways.prepareNewChat(on: gwMacBook)
+  #expect(chosen.gateway == gwMacBook)
+  #expect(chosen.store === gateways.store(for: gwMacBook))
+  #expect(gateways.lastUsedComputer == gwMacBook)
+  #expect(prefs.strings(forKey: GatewaysViewModel.lastUsedPreferenceKey) == [gwMacBook.rawValue])
+  #expect(gateways.defaultNewChatGatewayID == gwMacBook)
+
+  let outgoing = OutgoingMessagesViewModel()
+  let chatID = outgoing.start(
+    HomeFirstMessage(text: "Hello MacBook", attachments: []),
+    channel: nil,
+    entry: chosen.entry,
+    store: chosen.store
+  )
+  outgoing.onScreen(chatID, entry: chosen.entry, true)
+
+  let delivered = await waitUntil {
+    outgoing.messages.allSatisfy { $0.state != .sending }
+  }
+  #expect(delivered)
+  #expect(outgoing.messages.isEmpty)
+  let macBookSentTexts = await repoMacBook.sentCalls.map(\.text)
+  let studioSentTexts = await repoStudio.sentCalls.map(\.text)
+  #expect(macBookSentTexts == ["Hello MacBook"])
+  #expect(studioSentTexts.isEmpty)
+
+  // Filtering to Studio overrides lastUsed in NewChatTarget.choose.
+  gateways.setFilter(.one(gwStudio))
+  #expect(gateways.defaultNewChatGatewayID == gwStudio)
 }

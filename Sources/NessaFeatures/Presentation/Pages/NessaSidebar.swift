@@ -91,15 +91,20 @@ struct NessaSidebar: View {
 
   private var title: some View {
     HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.sm) {
-      Text("Nessa").font(MessagesStyle.sidebarTitle).foregroundStyle(MessagesStyle.foreground)
-        .accessibilityAddTraits(.isHeader)
-      Spacer(minLength: NessaSpacing.xs)
-      if showConnectionBadge {
-        Button(action: onSettings) {
-          NessaStatusBadge(state: summary.state, label: summary.label)
+      if gateways.showsComputerSwitcher {
+        ComputerFilterMenu(gateways: gateways)
+        Spacer(minLength: NessaSpacing.xs)
+      } else {
+        Text("Nessa").font(MessagesStyle.sidebarTitle).foregroundStyle(MessagesStyle.foreground)
+          .accessibilityAddTraits(.isHeader)
+        Spacer(minLength: NessaSpacing.xs)
+        if showConnectionBadge {
+          Button(action: onSettings) {
+            NessaStatusBadge(state: summary.state, label: summary.label)
+          }
+          .buttonStyle(.nessaPress)
+          .accessibilityLabel("Connection status: \(summary.label)")
         }
-        .buttonStyle(.nessaPress)
-        .accessibilityLabel("Connection status: \(summary.label)")
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,7 +216,7 @@ struct NessaSidebar: View {
           .background(MessagesStyle.foreground, in: Capsule())
       }
       .buttonStyle(.nessaPress)
-      .disabled(!store.canCreateChat)
+      .disabled(!gateways.defaultNewChatDestination.store.canCreateChat)
     }
     .padding(.horizontal, NessaSpacing.md)
     .padding(.bottom, NessaSpacing.xs)

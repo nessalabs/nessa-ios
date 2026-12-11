@@ -15,19 +15,29 @@ struct MacSourceLabel: View {
   }
 }
 
-/// Per-Mac header with a live presence dot, shown above a computer's project group
-/// when two or more Macs are present.
+/// Per-computer header with its kind icon and optional non-connected status text,
+/// shown above a computer's project group when two or more computers are present.
 struct MacGroupHeader: View {
   let computer: Computer
 
   var body: some View {
     HStack(spacing: NessaSpacing.xs) {
-      NessaPresenceDot(DeviceStatus.presence(computer.status))
+      Image(systemName: computer.kind.symbolName)
+        .font(MessagesStyle.caption)
+        .foregroundStyle(MessagesStyle.secondary)
+        .accessibilityHidden(true)
       Text(computer.label)
         .font(MessagesStyle.caption)
         .foregroundStyle(MessagesStyle.secondary)
         .lineLimit(1)
         .truncationMode(.tail)
+      if let statusText = ComputerDisplay.nonConnectedStatus(computer.status) {
+        Spacer(minLength: NessaSpacing.xs)
+        Text(statusText)
+          .font(MessagesStyle.caption)
+          .foregroundStyle(MessagesStyle.secondary)
+          .lineLimit(1)
+      }
     }
     .padding(.horizontal, NessaSpacing.sm)
     .padding(.top, NessaSpacing.sm)

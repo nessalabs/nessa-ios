@@ -59,7 +59,7 @@ public struct NessaMessagesView: View {
           : nil,
         onChannel: { show([.channel($0)]) },
         onOpenChat: { id in show([.chat(id: id, focusComposer: false)]) },
-        onNewChat: compose,
+        onNewChat: { compose(at: gateways.prepareNewChat(on: gateways.defaultNewChatGatewayID)) },
         onSettings: { show([.settings]) })
     } content: {
       stack
@@ -141,14 +141,14 @@ public struct NessaMessagesView: View {
   private var stack: some View {
     NavigationStack(path: $path) {
       NessaHomeView(
-        store: store, gatewayEntry: gateways.currentDestination.entry, desktop: linkStore,
+        gateways: gateways, desktop: linkStore,
         organization: organizationStore,
         dictation: homeDictation, outgoing: outgoing,
         onMenu: openSidebar,
         onPair: pair,
         onSignIn: signIn,
-        onCompose: compose,
-        onStart: { start($0, channel: nil, at: gateways.currentDestination) }
+        onCompose: compose(at:),
+        onStart: { start($0, channel: nil, at: $1) }
       )
       .navigationDestination(for: NessaRoute.self) { route in
         switch route {
@@ -398,9 +398,8 @@ public struct NessaMessagesView: View {
     path.append(.chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: false))
   }
 
-  /// A new, empty chat, opened with its composer ready (on the current Mac).
-  private func compose() {
-    let owner = gateways.currentDestination
+  /// A new, empty chat, opened with its composer ready on `owner`.
+  private func compose(at owner: GatewaysViewModel.Destination) {
     Task {
       if let id = await owner.store.create() {
         show([.chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: true)])

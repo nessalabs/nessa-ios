@@ -121,16 +121,23 @@ public struct NessaPriorityGlyph: View {
   }
 }
 
-/// A small rounded property chip: a glyph and a word. Quiet chips (dashed, dim) offer
-/// something not set yet, such as "+ Label".
-public struct NessaPropertyChip<Leading: View>: View {
+/// A small rounded property chip: a glyph, a word, and an optional trailing accessory.
+/// Quiet chips (dashed, dim) offer something not set yet, such as "+ Label".
+public struct NessaPropertyChip<Leading: View, Trailing: View>: View {
   private let title: String
   private let quiet: Bool
   private let leading: Leading
-  public init(_ title: String, quiet: Bool = false, @ViewBuilder leading: () -> Leading) {
+  private let trailing: Trailing
+  public init(
+    _ title: String,
+    quiet: Bool = false,
+    @ViewBuilder leading: () -> Leading,
+    @ViewBuilder trailing: () -> Trailing
+  ) {
     self.title = title
     self.quiet = quiet
     self.leading = leading()
+    self.trailing = trailing()
   }
 
   public var body: some View {
@@ -138,6 +145,7 @@ public struct NessaPropertyChip<Leading: View>: View {
     HStack(spacing: TasksStyle.chipGap) {
       leading
       Text(title).lineLimit(1)
+      trailing
     }
     .font(TasksStyle.chip)
     .foregroundStyle(quiet ? TasksStyle.chipQuietInk : TasksStyle.chipInk)
@@ -157,9 +165,15 @@ public struct NessaPropertyChip<Leading: View>: View {
   }
 }
 
-extension NessaPropertyChip where Leading == EmptyView {
+extension NessaPropertyChip where Trailing == EmptyView {
+  public init(_ title: String, quiet: Bool = false, @ViewBuilder leading: () -> Leading) {
+    self.init(title, quiet: quiet, leading: leading) { EmptyView() }
+  }
+}
+
+extension NessaPropertyChip where Leading == EmptyView, Trailing == EmptyView {
   public init(_ title: String, quiet: Bool = false) {
-    self.init(title, quiet: quiet) { EmptyView() }
+    self.init(title, quiet: quiet, leading: { EmptyView() }, trailing: { EmptyView() })
   }
 }
 

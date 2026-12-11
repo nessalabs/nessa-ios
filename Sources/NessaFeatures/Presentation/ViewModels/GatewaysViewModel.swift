@@ -49,9 +49,13 @@ public final class GatewaysViewModel {
     var reviewsWatchTask: Task<Void, Never>?
   }
 
+  public static let filterPreferenceKey = "nessa.computers.filter"
+  public static let lastUsedPreferenceKey = "nessa.computers.lastUsed"
+
   private let registry: GatewayRegistry
   @ObservationIgnored private let linkedProducts: (any LinkedProductOpening)?
   @ObservationIgnored private let hostedProducts: (any HostedProductOpening)?
+  @ObservationIgnored private let preferences: (any ChatPreferences)?
   @ObservationIgnored private let storeFactory:
     @MainActor (
       GatewaySource,
@@ -79,11 +83,14 @@ public final class GatewaysViewModel {
   let fallbackTasks: TasksViewModel
   public private(set) var currentKey: GatewayEntryKey?
   public private(set) var snapshots: [GatewaySnapshot] = []
+  public private(set) var filter: ComputerFilter
+  public private(set) var lastUsedComputer: GatewayID?
 
   init(
     registry: GatewayRegistry,
     linkedProducts: (any LinkedProductOpening)? = nil,
     hostedProducts: (any HostedProductOpening)? = nil,
+    preferences: (any ChatPreferences)? = nil,
     dialTimeout: Duration = .seconds(30),
     nowMs: @escaping @Sendable () -> UInt64 = {
       UInt64(Date().timeIntervalSince1970 * 1000)
@@ -103,6 +110,10 @@ public final class GatewaysViewModel {
     self.registry = registry
     self.linkedProducts = linkedProducts
     self.hostedProducts = hostedProducts
+    self.preferences = preferences
+    self.filter = ComputerFilter.parse(preferences?.strings(forKey: Self.filterPreferenceKey)?.first)
+    self.lastUsedComputer = preferences?.strings(forKey: Self.lastUsedPreferenceKey)?.first
+      .flatMap(GatewayID.init(rawValue:))
     self.dialTimeout = dialTimeout
     self.nowMs = nowMs
     self.storeFactory = storeFactory
@@ -184,6 +195,27 @@ public final class GatewaysViewModel {
   /// Looks up a per-gateway tasks view model by its `GatewayID`.
   public func tasks(for gatewayID: GatewayID) -> TasksViewModel? {
     destination(for: gatewayID)?.tasks
+  }
+
+  /// Updates and persists the computer filter for this phone. Stand-in IDs are rejected.
+  public func setFilter(_ newFilter: ComputerFilter) {
+    if case .one(let gatewayID) = newFilter, gatewayID.isStandIn {
+      return
+    }
+    filter = newFilter
+    preferences?.save([newFilter.serialized], forKey: Self.filterPreferenceKey)
+  }
+
+  /// Updates and persists the last-used computer for starting new chats. Stand-in IDs are rejected.
+  public func setLastUsedComputer(_ gatewayID: GatewayID?) {
+    if let gatewayID {
+      guard !gatewayID.isStandIn else { return }
+      lastUsedComputer = gatewayID
+      preferences?.save([gatewayID.rawValue], forKey: Self.lastUsedPreferenceKey)
+    } else {
+      lastUsedComputer = nil
+      preferences?.remove(forKey: Self.lastUsedPreferenceKey)
+    }
   }
 
   /// Ensures `GatewayRegistry`'s mounting port and snapshot stream are wired.

@@ -297,6 +297,7 @@ import Foundation
       registry: registry,
       linkedProducts: linkedProducts,
       hostedProducts: hostedProducts,
+      preferences: preferences,
       storeFactory: { source, admit, onRetire in
         self.makeGatewayStore(for: source, admit: admit, onRetire: onRetire)
       },

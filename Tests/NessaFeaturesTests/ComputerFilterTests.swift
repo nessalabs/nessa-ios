@@ -60,6 +60,16 @@ import Testing
     #expect(Computers.parse(serialized) == filter)
   }
 
+  @Test func serializeAndShownFilterRejectStandInGatewayIDs() {
+    let standIn = GatewayID.standIn("entry:1234")
+    let filter = ComputerFilter.one(standIn)
+
+    #expect(filter.serialized == ComputerFilter.allToken)
+    #expect(Computers.serialize(filter) == ComputerFilter.allToken)
+    #expect(Computers.parse(filter.serialized) == .all)
+    #expect(Computers.shownFilter(filter, computers: [Self.studio, Self.mini]) == .all)
+  }
+
   @Test func shownFilterFallsBackWhenFewerThanTwoOrTargetGone() {
     let chosen = ComputerFilter.one(Self.studioID)
 

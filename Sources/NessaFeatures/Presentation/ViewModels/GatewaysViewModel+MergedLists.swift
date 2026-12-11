@@ -103,6 +103,7 @@ extension GatewaysViewModel {
         let channels: [NessaChannel]
       }
       let computers: [Computer]
+      let filter: ComputerFilter
       let entries: [Entry]
     }
 
@@ -145,9 +146,53 @@ extension GatewaysViewModel {
     Computers.computers(of: effectiveComputerSnapshots)
   }
 
-  /// Whether merged lists should show per-Mac labels and project group headers (only with 2+ computers).
-  public var showsComputerLabels: Bool {
+  /// Effective computer filter for the UI: falls back to `.all` when fewer than 2 computers
+  /// are present or the persisted target is no longer present.
+  public var shownFilter: ComputerFilter {
+    filter.shown(for: computers)
+  }
+
+  /// Whether multi-computer switcher/chooser controls should be shown (only with 2+ computers).
+  public var showsComputerSwitcher: Bool {
     computers.count >= 2
+  }
+
+  /// Whether merged lists should show per-Mac labels (only with 2+ computers and filter `.all`).
+  public var showsComputerLabels: Bool {
+    computers.count >= 2 && shownFilter == .all
+  }
+
+  /// Default gateway for a new chat started from Home, chosen via `NewChatTarget.choose`.
+  /// Returns `nil` when multiple computers exist and none is unambiguously preferred (meaning ask).
+  public var defaultNewChatGatewayID: GatewayID? {
+    NewChatTarget.choose(
+      filter: shownFilter,
+      lastUsed: lastUsedComputer,
+      computers: computers
+    )
+  }
+
+  /// Resolves the `Destination` for starting a new chat on `target`, falling back to
+  /// `currentDestination` when fewer than 2 computers are present or `target` is unavailable.
+  func newChatDestination(for target: GatewayID?) -> Destination {
+    if let target, let resolved = destination(for: target) {
+      return resolved
+    }
+    return currentDestination
+  }
+
+  /// Default destination for a new chat started without an explicit override.
+  var defaultNewChatDestination: Destination {
+    newChatDestination(for: defaultNewChatGatewayID)
+  }
+
+  /// Records `lastUsedComputer` (for reported IDs) and returns the destination for a new chat.
+  func prepareNewChat(on target: GatewayID?) -> Destination {
+    let resolved = newChatDestination(for: target)
+    if !resolved.gateway.isStandIn {
+      setLastUsedComputer(resolved.gateway)
+    }
+    return resolved
   }
 
   /// Human-readable label for a gateway, resolved via `Computers` first, then slots.
@@ -190,10 +235,16 @@ extension GatewaysViewModel {
       .map { ($0.key, $0.value.slot.store) }
   }
 
-  /// Merged recent conversations across all live Macs, newest first (`updatedAtMs`),
+  /// Active `(gatewayID, store)` pairs filtered by `shownFilter`.
+  var filteredActiveEntries: [(gatewayID: GatewayID, store: MessagesViewModel)] {
+    let activeFilter = shownFilter
+    return activeEntries.filter { activeFilter.shows($0.gatewayID) }
+  }
+
+  /// Merged recent conversations across filtered live Macs, newest first (`updatedAtMs`),
   /// memoized per entry `connectionRevision` and visible conversation snapshot.
   public var recents: [GatewayItem<NessaConversation>] {
-    let entries = activeEntries
+    let entries = filteredActiveEntries
     let stamp = MergedListCaches.RecentsStamp(
       entries: entries.map { entry in
         MergedListCaches.RecentsStamp.Entry(
@@ -223,13 +274,15 @@ extension GatewaysViewModel {
     return merged
   }
 
-  /// Merged projects grouped by computer when 2+ computers are present,
-  /// memoized per entry `connectionRevision` and channel list.
+  /// Merged projects grouped by computer when 2+ computers are present and filter is `.all`,
+  /// memoized per entry `connectionRevision`, channel list, and `shownFilter`.
   public var projects: [ProjectGroup<GatewayItem<NessaChannel>>] {
-    let entries = activeEntries
+    let entries = filteredActiveEntries
     let currentComputers = computers
+    let activeFilter = shownFilter
     let stamp = MergedListCaches.ProjectsStamp(
       computers: currentComputers,
+      filter: activeFilter,
       entries: entries.map { entry in
         MergedListCaches.ProjectsStamp.Entry(
           gatewayID: entry.gatewayID,
@@ -251,16 +304,16 @@ extension GatewaysViewModel {
     let grouped = Computers.projectGroups(
       allChannels,
       computers: currentComputers,
-      filter: .all
+      filter: activeFilter
     )
     mergedCaches.projects = (stamp, grouped)
     return grouped
   }
 
-  /// Merged `AgentsGlance` summed across all live Macs, newest first within each group,
+  /// Merged `AgentsGlance` summed across filtered live Macs, newest first within each group,
   /// memoized per entry `connectionRevision` and glance state.
   public var agentsGlance: GatewayAgentsGlance {
-    let entries = activeEntries
+    let entries = filteredActiveEntries
     let stamp = MergedListCaches.AgentsGlanceStamp(
       entries: entries.map { entry in
         let visible = entry.store.visibleConversations

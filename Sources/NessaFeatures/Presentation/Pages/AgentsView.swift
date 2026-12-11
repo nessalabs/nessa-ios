@@ -20,7 +20,7 @@ struct AgentsView: View {
 
   var body: some View {
     let glance = gateways.agentsGlance
-    let entries = gateways.activeEntries
+    let entries = gateways.filteredActiveEntries
     let showMacLabel = gateways.showsComputerLabels
     // A row on its way out no longer counts, so a chip never reads one chat it can't show.
     let counts = Dictionary(
