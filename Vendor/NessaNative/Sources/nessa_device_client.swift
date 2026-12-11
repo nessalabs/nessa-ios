@@ -1807,6 +1807,532 @@ public func FfiConverterTypeNativeCloseObservation_lower(_ value: NativeCloseObs
 
 
 /**
+ * One gateway the directory lists for the account, verified: its
+ * attestation, account, keys and both signatures hold together.
+ */
+public protocol NativeCloudGatewayProtocol: AnyObject, Sendable {
+    
+    /**
+     * The gateway's account key, 32 bytes.
+     */
+    func accountKey()  -> Data
+    
+    /**
+     * The name the gateway shows for itself.
+     */
+    func name()  -> String
+    
+    /**
+     * The gateway's native key, 32 bytes: the key its TLS is pinned to.
+     */
+    func nativeKey()  -> Data
+    
+    /**
+     * The gateway's platform.
+     */
+    func platform()  -> String
+    
+    /**
+     * The relay the gateway is reachable through, `host:port`.
+     */
+    func relay()  -> String?
+    
+    /**
+     * When the directory last stored the record, in Unix seconds.
+     */
+    func updatedAtS()  -> UInt64
+    
+}
+/**
+ * One gateway the directory lists for the account, verified: its
+ * attestation, account, keys and both signatures hold together.
+ */
+open class NativeCloudGateway: NativeCloudGatewayProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativecloudgateway(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_nessa_device_client_fn_free_nativecloudgateway(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The gateway's account key, 32 bytes.
+     */
+open func accountKey() -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudgateway_account_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The name the gateway shows for itself.
+     */
+open func name() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudgateway_name(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The gateway's native key, 32 bytes: the key its TLS is pinned to.
+     */
+open func nativeKey() -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudgateway_native_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The gateway's platform.
+     */
+open func platform() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudgateway_platform(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The relay the gateway is reachable through, `host:port`.
+     */
+open func relay() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudgateway_relay(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * When the directory last stored the record, in Unix seconds.
+     */
+open func updatedAtS() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudgateway_updated_at_s(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeCloudGateway: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NativeCloudGateway
+
+    public static func lift(_ handle: UInt64) throws -> NativeCloudGateway {
+        return NativeCloudGateway(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NativeCloudGateway) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudGateway {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NativeCloudGateway, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudGateway_lift(_ handle: UInt64) throws -> NativeCloudGateway {
+    return try FfiConverterTypeNativeCloudGateway.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudGateway_lower(_ value: NativeCloudGateway) -> UInt64 {
+    return FfiConverterTypeNativeCloudGateway.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Where the phone keeps its Nessa Cloud account: one Keychain item,
+ * readable only on this device while unlocked.
+ */
+public protocol NativeCloudKeychain: AnyObject, Sendable {
+    
+    /**
+     * The item's bytes, or none.
+     *
+     * # Errors
+     * The Keychain could not be read.
+     */
+    func load() throws  -> Data?
+    
+    /**
+     * Replace the item's bytes.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+    func save(bytes: Data) throws 
+    
+    /**
+     * Remove the item; removing an absent item succeeds.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+    func remove() throws 
+    
+}
+/**
+ * Where the phone keeps its Nessa Cloud account: one Keychain item,
+ * readable only on this device while unlocked.
+ */
+open class NativeCloudKeychainImpl: NativeCloudKeychain, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativecloudkeychain(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_nessa_device_client_fn_free_nativecloudkeychain(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The item's bytes, or none.
+     *
+     * # Errors
+     * The Keychain could not be read.
+     */
+open func load()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudkeychain_load(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Replace the item's bytes.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+open func save(bytes: Data)throws   {try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudkeychain_save(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Remove the item; removing an absent item succeeds.
+     *
+     * # Errors
+     * The Keychain could not be written.
+     */
+open func remove()throws   {try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativecloudkeychain_remove(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceNativeCloudKeychain {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceNativeCloudKeychain = UniffiVTableCallbackInterfaceNativeCloudKeychain(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeNativeCloudKeychain.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface NativeCloudKeychain: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeNativeCloudKeychain.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface NativeCloudKeychain: handle missing in uniffiClone")
+            }
+        },
+        load: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data? in
+                guard let uniffiObj = try? FfiConverterTypeNativeCloudKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.load(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeNativeCloudError_lower
+            )
+        },
+        save: { (
+            uniffiHandle: UInt64,
+            bytes: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeNativeCloudKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.save(
+                     bytes: try FfiConverterData.lift(bytes)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeNativeCloudError_lower
+            )
+        },
+        remove: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeNativeCloudKeychain.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.remove(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeNativeCloudError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceNativeCloudKeychain> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceNativeCloudKeychain>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitNativeCloudKeychain() {
+    uniffi_nessa_device_client_fn_init_callback_vtable_nativecloudkeychain(UniffiCallbackInterfaceNativeCloudKeychain.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeCloudKeychain: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<NativeCloudKeychain>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = NativeCloudKeychain
+
+    public static func lift(_ handle: UInt64) throws -> NativeCloudKeychain {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return NativeCloudKeychainImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: NativeCloudKeychain) -> UInt64 {
+         if let rustImpl = value as? NativeCloudKeychainImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudKeychain {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NativeCloudKeychain, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudKeychain_lift(_ handle: UInt64) throws -> NativeCloudKeychain {
+    return try FfiConverterTypeNativeCloudKeychain.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudKeychain_lower(_ value: NativeCloudKeychain) -> UInt64 {
+    return FfiConverterTypeNativeCloudKeychain.lower(value)
+}
+
+
+
+
+
+
+/**
  * The generated native session handle. Blocking calls run on the caller's
  * dedicated worker; close must drain there before releasing/replacing scope.
  */
@@ -1840,6 +2366,12 @@ public protocol NativeDeviceSessionProtocol: AnyObject, Sendable {
     func enroll(code: String) throws  -> NativeEnrollmentReceipt
     
     /**
+     * The short fingerprint of the pending device key, for the person to
+     * compare with the one the gateway shows; none once issued or absent.
+     */
+    func enrollmentShortFingerprint() throws  -> String?
+    
+    /**
      * Fetch one held file. A replaced stamp does not dial. A local digest match does not dial.
      * The admission returns the initial status and any refusal recheck with the fetch.
      */
@@ -1855,6 +2387,16 @@ public protocol NativeDeviceSessionProtocol: AnyObject, Sendable {
      * [`Self::refresh`].
      */
     func follow(conversation: String, afterIncarnation: String?, afterPosition: String?, stop: NativeReadStop) throws  -> NativeFollow
+    
+    /**
+     * Introduce this phone, signed in to `cloud`, to `gateway` as
+     * `device_name` (`iPhone` when empty or not a valid name): over TLS
+     * pinned to the gateway's native key, directly at the session's address
+     * when it has one, or through the gateway's relay, which the session
+     * then remembers. The receipt is `Claimed` for a new device key, saved
+     * pending; the owner approves it at the gateway and `status` follows it.
+     */
+    func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String) throws  -> NativeEnrollmentReceipt
     
     /**
      * Capture current local public correlation under the same physical admission.
@@ -1999,13 +2541,13 @@ open class NativeDeviceSession: NativeDeviceSessionProtocol, @unchecked Sendable
      * the local network still works, and the next `server.reach` replaces it.
      * The relay `server.reach` names is given separately, by `remember_relay`.
      */
-public static func `open`(root: String, directory: String, address: String, tunnel: String?)throws  -> NativeDeviceSession  {
+public static func `open`(root: String, directory: String, address: String?, tunnel: String?)throws  -> NativeDeviceSession  {
     return try  FfiConverterTypeNativeDeviceSession_lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
         uniffiCallStatus in
     uniffi_nessa_device_client_fn_constructor_nativedevicesession_open(
         FfiConverterString.lower(root),
         FfiConverterString.lower(directory),
-        FfiConverterString.lower(address),
+        FfiConverterOptionString.lower(address),
         FfiConverterOptionString.lower(tunnel),uniffiCallStatus
     )
 })
@@ -2078,6 +2620,19 @@ open func enroll(code: String)throws  -> NativeEnrollmentReceipt  {
 }
     
     /**
+     * The short fingerprint of the pending device key, for the person to
+     * compare with the one the gateway shows; none once issued or absent.
+     */
+open func enrollmentShortFingerprint()throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativedevicesession_enrollment_short_fingerprint(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Fetch one held file. A replaced stamp does not dial. A local digest match does not dial.
      * The admission returns the initial status and any refusal recheck with the fetch.
      */
@@ -2111,6 +2666,26 @@ open func follow(conversation: String, afterIncarnation: String?, afterPosition:
         FfiConverterOptionString.lower(afterIncarnation),
         FfiConverterOptionString.lower(afterPosition),
         FfiConverterTypeNativeReadStop_lower(stop),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Introduce this phone, signed in to `cloud`, to `gateway` as
+     * `device_name` (`iPhone` when empty or not a valid name): over TLS
+     * pinned to the gateway's native key, directly at the session's address
+     * when it has one, or through the gateway's relay, which the session
+     * then remembers. The receipt is `Claimed` for a new device key, saved
+     * pending; the owner approves it at the gateway and `status` follows it.
+     */
+open func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String)throws  -> NativeEnrollmentReceipt  {
+    return try  FfiConverterTypeNativeEnrollmentReceipt_lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativedevicesession_introduce(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNativeNessaCloud_lower(cloud),
+        FfiConverterTypeNativeCloudGateway_lower(gateway),
+        FfiConverterString.lower(deviceName),uniffiCallStatus
     )
 })
 }
@@ -2366,6 +2941,11 @@ public protocol NativeEnrollmentFailureProtocol: AnyObject, Sendable {
     func crypto()  -> NativeCryptoFailure?
     
     /**
+     * Why the gateway refused an account introduction.
+     */
+    func introductionRefused()  -> NativeIntroductionRefusal?
+    
+    /**
      * OS ErrorKind for diagnosis only; retry/cleanup policy uses typed variants.
      */
     func ioDiagnostic()  -> String?
@@ -2454,6 +3034,18 @@ open func crypto() -> NativeCryptoFailure?  {
     return try!  FfiConverterOptionTypeNativeCryptoFailure.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_nessa_device_client_fn_method_nativeenrollmentfailure_crypto(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Why the gateway refused an account introduction.
+     */
+open func introductionRefused() -> NativeIntroductionRefusal?  {
+    return try!  FfiConverterOptionTypeNativeIntroductionRefusal.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativeenrollmentfailure_introduction_refused(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -4439,6 +5031,239 @@ public func FfiConverterTypeNativeLocalIssuedEnrollment_lift(_ handle: UInt64) t
 #endif
 public func FfiConverterTypeNativeLocalIssuedEnrollment_lower(_ value: NativeLocalIssuedEnrollment) -> UInt64 {
     return FfiConverterTypeNativeLocalIssuedEnrollment.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The phone's Nessa Cloud account.
+ */
+public protocol NativeNessaCloudProtocol: AnyObject, Sendable {
+    
+    /**
+     * The kept account, or none. Reads only the Keychain.
+     *
+     * # Errors
+     * The Keychain could not be read, or holds an item this build cannot read.
+     */
+    func account() throws  -> NativeCloudAccount?
+    
+    /**
+     * The account's gateways the directory lists, each verified; a record
+     * that does not hold together is left out. Blocks.
+     *
+     * # Errors
+     * Signed out or expired (nothing is sent), or the directory refused.
+     */
+    func gateways() throws  -> [NativeCloudGateway]
+    
+    /**
+     * Sign in through `browser`, then list this phone as `device_name`
+     * (`iPhone` when empty or not a valid name). Blocks; call it off the
+     * main thread.
+     *
+     * # Errors
+     * The person closed or declined the sheet, the answer did not hold
+     * together, or the Keychain could not keep the account.
+     */
+    func signIn(browser: NativeHostedBrowser, deviceName: String, provider: String?) throws  -> NativeCloudAccount
+    
+    /**
+     * Remove this phone's record from the directory, as far as it answers,
+     * then forget the account.
+     *
+     * # Errors
+     * The Keychain could not remove the item.
+     */
+    func signOut() throws 
+    
+}
+/**
+ * The phone's Nessa Cloud account.
+ */
+open class NativeNessaCloud: NativeNessaCloudProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativenessacloud(self.handle, $0) }
+    }
+    /**
+     * The account kept in `keychain`, for the services `config_json`
+     * names (the shape of `nessa-cloud.json`), or the released ones.
+     *
+     * # Errors
+     * `config_json` does not name the services, or HTTP could not start.
+     */
+public convenience init(keychain: NativeCloudKeychain, configJson: String?)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_constructor_nativenessacloud_new(
+        FfiConverterTypeNativeCloudKeychain_lower(keychain),
+        FfiConverterOptionString.lower(configJson),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_nessa_device_client_fn_free_nativenessacloud(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The kept account, or none. Reads only the Keychain.
+     *
+     * # Errors
+     * The Keychain could not be read, or holds an item this build cannot read.
+     */
+open func account()throws  -> NativeCloudAccount?  {
+    return try  FfiConverterOptionTypeNativeCloudAccount.lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativenessacloud_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The account's gateways the directory lists, each verified; a record
+     * that does not hold together is left out. Blocks.
+     *
+     * # Errors
+     * Signed out or expired (nothing is sent), or the directory refused.
+     */
+open func gateways()throws  -> [NativeCloudGateway]  {
+    return try  FfiConverterSequenceTypeNativeCloudGateway.lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativenessacloud_gateways(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sign in through `browser`, then list this phone as `device_name`
+     * (`iPhone` when empty or not a valid name). Blocks; call it off the
+     * main thread.
+     *
+     * # Errors
+     * The person closed or declined the sheet, the answer did not hold
+     * together, or the Keychain could not keep the account.
+     */
+open func signIn(browser: NativeHostedBrowser, deviceName: String, provider: String?)throws  -> NativeCloudAccount  {
+    return try  FfiConverterTypeNativeCloudAccount_lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativenessacloud_sign_in(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNativeHostedBrowser_lower(browser),
+        FfiConverterString.lower(deviceName),
+        FfiConverterOptionString.lower(provider),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Remove this phone's record from the directory, as far as it answers,
+     * then forget the account.
+     *
+     * # Errors
+     * The Keychain could not remove the item.
+     */
+open func signOut()throws   {try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativenessacloud_sign_out(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeNessaCloud: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NativeNessaCloud
+
+    public static func lift(_ handle: UInt64) throws -> NativeNessaCloud {
+        return NativeNessaCloud(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NativeNessaCloud) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeNessaCloud {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NativeNessaCloud, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeNessaCloud_lift(_ handle: UInt64) throws -> NativeNessaCloud {
+    return try FfiConverterTypeNativeNessaCloud.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeNessaCloud_lower(_ value: NativeNessaCloud) -> UInt64 {
+    return FfiConverterTypeNativeNessaCloud.lower(value)
 }
 
 
@@ -9950,6 +10775,105 @@ public func FfiConverterTypeNativeArtifactRequest_lower(_ value: NativeArtifactR
 
 
 /**
+ * The kept Nessa Cloud account, as Swift shows it.
+ */
+public struct NativeCloudAccount: Equatable, Hashable {
+    /**
+     * The account's user id.
+     */
+    public var userId: String
+    /**
+     * The account's email, when it has one.
+     */
+    public var email: String?
+    /**
+     * The account's username, when it has one.
+     */
+    public var username: String?
+    /**
+     * When the phone token expires, in Unix seconds.
+     */
+    public var expiresAtS: UInt64
+    /**
+     * Whether it has expired now.
+     */
+    public var expired: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The account's user id.
+         */userId: String, 
+        /**
+         * The account's email, when it has one.
+         */email: String?, 
+        /**
+         * The account's username, when it has one.
+         */username: String?, 
+        /**
+         * When the phone token expires, in Unix seconds.
+         */expiresAtS: UInt64, 
+        /**
+         * Whether it has expired now.
+         */expired: Bool) {
+        self.userId = userId
+        self.email = email
+        self.username = username
+        self.expiresAtS = expiresAtS
+        self.expired = expired
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NativeCloudAccount: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeCloudAccount: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudAccount {
+        return
+            try NativeCloudAccount(
+                userId: FfiConverterString.read(from: &buf), 
+                email: FfiConverterOptionString.read(from: &buf), 
+                username: FfiConverterOptionString.read(from: &buf), 
+                expiresAtS: FfiConverterUInt64.read(from: &buf), 
+                expired: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NativeCloudAccount, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterOptionString.write(value.email, into: &buf)
+        FfiConverterOptionString.write(value.username, into: &buf)
+        FfiConverterUInt64.write(value.expiresAtS, into: &buf)
+        FfiConverterBool.write(value.expired, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudAccount_lift(_ buf: RustBuffer) throws -> NativeCloudAccount {
+    return try FfiConverterTypeNativeCloudAccount.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudAccount_lower(_ value: NativeCloudAccount) -> RustBuffer {
+    return FfiConverterTypeNativeCloudAccount.lower(value)
+}
+
+
+/**
  * Why a held file was not kept.
  */
 
@@ -10524,6 +11448,14 @@ enum NativeCallError: Swift.Error, Foundation.LocalizedError {
          * Original owned failure.
          */failure: NativeSessionFailure
     )
+    /**
+     * The Nessa Cloud account could not take part, before any dial.
+     */
+    case Cloud(
+        /**
+         * Why.
+         */error: NativeCloudError
+    )
 
     
 
@@ -10557,6 +11489,9 @@ public struct FfiConverterTypeNativeCallError: FfiConverterRustBuffer {
         case 2: return .Session(
             failure: try FfiConverterTypeNativeSessionFailure.read(from: &buf)
             )
+        case 3: return .Cloud(
+            error: try FfiConverterTypeNativeCloudError.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -10576,6 +11511,11 @@ public struct FfiConverterTypeNativeCallError: FfiConverterRustBuffer {
         case let .Session(failure):
             writeInt(&buf, Int32(2))
             FfiConverterTypeNativeSessionFailure.write(failure, into: &buf)
+            
+        
+        case let .Cloud(error):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeNativeCloudError.write(error, into: &buf)
             
         }
     }
@@ -10680,6 +11620,164 @@ public func FfiConverterTypeNativeCataloguePresence_lower(_ value: NativeCatalog
     return FfiConverterTypeNativeCataloguePresence.lower(value)
 }
 
+
+
+/**
+ * Why a Nessa Cloud call did not happen. Holds no token and no key.
+ */
+public 
+enum NativeCloudError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * The sheet's answer, a token or a directory answer did not hold together.
+     */
+    case InvalidAnswer
+    /**
+     * The person declined, or the directory refused this phone.
+     */
+    case Refused
+    /**
+     * No account is kept, or the directory no longer takes its token.
+     */
+    case SignedOut
+    /**
+     * The kept account's token has expired; sign in again.
+     */
+    case Expired
+    /**
+     * The directory did not answer.
+     */
+    case Unreachable
+    /**
+     * The directory asked this phone to slow down.
+     */
+    case RateLimited
+    /**
+     * The Keychain could not keep or read the account.
+     */
+    case Store
+    /**
+     * The person closed the sign-in sheet without finishing.
+     */
+    case NotFinished
+    /**
+     * A sign-out replaced this sign-in while it waited.
+     */
+    case Superseded
+    /**
+     * The directory cannot answer now.
+     */
+    case Unavailable
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension NativeCloudError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeCloudError: FfiConverterRustBuffer {
+    typealias SwiftType = NativeCloudError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .InvalidAnswer
+        case 2: return .Refused
+        case 3: return .SignedOut
+        case 4: return .Expired
+        case 5: return .Unreachable
+        case 6: return .RateLimited
+        case 7: return .Store
+        case 8: return .NotFinished
+        case 9: return .Superseded
+        case 10: return .Unavailable
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NativeCloudError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .InvalidAnswer:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .Refused:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .SignedOut:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .Expired:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .Unreachable:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .RateLimited:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .Store:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .NotFinished:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .Superseded:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .Unavailable:
+            writeInt(&buf, Int32(10))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudError_lift(_ buf: RustBuffer) throws -> NativeCloudError {
+    return try FfiConverterTypeNativeCloudError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudError_lower(_ value: NativeCloudError) -> RustBuffer {
+    return FfiConverterTypeNativeCloudError.lower(value)
+}
 
 
 /**
@@ -11043,6 +12141,14 @@ public enum NativeEnrollmentFailureKind: Equatable, Hashable {
      * Unexpected physical worker termination.
      */
     case workerFault
+    /**
+     * The gateway refused an account introduction; see `introduction_refused`.
+     */
+    case introductionRefused
+    /**
+     * The gateway's relay said the gateway is offline.
+     */
+    case away
 
 
 
@@ -11093,6 +12199,10 @@ public struct FfiConverterTypeNativeEnrollmentFailureKind: FfiConverterRustBuffe
         case 14: return .entropy
         
         case 15: return .workerFault
+        
+        case 16: return .introductionRefused
+        
+        case 17: return .away
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -11160,6 +12270,14 @@ public struct FfiConverterTypeNativeEnrollmentFailureKind: FfiConverterRustBuffe
         
         case .workerFault:
             writeInt(&buf, Int32(15))
+        
+        
+        case .introductionRefused:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .away:
+            writeInt(&buf, Int32(17))
         
         }
     }
@@ -11473,6 +12591,111 @@ public func FfiConverterTypeNativeHostedError_lift(_ buf: RustBuffer) throws -> 
 public func FfiConverterTypeNativeHostedError_lower(_ value: NativeHostedError) -> RustBuffer {
     return FfiConverterTypeNativeHostedError.lower(value)
 }
+
+
+/**
+ * Existing core enum values, translated by an exhaustive From implementation.
+ */
+
+public enum NativeIntroductionRefusal: Equatable, Hashable {
+    
+    /**
+     * Existing same-named core variant.
+     */
+    case notThisAccount
+    /**
+     * Existing same-named core variant.
+     */
+    case unavailable
+    /**
+     * Existing same-named core variant.
+     */
+    case busy
+    /**
+     * Existing same-named core variant.
+     */
+    case recentlyDeclined
+    /**
+     * Existing same-named core variant.
+     */
+    case invalid
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NativeIntroductionRefusal: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeIntroductionRefusal: FfiConverterRustBuffer {
+    typealias SwiftType = NativeIntroductionRefusal
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeIntroductionRefusal {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notThisAccount
+        
+        case 2: return .unavailable
+        
+        case 3: return .busy
+        
+        case 4: return .recentlyDeclined
+        
+        case 5: return .invalid
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NativeIntroductionRefusal, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notThisAccount:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unavailable:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .busy:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .recentlyDeclined:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .invalid:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeIntroductionRefusal_lift(_ buf: RustBuffer) throws -> NativeIntroductionRefusal {
+    return try FfiConverterTypeNativeIntroductionRefusal.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeIntroductionRefusal_lower(_ value: NativeIntroductionRefusal) -> RustBuffer {
+    return FfiConverterTypeNativeIntroductionRefusal.lower(value)
+}
+
 
 
 /**
@@ -15207,6 +16430,30 @@ fileprivate struct FfiConverterOptionTypeNativeWireFailure: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNativeCloudAccount: FfiConverterRustBuffer {
+    typealias SwiftType = NativeCloudAccount?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNativeCloudAccount.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNativeCloudAccount.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeNativeArtifactFaultKind: FfiConverterRustBuffer {
     typealias SwiftType = NativeArtifactFaultKind?
 
@@ -15367,6 +16614,30 @@ fileprivate struct FfiConverterOptionTypeNativeCryptoFailure: FfiConverterRustBu
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeNativeCryptoFailure.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeNativeIntroductionRefusal: FfiConverterRustBuffer {
+    typealias SwiftType = NativeIntroductionRefusal?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNativeIntroductionRefusal.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNativeIntroductionRefusal.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -15638,6 +16909,31 @@ fileprivate struct FfiConverterSequenceTypeNativeCatalogueEntry: FfiConverterRus
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNativeCloudGateway: FfiConverterRustBuffer {
+    typealias SwiftType = [NativeCloudGateway]
+
+    public static func write(_ value: [NativeCloudGateway], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNativeCloudGateway.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NativeCloudGateway] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NativeCloudGateway]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNativeCloudGateway.read(from: &buf))
+        }
+        return seq
+    }
+}
+
 private enum InitializationResult {
     case ok
     case contractVersionMismatch
@@ -15654,6 +16950,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativeenrollmentfailure_crypto() != 233) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativeenrollmentfailure_introduction_refused() != 13770) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativeenrollmentfailure_io_diagnostic() != 34479) {
@@ -15759,6 +17058,45 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativehostedkeychain_save() != 28578) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_account_key() != 48137) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_name() != 36897) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_native_key() != 20423) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_platform() != 41952) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_relay() != 39485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_updated_at_s() != 13683) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudkeychain_load() != 19077) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudkeychain_save() != 50037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativecloudkeychain_remove() != 63425) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_account() != 9631) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_gateways() != 2980) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_sign_in() != 57844) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_sign_out() != 15682) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativeownerphonepreparation_device_key() != 58351) {
@@ -16052,10 +17390,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_enroll() != 10563) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_enrollment_short_fingerprint() != 43954) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_fetch_artifact() != 40665) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_follow() != 49578) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_introduce() != 9731) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_local_enrollment() != 22862) {
@@ -16334,7 +17678,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_constructor_nativehostedgateway_new() != 57578) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 36725) {
+    if (uniffi_nessa_device_client_checksum_constructor_nativenessacloud_new() != 26502) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 56216) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_constructor_nativeentrykey_new() != 53828) {
@@ -16347,6 +17694,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitNativeCloudKeychain()
     uniffiCallbackInitNativeHostedBrowser()
     uniffiCallbackInitNativeHostedKeychain()
     return InitializationResult.ok
