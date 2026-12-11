@@ -7,6 +7,7 @@ import SwiftUI
 struct MacDetailView: View {
   let desktopID: UUID
   var store: MessagesViewModel
+  var gateways: GatewaysViewModel
   var desktop: DesktopLinkViewModel
   var organization: OrganizationSignInViewModel
   /// Open the chats this Mac shares.
@@ -31,6 +32,36 @@ struct MacDetailView: View {
     linked?.id == desktop.current?.id
   }
 
+  private var entryKey: GatewayEntryKey {
+    GatewayEntryKey(desktopID)
+  }
+
+  private var snapshot: GatewaySnapshot? {
+    gateways.snapshot(for: entryKey)
+  }
+
+  private var statusLabel: String {
+    if let snapshot { return DeviceStatus.label(snapshot.status) }
+    return isCurrent ? DeviceStatus.label(summary) : "Approved"
+  }
+
+  private var statusPresence: NessaStatusBadge.State {
+    if let snapshot { return DeviceStatus.presence(snapshot.status) }
+    return isCurrent ? summary.state : .disconnected
+  }
+
+  private var isEntryBusy: Bool {
+    if isCurrent { return store.busy || store.reconnecting }
+    guard let status = snapshot?.status else { return false }
+    return status == .connecting || status == .identifying || status == .reconnecting
+  }
+
+  private var canShowReconnect: Bool {
+    if isCurrent { return !store.connected }
+    guard let status = snapshot?.status else { return true }
+    return status != .connected && status != .refused
+  }
+
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(
       store: store, desktop: desktop.current, organization: organization.organization)
@@ -42,8 +73,8 @@ struct MacDetailView: View {
         NessaSettingsCard {
           NessaSettingsRow(
             "Status",
-            value: isCurrent ? DeviceStatus.label(summary) : "Approved",
-            presence: isCurrent ? summary.state : .disconnected)
+            value: statusLabel,
+            presence: statusPresence)
           NessaSettingsDivider(inset: SettingsStyle.plainDividerInset)
           NessaSettingsRow("Route", value: Self.route(linked))
           if let fingerprint = linked.fingerprint {
@@ -58,12 +89,19 @@ struct MacDetailView: View {
             NessaSettingsDivider(inset: SettingsStyle.plainDividerInset)
           }
           NessaSettingsRow("Shared chats", action: onShowChats)
-          if isCurrent && !store.connected {
+          if canShowReconnect {
             NessaSettingsDivider(inset: SettingsStyle.plainDividerInset)
             NessaSettingsRow(
-              "Reconnect", busy: store.busy || store.reconnecting, action: onConnect
+              "Reconnect", busy: isEntryBusy,
+              action: {
+                if isCurrent {
+                  onConnect()
+                } else {
+                  Task { await gateways.reconnect(entryKey) }
+                }
+              }
             )
-            .disabled(store.busy || store.phoneSetupBusy || !canConnect)
+            .disabled(isEntryBusy || (isCurrent && store.phoneSetupBusy) || !canConnect)
           }
         }
         NessaSettingsCard {
@@ -93,6 +131,7 @@ struct MacDetailView: View {
         onRouteChanged()
       } else {
         await desktop.unlink(id: linked.id)
+        onRouteChanged()
       }
       if !desktop.linkedDesktops.contains(where: { $0.id == linked.id }) { onForgotten() }
     }

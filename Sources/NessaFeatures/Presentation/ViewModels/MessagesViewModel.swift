@@ -245,6 +245,13 @@ public final class MessagesViewModel {
   private let conversationSharing: PhoneConversationSharing?
   private let admit: (@Sendable (String) async -> Bool)?
   private let onConnectionRetired: (@Sendable () async -> Void)?
+  /// When true, this store is a non-current entry managed by `GatewayRegistry`
+  /// and `GatewayEntryMachine`: local `ConnectionRecovery` is suppressed and
+  /// mid-session drops are reported via `onManagedConnectionLost`.
+  @ObservationIgnored var suppressLocalRecovery = false
+  @ObservationIgnored var onConnectionStateChanged: (@MainActor () -> Void)?
+  @ObservationIgnored var onAutomaticConnectionChanged: (@MainActor (Bool) -> Void)?
+  @ObservationIgnored var onManagedConnectionLost: (@MainActor (DesktopLinkFailure, Bool) -> Void)?
   public private(set) var phoneOwnerChoices: NessaConversationList?
   public private(set) var pendingPhoneShares: [PhoneConversationShareIntent] = []
   public private(set) var phoneSharingMessage: String?
@@ -952,11 +959,21 @@ public final class MessagesViewModel {
   private func setAutomaticConnection(_ enabled: Bool) {
     automaticConnectionEnabled = enabled
     preferences.save([enabled ? "enabled" : "disabled"], forKey: Self.automaticConnectionKey)
+    onAutomaticConnectionChanged?(enabled)
   }
+  /// True while a dial, recovery attempt, or route connect task is in flight.
+  var isConnecting: Bool { busy || reconnecting || connectingWay != nil }
+
   /// Syncs in-memory automatic connection preference from shared `preferences`.
   func reloadAutomaticConnectionPreference() {
     let preference = preferences.strings(forKey: Self.automaticConnectionKey)
     automaticConnectionEnabled = preference == nil || preference == ["enabled"]
+  }
+  /// Persists automatic connection as enabled without triggering a redundant
+  /// registry callback while `GatewaysViewModel` is coordinating a transition.
+  func enableAutomaticConnection() {
+    automaticConnectionEnabled = true
+    preferences.save(["enabled"], forKey: Self.automaticConnectionKey)
   }
   /// Suspends this store and clears its route state when another gateway becomes current,
   /// so switching back later enters cleanly through `RouteMachine`.
@@ -966,6 +983,42 @@ public final class MessagesViewModel {
     await serially {
       self.routeState.taken = nil
       await self.suspendConnection()
+    }
+  }
+  /// Demotes this store from the current route without tearing down an
+  /// already-connected session: stops local recovery and clears `routeState.taken`
+  /// so a future promotion re-enters cleanly if the session later closes.
+  func demoteFromCurrentRoute() async {
+    stopRecovery()
+    if !connected {
+      connectAttempt += 1
+      connectingWay = nil
+    }
+    await serially {
+      self.routeState.taken = nil
+    }
+  }
+  /// Stops any in-flight local `ConnectionRecovery` loop without tearing down
+  /// an already-connected session (used when demoting a current store to a
+  /// registry-managed non-current entry).
+  func stopRecovery() {
+    recoveryTask?.cancel()
+    recoveryTask = nil
+    reconnecting = false
+  }
+  /// Adopts an already-live linked connection into `RouteMachine` state when
+  /// promoting a non-current live store to become current without re-dialing.
+  func adoptLiveRoute(
+    _ way: WayIn, address: String, instance: String,
+    hosted: (any HostedProductOpening)?, linked: (any LinkedProductOpening)?
+  ) async {
+    let offer = Offer(
+      way: way, address: address, instance: instance, hosted: hosted, linked: linked,
+      explicit: false)
+    self.offer = offer
+    offeredWay = way
+    await serially {
+      self.routeState.taken = way
     }
   }
   public func reconnectSavedConnection() async {
@@ -1208,6 +1261,7 @@ public final class MessagesViewModel {
   /// session, as the owner's phone, with no gateway address or credential.
   func connectLinked(
     _ desktop: LinkedDesktop, instance: String, products: any LinkedProductOpening,
+    automatically: Bool = false,
     stillWanted: @MainActor () -> Bool = { true }
   ) async {
     let stored = await products.storedDesktop(id: desktop.id)
@@ -1229,7 +1283,7 @@ public final class MessagesViewModel {
       Profile(
         address: resolved.address, credential: "", instance: instance,
         linked: .desktop(resolved.id)),
-      restoringSavedProfile: false, automatically: false)
+      restoringSavedProfile: false, automatically: automatically)
   }
   /// Connect to the organization's hosted gateway with this phone's sign-in
   /// there: the whole product session, as the signed-in person.
@@ -1512,10 +1566,25 @@ public final class MessagesViewModel {
       if error is GatewayAdmissionRefusal {
         admissionRefused = true
         busy = false
+        onConnectionStateChanged?()
         return
       }
       if error is RetainedSessionError || error is DesktopLinkFailure {
         lastLinkFailure = DesktopLinking.failure(error)
+      }
+      if suppressLocalRecovery {
+        let isLinkRefused: Bool =
+          switch lastLinkFailure {
+          case .denied, .introductionRefused: true
+          default: false
+          }
+        if PhoneAccess.revoked(error) || isLinkRefused {
+          accessRevoked = true
+        }
+        self.error = error.localizedDescription
+        busy = false
+        onConnectionStateChanged?()
+        return
       }
       if ConnectionRecovery.retryable(error), recovery != nil {
         manualAttempt = nil
@@ -1531,6 +1600,7 @@ public final class MessagesViewModel {
         }
         self.error = error.localizedDescription
       }
+      onConnectionStateChanged?()
     }
     if generation == expected { busy = false }
   }
@@ -1931,6 +2001,7 @@ public final class MessagesViewModel {
       await refreshPhoneShareIntents(generation: expected)
       guard generation == expected, foreground, !Task.isCancelled else { throw CancellationError() }
       connectionRevision += 1
+      onConnectionStateChanged?()
     } catch {
       if generation == expected { acceptedLease = nil }
       await service.retire(receipt)
@@ -1967,6 +2038,7 @@ public final class MessagesViewModel {
     sending = false
     commandActions = [:]
     checkingCommands = []
+    onConnectionStateChanged?()
     let service = service
     let phoneSync = phoneSync
     let onConnectionRetired = onConnectionRetired
@@ -1982,7 +2054,9 @@ public final class MessagesViewModel {
         }
       }
       await product
-      await onConnectionRetired?()
+      if self == nil || self?.generation == expected {
+        await onConnectionRetired?()
+      }
       _ = try? await startup?.value
       await read?.value
       _ = await setup?.value
@@ -2029,12 +2103,45 @@ public final class MessagesViewModel {
   }
   private func connectionLost(_ error: Error, generation expected: Int) {
     guard generation == expected else { return }
+    if suppressLocalRecovery {
+      let revoked = phoneChat != nil && PhoneAccess.revoked(error)
+      if revoked {
+        accessRevoked = true
+      }
+      if connected {
+        cancelPreviews()
+        connected = false
+        clearPhoneSharing()
+        acceptedLease = nil
+        nativeCommandReady = false
+        busy = false
+        sending = false
+        commandActions = [:]
+        checkingCommands = []
+        if manualAttempt == expected { manualAttempt = nil }
+        unlistedCreations = [:]
+        generation += 1
+        connectionRevision += 1
+      }
+      let failure: DesktopLinkFailure =
+        if error is RetainedSessionError || error is DesktopLinkFailure {
+          DesktopLinking.failure(error)
+        } else {
+          .other(error.localizedDescription)
+        }
+      lastLinkFailure = failure
+      self.error = error.localizedDescription
+      onConnectionStateChanged?()
+      onManagedConnectionLost?(failure, revoked)
+      return
+    }
     if phoneChat != nil && PhoneAccess.revoked(error) {
       accessRevoked = true
       setAutomaticConnection(false)
       connected = false
       acceptedLease = nil
       self.error = error.localizedDescription
+      onConnectionStateChanged?()
       return
     }
     if ConnectionRecovery.retryable(error) {
@@ -2053,12 +2160,14 @@ public final class MessagesViewModel {
         generation += 1
         connectionRevision += 1
       }
+      onConnectionStateChanged?()
       if recovery != nil {
         startRecovery()
         return
       }
     }
     self.error = error.localizedDescription
+    onConnectionStateChanged?()
   }
   private func cache(_ update: ConversationUpdate) async {
     if phoneChat != nil || !nativeConfigured, let snapshotLease {

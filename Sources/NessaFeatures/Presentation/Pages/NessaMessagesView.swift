@@ -129,17 +129,18 @@ public struct NessaMessagesView: View {
     .onChange(of: linkStore.current) { _, current in
       enter(made: pairing ? current.map(WayIn.desktop) : nil)
     }
+    .onChange(of: linkStore.linkedDesktops) { _, _ in
+      enter()
+    }
     .onChange(of: organizationStore.organization) { _, organization in
       enter(made: signingIn ? organization.map(WayIn.organization) : nil)
     }
-    .task(id: gateways.activeConnectionToken) {
-      if store.connected { await store.watchInbox() }
-    }
-    .task(id: gateways.activeConnectionToken) {
-      if store.connected { await store.watchReviews() }
+    .onChange(of: cloudStore.listedMacs) { _, macs in
+      Task { await gateways.noteDirectoryRefresh(macs) }
     }
     // Tasks follow each connection as the inbox does; a new one opens a new feed, and one in
-    // another scope starts from nothing.
+    // another scope starts from nothing. (Inbox and review watches run per live entry in
+    // `GatewaysViewModel`.)
     .task(id: gateways.activeConnectionToken) {
       await tasksStore.follow(scope: store.deliveryScopeRevision, connected: store.connected)
     }
@@ -238,13 +239,15 @@ public struct NessaMessagesView: View {
             onSignedOut: { pop(.organization) })
         case .devices:
           DevicesView(
-            store: store, desktop: linkStore, organization: organizationStore, cloud: cloudStore,
+            store: store, gateways: gateways, desktop: linkStore, organization: organizationStore,
+            cloud: cloudStore,
             onMacDetail: { path.append(.macDetail($0)) },
             onOrganization: { path.append(.organization) },
             onConnect: connect(to:))
         case .macDetail(let id):
           MacDetailView(
-            desktopID: id, store: store, desktop: linkStore, organization: organizationStore,
+            desktopID: id, store: store, gateways: gateways, desktop: linkStore,
+            organization: organizationStore,
             onShowChats: { path.append(.linkedChats(id)) }, onConnect: connect,
             onSwitch: {
               linkStore.select(id)

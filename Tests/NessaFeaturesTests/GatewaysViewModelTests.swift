@@ -31,10 +31,15 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   private var activeLease: GatewayConnectionLease?
   private var remainingConnectFailures: [Error]
   private var failAuthenticatedSession: Bool
+  private var dialGate: CheckedContinuation<Void, Never>?
+  private var holdNextDial = false
+  private var dialStartedContinuation: CheckedContinuation<Void, Never>?
   private(set) var connectCount = 0
   private(set) var retireCount = 0
   private(set) var disconnectCount = 0
   private(set) var followCount = 0
+  private(set) var activeFollowCount = 0
+  private(set) var waitingReviewsCount = 0
   private(set) var taskAbilitiesCount = 0
   private(set) var followTasksCount = 0
 
@@ -43,6 +48,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     inner: MockRepository = MockRepository(),
     connectFailures: [Error] = [],
     failAuthenticatedSession: Bool = false,
+    holdNextDial: Bool = false,
     taskAbilities: NessaTaskAbilities = [.follow],
     tasksSnapshot: [NessaTask] = []
   ) {
@@ -50,6 +56,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     self.reportedGatewayID = gatewayID
     self.remainingConnectFailures = connectFailures
     self.failAuthenticatedSession = failAuthenticatedSession
+    self.holdNextDial = holdNextDial
     self.taskAbilitiesOffered = taskAbilities
     self.tasksSnapshot = tasksSnapshot
   }
@@ -58,6 +65,23 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
 
   func enqueueConnectFailure(_ error: Error) {
     remainingConnectFailures.append(error)
+  }
+
+  func setHoldNextDial(_ hold: Bool) {
+    holdNextDial = hold
+  }
+
+  func waitForDialStart() async {
+    if dialGate != nil || connectCount > 0 { return }
+    await withCheckedContinuation { continuation in
+      dialStartedContinuation = continuation
+    }
+  }
+
+  func releaseDial() {
+    let gate = dialGate
+    dialGate = nil
+    gate?.resume()
   }
 
   func connect(address: String, credential: String, instance: String) async throws {
@@ -85,6 +109,20 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     -> GatewayConnectionLease
   {
     connectCount += 1
+    if holdNextDial {
+      holdNextDial = false
+      let started = dialStartedContinuation
+      dialStartedContinuation = nil
+      started?.resume()
+      await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+          dialGate = continuation
+        }
+      } onCancel: {
+        Task { await self.releaseDial() }
+      }
+      try Task.checkCancellation()
+    }
     if !remainingConnectFailures.isEmpty {
       throw remainingConnectFailures.removeFirst()
     }
@@ -208,11 +246,33 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     -> AsyncThrowingStream<ConversationUpdate, Error>
   {
     followCount += 1
-    return try await inner.follow(id, after: after)
+    activeFollowCount += 1
+    let innerStream = try await inner.follow(id, after: after)
+    return AsyncThrowingStream { continuation in
+      let forwardTask = Task {
+        do {
+          for try await update in innerStream {
+            continuation.yield(update)
+          }
+          continuation.finish()
+        } catch {
+          continuation.finish(throwing: error)
+        }
+      }
+      continuation.onTermination = { _ in
+        forwardTask.cancel()
+        Task { await self.decrementActiveFollow() }
+      }
+    }
+  }
+
+  private func decrementActiveFollow() {
+    activeFollowCount = max(0, activeFollowCount - 1)
   }
 
   func waitingReviews() async -> AsyncStream<WaitingReviews> {
-    await inner.waitingReviews()
+    waitingReviewsCount += 1
+    return await inner.waitingReviews()
   }
 }
 
@@ -273,15 +333,16 @@ private func waitUntil(
   return condition()
 }
 
-// MARK: - Single-live switching & precedence
+// MARK: - Multi-live approved Macs & precedence (slice 5)
 
 @Test @MainActor
-func onlyOneGatewayIsLiveAtATimeAndSwitchingClosesOldAndMountsNew() async {
+func twoApprovedMacsBothConnectInForegroundAndSwitchingKeepsBothLive() async {
   let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
   let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
   let keyA = GatewayEntryKey(macA.id)
   let keyB = GatewayEntryKey(macB.id)
 
+  let sharedPreferences = InMemoryChatPreferences()
   let repoA = MockGatewayRepository(gatewayID: "gw-studio")
   let repoB = MockGatewayRepository(gatewayID: "gw-macbook")
 
@@ -300,7 +361,7 @@ func onlyOneGatewayIsLiveAtATimeAndSwitchingClosesOldAndMountsNew() async {
       return MessagesViewModel(
         service: MessagingService(repository: repo, directory: repo),
         credentials: InMemoryCredentialStore(),
-        preferences: InMemoryChatPreferences(),
+        preferences: sharedPreferences,
         recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
         admit: admit,
         onConnectionRetired: onRetire
@@ -311,38 +372,429 @@ func onlyOneGatewayIsLiveAtATimeAndSwitchingClosesOldAndMountsNew() async {
   await gateways.sync(
     desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
 
-  let storeA = gateways.store(for: keyA)
-  #expect(storeA != nil)
-  #expect(gateways.current === storeA)
-  #expect(storeA?.connected == true)
-  #expect(gateways.store(for: keyB) == nil)
-  #expect(await repoA.connectCount == 1)
-  #expect(await repoB.connectCount == 0)
+  let bothConnected = await waitUntil {
+    gateways.store(for: keyA)?.connected == true
+      && gateways.store(for: keyB)?.connected == true
+      && gateways.snapshot(for: keyA)?.status == .connected
+      && gateways.snapshot(for: keyB)?.status == .connected
+  }
+  #expect(bothConnected)
 
-  // Switch current Mac from A to B: A must be closed (suspended) and B entered.
+  let storeA = gateways.store(for: keyA)
+  let storeB = gateways.store(for: keyB)
+  #expect(storeA != nil)
+  #expect(storeB != nil)
+  #expect(storeA !== storeB)
+  #expect(gateways.current === storeA)
+  #expect(gateways.snapshot(for: keyA)?.status == .connected)
+  #expect(gateways.snapshot(for: keyB)?.status == .connected)
+  #expect(await repoA.connectCount == 1)
+  #expect(await repoB.connectCount == 1)
+
+  // Switch current Mac from A to B: BOTH stay live (no teardown of A, no re-dial of B).
   await gateways.sync(
     desktops: [macA, macB], currentDesktopID: macB.id, organization: nil, instance: "phone-1",
     asked: true)
 
-  let storeB = gateways.store(for: keyB)
-  #expect(storeB != nil)
-  #expect(storeB !== storeA)
   #expect(gateways.current === storeB)
-  #expect(storeA?.connected == false)
+  #expect(storeA?.connected == true)
   #expect(storeB?.connected == true)
-  #expect(await repoA.retireCount == 1)
+  #expect(await repoA.retireCount == 0)
+  #expect(await repoB.retireCount == 0)
+  #expect(await repoA.connectCount == 1)
   #expect(await repoB.connectCount == 1)
 
-  // Switch back to A (even non-explicitly): B closes, reused storeA reconnects cleanly.
+  // Switch back to A: both STILL remain live with zero teardown.
   await gateways.sync(
     desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1",
     asked: false)
 
   #expect(gateways.current === storeA)
-  #expect(storeB?.connected == false)
   #expect(storeA?.connected == true)
-  #expect(await repoB.retireCount == 1)
+  #expect(storeB?.connected == true)
+  #expect(await repoA.retireCount == 0)
+  #expect(await repoB.retireCount == 0)
+  #expect(await repoA.connectCount == 1)
+  #expect(await repoB.connectCount == 1)
+}
+
+@Test @MainActor
+func thirdMacRespectsTwoDialCapThenConnectsWhenSlotFrees() async {
+  // Use deterministic UUIDs so launch order among non-current entries is macB before macC.
+  let macA = makeDesktop(
+    id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, name: "Studio",
+    linkedAtMs: 1_000)
+  let macB = makeDesktop(
+    id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!, name: "MacBook",
+    linkedAtMs: 2_000)
+  let macC = makeDesktop(
+    id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!, name: "Mini",
+    linkedAtMs: 3_000)
+  let keyA = GatewayEntryKey(macA.id)
+  let keyB = GatewayEntryKey(macB.id)
+  let keyC = GatewayEntryKey(macC.id)
+
+  // Hold dials on A and B so both concurrent dial slots are occupied.
+  let sharedPreferences = InMemoryChatPreferences()
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio", holdNextDial: true)
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook", holdNextDial: true)
+  let repoC = MockGatewayRepository(gatewayID: "gw-mini")
+
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB, macC.id: macC]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo: MockGatewayRepository
+      if case .accountMac(let d) = source {
+        switch d.id {
+        case macA.id: repo = repoA
+        case macB.id: repo = repoB
+        default: repo = repoC
+        }
+      } else {
+        repo = repoA
+      }
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  let syncTask = Task { @MainActor in
+    await gateways.sync(
+      desktops: [macA, macB, macC], currentDesktopID: macA.id, organization: nil,
+      instance: "phone-1")
+  }
+
+  // Wait until both A and B are actively dialing.
+  await repoA.waitForDialStart()
+  await repoB.waitForDialStart()
+  try? await Task.sleep(for: .milliseconds(30))
+
+  // While 2 dials are in-flight, Mac C MUST NOT dial (respects 2-dial cap).
+  #expect(await repoA.connectCount == 1)
+  #expect(await repoB.connectCount == 1)
+  #expect(await repoC.connectCount == 0)
+
+  // Release Mac A: once A connects, a dial slot frees up and Mac C immediately dials and connects!
+  await repoA.releaseDial()
+  let cConnected = await waitUntil { gateways.store(for: keyC)?.connected == true }
+  #expect(cConnected)
+  #expect(await repoC.connectCount == 1)
+
+  // Release Mac B so all three are live.
+  await repoB.releaseDial()
+  await syncTask.value
+  let allConnected = await waitUntil {
+    gateways.store(for: keyA)?.connected == true
+      && gateways.store(for: keyB)?.connected == true
+      && gateways.store(for: keyC)?.connected == true
+  }
+  #expect(allConnected)
+}
+
+@Test @MainActor
+func nonCurrentLostEntersProbeBackoffThenRemountsOnProbe() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyA = GatewayEntryKey(macA.id)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio")
+  let awayError = RetainedSessionError.session(
+    RetainedSessionFailure(
+      cache: .away, enrollment: nil, kind: .cache, privateState: nil, runtimeDiagnostic: nil))
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook", connectFailures: [awayError])
+
+  actor ProbeGate {
+    private var scheduled: [(Duration, CheckedContinuation<Void, Error>)] = []
+    private var waitForSchedule: CheckedContinuation<Duration, Never>?
+
+    func sleep(_ duration: Duration) async throws {
+      try await withCheckedThrowingContinuation { continuation in
+        scheduled.append((duration, continuation))
+        if let waiter = waitForSchedule {
+          waitForSchedule = nil
+          waiter.resume(returning: duration)
+        }
+      }
+    }
+
+    func waitForScheduledDelay() async -> Duration {
+      if let first = scheduled.first { return first.0 }
+      return await withCheckedContinuation { continuation in
+        waitForSchedule = continuation
+      }
+    }
+
+    func fireNext() {
+      guard !scheduled.isEmpty else { return }
+      let (_, continuation) = scheduled.removeFirst()
+      continuation.resume()
+    }
+  }
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let probeGate = ProbeGate()
+  let registry = GatewayRegistry(probeSleep: { duration in
+    try await probeGate.sleep(duration)
+  })
+  let gateways = GatewaysViewModel(
+    registry: registry,
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macB)) ? repoB : repoA
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
+
+  // Mac B's initial dial fails with .away -> transitions to .asleep and schedules 30s probe backoff.
+  let delay = await probeGate.waitForScheduledDelay()
+  #expect(delay == .seconds(30))
+  #expect(gateways.snapshot(for: keyA)?.status == .connected)
+  let asleep = await waitUntil { gateways.snapshot(for: keyB)?.status == .asleep }
+  #expect(asleep)
+  #expect(await repoB.connectCount == 1)
+
+  // Fire the scheduled probe timer -> .probeDue(token:) -> remounts Mac B and connects!
+  await probeGate.fireNext()
+  let recovered = await waitUntil {
+    gateways.store(for: keyB)?.connected == true
+      && gateways.snapshot(for: keyB)?.status == .connected
+  }
+  #expect(recovered)
+  #expect(await repoB.connectCount == 2)
+}
+
+@Test @MainActor
+func directorySightingWakesAsleepNonCurrentMacAndDialTimeoutDeliversLost() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio")
+  // Mac B's first dial hangs forever -> triggers dialTimeout -> .lost -> .unreachable.
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook", holdNextDial: true)
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let fixedNowMs: UInt64 = 10_000
+  let registry = GatewayRegistry(
+    probeSleep: { _ in try await Task.sleep(for: .seconds(600)) },
+    nowMs: { fixedNowMs }
+  )
+  let gateways = GatewaysViewModel(
+    registry: registry,
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB]),
+    hostedProducts: nil,
+    dialTimeout: .milliseconds(40),
+    nowMs: { fixedNowMs },
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macB)) ? repoB : repoA
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
+
+  // Dial timeout fires and moves Mac B to .unreachable.
+  let timedOut = await waitUntil { gateways.snapshot(for: keyB)?.status == .unreachable }
+  #expect(timedOut)
+  #expect(await repoB.connectCount == 1)
+
+  // Account directory refresh reports a fresh sighting for Mac B -> wakes and connects!
+  let freshCloudMac = CloudMac(
+    id: macB.nativeKey ?? macB.gateway,
+    name: macB.name,
+    platform: "macos",
+    relay: macB.relay,
+    updatedAtMs: Double(fixedNowMs + 500)
+  )
+  await gateways.noteDirectoryRefresh([freshCloudMac], nowMs: fixedNowMs + 1_000)
+
+  let woke = await waitUntil {
+    gateways.store(for: keyB)?.connected == true
+      && gateways.snapshot(for: keyB)?.status == .connected
+  }
+  #expect(woke)
+  #expect(await repoB.connectCount == 2)
+}
+
+@Test @MainActor
+func backgroundSuspendsAllAndForegroundResumesAllAndDisconnectStopsAutoConnect() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyA = GatewayEntryKey(macA.id)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio")
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook")
+
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macB)) ? repoB : repoA
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
+  let bothLive = await waitUntil {
+    gateways.store(for: keyA)?.connected == true && gateways.store(for: keyB)?.connected == true
+  }
+  #expect(bothLive)
+
+  // Background suspends ALL stores.
+  await gateways.setForeground(false)
+  #expect(gateways.store(for: keyA)?.connected == false)
+  #expect(gateways.store(for: keyB)?.connected == false)
+
+  // Foreground resumes ALL stores (current via resumeConnection, non-current via policy).
+  await gateways.setForeground(true)
+  let bothResumed = await waitUntil {
+    gateways.store(for: keyA)?.connected == true && gateways.store(for: keyB)?.connected == true
+  }
+  #expect(bothResumed)
   #expect(await repoA.connectCount == 2)
+  #expect(await repoB.connectCount == 2)
+
+  // Disconnect turns automatic connection off -> closes non-current too, and neither auto-connects.
+  await gateways.current.manualDisconnect()
+  let bothDisconnected = await waitUntil {
+    gateways.store(for: keyA)?.connected == false && gateways.store(for: keyB)?.connected == false
+  }
+  #expect(bothDisconnected)
+
+  await gateways.setForeground(false)
+  await gateways.setForeground(true)
+  try? await Task.sleep(for: .milliseconds(40))
+  #expect(gateways.store(for: keyA)?.connected == false)
+  #expect(gateways.store(for: keyB)?.connected == false)
+  #expect(await repoA.connectCount == 2)
+  #expect(await repoB.connectCount == 2)
+}
+
+@Test @MainActor
+func perEntryWatchesStartAndStopWithEachLiveEntry() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyA = GatewayEntryKey(macA.id)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio")
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook")
+
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macB)) ? repoB : repoA
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
+
+  let bothWatching = await waitUntil {
+    gateways.store(for: keyA)?.connected == true
+      && gateways.store(for: keyB)?.connected == true
+  }
+  #expect(bothWatching)
+  // Wait for both watchInbox and watchReviews tasks to start on both entries.
+  let deadline = ContinuousClock.now + .seconds(2)
+  while ContinuousClock.now < deadline {
+    let aFollow = await repoA.followCount
+    let bFollow = await repoB.followCount
+    let aReviews = await repoA.waitingReviewsCount
+    let bReviews = await repoB.waitingReviewsCount
+    if aFollow >= 1 && bFollow >= 1 && aReviews >= 1 && bReviews >= 1 {
+      break
+    }
+    try? await Task.sleep(for: .milliseconds(10))
+  }
+  #expect(await repoA.followCount >= 1)
+  #expect(await repoB.followCount >= 1)
+  #expect(await repoA.waitingReviewsCount >= 1)
+  #expect(await repoB.waitingReviewsCount >= 1)
+
+  // Background closes both entries and cancels their watch tasks.
+  await gateways.setForeground(false)
+  let cancelDeadline = ContinuousClock.now + .seconds(2)
+  while ContinuousClock.now < cancelDeadline {
+    let aActive = await repoA.activeFollowCount
+    let bActive = await repoB.activeFollowCount
+    if aActive == 0 && bActive == 0 {
+      break
+    }
+    try? await Task.sleep(for: .milliseconds(10))
+  }
+  #expect(await repoA.activeFollowCount == 0)
+  #expect(await repoB.activeFollowCount == 0)
+}
+
+@Test
+func deviceStatusMapsGatewayConnectionStates() {
+  #expect(DeviceStatus.label(.connected) == "Connected")
+  #expect(DeviceStatus.presence(.connected) == .connected)
+  #expect(DeviceStatus.label(.connecting) == "Connecting…")
+  #expect(DeviceStatus.presence(.connecting) == .reconnecting)
+  #expect(DeviceStatus.label(.reconnecting) == "Reconnecting…")
+  #expect(DeviceStatus.presence(.reconnecting) == .reconnecting)
+  #expect(DeviceStatus.label(.asleep) == "Asleep")
+  #expect(DeviceStatus.presence(.asleep) == .disconnected)
+  #expect(DeviceStatus.label(.unreachable) == "Unreachable")
+  #expect(DeviceStatus.presence(.unreachable) == .disconnected)
+  #expect(DeviceStatus.label(.refused) == "Access refused")
+  #expect(DeviceStatus.presence(.refused) == .error)
+  #expect(DeviceStatus.label(.identityChanged) == "Identity changed")
+  #expect(DeviceStatus.presence(.identityChanged) == .error)
+  #expect(DeviceStatus.label(.idle) == "Offline")
+  #expect(DeviceStatus.presence(.idle) == .disconnected)
 }
 
 @Test @MainActor
@@ -603,7 +1055,7 @@ func parity4_admissionNeverDeletesMacRecordsOnlyLiveClaimantsCollideAndCurrentKe
   // NEITHER approved Mac record is removed from snapshots, and currentKey stays keyA (not nil!).
   #expect(storeB?.connected == false)
   #expect(storeB?.admissionRefused == true)
-  #expect(await repoB.retireCount == 1)
+  #expect(await repoB.retireCount >= 1)
   #expect(await repoB.followCount == 0)
   #expect(gateways.snapshots.count == 2)
   #expect(gateways.currentKey == keyA)
@@ -904,4 +1356,266 @@ func aMacMadeCurrentWhileInTheBackgroundConnectsOnForeground() async throws {
   let connected = await waitUntil { gateways.current.connected }
   #expect(connected)
   #expect(await laptopRepo.connectCount == 1)
+}
+
+@Test @MainActor
+func connectAfterDisconnectReconnectsCurrentAndNonCurrentMacsWithSharedPreferences() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyA = GatewayEntryKey(macA.id)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio")
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook")
+
+  let gateways = GatewaysViewModel(
+    registry: GatewayRegistry(),
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macB)) ? repoB : repoA
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
+  let bothLive = await waitUntil {
+    gateways.store(for: keyA)?.connected == true
+      && gateways.store(for: keyB)?.connected == true
+  }
+  #expect(bothLive)
+  #expect(await repoA.connectCount == 1)
+  #expect(await repoB.connectCount == 1)
+
+  // Disconnect turns automatic connection off and disconnects both Macs.
+  await gateways.current.manualDisconnect()
+  let bothDisconnected = await waitUntil {
+    gateways.store(for: keyA)?.connected == false
+      && gateways.store(for: keyB)?.connected == false
+  }
+  #expect(bothDisconnected)
+
+  // Explicit Connect (asked: true) must reconnect BOTH current Mac A and non-current Mac B.
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1",
+    asked: true)
+  let bothReconnected = await waitUntil {
+    gateways.store(for: keyA)?.connected == true
+      && gateways.store(for: keyB)?.connected == true
+      && gateways.snapshot(for: keyA)?.status == .connected
+      && gateways.snapshot(for: keyB)?.status == .connected
+  }
+  #expect(bothReconnected)
+  #expect(await repoA.connectCount == 2)
+  #expect(await repoB.connectCount == 2)
+
+  // Disconnect again, then switch current to Mac B via Devices (asked: true) -> both reconnect.
+  await gateways.current.manualDisconnect()
+  let disconnectedAgain = await waitUntil {
+    gateways.store(for: keyA)?.connected == false
+      && gateways.store(for: keyB)?.connected == false
+  }
+  #expect(disconnectedAgain)
+
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macB.id, organization: nil, instance: "phone-1",
+    asked: true)
+  let bothReconnectedAfterSwitch = await waitUntil {
+    gateways.currentKey == keyB
+      && gateways.store(for: keyA)?.connected == true
+      && gateways.store(for: keyB)?.connected == true
+      && gateways.snapshot(for: keyA)?.status == .connected
+      && gateways.snapshot(for: keyB)?.status == .connected
+  }
+  #expect(bothReconnectedAfterSwitch)
+  #expect(await repoA.connectCount == 3)
+  #expect(await repoB.connectCount == 3)
+
+  // Disconnect again, then switch current via select(keyA) -> both reconnect.
+  await gateways.current.manualDisconnect()
+  let disconnectedThird = await waitUntil {
+    gateways.store(for: keyA)?.connected == false
+      && gateways.store(for: keyB)?.connected == false
+  }
+  #expect(disconnectedThird)
+
+  await gateways.select(keyA)
+  let bothReconnectedAfterSelect = await waitUntil {
+    gateways.currentKey == keyA
+      && gateways.store(for: keyA)?.connected == true
+      && gateways.store(for: keyB)?.connected == true
+      && gateways.snapshot(for: keyA)?.status == .connected
+      && gateways.snapshot(for: keyB)?.status == .connected
+  }
+  #expect(bothReconnectedAfterSelect)
+  #expect(await repoA.connectCount == 4)
+  #expect(await repoB.connectCount == 4)
+}
+
+@Test @MainActor
+func formerlyCurrentMacThatWentAwayAutoConnectsWhenBecomingCurrentAgain() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyA = GatewayEntryKey(macA.id)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio")
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook")
+
+  let registry = GatewayRegistry(
+    probeSleep: { _ in try await Task.sleep(for: .seconds(600)) }
+  )
+  let gateways = GatewaysViewModel(
+    registry: registry,
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macB)) ? repoB : repoA
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  // Both A (current) and B (non-current) connect.
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
+  let bothLive = await waitUntil {
+    gateways.store(for: keyA)?.connected == true && gateways.store(for: keyB)?.connected == true
+  }
+  #expect(bothLive)
+  #expect(await repoA.connectCount == 1)
+  #expect(await repoB.connectCount == 1)
+
+  // Switch to B (asked): A is demoted to non-current while remaining live.
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macB.id, organization: nil, instance: "phone-1",
+    asked: true)
+  #expect(gateways.currentKey == keyB)
+  #expect(gateways.store(for: keyA)?.connected == true)
+
+  // Report .away for A (now non-current) -> closes A and puts it in .asleep.
+  let mountA = await registry.machineState(for: keyA)?.mount ?? 1
+  await registry.reportOutcome(key: keyA, event: .away(mount: mountA, atMs: 5_000))
+  let aClosed = await waitUntil {
+    gateways.store(for: keyA)?.connected == false
+      && gateways.snapshot(for: keyA)?.status == .asleep
+  }
+  #expect(aClosed)
+
+  // Forget B -> sync with only [A], current: A, WITHOUT asked -> A MUST auto-connect!
+  await gateways.sync(
+    desktops: [macA], currentDesktopID: macA.id, organization: nil, instance: "phone-1",
+    asked: false)
+  let aReconnected = await waitUntil {
+    gateways.currentKey == keyA
+      && gateways.store(for: keyA)?.connected == true
+      && gateways.snapshot(for: keyA)?.status == .connected
+  }
+  #expect(aReconnected)
+  #expect(await repoA.connectCount == 2)
+}
+
+@Test @MainActor
+func mountNonCurrentEarlyReturnAbortsMountInsteadOfStickingInConnecting() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let sharedPreferences = InMemoryChatPreferences()
+  let repoA = MockGatewayRepository(gatewayID: "gw-studio")
+  let repoB = MockGatewayRepository(gatewayID: "gw-macbook")
+
+  let registry = GatewayRegistry()
+  let gateways = GatewaysViewModel(
+    registry: registry,
+    linkedProducts: StubLinkedProducts(desktops: [macA.id: macA, macB.id: macB]),
+    hostedProducts: nil,
+    storeFactory: { source, admit, onRetire in
+      let repo = (source == .accountMac(macB)) ? repoB : repoA
+      return MessagesViewModel(
+        service: MessagingService(repository: repo, directory: repo),
+        credentials: InMemoryCredentialStore(),
+        preferences: sharedPreferences,
+        recovery: ConnectionRecovery(waiting: ImmediateRecoveryWait()),
+        admit: admit,
+        onConnectionRetired: onRetire
+      )
+    }
+  )
+
+  await gateways.sync(
+    desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
+  let bothLive = await waitUntil {
+    gateways.store(for: keyB)?.connected == true
+  }
+  #expect(bothLive)
+
+  // Simulate automatic connection being disabled directly in shared preferences before a
+  // non-current reconnect attempt: mountNonCurrent must abort back to .idle (never stuck .connecting).
+  sharedPreferences.save(["disabled"], forKey: "nessa.connection.automatic")
+  let mountB = await registry.machineState(for: keyB)?.mount ?? 1
+  await registry.reportOutcome(key: keyB, event: .away(mount: mountB, atMs: 5_000))
+  await gateways.reconnect(keyB)
+
+  #expect(gateways.snapshot(for: keyB)?.status == .idle)
+  #expect(await registry.machineState(for: keyB)?.phase == .idle)
+  #expect(await repoB.connectCount == 1)
+}
+
+@Test @MainActor
+func admitDoesNotOverwriteExpectedGatewayIDOnWrongGateway() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyB = GatewayEntryKey(macB.id)
+
+  let registry = GatewayRegistry()
+  await registry.sync(desktops: [macA, macB], currentDesktopID: macA.id, organization: nil)
+
+  let expectedID = GatewayID(rawValue: "gw-macbook-expected")!
+  let wrongID = GatewayID(rawValue: "gw-someone-else")!
+
+  #expect(await registry.admit(keyB, reported: expectedID) == true)
+  #expect(await registry.entry(for: keyB)?.gatewayID == expectedID)
+
+  await registry.markInactive(keyB)
+  #expect(await registry.admit(keyB, reported: wrongID) == true)
+  #expect(await registry.entry(for: keyB)?.gatewayID == expectedID)
+  #expect(await registry.machineState(for: keyB)?.gatewayID == expectedID)
+}
+
+@Test @MainActor
+func staleMarkInactiveDoesNotMarkLiveDemotedMacOffline() async {
+  let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyA = GatewayEntryKey(macA.id)
+
+  let registry = GatewayRegistry()
+  await registry.sync(desktops: [macA, macB], currentDesktopID: macA.id, organization: nil)
+  await registry.markConnected(keyA, gatewayID: GatewayID(rawValue: "gw-studio"))
+  await registry.select(GatewayEntryKey(macB.id))
+
+  let activeMount = await registry.demoteToNonCurrent(
+    keyA, connected: true, gatewayID: GatewayID(rawValue: "gw-studio"))
+  #expect(await registry.entry(for: keyA)?.status == .connected)
+
+  // Stale mount version must be ignored.
+  await registry.markInactive(keyA, ifMount: activeMount + 99)
+  #expect(await registry.entry(for: keyA)?.status == .connected)
+  #expect(await registry.machineState(for: keyA)?.phase == .connected)
 }

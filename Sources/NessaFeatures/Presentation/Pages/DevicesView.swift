@@ -6,6 +6,7 @@ import SwiftUI
 /// ones, and any approved Mac can be chosen as the current Mac without approving again.
 struct DevicesView: View {
   var store: MessagesViewModel
+  var gateways: GatewaysViewModel
   var desktop: DesktopLinkViewModel
   var organization: OrganizationSignInViewModel
   var cloud: NessaCloudViewModel
@@ -100,10 +101,17 @@ struct DevicesView: View {
     switch row {
     case .paired(let linked):
       let isCurrent = linked.id == desktop.current?.id
+      let snapshot = gateways.snapshot(for: GatewayEntryKey(linked.id))
+      let statusLabel =
+        snapshot.map { DeviceStatus.label($0.status) }
+        ?? (isCurrent ? DeviceStatus.label(summary) : "Approved")
+      let statusPresence =
+        snapshot.map { DeviceStatus.presence($0.status) }
+        ?? (isCurrent ? summary.state : .disconnected)
       NessaSettingsRow(
         linked.name, symbol: "macbook",
-        value: isCurrent ? DeviceStatus.label(summary) : "Approved",
-        presence: isCurrent ? summary.state : .disconnected,
+        value: statusLabel,
+        presence: statusPresence,
         action: { onMacDetail(linked.id) })
     case .gateway:
       NessaSettingsRow(
@@ -134,6 +142,30 @@ enum DeviceStatus {
     case .reconnecting: return "Reconnecting…"
     case .error: return summary.label
     case .disconnected: return "Offline"
+    }
+  }
+
+  /// Plain, short label for a gateway's live connection state.
+  static func label(_ status: GatewayConnectionState) -> String {
+    switch status {
+    case .connected: return "Connected"
+    case .connecting, .identifying: return "Connecting…"
+    case .reconnecting: return "Reconnecting…"
+    case .asleep: return "Asleep"
+    case .unreachable: return "Unreachable"
+    case .refused: return "Access refused"
+    case .identityChanged: return "Identity changed"
+    case .idle: return "Offline"
+    }
+  }
+
+  /// Maps a gateway's live connection state to the design-system status dot.
+  static func presence(_ status: GatewayConnectionState) -> NessaStatusBadge.State {
+    switch status {
+    case .connected: return .connected
+    case .connecting, .identifying, .reconnecting: return .reconnecting
+    case .asleep, .unreachable, .idle: return .disconnected
+    case .refused, .identityChanged: return .error
     }
   }
 
