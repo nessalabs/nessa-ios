@@ -218,18 +218,126 @@ private func folderContents(_ url: URL) -> [String] {
   let task = Task {
     try await cache.download("slow", name: "slow.pdf", mimeType: "application/pdf", size: 8) {
       try $0(bytes(4))
-      try await gate.wait()
-      try Task.checkCancellation()
+      await gate.answer()
+      try await Task.sleep(for: .seconds(30))
       try $0(bytes(4))
     }
   }
-  try await waitFor { await gate.waiting }
+  try await gate.wait()
   #expect(folderContents(root.appendingPathComponent("slow")).allSatisfy { $0.hasSuffix(".part") })
   task.cancel()
-  await gate.answer()
   await #expect(throws: CancellationError.self) { try await task.value }
   #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("slow").path))
   #expect(await cache.totalBytes == 0)
+}
+
+@Test func lastOpenedOrderSurvivesARelaunch() async throws {
+  let root = scratchRoot()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let clock = TestClock()
+  let cache = FilePreviewCache(root: root, maximumBytes: 30, clock: { clock.read() })
+  for key in ["a", "b", "c"] {
+    let lease = try await cache.download(key, name: "\(key).bin", mimeType: "", size: 10) {
+      try $0(bytes(10))
+    }
+    await cache.release(lease)
+    clock.tick()
+  }
+  if let lease = await cache.open("a") { await cache.release(lease) }
+  clock.tick()
+  #expect(await cache.keysByAge == ["b", "c", "a"])
+  // A new launch reads the same order back from disk, and evicts by it.
+  let relaunched = FilePreviewCache(root: root, maximumBytes: 30, clock: { clock.read() })
+  #expect(await relaunched.keysByAge == ["b", "c", "a"])
+  let d = try await relaunched.download("d", name: "d.bin", mimeType: "", size: 10) {
+    try $0(bytes(10))
+  }
+  await relaunched.release(d)
+  #expect(await relaunched.keysByAge == ["c", "a", "d"])
+}
+
+@Test func aSecondRequestForAFileDownloadingWaitsForTheSameDownload() async throws {
+  let root = scratchRoot()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let cache = FilePreviewCache(root: root)
+  let gate = Gate()
+  let fetches = Mutex(0)
+  let fetch: @Sendable (@escaping FileChunkSink) async throws -> Void = { sink in
+    fetches.withLock { $0 += 1 }
+    try sink(bytes(2))
+    try await gate.wait()
+    try sink(bytes(2))
+  }
+  let first = Task { try await cache.download("k", name: "f.txt", mimeType: "", size: 4, fetch: fetch) }
+  try await waitFor { await gate.waiting }
+  let second = Task {
+    try await cache.download("k", name: "f.txt", mimeType: "", size: 4, fetch: fetch)
+  }
+  try await Task.sleep(for: .milliseconds(20))
+  // The second caller being cancelled doesn't stop the first's download.
+  second.cancel()
+  await gate.answer()
+  let one = try await first.value
+  let two = try await second.value
+  #expect(one == two)
+  #expect(fetches.withLock { $0 } == 1)
+  #expect(folderContents(root.appendingPathComponent("k")) == ["f.txt"])
+  // Each caller holds the file until it lets go.
+  await cache.release(one)
+  #expect(await cache.isPinned("k"))
+  await cache.release(two)
+  #expect(!(await cache.isPinned("k")))
+}
+
+@Test func roomIsMadeForDownloadsStillUnderWay() async throws {
+  let root = scratchRoot()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let clock = TestClock()
+  let cache = FilePreviewCache(root: root, maximumBytes: 30, clock: { clock.read() })
+  let old = try await cache.download("old", name: "o.bin", mimeType: "", size: 10) {
+    try $0(bytes(10))
+  }
+  await cache.release(old)
+  clock.tick()
+  let gate = Gate()
+  let slow = Task {
+    try await cache.download("slow", name: "s.bin", mimeType: "", size: 15) { sink in
+      try await gate.wait()
+      try sink(bytes(15))
+    }
+  }
+  try await waitFor { await gate.waiting }
+  // 10 kept + 15 on the way + 10 more is over 30: the oldest kept file goes now.
+  let next = try await cache.download("next", name: "n.bin", mimeType: "", size: 10) {
+    try $0(bytes(10))
+  }
+  #expect(await cache.keysByAge == ["next"])
+  await gate.answer()
+  let done = try await slow.value
+  #expect(await cache.totalBytes == 25)
+  await cache.release(next)
+  await cache.release(done)
+}
+
+@Test func aTooBigDownloadIsNotClearedAsALeftoverWhileUnderWay() async throws {
+  let root = scratchRoot()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let cache = FilePreviewCache(root: root, maximumBytes: 4)
+  let gate = Gate()
+  let task = Task {
+    try await cache.download("big", name: "big.bin", mimeType: "", size: 8) { sink in
+      try sink(bytes(4))
+      try await gate.wait()
+      try sink(bytes(4))
+    }
+  }
+  try await waitFor { await gate.waiting }
+  // Reading the cache meanwhile clears nothing of the download.
+  #expect(await cache.totalBytes == 0)
+  await gate.answer()
+  let lease = try await task.value
+  #expect(try Data(contentsOf: lease.url).count == 8)
+  await cache.release(lease)
 }
 
 @Test func leftoverPartialFilesAreClearedWhenTheCacheIsRead() async throws {
@@ -307,13 +415,13 @@ private func folderContents(_ url: URL) -> [String] {
   let gate = Gate()
   loader.open(id: "a", key: "k", name: "a.pdf", mimeType: "application/pdf", size: 8) { sink in
     try sink(bytes(4))
-    try await gate.wait()
+    await gate.answer()
+    try await Task.sleep(for: .seconds(30))
     try sink(bytes(4))
   }
-  try await waitFor { await gate.waiting }
+  try await gate.wait()
   loader.cancelFetch()
   #expect(loader.opening == nil)
-  await gate.answer()
   try await waitFor { await !cache.isPinned("k") }
   #expect(loader.preview == nil)
   #expect(!loader.failed)

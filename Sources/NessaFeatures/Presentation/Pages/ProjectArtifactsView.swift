@@ -52,21 +52,14 @@ struct ProjectArtifactsView: View {
               .padding(.bottom, NessaSpacing.xxs)
               .accessibilityAddTraits(.isHeader)
             ForEach(section.artifacts) { artifact in
-              let busy = opening ?? files.opening
-              Button { open(artifact) } label: {
-                ProjectArtifactRow(
-                  artifact: artifact, opening: busy == artifact.id,
-                  progress: files.opening == artifact.id ? files.progress : nil)
-              }
-              .buttonStyle(.nessaPress)
-              .disabled(busy != nil && busy != artifact.id)
-              .contextMenu {
-                Button {
-                  onOpenChat(artifact.conversationID)
-                } label: {
-                  Label("Show in Chat", systemImage: "bubble.left.and.bubble.right")
+              row(artifact)
+                .contextMenu {
+                  Button {
+                    onOpenChat(artifact.conversationID)
+                  } label: {
+                    Label("Show in Chat", systemImage: "bubble.left.and.bubble.right")
+                  }
                 }
-              }
             }
           }
         }
@@ -114,6 +107,23 @@ struct ProjectArtifactsView: View {
       Text("No artifacts yet")
         .font(MessagesStyle.body)
         .foregroundStyle(MessagesStyle.secondary)
+    }
+  }
+
+  /// A row that opens its artifact; a linked file, whose bytes the phone can't have, is only
+  /// listed, as in the chat.
+  @ViewBuilder private func row(_ artifact: ProjectArtifact) -> some View {
+    if case .file(let file) = artifact.artifact.content, !FilePreviewLoader.canOpen(file) {
+      ProjectArtifactRow(artifact: artifact)
+    } else {
+      let busy = opening ?? files.opening
+      Button { open(artifact) } label: {
+        ProjectArtifactRow(
+          artifact: artifact, opening: busy == artifact.id,
+          progress: files.opening == artifact.id ? files.progress : nil)
+      }
+      .buttonStyle(.nessaPress)
+      .disabled(busy != nil && busy != artifact.id)
     }
   }
 

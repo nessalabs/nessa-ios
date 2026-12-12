@@ -101,10 +101,55 @@ actor FilePreviewCache {
   /// Downloads a file through `fetch`, which hands its bytes to the sink in order, and keeps
   /// it, making room first; held open until released. A file too big for the cache is kept
   /// only while shown. On any failure the partial file goes and nothing is kept.
+  /// One download per key: a second request for a file already downloading waits for the same
+  /// one. Cancelled, it stops the download only when every caller waiting on it is cancelled.
+  /// A file already kept is opened instead.
   func download(
     _ key: String, name: String, mimeType: String, size: Int,
-    fetch: @Sendable (_ sink: @escaping FileChunkSink) async throws -> Void
+    fetch: @escaping @Sendable (_ sink: @escaping FileChunkSink) async throws -> Void
   ) async throws -> Lease {
+    // Read the disk first, so its clearing of leftovers never meets a download under way.
+    _ = index()
+    if let kept = open(key) { return kept }
+    if flights[key] == nil {
+      let task = Task { try await fly(key, name: name, mimeType: mimeType, size: size, fetch) }
+      flights[key] = Flight(task: task)
+    }
+    let caller = UUID()
+    flights[key]?.waiters.insert(caller)
+    guard let task = flights[key]?.task else { throw CancellationError() }
+    return try await withTaskCancellationHandler {
+      try await task.value
+    } onCancel: {
+      Task { await self.abandon(key, by: caller, task: task) }
+    }
+  }
+
+  /// The callers waiting on one download, and those of them cancelled.
+  private struct Flight {
+    let task: Task<Lease, any Error>
+    var waiters: Set<UUID> = []
+    var cancelled: Set<UUID> = []
+  }
+  private var flights: [String: Flight] = [:]
+  /// The declared sizes of the downloads under way that will be kept, counted as taken.
+  private var reserved: [String: Int] = [:]
+
+  /// A caller waiting on `task` was cancelled: once all of them are, the download stops.
+  private func abandon(_ key: String, by caller: UUID, task: Task<Lease, any Error>) {
+    guard var flight = flights[key], flight.task == task else { return }
+    flight.cancelled.insert(caller)
+    flights[key] = flight
+    if flight.waiters.isSubset(of: flight.cancelled) { task.cancel() }
+  }
+
+  /// The one download of `key`. It holds one pin while it runs; done, it holds one for each
+  /// caller waiting on it, each of which releases its lease.
+  private func fly(
+    _ key: String, name: String, mimeType: String, size: Int,
+    _ fetch: @Sendable (_ sink: @escaping FileChunkSink) async throws -> Void
+  ) async throws -> Lease {
+    defer { flights[key] = nil }
     let temporary = size > maximumBytes
     let folder =
       temporary
@@ -115,7 +160,11 @@ actor FilePreviewCache {
     let part = folder.appendingPathComponent(".\(UUID().uuidString).part")
     pins[key, default: 0] += 1
     do {
-      if !temporary { makeRoom(for: size) }
+      if !temporary {
+        makeRoom(for: size)
+        reserved[key] = size
+      }
+      defer { reserved[key] = nil }
       let file = try ChunkFile(creating: part, in: folder)
       do {
         try await fetch { try file.append($0) }
@@ -140,17 +189,25 @@ actor FilePreviewCache {
       throw error
     }
     if !temporary {
+      let opened = clock()
       var entries = index()
-      entries[key] = Entry(url: final, size: size, opened: clock())
+      entries[key] = Entry(url: final, size: size, opened: opened)
       self.entries = entries
+      // The folder's date is when it was last opened, which a later launch reads back.
+      try? FileManager.default.setAttributes(
+        [.modificationDate: opened], ofItemAtPath: folder.path)
     }
+    // One pin for each caller waiting, the download's own being the first's.
+    let waiting = flights[key]?.waiters.count ?? 1
+    if waiting > 1 { pins[key, default: 0] += waiting - 1 }
     return Lease(key: key, url: final, temporary: temporary)
   }
 
-  /// The lease is let go: its file may be evicted again, and a temporary copy goes.
+  /// The lease is let go: its file may be evicted again, and a temporary copy goes once no
+  /// one holds it.
   func release(_ lease: Lease) {
     unpin(lease.key)
-    if lease.temporary {
+    if lease.temporary, pins[lease.key] == nil {
       try? FileManager.default.removeItem(at: lease.url.deletingLastPathComponent())
     }
   }
@@ -163,10 +220,12 @@ actor FilePreviewCache {
     pins[key] = count > 1 ? count - 1 : nil
   }
 
-  /// Evicts the files opened longest ago, never one pinned, until `size` more fits.
+  /// Evicts the files opened longest ago, never one pinned, until `size` more fits beside the
+  /// files kept and those downloading.
   private func makeRoom(for size: Int) {
     var entries = index()
-    var total = entries.values.reduce(0) { $0 + $1.size }
+    var total =
+      entries.values.reduce(0) { $0 + $1.size } + reserved.values.reduce(0, +)
     for (key, entry) in entries.sorted(by: { $0.value.opened < $1.value.opened }) {
       guard total + size > maximumBytes else { break }
       guard pins[key] == nil else { continue }
