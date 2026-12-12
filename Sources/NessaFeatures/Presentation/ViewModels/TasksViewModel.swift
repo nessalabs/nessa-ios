@@ -59,11 +59,39 @@ import Observation
   public func follow(scope: Int, connected: Bool) async {
     enter(scope: scope)
     guard connected else {
-      abilities = []
-      if phase == .loading || phase == .live { phase = .offline(TaskCopy.stopped) }
+      markDisconnected(scope: scope)
       return
     }
     await watch()
+  }
+
+  /// Refreshes advertised task abilities for `scope` without opening a live task feed
+  /// subscription. Called when a gateway connects while Tasks is not visible so entry points
+  /// know whether the gateway supports tasks without subscribing.
+  public func refreshAbilities(scope: Int, connected: Bool) async {
+    enter(scope: scope)
+    guard connected else {
+      markDisconnected(scope: scope)
+      return
+    }
+    guard let service else { return }
+    let started = epoch
+    let offered = await service.abilities()
+    guard started == epoch, !Task.isCancelled else { return }
+    abilities = offered
+    if !offered.contains(.follow) {
+      phase = .unsupported
+    } else if phase == .unsupported {
+      phase = .idle
+    }
+  }
+
+  /// Marks this gateway disconnected for `scope`, clearing abilities and moving an active feed
+  /// phase to `.offline`.
+  public func markDisconnected(scope: Int) {
+    enter(scope: scope)
+    abilities = []
+    if phase == .loading || phase == .live { phase = .offline(TaskCopy.stopped) }
   }
 
   /// Drops everything held when `scope` is not the one it belongs to.

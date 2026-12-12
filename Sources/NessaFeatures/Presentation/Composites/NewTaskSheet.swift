@@ -6,6 +6,8 @@ import SwiftUI
 struct NewTaskSheet: View {
   let projects: [NessaChannel]
   let names: TaskNames
+  /// Owning computer label shown in the project picker when 2+ computers exist; `nil` otherwise.
+  let computerLabel: String?
   /// The statuses a new task can start in: Backlog only where the Mac lets the phone park it.
   let statuses: [NessaTaskStatus]
   let onCreate: (NessaTaskDraft) -> Void
@@ -18,11 +20,13 @@ struct NewTaskSheet: View {
 
   init(
     projects: [NessaChannel], projectID: String, names: TaskNames,
+    computerLabel: String? = nil,
     statuses: [NessaTaskStatus] = [.backlog, .todo],
     onCreate: @escaping (NessaTaskDraft) -> Void
   ) {
     self.projects = projects
     self.names = names
+    self.computerLabel = computerLabel
     self.statuses = statuses
     self.onCreate = onCreate
     _draft = State(initialValue: NessaTaskDraft(projectID: projectID))
@@ -113,7 +117,11 @@ struct NewTaskSheet: View {
     } label: {
       HStack(spacing: TasksStyle.chipGap) {
         NessaProjectMark()
-        Text(names.project(draft.projectID)).lineLimit(1)
+        Text(
+          computerLabel.map { "\($0) · \(names.project(draft.projectID))" }
+            ?? names.project(draft.projectID)
+        )
+        .lineLimit(1)
         NessaIcon(.chevronDown, size: TasksStyle.glyphSmall)
           .foregroundStyle(TasksStyle.crumbInk)
       }

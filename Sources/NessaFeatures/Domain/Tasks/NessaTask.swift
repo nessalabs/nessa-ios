@@ -85,6 +85,13 @@ public struct NessaTask: Identifiable, Hashable, Sendable {
 
   /// `#n`, as the list and the breadcrumb show it.
   public var reference: String { "#\(number)" }
+
+  /// `"Studio · #n"` when a computer label is supplied (2+ computers), otherwise `"#n"`.
+  public func reference(computerLabel: String?) -> String {
+    let base = number == 0 ? "#…" : reference
+    guard let computerLabel, !computerLabel.isEmpty else { return base }
+    return "\(computerLabel) · \(base)"
+  }
 }
 
 /// What changed in one timeline event.

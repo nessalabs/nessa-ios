@@ -52,10 +52,11 @@ struct ComputerMenuRow: View {
   }
 }
 
-/// Plain-text top-left sidebar switcher ("All ▾" / "<computer name> ▾") opening an anchored
-/// SwiftUI Menu. Only shown when 2 or more computers are present.
+/// Plain-text switcher ("All ▾" / "<computer name> ▾") opening an anchored SwiftUI Menu.
+/// Shared by the sidebar and Tasks header. Only shown when 2 or more computers are present.
 struct ComputerFilterMenu: View {
   var gateways: GatewaysViewModel
+  var font: Font = MessagesStyle.sidebarTitle
 
   private var shownFilter: ComputerFilter { gateways.shownFilter }
   private var computers: [Computer] { gateways.computers }
@@ -88,7 +89,7 @@ struct ComputerFilterMenu: View {
     } label: {
       HStack(spacing: NessaSpacing.xxs) {
         Text(label)
-          .font(MessagesStyle.sidebarTitle)
+          .font(font)
           .foregroundStyle(MessagesStyle.foreground)
           .lineLimit(1)
           .truncationMode(.tail)

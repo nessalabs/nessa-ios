@@ -1,29 +1,72 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Every task, or one project's: tabs by stage, rows grouped by status, search and filters in
-/// the bar, and a round button to add one.
+/// Every task across filtered computers, or one project's: tabs by stage, rows grouped by
+/// computer (when showing All across 2+ computers) and status, search and filters in the bar,
+/// and a round button to add one.
 struct TasksView: View {
-  var tasks: TasksViewModel
-  var store: MessagesViewModel
-  /// The one project shown, or nil for every project.
-  let projectID: String?
-  let onOpen: (String) -> Void
+  var gateways: GatewaysViewModel
+  /// One gateway-qualified project to scope to, or `nil` for all projects across filtered computers.
+  let project: GatewayItemID?
+  let onOpen: (GatewayItemID) -> Void
+  @State private var newTask: NewTaskModel
   @State private var tab: NessaTaskTab = .active
   @State private var query = ""
   @State private var searching = false
-  @State private var projectFilter: String?
+  @State private var projectFilter: GatewayItemID?
   @State private var priorityFilter: NessaTaskPriority?
-  @State private var creating = false
+  @State private var isVisible = false
   @FocusState private var searchFocused: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private var scope: String? { projectID ?? projectFilter }
+  init(
+    gateways: GatewaysViewModel,
+    project: GatewayItemID?,
+    onOpen: @escaping (GatewayItemID) -> Void
+  ) {
+    self.gateways = gateways
+    self.project = project
+    self.onOpen = onOpen
+    _newTask = State(initialValue: NewTaskModel(gateways: gateways, fixedGateway: project?.gateway))
+  }
+
+  private var effectiveFilter: ComputerFilter {
+    if let project { return .one(project.gateway) }
+    if let projectFilter { return .one(projectFilter.gateway) }
+    return gateways.shownFilter
+  }
+
+  private var effectiveProjectID: String? {
+    project?.raw ?? projectFilter?.raw
+  }
+
+  private var scopedDestinations: [GatewaysViewModel.Destination] {
+    if let project {
+      return gateways.destination(for: project.gateway).map { [$0] } ?? []
+    }
+    let filter = effectiveFilter
+    return gateways.activeDestinations.filter { filter.shows($0.gateway) }
+  }
+
+  private var barTitle: String {
+    guard let project else { return "Tasks" }
+    if let store = gateways.store(for: project.gateway) {
+      return "\(TaskNames(store: store).project(project.raw)) tasks"
+    }
+    return "Tasks"
+  }
 
   var body: some View {
-    let names = TaskNames(store: store)
-    let counts = tasks.counts(projectID: scope)
-    let groups = filtered(tasks.groups(tab: tab, query: query, projectID: scope))
+    let boards = gateways.tasks
+    let filter = effectiveFilter
+    let counts = boards.counts(projectID: effectiveProjectID, filter: filter)
+    let sectionComputers = project == nil ? gateways.computers : []
+    let sections = boards.sections(
+      tab: tab, query: query, projectID: effectiveProjectID, priority: priorityFilter,
+      computers: sectionComputers, filter: filter)
+    let showComputerInReference = gateways.showsComputerSwitcher
+    let pendingError = isVisible ? gateways.taskError(for: project?.gateway, filter: filter) : nil
+
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         NessaUnderlineTabs(
@@ -33,19 +76,28 @@ struct TasksView: View {
         )
         .padding(.horizontal, TasksStyle.gutter)
         if searching { searchField.padding(.top, NessaSpacing.sm) }
-        if case .offline(let message) = tasks.phase, !tasks.board.isEmpty {
+        ForEach(offlineNotices, id: \.self) { message in
           notice(message).padding(.top, NessaSpacing.sm)
         }
-        if groups.isEmpty {
-          emptyState(names: names)
+        if sections.isEmpty {
+          emptyState
         } else {
-          ForEach(groups) { group in
-            TaskGroupHeader(status: group.status, count: group.tasks.count)
-            ForEach(group.tasks) { task in
-              Button { onOpen(task.id) } label: { TaskRow(task: task) }
+          ForEach(sections) { section in
+            if section.headed, let computer = section.computer {
+              MacGroupHeader(computer: computer, horizontalPadding: TasksStyle.gutter)
+            }
+            ForEach(section.groups) { group in
+              TaskGroupHeader(status: group.status, count: group.tasks.count)
+              ForEach(group.tasks) { item in
+                Button { onOpen(item.id) } label: {
+                  TaskRow(
+                    task: item.value,
+                    computerLabel: showComputerInReference ? gateways.label(for: item.gateway) : nil)
+                }
                 .buttonStyle(NessaSettingsRowStyle())
-                .disabled(task.number == 0)
-                .contextMenu { quickActions(task) }
+                .disabled(item.value.number == 0)
+                .contextMenu { quickActions(item) }
+              }
             }
           }
         }
@@ -55,33 +107,90 @@ struct TasksView: View {
     .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
     .messagesAmbientGround()
+    .onAppear { isVisible = true }
+    .onDisappear { isVisible = false }
+    .onChange(of: gateways.shownFilter) { _, newFilter in
+      newTask.target.picked = nil
+      if let projectFilter, !newFilter.shows(projectFilter.gateway) {
+        self.projectFilter = nil
+      }
+    }
     .overlay(alignment: .bottomTrailing) {
-      if tasks.available, tasks.abilities.contains(.create) {
-        NessaFloatingButton(.compose, label: "New task") { creating = true }
+      if newTask.canCreate {
+        NessaFloatingButton(.compose, label: "New task") { _ = newTask.start() }
           .padding(.trailing, TasksStyle.fabInset)
           .padding(.bottom, TasksStyle.fabInset)
       }
     }
-    .nessaDismissesKeyboard(onChangeOf: creating)
-    .sheet(isPresented: $creating) {
-      NewTaskSheet(
-        projects: projects, projectID: scope ?? projects.first?.channelId ?? NessaChannel.defaultID,
-        names: names,
-        statuses: tasks.abilities.contains(.setStatus) ? [.backlog, .todo] : [.todo]
-      ) { draft in
-        creating = false
-        // The new task shows where it lands.
-        if !tab.holds(draft.status) { tab = draft.status == .backlog ? .backlog : .active }
-        Task { await tasks.create(draft) }
+    // Asking for a computer or opening the new-task sheet puts the search keyboard away.
+    .nessaDismissesKeyboard(onChangeOf: newTask.asking)
+    .nessaDismissesKeyboard(onChangeOf: newTask.sheetDestination != nil)
+    .confirmationDialog(
+      "Choose a computer",
+      isPresented: Binding(
+        get: { newTask.asking },
+        set: { if !$0 { newTask.cancelAsk() } }
+      ),
+      titleVisibility: .visible
+    ) {
+      ForEach(gateways.computers) { computer in
+        let status = ComputerDisplay.nonConnectedStatus(computer.status)
+        let title = status.map { "\(computer.label) (\($0))" } ?? computer.label
+        Button(title) {
+          _ = newTask.choose(computer.gatewayID)
+        }
+        .disabled(
+          gateways.destination(for: computer.gatewayID).map(NewTaskModel.canCreate(at:)) != true)
       }
-      .presentationDragIndicator(.visible)
-      .presentationBackground(MessagesStyle.background)
+      Button("Cancel", role: .cancel) { newTask.cancelAsk() }
+    }
+    .sheet(
+      isPresented: Binding(
+        get: { newTask.sheetDestination != nil },
+        set: { if !$0 { newTask.sheetDestination = nil } }
+      )
+    ) {
+      if let destination = newTask.sheetDestination {
+        let targetProjects = projects(for: destination)
+        let initialProject = initialProjectID(for: destination, projects: targetProjects)
+        NewTaskSheet(
+          projects: targetProjects,
+          projectID: initialProject,
+          names: TaskNames(store: destination.store),
+          computerLabel: project == nil && gateways.showsComputerSwitcher
+            ? gateways.label(for: destination.gateway) : nil,
+          statuses: destination.tasks.abilities.contains(.setStatus) ? [.backlog, .todo] : [.todo]
+        ) { draft in
+          newTask.sheetDestination = nil
+          // The new task shows where it lands.
+          if !tab.holds(draft.status) { tab = draft.status == .backlog ? .backlog : .active }
+          Task { await newTask.create(draft, on: destination) }
+        }
+        .presentationDragIndicator(.visible)
+        .presentationBackground(MessagesStyle.background)
+      }
+    }
+    .alert(
+      "Tasks",
+      isPresented: Binding(
+        get: { pendingError != nil },
+        set: { if !$0, let err = pendingError { gateways.clearTaskError(for: err.gatewayID) } }
+      )
+    ) {
+      Button("OK") {
+        if let err = pendingError { gateways.clearTaskError(for: err.gatewayID) }
+      }
+    } message: {
+      Text(pendingError?.message ?? "")
     }
     .navigationTitle("Tasks")
     .nessaInlineNavigationTitle()
     .toolbar {
-      BarTitle(projectID.map { "\(names.project($0)) tasks" } ?? "Tasks")
+      BarTitle(barTitle)
       ToolbarItemGroup(placement: .automatic) {
+        if project == nil && gateways.showsComputerSwitcher {
+          ComputerFilterMenu(gateways: gateways, font: MessagesStyle.preview)
+        }
         Button {
           withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
             searching.toggle()
@@ -93,36 +202,59 @@ struct TasksView: View {
         }
         .buttonStyle(.nessaPress)
         .accessibilityLabel(searching ? "Close search" : "Search tasks")
-        filterMenu(names: names)
+        filterMenu
       }
     }
   }
 
-  private var projects: [NessaChannel] {
-    store.channels.isEmpty
+  private func projects(for destination: GatewaysViewModel.Destination) -> [NessaChannel] {
+    destination.store.channels.isEmpty
       ? [NessaChannel(channelId: NessaChannel.defaultID, name: "Default", folder: "")]
-      : store.channels
+      : destination.store.channels
   }
 
-  private func filtered(_ groups: [NessaTaskGroup]) -> [NessaTaskGroup] {
-    guard let priorityFilter else { return groups }
-    return groups.compactMap { group in
-      let held = group.tasks.filter { $0.priority == priorityFilter }
-      return held.isEmpty ? nil : NessaTaskGroup(status: group.status, tasks: held)
+  private func initialProjectID(
+    for destination: GatewaysViewModel.Destination,
+    projects: [NessaChannel]
+  ) -> String {
+    if let project, project.gateway == destination.gateway {
+      return project.raw
     }
+    if let projectFilter, projectFilter.gateway == destination.gateway {
+      return projectFilter.raw
+    }
+    return projects.first?.channelId ?? NessaChannel.defaultID
   }
 
-  private func filterMenu(names: TaskNames) -> some View {
+  private var filterProjects: [GatewayItem<NessaChannel>] {
+    let destinations =
+      project == nil ? gateways.filteredActiveDestinations : scopedDestinations
+    var items: [GatewayItem<NessaChannel>] = []
+    for destination in destinations {
+      for channel in projects(for: destination) {
+        items.append(GatewayItem(gateway: destination.gateway, value: channel))
+      }
+    }
+    return items
+  }
+
+  private var filterMenu: some View {
     let active = priorityFilter != nil || projectFilter != nil
+    let showLabels = gateways.showsComputerLabels
     return Menu {
-      if projectID == nil {
+      if project == nil {
         Section("Project") {
           Button { projectFilter = nil } label: {
             MenuChoice("All projects", chosen: projectFilter == nil)
           }
-          ForEach(projects) { project in
-            Button { projectFilter = project.channelId } label: {
-              MenuChoice(project.name, chosen: projectFilter == project.channelId)
+          ForEach(filterProjects) { item in
+            let title =
+              showLabels
+              ? (gateways.label(for: item.gateway).map { "\($0) · \(item.value.name)" }
+                ?? item.value.name)
+              : item.value.name
+            Button { projectFilter = item.id } label: {
+              MenuChoice(title, chosen: projectFilter == item.id)
             }
           }
         }
@@ -145,20 +277,35 @@ struct TasksView: View {
     .accessibilityLabel(active ? "Filter, on" : "Filter")
   }
 
-  @ViewBuilder private func quickActions(_ task: NessaTask) -> some View {
-    Section("Status") {
-      ForEach(NessaTaskStatus.menuOrder, id: \.self) { status in
-        if tasks.canMove(task, to: status) {
-          Button(status.title) { Task { await tasks.setStatus(status, of: task.id) } }
+  @ViewBuilder private func quickActions(_ item: GatewayItem<NessaTask>) -> some View {
+    if let ownerTasks = gateways.tasks(for: item.gateway) {
+      let task = item.value
+      Section("Status") {
+        ForEach(NessaTaskStatus.menuOrder, id: \.self) { status in
+          if ownerTasks.canMove(task, to: status) {
+            Button(status.title) { Task { await ownerTasks.setStatus(status, of: task.id) } }
+          }
+        }
+      }
+      Section("Priority") {
+        ForEach(NessaTaskPriority.menuOrder, id: \.self) { priority in
+          if priority != task.priority, ownerTasks.abilities.contains(.setPriority) {
+            Button(priority.title) { Task { await ownerTasks.setPriority(priority, of: task.id) } }
+          }
         }
       }
     }
-    Section("Priority") {
-      ForEach(NessaTaskPriority.menuOrder, id: \.self) { priority in
-        if priority != task.priority, tasks.abilities.contains(.setPriority) {
-          Button(priority.title) { Task { await tasks.setPriority(priority, of: task.id) } }
-        }
+  }
+
+  private var offlineNotices: [String] {
+    let showLabels = gateways.showsComputerLabels
+    return scopedDestinations.compactMap { destination in
+      guard case .offline(let message) = destination.tasks.phase, !destination.tasks.board.isEmpty
+      else { return nil }
+      if showLabels, let label = gateways.label(for: destination.gateway) {
+        return "\(label): \(message)"
       }
+      return message
     }
   }
 
@@ -193,23 +340,37 @@ struct TasksView: View {
     .padding(.horizontal, TasksStyle.gutter)
   }
 
-  @ViewBuilder private func emptyState(names: TaskNames) -> some View {
+  @ViewBuilder private var emptyState: some View {
+    let destinations = scopedDestinations
+    let anyConnected = destinations.contains { $0.store.connected }
+    let anyAvailable = destinations.contains { $0.tasks.available }
+    let allUnsupported = !destinations.isEmpty && destinations.allSatisfy { $0.tasks.phase == .unsupported }
+    let anyLoading = destinations.contains {
+      $0.store.connected && ($0.tasks.phase == .loading || ($0.tasks.phase == .idle && $0.tasks.board.isEmpty))
+    }
+    let firstOffline: String? = destinations.compactMap { destination in
+      if case .offline(let message) = destination.tasks.phase, destination.tasks.board.isEmpty {
+        return message
+      }
+      return nil
+    }.first
+    let boardsEmpty = destinations.allSatisfy { $0.tasks.board.isEmpty }
+
     VStack(spacing: NessaSpacing.sm) {
-      if tasks.phase == .unsupported {
+      if allUnsupported {
         emptyText("Tasks aren't on your Mac yet.", TaskCopy.unsupported)
-      } else if !store.connected, tasks.board.isEmpty {
+      } else if !anyConnected, boardsEmpty {
         emptyText("Tasks live on your Mac.", "Connect to your Mac to see them here.")
-      } else if !tasks.available {
+      } else if !anyAvailable {
         emptyText("Tasks live on your Mac.", TaskCopy.unsupported)
-      } else if tasks.phase == .loading || (tasks.phase == .idle && tasks.board.isEmpty) {
+      } else if anyLoading {
         ProgressView().tint(MessagesStyle.secondary)
-      } else if case .offline(let message) = tasks.phase, tasks.board.isEmpty {
+      } else if let message = firstOffline, boardsEmpty {
         emptyText("Tasks aren't available right now.", message)
       } else if !query.isEmpty {
         emptyText("No tasks match “\(query)”.", nil)
       } else {
-        emptyText(
-          emptyTitle, tasks.abilities.contains(.create) ? "Tap the pencil to add one." : nil)
+        emptyText(emptyTitle, newTask.canCreate ? "Tap the pencil to add one." : nil)
       }
     }
     .frame(maxWidth: .infinity)

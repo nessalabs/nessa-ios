@@ -47,6 +47,11 @@ public final class GatewaysViewModel {
     var watchRevision: Int = -1
     var inboxWatchTask: Task<Void, Never>?
     var reviewsWatchTask: Task<Void, Never>?
+    var tasksWatchRevision: Int = -1
+    var tasksWatchScope: Int = -1
+    var tasksAbilitiesRevision: Int = -1
+    var tasksAbilitiesTask: Task<Void, Never>?
+    var tasksWatchTask: Task<Void, Never>?
   }
 
   public static let filterPreferenceKey = "nessa.computers.filter"
@@ -75,6 +80,11 @@ public final class GatewaysViewModel {
   @ObservationIgnored private var fallbackWatchRevision = -1
   @ObservationIgnored private var fallbackInboxWatchTask: Task<Void, Never>?
   @ObservationIgnored private var fallbackReviewsWatchTask: Task<Void, Never>?
+  @ObservationIgnored private var fallbackTasksWatchRevision = -1
+  @ObservationIgnored private var fallbackTasksWatchScope = -1
+  @ObservationIgnored private var fallbackTasksAbilitiesRevision = -1
+  @ObservationIgnored private var fallbackTasksAbilitiesTask: Task<Void, Never>?
+  @ObservationIgnored private var fallbackTasksWatchTask: Task<Void, Never>?
   @ObservationIgnored private var slotTasks: [GatewayEntryKey: SlotTasks] = [:]
   @ObservationIgnored var mergedCaches = MergedListCaches()
 
@@ -85,6 +95,7 @@ public final class GatewaysViewModel {
   public private(set) var snapshots: [GatewaySnapshot] = []
   public private(set) var filter: ComputerFilter
   public private(set) var lastUsedComputer: GatewayID?
+  public private(set) var tasksVisible = false
 
   init(
     registry: GatewayRegistry,
@@ -133,11 +144,15 @@ public final class GatewaysViewModel {
     snapshotObserverTask?.cancel()
     fallbackInboxWatchTask?.cancel()
     fallbackReviewsWatchTask?.cancel()
+    fallbackTasksAbilitiesTask?.cancel()
+    fallbackTasksWatchTask?.cancel()
     for tasks in slotTasks.values {
       tasks.mountTask?.cancel()
       tasks.timeoutTask?.cancel()
       tasks.inboxWatchTask?.cancel()
       tasks.reviewsWatchTask?.cancel()
+      tasks.tasksAbilitiesTask?.cancel()
+      tasks.tasksWatchTask?.cancel()
     }
   }
 
@@ -195,6 +210,14 @@ public final class GatewaysViewModel {
   /// Looks up a per-gateway tasks view model by its `GatewayID`.
   public func tasks(for gatewayID: GatewayID) -> TasksViewModel? {
     destination(for: gatewayID)?.tasks
+  }
+
+  /// Sets whether a Tasks screen (the Tasks list or a Task detail page) is currently visible.
+  /// Every live computer's `TasksViewModel` follows its task feed while and only while visible.
+  public func setTasksVisible(_ visible: Bool) {
+    guard tasksVisible != visible else { return }
+    tasksVisible = visible
+    syncAllTaskWatches()
   }
 
   /// Updates and persists the computer filter for this phone. Stand-in IDs are rejected.
@@ -966,6 +989,69 @@ public final class GatewaysViewModel {
       tasks.watchRevision = store.connectionRevision
       slotTasks[key] = tasks
     }
+    syncTaskWatch(for: key)
+  }
+
+  private func syncTaskWatch(for key: GatewayEntryKey) {
+    guard let slot = slots[key] else { return }
+    let store = slot.store
+    let tasksVM = slot.tasks
+    let scope = store.deliveryScopeRevision
+    var state = slotTasks[key] ?? SlotTasks()
+
+    if store.connected {
+      if tasksVisible && foreground {
+        if state.tasksWatchTask == nil || state.tasksWatchRevision != store.connectionRevision
+          || state.tasksWatchScope != scope
+        {
+          state.tasksWatchTask?.cancel()
+          state.tasksAbilitiesTask?.cancel()
+          state.tasksAbilitiesTask = nil
+          state.tasksWatchRevision = store.connectionRevision
+          state.tasksWatchScope = scope
+          state.tasksAbilitiesRevision = store.connectionRevision
+          state.tasksWatchTask = Task { @MainActor in
+            await tasksVM.follow(scope: scope, connected: true)
+          }
+          slotTasks[key] = state
+        }
+      } else {
+        if state.tasksWatchTask != nil {
+          state.tasksWatchTask?.cancel()
+          state.tasksWatchTask = nil
+          state.tasksWatchRevision = -1
+          state.tasksWatchScope = -1
+        }
+        if foreground && (state.tasksAbilitiesRevision != store.connectionRevision
+          || state.tasksWatchScope != scope)
+        {
+          state.tasksAbilitiesTask?.cancel()
+          state.tasksAbilitiesRevision = store.connectionRevision
+          state.tasksWatchScope = scope
+          state.tasksAbilitiesTask = Task { @MainActor in
+            await tasksVM.refreshAbilities(scope: scope, connected: true)
+          }
+        }
+        slotTasks[key] = state
+      }
+    } else {
+      state.tasksWatchTask?.cancel()
+      state.tasksAbilitiesTask?.cancel()
+      state.tasksWatchTask = nil
+      state.tasksAbilitiesTask = nil
+      state.tasksWatchRevision = -1
+      state.tasksAbilitiesRevision = -1
+      state.tasksWatchScope = scope
+      slotTasks[key] = state
+      tasksVM.markDisconnected(scope: scope)
+    }
+  }
+
+  private func syncAllTaskWatches() {
+    for key in Array(slots.keys) {
+      syncTaskWatch(for: key)
+    }
+    syncFallbackTaskWatch()
   }
 
   private func syncFallbackWatches() {
@@ -986,20 +1072,82 @@ public final class GatewaysViewModel {
       cancelFallbackWatches()
       fallbackWatchRevision = store.connectionRevision
     }
+    syncFallbackTaskWatch()
+  }
+
+  private func syncFallbackTaskWatch() {
+    let store = fallbackStore
+    let tasksVM = fallbackTasks
+    let scope = store.deliveryScopeRevision
+    if currentKey == nil && store.connected {
+      if tasksVisible && foreground {
+        if fallbackTasksWatchTask == nil || fallbackTasksWatchRevision != store.connectionRevision
+          || fallbackTasksWatchScope != scope
+        {
+          fallbackTasksWatchTask?.cancel()
+          fallbackTasksAbilitiesTask?.cancel()
+          fallbackTasksAbilitiesTask = nil
+          fallbackTasksWatchRevision = store.connectionRevision
+          fallbackTasksWatchScope = scope
+          fallbackTasksAbilitiesRevision = store.connectionRevision
+          fallbackTasksWatchTask = Task { @MainActor in
+            await tasksVM.follow(scope: scope, connected: true)
+          }
+        }
+      } else {
+        if fallbackTasksWatchTask != nil {
+          fallbackTasksWatchTask?.cancel()
+          fallbackTasksWatchTask = nil
+          fallbackTasksWatchRevision = -1
+          fallbackTasksWatchScope = -1
+        }
+        if foreground && (fallbackTasksAbilitiesRevision != store.connectionRevision
+          || fallbackTasksWatchScope != scope)
+        {
+          fallbackTasksAbilitiesTask?.cancel()
+          fallbackTasksAbilitiesRevision = store.connectionRevision
+          fallbackTasksWatchScope = scope
+          fallbackTasksAbilitiesTask = Task { @MainActor in
+            await tasksVM.refreshAbilities(scope: scope, connected: true)
+          }
+        }
+      }
+    } else {
+      fallbackTasksWatchTask?.cancel()
+      fallbackTasksAbilitiesTask?.cancel()
+      fallbackTasksWatchTask = nil
+      fallbackTasksAbilitiesTask = nil
+      fallbackTasksWatchRevision = -1
+      fallbackTasksAbilitiesRevision = -1
+      fallbackTasksWatchScope = scope
+      tasksVM.markDisconnected(scope: scope)
+    }
   }
 
   private func cancelWatchTasks(for key: GatewayEntryKey) {
     slotTasks[key]?.inboxWatchTask?.cancel()
     slotTasks[key]?.reviewsWatchTask?.cancel()
+    slotTasks[key]?.tasksWatchTask?.cancel()
+    slotTasks[key]?.tasksAbilitiesTask?.cancel()
     slotTasks[key]?.inboxWatchTask = nil
     slotTasks[key]?.reviewsWatchTask = nil
+    slotTasks[key]?.tasksWatchTask = nil
+    slotTasks[key]?.tasksAbilitiesTask = nil
+    slotTasks[key]?.tasksWatchRevision = -1
+    slotTasks[key]?.tasksAbilitiesRevision = -1
   }
 
   private func cancelFallbackWatches() {
     fallbackInboxWatchTask?.cancel()
     fallbackReviewsWatchTask?.cancel()
+    fallbackTasksWatchTask?.cancel()
+    fallbackTasksAbilitiesTask?.cancel()
     fallbackInboxWatchTask = nil
     fallbackReviewsWatchTask = nil
+    fallbackTasksWatchTask = nil
+    fallbackTasksAbilitiesTask = nil
+    fallbackTasksWatchRevision = -1
+    fallbackTasksAbilitiesRevision = -1
   }
 
   private func cancelMountTasks(for key: GatewayEntryKey) {

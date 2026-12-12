@@ -10,7 +10,7 @@ public struct NessaMessagesView: View {
   @State private var organizationStore: OrganizationSignInViewModel
   private let dependencies: NessaDependencies
   private var store: MessagesViewModel { gateways.current }
-  private var tasksStore: TasksViewModel { gateways.currentTasks }
+  private var isTasksScreenVisible: Bool { path.contains { $0.isTasksScreen } }
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
@@ -58,10 +58,10 @@ public struct NessaMessagesView: View {
         organization: organizationStore.organization,
         onDecisions: { show([.decisions]) },
         onAgents: { show([.agents]) },
-        tasks: tasksStore.available
+        tasks: gateways.tasksAvailable
           ? (
-            tasksStore.counts(projectID: nil)[.active] ?? 0,
-            { show([.tasks(gateway: gateways.currentGatewayID, project: nil)]) }
+            gateways.tasks.counts(projectID: nil, filter: gateways.shownFilter)[.active] ?? 0,
+            { show([.tasks(project: nil)]) }
           )
           : nil,
         onChannel: { show([.channel($0)]) },
@@ -117,11 +117,10 @@ public struct NessaMessagesView: View {
     .onChange(of: cloudStore.listedMacs) { _, macs in
       Task { await gateways.noteDirectoryRefresh(macs) }
     }
-    // Tasks follow each connection as the inbox does; a new one opens a new feed, and one in
-    // another scope starts from nothing. (Inbox and review watches run per live entry in
-    // `GatewaysViewModel`.)
-    .task(id: gateways.activeConnectionToken) {
-      await tasksStore.follow(scope: store.deliveryScopeRevision, connected: store.connected)
+    // Every live computer's task feed is followed while and only while a Tasks screen
+    // (list or detail) is visible.
+    .onChange(of: isTasksScreenVisible, initial: true) { _, visible in
+      gateways.setTasksVisible(visible)
     }
     .task(id: scenePhase) {
       guard !Task.isCancelled else { return }
@@ -134,10 +133,6 @@ public struct NessaMessagesView: View {
     .onChange(of: gateways.gatewayScopeRevisions) { oldScopes, newScopes in
       let affected = GatewaysViewModel.affectedGateways(from: oldScopes, to: newScopes)
       path = NessaRoute.pruning(path, removing: affected)
-    }
-    .onChange(of: gateways.activeScopeToken) { _, _ in
-      // What another account or Mac held, tasks included, goes before anything new is read.
-      tasksStore.enter(scope: store.deliveryScopeRevision)
     }
     // A light tap on every step back, by the back button or the edge swipe: the stack lost
     // its top and kept the rest. The sidebar replacing the stack is not a step back.
@@ -189,15 +184,23 @@ public struct NessaMessagesView: View {
         case .agents:
           AgentsView(
             gateways: gateways, onOpen: { id in path.append(.chat(id: id, focusComposer: false)) })
-        case .tasks(let gateway, let project):
-          GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
+        case .tasks(let project):
+          if let project {
+            GatewayRouteContent(destination: gateways.destination(for: project.gateway)) { _ in
+              TasksView(
+                gateways: gateways, project: project,
+                onOpen: { path.append(.task($0)) })
+            }
+          } else {
             TasksView(
-              tasks: owner.tasks, store: owner.store, projectID: project,
-              onOpen: { path.append(.task(GatewayItemID(gateway: gateway, raw: $0))) })
+              gateways: gateways, project: nil,
+              onOpen: { path.append(.task($0)) })
           }
         case .task(let id):
           GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
-            TaskDetailView(tasks: owner.tasks, store: owner.store, taskID: id.raw)
+            TaskDetailView(
+              tasks: owner.tasks, store: owner.store, taskID: id.raw,
+              computerLabel: gateways.showsComputerSwitcher ? gateways.label(for: id.gateway) : nil)
           }
         case .channel(let item):
           GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
@@ -239,7 +242,8 @@ public struct NessaMessagesView: View {
                 ? (
                   owner.tasks.counts(projectID: channel.channelId)[.active] ?? 0,
                   {
-                    path.append(.tasks(gateway: item.gateway, project: channel.channelId))
+                    path.append(
+                      .tasks(project: GatewayItemID(gateway: item.gateway, raw: channel.channelId)))
                   }
                 ) : nil)
           }
@@ -314,16 +318,6 @@ public struct NessaMessagesView: View {
       .sheet(isPresented: $signingIn) {
         OrganizationSignInView(store: organizationStore)
           .presentationBackground(MessagesStyle.background)
-      }
-      // One alert for every task screen: the list and a task's page are in the stack at once.
-      .alert(
-        "Tasks",
-        isPresented: Binding(
-          get: { tasksStore.error != nil }, set: { if !$0 { tasksStore.error = nil } })
-      ) {
-        Button("OK") { tasksStore.error = nil }
-      } message: {
-        Text(tasksStore.error ?? "")
       }
       .alert(
         "Nessa connection",

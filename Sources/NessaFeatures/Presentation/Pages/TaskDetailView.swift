@@ -7,6 +7,8 @@ struct TaskDetailView: View {
   var tasks: TasksViewModel
   var store: MessagesViewModel
   let taskID: String
+  /// Owning computer label when 2 or more computers are present; `nil` otherwise.
+  var computerLabel: String? = nil
   @State private var draft = ""
   @State private var posting = false
 
@@ -31,6 +33,15 @@ struct TaskDetailView: View {
         ToolbarItem(placement: .principal) { crumb(task, names: names) }
         ToolbarItem(placement: .automatic) { moreMenu(task) }
       }
+    }
+    .alert(
+      "Tasks",
+      isPresented: Binding(
+        get: { tasks.error != nil }, set: { if !$0 { tasks.error = nil } })
+    ) {
+      Button("OK") { tasks.error = nil }
+    } message: {
+      Text(tasks.error ?? "")
     }
   }
 
@@ -107,22 +118,26 @@ struct TaskDetailView: View {
   }
 
   private func crumb(_ task: NessaTask, names: TaskNames) -> some View {
-    HStack(spacing: NessaSpacing.xs) {
+    let reference = task.reference(computerLabel: computerLabel)
+    return HStack(spacing: NessaSpacing.xs) {
       HStack(spacing: TasksStyle.chipGap) {
         NessaProjectMark()
         Text(names.project(task.projectID)).foregroundStyle(TasksStyle.crumbProjectInk)
       }
       Text("›").foregroundStyle(TasksStyle.crumbInk)
-      Text(task.reference).foregroundStyle(TasksStyle.crumbInk)
+      Text(reference).foregroundStyle(TasksStyle.crumbInk)
     }
     .font(TasksStyle.crumb)
     .lineLimit(1)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(names.project(task.projectID)), task \(task.number)")
+    .accessibilityLabel(
+      computerLabel.map { "\(names.project(task.projectID)), \($0), task \(task.number)" }
+        ?? "\(names.project(task.projectID)), task \(task.number)")
   }
 
   private func moreMenu(_ task: NessaTask) -> some View {
-    Menu {
+    let reference = task.reference(computerLabel: computerLabel)
+    return Menu {
       if tasks.canMove(task, to: .done) {
         Button("Mark done", systemImage: "checkmark.circle") {
           Task { await tasks.setStatus(.done, of: task.id) }
@@ -139,8 +154,8 @@ struct TaskDetailView: View {
           Task { await tasks.setStatus(.canceled, of: task.id) }
         }
       }
-      Button("Copy \(task.reference)", systemImage: "number") {
-        MessageClipboard.copy("\(task.reference) \(task.title)")
+      Button("Copy \(reference)", systemImage: "number") {
+        MessageClipboard.copy("\(reference) \(task.title)")
       }
     } label: {
       Image(systemName: "ellipsis")

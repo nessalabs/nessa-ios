@@ -18,8 +18,8 @@ enum NessaRoute: Hashable {
   case decision(id: GatewayItemID, project: GatewayItemID?)
   /// Every agent at a glance.
   case agents
-  /// One gateway's tasks: every project's (nil), or one project's.
-  case tasks(gateway: GatewayID, project: String?)
+  /// Tasks across all filtered computers (`nil`), or one gateway's project (`GatewayItemID`).
+  case tasks(project: GatewayItemID?)
   case task(GatewayItemID)
   /// The person's settings, and the pages under them.
   case settings
@@ -39,6 +39,17 @@ enum NessaRoute: Hashable {
     return nil
   }
 
+  /// Whether this route shows a Tasks screen (list or task detail), during which every live
+  /// computer's task feed is followed.
+  var isTasksScreen: Bool {
+    switch self {
+    case .tasks, .task:
+      return true
+    default:
+      return false
+    }
+  }
+
   /// The gateway this route belongs to, or `nil` for cross-Mac or app-level screens.
   var gatewayID: GatewayID? {
     switch self {
@@ -48,7 +59,9 @@ enum NessaRoute: Hashable {
       return item.gateway
     case .decision(let id, _):
       return id.gateway
-    case .tasks(let gateway, _), .archived(let gateway):
+    case .tasks(let project):
+      return project?.gateway
+    case .archived(let gateway):
       return gateway
     case .task(let id):
       return id.gateway

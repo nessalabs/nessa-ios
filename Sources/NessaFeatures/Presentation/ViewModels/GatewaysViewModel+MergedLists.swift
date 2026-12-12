@@ -127,10 +127,20 @@ extension GatewaysViewModel {
       let entries: [Entry]
     }
 
+    struct TasksStamp: Equatable {
+      struct Entry: Equatable {
+        let gatewayID: GatewayID
+        let connectionRevision: Int
+        let board: NessaTaskBoard
+      }
+      let entries: [Entry]
+    }
+
     var recents: (stamp: RecentsStamp, value: [GatewayItem<NessaConversation>])?
     var projects: (stamp: ProjectsStamp, value: [ProjectGroup<GatewayItem<NessaChannel>>])?
     var agentsGlance: (stamp: AgentsGlanceStamp, value: GatewayAgentsGlance)?
     var decisions: (stamp: DecisionsStamp, value: [MergedDecision])?
+    var tasks: (stamp: TasksStamp, value: GatewayTaskBoards)?
   }
 
   /// The `GatewayID` used to qualify items owned by `current`.
@@ -227,12 +237,16 @@ extension GatewaysViewModel {
     return slot(for: gatewayID)?.slot.snapshot.label
   }
 
-  /// Active `(gatewayID, store)` pairs participating in merged lists.
-  var activeEntries: [(gatewayID: GatewayID, store: MessagesViewModel)] {
+  /// Active destinations participating in merged lists and cross-gateway tasks.
+  var activeDestinations: [Destination] {
     if let currentKey, let currentSlot = slots[currentKey] {
       switch currentSlot.source {
       case .organization, .address:
-        return [(gatewayID(for: currentSlot), currentSlot.store)]
+        return [
+          Destination(
+            gateway: gatewayID(for: currentSlot), entry: currentKey,
+            store: currentSlot.store, tasks: currentSlot.tasks)
+        ]
       case .accountMac:
         break
       }
@@ -245,9 +259,17 @@ extension GatewaysViewModel {
 
     if macSlots.isEmpty {
       if let currentKey, let currentSlot = slots[currentKey] {
-        return [(gatewayID(for: currentSlot), currentSlot.store)]
+        return [
+          Destination(
+            gateway: gatewayID(for: currentSlot), entry: currentKey,
+            store: currentSlot.store, tasks: currentSlot.tasks)
+        ]
       }
-      return [(Self.fallbackGatewayID, fallbackStore)]
+      return [
+        Destination(
+          gateway: Self.fallbackGatewayID, entry: nil,
+          store: fallbackStore, tasks: fallbackTasks)
+      ]
     }
 
     // Deduplicate by GatewayID, preferring the current slot, then connected slots.
@@ -256,13 +278,27 @@ extension GatewaysViewModel {
 
     return byGateway
       .sorted { $0.key.rawValue.utf8.lexicographicallyPrecedes($1.key.rawValue.utf8) }
-      .map { ($0.key, $0.value.slot.store) }
+      .map {
+        Destination(
+          gateway: $0.key, entry: $0.value.key,
+          store: $0.value.slot.store, tasks: $0.value.slot.tasks)
+      }
+  }
+
+  /// Active destinations filtered by `shownFilter`.
+  var filteredActiveDestinations: [Destination] {
+    let activeFilter = shownFilter
+    return activeDestinations.filter { activeFilter.shows($0.gateway) }
+  }
+
+  /// Active `(gatewayID, store)` pairs participating in merged lists.
+  var activeEntries: [(gatewayID: GatewayID, store: MessagesViewModel)] {
+    activeDestinations.map { ($0.gateway, $0.store) }
   }
 
   /// Active `(gatewayID, store)` pairs filtered by `shownFilter`.
   var filteredActiveEntries: [(gatewayID: GatewayID, store: MessagesViewModel)] {
-    let activeFilter = shownFilter
-    return activeEntries.filter { activeFilter.shows($0.gatewayID) }
+    filteredActiveDestinations.map { ($0.gateway, $0.store) }
   }
 
   /// Merged recent conversations across filtered live Macs, newest first (`updatedAtMs`),
@@ -415,6 +451,62 @@ extension GatewaysViewModel {
     }
     mergedCaches.decisions = (stamp, result)
     return result
+  }
+
+  /// Merged task boards across all active gateways, memoized per entry `connectionRevision`
+  /// and board snapshot. Pass `shownFilter` to `groups`/`counts`/`sections`.
+  public var tasks: GatewayTaskBoards {
+    let entries = activeDestinations
+    let stamp = MergedListCaches.TasksStamp(
+      entries: entries.map { destination in
+        MergedListCaches.TasksStamp.Entry(
+          gatewayID: destination.gateway,
+          connectionRevision: destination.store.connectionRevision,
+          board: destination.tasks.board
+        )
+      }
+    )
+    if let cached = mergedCaches.tasks, cached.stamp == stamp {
+      return cached.value
+    }
+
+    var boards: [GatewayID: NessaTaskBoard] = [:]
+    boards.reserveCapacity(stamp.entries.count)
+    for entry in stamp.entries {
+      boards[entry.gatewayID] = entry.board
+    }
+    let result = GatewayTaskBoards(boards)
+    mergedCaches.tasks = (stamp, result)
+    return result
+  }
+
+  /// Whether at least one active gateway advertises task support.
+  public var tasksAvailable: Bool {
+    activeDestinations.contains { $0.tasks.available }
+  }
+
+  /// Returns the first pending task error for `gatewayID` (when scoped to one gateway) or
+  /// across active gateways matching `filter`, so task errors surface on the screen that owns
+  /// them rather than leaking onto the current Mac.
+  public func taskError(
+    for gatewayID: GatewayID? = nil,
+    filter: ComputerFilter = .all
+  ) -> (gatewayID: GatewayID, message: String)? {
+    if let gatewayID {
+      guard let message = tasks(for: gatewayID)?.error else { return nil }
+      return (gatewayID, message)
+    }
+    for destination in activeDestinations where filter.shows(destination.gateway) {
+      if let message = destination.tasks.error {
+        return (destination.gateway, message)
+      }
+    }
+    return nil
+  }
+
+  /// Clears a displayed task error on `gatewayID`'s `TasksViewModel`.
+  public func clearTaskError(for gatewayID: GatewayID) {
+    tasks(for: gatewayID)?.error = nil
   }
 
   /// Per-gateway delivery scope revisions for path pruning.

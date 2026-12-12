@@ -24,39 +24,34 @@ import Foundation
     case compose(GatewaysViewModel.Destination)
   }
 
-  @ObservationIgnored let gateways: GatewaysViewModel
+  @ObservationIgnored let target: ComputerTargetChooser
   @ObservationIgnored let outgoing: OutgoingMessagesViewModel
   var draft = ""
   var attachments: [DraftAttachment] = []
-  /// The computer picked in the chooser chip, overriding the default while it is present.
-  var picked: GatewayID?
   /// A request waiting for the person to choose a computer.
   private(set) var pending: Request?
 
+  var gateways: GatewaysViewModel { target.gateways }
+
+  /// The computer picked in the chooser chip, overriding the default while it is present.
+  var picked: GatewayID? {
+    get { target.picked }
+    set { target.picked = newValue }
+  }
+
   init(gateways: GatewaysViewModel, outgoing: OutgoingMessagesViewModel) {
-    self.gateways = gateways
+    self.target = ComputerTargetChooser(gateways: gateways)
     self.outgoing = outgoing
   }
 
   /// The computer the chooser shows: the picked one while present, else the default; `nil`
   /// with fewer than two computers (no chooser) or when the person must pick.
-  var selectedTarget: GatewayID? {
-    guard gateways.showsComputerSwitcher else { return nil }
-    if let picked, gateways.computers.contains(where: { $0.gatewayID == picked }) {
-      return picked
-    }
-    return gateways.defaultNewChatGatewayID
-  }
+  var selectedTarget: GatewayID? { target.selectedTarget }
 
-  var resolution: GatewaysViewModel.NewChatResolution {
-    gateways.resolveNewChat(on: selectedTarget)
-  }
+  var resolution: GatewaysViewModel.NewChatResolution { target.resolution }
 
   /// Where a new chat would go now, when that is decided and live.
-  var destination: GatewaysViewModel.Destination? {
-    if case .ready(let destination) = resolution { return destination }
-    return nil
-  }
+  var destination: GatewaysViewModel.Destination? { target.destination }
 
   var canStart: Bool { gateways.canStartNewChat(resolution) }
 
@@ -72,11 +67,7 @@ import Foundation
   }
 
   /// Why starting is blocked, in plain words, when the chosen computer isn't live.
-  var blockedReason: String? {
-    guard case .unavailable(let gatewayID) = resolution else { return nil }
-    let name = gateways.label(for: gatewayID) ?? "This computer"
-    return "\(name) isn’t connected"
-  }
+  var blockedReason: String? { target.blockedReason }
 
   /// The sidebar's New chat: the computer to make a chat on when one is clear, else `nil`,
   /// meaning go to Home. With no clear computer it asks there (see `pending`); it never picks
@@ -92,8 +83,7 @@ import Foundation
   /// Completes `request` on the chosen computer, which the chooser then keeps showing.
   func choose(_ gatewayID: GatewayID, for request: Request) -> Opened? {
     pending = nil
-    picked = gatewayID
-    guard case .ready(let destination) = gateways.resolveNewChat(on: gatewayID) else {
+    guard let destination = target.choose(gatewayID) else {
       return nil
     }
     return perform(request, at: destination)
@@ -107,7 +97,7 @@ import Foundation
   /// Makes an empty chat on `destination`, remembering the computer only once it is made.
   func create(at destination: GatewaysViewModel.Destination) async -> GatewayItemID? {
     guard let id = await destination.store.create() else { return nil }
-    gateways.noteNewChatMade(on: destination)
+    target.noteSucceeded(on: destination)
     return GatewayItemID(gateway: destination.gateway, raw: id)
   }
 

@@ -76,18 +76,25 @@ struct TaskActorAvatar: View {
   }
 }
 
-/// One dense line of the list: `#n`, the title, then priority and lead.
+/// One dense line of the list: `#n` (or `Studio · #n` with 2+ computers), the title, then priority and lead.
 struct TaskRow: View {
   let task: NessaTask
+  /// Owning computer label when 2 or more computers are present; `nil` otherwise.
+  var computerLabel: String? = nil
 
   var body: some View {
     let pending = task.number == 0
+    let reference = task.reference(computerLabel: computerLabel)
     HStack(spacing: TasksStyle.rowGap) {
-      Text(pending ? "#…" : task.reference)
+      // `#n` keeps its fixed column; `Studio · #n` may grow past it.
+      Text(reference)
         .font(TasksStyle.number)
         .foregroundStyle(TasksStyle.numberInk)
         .lineLimit(1)
-        .frame(width: TasksStyle.numberWidth, alignment: .leading)
+        .frame(
+          minWidth: TasksStyle.numberWidth,
+          maxWidth: computerLabel == nil ? TasksStyle.numberWidth : nil,
+          alignment: .leading)
       Text(task.title)
         .font(TasksStyle.rowTitle)
         .tracking(TasksStyle.rowTitleTracking)
@@ -111,7 +118,11 @@ struct TaskRow: View {
   }
 
   private var accessibilityText: String {
-    var parts = [task.number == 0 ? "New" : "Task \(task.number)", task.title, task.status.title]
+    var parts: [String] = []
+    if let computerLabel { parts.append(computerLabel) }
+    parts.append(task.number == 0 ? "New" : "Task \(task.number)")
+    parts.append(task.title)
+    parts.append(task.status.title)
     if task.priority != .none { parts.append(task.priority.title) }
     return parts.joined(separator: ", ")
   }

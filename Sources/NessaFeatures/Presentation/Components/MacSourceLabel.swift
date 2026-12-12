@@ -16,9 +16,10 @@ struct MacSourceLabel: View {
 }
 
 /// Per-computer header with its kind icon and optional non-connected status text,
-/// shown above a computer's project group when two or more computers are present.
+/// shown above a computer's project or task group when two or more computers are present.
 struct MacGroupHeader: View {
   let computer: Computer
+  var horizontalPadding: CGFloat = NessaSpacing.sm
 
   var body: some View {
     HStack(spacing: NessaSpacing.xs) {
@@ -39,7 +40,7 @@ struct MacGroupHeader: View {
           .lineLimit(1)
       }
     }
-    .padding(.horizontal, NessaSpacing.sm)
+    .padding(.horizontal, horizontalPadding)
     .padding(.top, NessaSpacing.sm)
     .padding(.bottom, NessaSpacing.xxs)
     .accessibilityElement(children: .combine)

@@ -47,6 +47,15 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   private(set) var waitingReviewsCount = 0
   private(set) var taskAbilitiesCount = 0
   private(set) var followTasksCount = 0
+  private(set) var activeTaskFollowCount = 0
+  private var taskFeedContinuations: [UUID: AsyncThrowingStream<[NessaTask], Error>.Continuation] = [:]
+  private(set) var createdTaskDrafts: [NessaTaskDraft] = []
+  private(set) var movedTasks: [(taskID: String, move: NessaTaskMove)] = []
+  private(set) var priorityUpdates: [(taskID: String, priority: NessaTaskPriority)] = []
+  private(set) var commentedTasks: [(taskID: String, body: String)] = []
+  private var failTaskCreates = false
+  private var failTaskMoves = false
+  private var nextCreatedTaskNumber = 100
   private(set) var archivedCalls: [(archived: Bool, conversationID: String)] = []
   private(set) var deletedIDs: [String] = []
   private(set) var answeredCalls: [(conversationID: String, optionID: String)] = []
@@ -85,6 +94,20 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
 
   func setFailCreates(_ fail: Bool) {
     failCreates = fail
+  }
+
+  func setFailTaskCreates(_ fail: Bool) {
+    failTaskCreates = fail
+  }
+
+  func setFailTaskMoves(_ fail: Bool) {
+    failTaskMoves = fail
+  }
+
+  func emitTaskChanges(_ tasks: [NessaTask]) {
+    for continuation in taskFeedContinuations.values {
+      continuation.yield(tasks)
+    }
   }
 
   func setHoldNextDial(_ hold: Bool) {
@@ -214,31 +237,74 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
 
   func followTasks(in projectID: String?) async throws -> NessaTaskFeed {
     followTasksCount += 1
+    activeTaskFollowCount += 1
+    let token = UUID()
     let snapshot = tasksSnapshot
-    let changes = AsyncThrowingStream<[NessaTask], Error> { continuation in
-      continuation.finish()
+    let (changes, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream()
+    taskFeedContinuations[token] = continuation
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.taskFeedEnded(token) }
     }
     return NessaTaskFeed(snapshot: snapshot, changes: changes)
   }
 
+  private func taskFeedEnded(_ token: UUID) {
+    if taskFeedContinuations.removeValue(forKey: token) != nil {
+      activeTaskFollowCount = max(0, activeTaskFollowCount - 1)
+    }
+  }
+
   func readTask(_ id: String) async throws -> NessaTaskDetail {
-    throw NessaGatewayError.disconnected
+    guard let found = tasksSnapshot.first(where: { $0.id == id }) else {
+      throw NessaTaskRefusal(code: "issue_not_found")
+    }
+    return NessaTaskDetail(task: found, description: "Description for \(found.title)")
   }
 
   func createTask(_ draft: NessaTaskDraft) async throws -> NessaTask {
-    throw NessaGatewayError.disconnected
+    createdTaskDrafts.append(draft)
+    if failTaskCreates {
+      throw NessaTaskRefusal(code: "issues_unavailable")
+    }
+    let number = nextCreatedTaskNumber
+    nextCreatedTaskNumber += 1
+    return NessaTask(
+      id: "iss_created_\(number)", number: number, projectID: draft.projectID,
+      title: draft.trimmedTitle, status: .todo, priority: draft.priority, labels: draft.labels,
+      createdBy: NessaTaskActor(kind: .person, id: "you"), createdAtMs: 500, updatedAtMs: 500,
+      version: 1, changeSeq: UInt64(number))
   }
 
   func moveTask(_ task: NessaTask, by move: NessaTaskMove) async throws -> NessaTask {
-    throw NessaGatewayError.disconnected
+    movedTasks.append((task.id, move))
+    if failTaskMoves {
+      throw NessaTaskRefusal(code: "issue_status_move")
+    }
+    var updated = task
+    switch move {
+    case .setStatus(.close): updated.status = .done
+    case .setStatus(.cancel): updated.status = .canceled
+    case .setStatus(.reopen), .setStatus(.unpark): updated.status = .todo
+    case .setStatus(.park): updated.status = .backlog
+    case .releaseLead:
+      updated.status = .todo
+      updated.leadThreadID = nil
+    }
+    updated.changeSeq += 1
+    return updated
   }
 
   func setPriority(_ priority: NessaTaskPriority, of task: NessaTask) async throws -> NessaTask {
-    throw NessaGatewayError.disconnected
+    priorityUpdates.append((task.id, priority))
+    var updated = task
+    updated.priority = priority
+    updated.changeSeq += 1
+    return updated
   }
 
   func comment(_ body: String, on taskID: String) async throws -> NessaTaskCommentReceipt {
-    throw NessaGatewayError.disconnected
+    commentedTasks.append((taskID, body))
+    return NessaTaskCommentReceipt(entryID: "entry_\(commentedTasks.count)", taskID: taskID, atMs: 999)
   }
 
   // MARK: - MessagingRepository
@@ -1230,26 +1296,32 @@ func parity5_tasksFollowCurrentGatewayClientAndAbilitiesWorkPerGateway() async {
 
   await gateways.sync(
     desktops: [macA, macB], currentDesktopID: macA.id, organization: nil, instance: "phone-1")
-  await gateways.currentTasks.follow(
-    scope: gateways.current.deliveryScopeRevision, connected: gateways.current.connected)
+  // Task feeds stay open for as long as Tasks is visible, so the test drives visibility and
+  // waits for the board instead of awaiting `follow` (which only returns when the feed ends).
+  gateways.setTasksVisible(true)
+  let studioFollowed = await waitUntil {
+    gateways.currentTasks.board["t-a"]?.title == "Studio task"
+  }
 
+  #expect(studioFollowed)
   #expect(gateways.currentTasks.available)
   #expect(gateways.currentTasks.abilities == [.follow, .create])
-  #expect(gateways.currentTasks.board["t-a"]?.title == "Studio task")
-  #expect(await repoA.taskAbilitiesCount == 1)
+  #expect(await repoA.taskAbilitiesCount >= 1)
 
   // Switch to Mac B: currentTasks switches to Mac B's client and follows Mac B's tasks.
   await gateways.sync(
     desktops: [macA, macB], currentDesktopID: macB.id, organization: nil, instance: "phone-1",
     asked: true)
-  await gateways.currentTasks.follow(
-    scope: gateways.current.deliveryScopeRevision, connected: gateways.current.connected)
+  let macBookFollowed = await waitUntil {
+    gateways.currentTasks.board["t-b"]?.title == "MacBook task"
+  }
 
+  #expect(macBookFollowed)
   #expect(gateways.currentTasks.available)
   #expect(gateways.currentTasks.abilities == [.follow])
-  #expect(gateways.currentTasks.board["t-b"]?.title == "MacBook task")
   #expect(gateways.currentTasks.board["t-a"] == nil)
-  #expect(await repoB.taskAbilitiesCount == 1)
+  #expect(await repoB.taskAbilitiesCount >= 1)
+  gateways.setTasksVisible(false)
 }
 
 @Test @MainActor
@@ -2478,10 +2550,11 @@ func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() a
   let path: [NessaRoute] = [
     .settings,
     .archived(gwStudio),
-    .tasks(gateway: gwStudio, project: nil),
+    .tasks(project: nil),
+    .tasks(project: GatewayItemID(gateway: gwStudio, raw: "ch-studio")),
     .chat(id: GatewayItemID(gateway: gwStudio, raw: "c1"), focusComposer: false),
     .channel(macBookProject),
-    .tasks(gateway: gwMacBook, project: "ch-1"),
+    .tasks(project: GatewayItemID(gateway: gwMacBook, raw: "ch-1")),
     .archived(gwMacBook),
     .chat(id: GatewayItemID(gateway: gwMacBook, raw: "c1"), focusComposer: false),
   ]
@@ -2500,11 +2573,12 @@ func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() a
     NessaRoute.pruning(path, removing: affected) == [
       .settings,
       .archived(gwStudio),
-      .tasks(gateway: gwStudio, project: nil),
+      .tasks(project: nil),
+      .tasks(project: GatewayItemID(gateway: gwStudio, raw: "ch-studio")),
       .chat(id: GatewayItemID(gateway: gwStudio, raw: "c1"), focusComposer: false),
     ])
 
-  // Switching the current Mac never turns Studio's Archived or Tasks into MacBook's: they
+  // Switching the current Mac never turns Studio's Archived or project Tasks into MacBook's: they
   // name Studio, and resolve to Studio's store (or are pruned with it).
   let scopesBeforeSwitch = gateways.gatewayScopeRevisions
   await gateways.sync(
@@ -2515,7 +2589,7 @@ func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() a
   }
   #expect(switched)
   let afterSwitch = NessaRoute.pruning(
-    [.archived(gwStudio), .tasks(gateway: gwStudio, project: nil)],
+    [.archived(gwStudio), .tasks(project: GatewayItemID(gateway: gwStudio, raw: "ch-studio"))],
     removing: GatewaysViewModel.affectedGateways(
       from: scopesBeforeSwitch, to: gateways.gatewayScopeRevisions))
   for route in afterSwitch {
@@ -3040,4 +3114,339 @@ func setFilterRejectsStandInsForLiveSlotsAndTheFallback() async {
     gateways.setLastUsedComputer(standIn)
     #expect(gateways.lastUsedComputer == nil)
   }
+}
+
+// MARK: - Slice 8: Tasks across gateways
+
+private func makeMockTask(
+  id: String,
+  number: Int,
+  status: NessaTaskStatus = .todo,
+  priority: NessaTaskPriority = .none,
+  projectID: String = NessaChannel.defaultID,
+  title: String? = nil,
+  leadThreadID: String? = nil,
+  updatedAtMs: Double = 100,
+  changeSeq: UInt64 = 1
+) -> NessaTask {
+  NessaTask(
+    id: id,
+    number: number,
+    projectID: projectID,
+    title: title ?? "Task \(number)",
+    status: status,
+    priority: priority,
+    leadThreadID: leadThreadID,
+    createdBy: NessaTaskActor(kind: .person, id: "owner"),
+    createdAtMs: 0,
+    updatedAtMs: updatedAtMs,
+    version: 1,
+    changeSeq: changeSeq
+  )
+}
+
+@MainActor
+private func makeTwoConnectedMacsWithTasks(
+  studioTasks: [NessaTask],
+  macBookTasks: [NessaTask],
+  studioAbilities: NessaTaskAbilities = .all,
+  macBookAbilities: NessaTaskAbilities = .all
+) async throws -> (
+  gateways: GatewaysViewModel,
+  prefs: InMemoryChatPreferences,
+  studio: (desktop: LinkedDesktop, id: GatewayID, repo: MockGatewayRepository),
+  macBook: (desktop: LinkedDesktop, id: GatewayID, repo: MockGatewayRepository)
+) {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = try #require(GatewayID(rawValue: "gw-studio"))
+  let gwMacBook = try #require(GatewayID(rawValue: "gw-macbook"))
+  let repoStudio = MockGatewayRepository(
+    gatewayID: gwStudio.rawValue,
+    taskAbilities: studioAbilities,
+    tasksSnapshot: studioTasks
+  )
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    taskAbilities: macBookAbilities,
+    tasksSnapshot: macBookTasks
+  )
+  let prefs = InMemoryChatPreferences()
+  let gateways = makeMacGatewaysWithPreferences(
+    [(macStudio, repoStudio), (macBook, repoMacBook)],
+    preferences: prefs
+  )
+
+  await gateways.sync(
+    desktops: [macStudio, macBook],
+    currentDesktopID: macStudio.id,
+    organization: nil,
+    instance: "phone-1"
+  )
+  let bothReady = await waitUntil {
+    gateways.store(for: gwStudio)?.connected == true
+      && gateways.store(for: gwMacBook)?.connected == true
+      && gateways.computers.count == 2
+  }
+  #expect(bothReady)
+  return (gateways, prefs, (macStudio, gwStudio, repoStudio), (macBook, gwMacBook, repoMacBook))
+}
+
+@Test @MainActor
+func tasksFollowOnlyWhileVisibleAndForEveryLiveComputer() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [makeMockTask(id: "iss_1", number: 1, title: "Studio task")],
+    macBookTasks: [makeMockTask(id: "iss_1", number: 1, title: "MacBook task")]
+  )
+  let gateways = setup.gateways
+
+  // While Tasks is not visible, abilities are refreshed (so sidebar/project entry points know
+  // tasks are available), but neither Mac has opened a task subscription.
+  let abilitiesReady = await waitUntil {
+    gateways.tasksAvailable
+      && gateways.tasks(for: setup.studio.id)?.available == true
+      && gateways.tasks(for: setup.macBook.id)?.available == true
+  }
+  #expect(abilitiesReady)
+  #expect(await setup.studio.repo.followTasksCount == 0)
+  #expect(await setup.macBook.repo.followTasksCount == 0)
+  #expect(await setup.studio.repo.activeTaskFollowCount == 0)
+  #expect(await setup.macBook.repo.activeTaskFollowCount == 0)
+
+  // Opening a Tasks screen subscribes every live computer (both current Studio and non-current MacBook).
+  gateways.setTasksVisible(true)
+  let bothFollowing = await waitUntil {
+    gateways.tasks.groups(tab: .active, filter: .all).flatMap(\.tasks).count == 2
+  }
+  #expect(bothFollowing)
+  #expect(await setup.studio.repo.followTasksCount == 1)
+  #expect(await setup.macBook.repo.followTasksCount == 1)
+  #expect(await setup.studio.repo.activeTaskFollowCount == 1)
+  #expect(await setup.macBook.repo.activeTaskFollowCount == 1)
+
+  // Leaving Tasks unsubscribes every computer.
+  gateways.setTasksVisible(false)
+  let bothUnsubscribed = await waitUntilAsync {
+    let studioActive = await setup.studio.repo.activeTaskFollowCount
+    let macBookActive = await setup.macBook.repo.activeTaskFollowCount
+    return studioActive == 0 && macBookActive == 0
+  }
+  #expect(bothUnsubscribed)
+
+  // Returning to Tasks subscribes both computers again.
+  gateways.setTasksVisible(true)
+  let bothResubscribed = await waitUntilAsync {
+    let studioFollows = await setup.studio.repo.followTasksCount
+    let macBookFollows = await setup.macBook.repo.followTasksCount
+    let studioActive = await setup.studio.repo.activeTaskFollowCount
+    let macBookActive = await setup.macBook.repo.activeTaskFollowCount
+    return studioFollows == 2 && macBookFollows == 2 && studioActive == 1 && macBookActive == 1
+  }
+  #expect(bothResubscribed)
+}
+
+@MainActor
+private func waitUntilAsync(
+  timeout: Duration = .seconds(3),
+  _ condition: () async -> Bool
+) async -> Bool {
+  let deadline = ContinuousClock.now + timeout
+  while ContinuousClock.now < deadline {
+    if await condition() { return true }
+    try? await Task.sleep(for: .milliseconds(10))
+  }
+  return await condition()
+}
+
+@Test @MainActor
+func nonCurrentMacTaskScreenGetsLiveUpdatesAndShowsItsOwnError() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [makeMockTask(id: "iss_1", number: 1, title: "Studio task", changeSeq: 1)],
+    macBookTasks: [makeMockTask(id: "iss_1", number: 1, title: "MacBook v1", changeSeq: 1)]
+  )
+  let gateways = setup.gateways
+  gateways.setTasksVisible(true)
+
+  let loaded = await waitUntil {
+    gateways.tasks(for: setup.macBook.id)?.board["iss_1"]?.title == "MacBook v1"
+  }
+  #expect(loaded)
+
+  // MacBook is NOT the current Mac, yet live updates arrive on its TasksViewModel and merged boards.
+  #expect(gateways.currentTasks !== gateways.tasks(for: setup.macBook.id))
+  await setup.macBook.repo.emitTaskChanges([
+    makeMockTask(id: "iss_1", number: 1, title: "MacBook v2", changeSeq: 2)
+  ])
+  let updated = await waitUntil {
+    gateways.tasks(for: setup.macBook.id)?.board["iss_1"]?.title == "MacBook v2"
+      && gateways.tasks[GatewayItemID(gateway: setup.macBook.id, raw: "iss_1")]?.title
+        == "MacBook v2"
+  }
+  #expect(updated)
+
+  // A failing action on non-current MacBook sets MacBook's error (surfaced on that screen),
+  // never leaking onto the current Mac's TasksViewModel.
+  await setup.macBook.repo.setFailTaskMoves(true)
+  let macBookTasks = try #require(gateways.tasks(for: setup.macBook.id))
+  await macBookTasks.setStatus(.done, of: "iss_1")
+
+  #expect(macBookTasks.error != nil)
+  #expect(gateways.currentTasks.error == nil)
+  let pendingError = gateways.taskError(for: setup.macBook.id)
+  #expect(pendingError?.gatewayID == setup.macBook.id)
+  #expect(pendingError?.message == macBookTasks.error)
+
+  gateways.clearTaskError(for: setup.macBook.id)
+  #expect(macBookTasks.error == nil)
+  #expect(gateways.taskError(for: setup.macBook.id) == nil)
+}
+
+@Test @MainActor
+func computerFilterAppliesToMergedTasksAndCounts() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [
+      makeMockTask(id: "iss_12", number: 12, title: "Studio #12", updatedAtMs: 200)
+    ],
+    macBookTasks: [
+      makeMockTask(id: "iss_12", number: 12, title: "MacBook #12", updatedAtMs: 100)
+    ]
+  )
+  let gateways = setup.gateways
+  gateways.setTasksVisible(true)
+
+  let loaded = await waitUntil {
+    gateways.tasks.counts(filter: .all)[.active] == 2
+  }
+  #expect(loaded)
+
+  // All filter shows both distinct colliding #12 tasks.
+  let allItems = gateways.tasks.groups(tab: .active, filter: gateways.shownFilter).flatMap(\.tasks)
+  #expect(allItems.count == 2)
+  #expect(Set(allItems.map(\.id)).count == 2)
+
+  // Filtering to MacBook narrows groups and counts to MacBook only.
+  gateways.setFilter(.one(setup.macBook.id))
+  let filteredItems = gateways.tasks.groups(tab: .active, filter: gateways.shownFilter)
+    .flatMap(\.tasks)
+  #expect(filteredItems.map(\.gateway) == [setup.macBook.id])
+  #expect(filteredItems.map(\.value.title) == ["MacBook #12"])
+  #expect(gateways.tasks.counts(filter: gateways.shownFilter)[.active] == 1)
+}
+
+@Test @MainActor
+func taskDetailActionsHitTheOwningStore() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [
+      makeMockTask(
+        id: "iss_1", number: 1, status: .working, title: "Studio work", leadThreadID: "t-studio")
+    ],
+    macBookTasks: [
+      makeMockTask(
+        id: "iss_1", number: 1, status: .working, title: "MacBook work", leadThreadID: "t-macbook")
+    ]
+  )
+  let gateways = setup.gateways
+  gateways.setTasksVisible(true)
+
+  let loaded = await waitUntil {
+    gateways.tasks(for: setup.studio.id)?.phase == TasksViewModel.Phase.live
+      && gateways.tasks(for: setup.macBook.id)?.phase == TasksViewModel.Phase.live
+  }
+  #expect(loaded)
+
+  // Resolve route to non-current MacBook's task with colliding raw id "iss_1".
+  let routeID = GatewayItemID(gateway: setup.macBook.id, raw: "iss_1")
+  let owner = try #require(gateways.destination(for: routeID.gateway))
+  #expect(owner.tasks !== gateways.currentTasks)
+
+  // Hand off (.working -> .todo uses .releaseLead), edit priority, move to done, and comment.
+  await owner.tasks.setStatus(.todo, of: routeID.raw)
+  await owner.tasks.setPriority(.urgent, of: routeID.raw)
+  await owner.tasks.setStatus(.done, of: routeID.raw)
+  let commented = await owner.tasks.comment(
+    "Looks good", on: routeID.raw, author: NessaTaskActor(kind: .person, id: "you"))
+  #expect(commented)
+
+  let macBookMoves = await setup.macBook.repo.movedTasks
+  #expect(macBookMoves.count == 2)
+  #expect(macBookMoves[0].taskID == "iss_1" && macBookMoves[0].move == NessaTaskMove.releaseLead)
+  #expect(
+    macBookMoves[1].taskID == "iss_1" && macBookMoves[1].move == NessaTaskMove.setStatus(.close))
+  let macBookPriorities = await setup.macBook.repo.priorityUpdates
+  #expect(macBookPriorities.count == 1 && macBookPriorities[0].priority == .urgent)
+  let macBookComments = await setup.macBook.repo.commentedTasks
+  #expect(macBookComments.count == 1 && macBookComments[0].body == "Looks good")
+
+  // Current Mac (Studio) was never touched.
+  #expect(await setup.studio.repo.movedTasks.isEmpty)
+  #expect(await setup.studio.repo.priorityUpdates.isEmpty)
+  #expect(await setup.studio.repo.commentedTasks.isEmpty)
+}
+
+@Test @MainActor
+func newTaskChooserAsksNeverFallsBackAndRemembersLastUsedOnlyAfterSuccess() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [],
+    macBookTasks: []
+  )
+  let gateways = setup.gateways
+  let abilitiesReady = await waitUntil {
+    gateways.tasks(for: setup.studio.id)?.abilities.contains(.create) == true
+      && gateways.tasks(for: setup.macBook.id)?.abilities.contains(.create) == true
+  }
+  #expect(abilitiesReady)
+
+  let model = NewTaskModel(gateways: gateways)
+
+  // 2 connected Macs, filter .all, no lastUsed -> .ask; never silently picks a Mac.
+  guard case .ask = model.resolution else {
+    Issue.record("Expected .ask with two connected Macs and no filter/lastUsed")
+    return
+  }
+  #expect(model.canCreate)
+  #expect(model.start() == nil)
+  #expect(model.asking == true)
+  #expect(model.sheetDestination == nil)
+  #expect(gateways.lastUsedComputer == nil)
+
+  // Cancelling leaves lastUsed untouched.
+  model.cancelAsk()
+  #expect(model.asking == false)
+  #expect(gateways.lastUsedComputer == nil)
+
+  // Choosing MacBook opens the sheet targeting MacBook, but still does NOT set lastUsed yet.
+  let chosen = model.choose(setup.macBook.id)
+  #expect(chosen?.gateway == setup.macBook.id)
+  #expect(model.sheetDestination?.gateway == setup.macBook.id)
+  #expect(gateways.lastUsedComputer == nil)
+
+  // A failed create does NOT update lastUsedComputer.
+  await setup.macBook.repo.setFailTaskCreates(true)
+  let draft = NessaTaskDraft(projectID: NessaChannel.defaultID, title: "Ship Slice 8")
+  let failed = await model.create(draft, on: try #require(chosen))
+  #expect(failed == nil)
+  #expect(gateways.lastUsedComputer == nil)
+  #expect(gateways.tasks(for: setup.macBook.id)?.error != nil)
+  gateways.clearTaskError(for: setup.macBook.id)
+
+  // A successful create hits MacBook's repo (not Studio) and NOW updates lastUsedComputer.
+  await setup.macBook.repo.setFailTaskCreates(false)
+  let created = await model.create(draft, on: try #require(chosen))
+  #expect(created != nil)
+  #expect(gateways.lastUsedComputer == setup.macBook.id)
+  #expect(await setup.macBook.repo.createdTaskDrafts.count == 2)
+  #expect(await setup.studio.repo.createdTaskDrafts.isEmpty)
+
+  // When the chosen computer is unavailable, NewTaskModel never falls back to another Mac.
+  let missingID = try #require(GatewayID(rawValue: "gw-offline"))
+  let fixedUnavailable = NewTaskModel(gateways: gateways, fixedGateway: missingID)
+  guard case .unavailable(let id) = fixedUnavailable.resolution else {
+    Issue.record("Expected .unavailable for missing gateway")
+    return
+  }
+  #expect(id == missingID)
+  #expect(!fixedUnavailable.canCreate)
+  #expect(fixedUnavailable.start() == nil)
+  #expect(fixedUnavailable.sheetDestination == nil)
+  #expect(await setup.studio.repo.createdTaskDrafts.isEmpty)
 }
