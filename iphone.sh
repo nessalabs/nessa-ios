@@ -138,15 +138,18 @@ fi
 
 project_team="$(project_team_id)"
 team_id="${DEVELOPMENT_TEAM:-${APPLE_TEAM_ID:-${project_team:-$DEFAULT_DEVELOPMENT_TEAM}}}"
+# A phone build talks to real Macs; NESSA_MODE=development ./iphone.sh installs the mock app.
+app_mode="${NESSA_MODE:-live}"
 build_settings=(
   CODE_SIGN_STYLE=Automatic
+  "NESSA_APP_MODE=$app_mode"
 )
 
 if [[ -n "$team_id" ]]; then
   build_settings+=("DEVELOPMENT_TEAM=$team_id")
 fi
 
-echo "Building $SCHEME for ${device_name:-$device_udid}..."
+echo "Building $SCHEME ($app_mode) for ${device_name:-$device_udid}..."
 if ! xcodebuild \
   -project "$PROJECT" \
   -scheme "$SCHEME" \

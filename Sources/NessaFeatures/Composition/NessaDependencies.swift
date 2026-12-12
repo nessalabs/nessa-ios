@@ -164,11 +164,15 @@ import Foundation
       preferences: InMemoryChatPreferences(), nessaCloud: MockNessaCloudAccount(),
       taskGateway: MockTaskGateway())
   }
-  public static func configured(environment: [String: String] = ProcessInfo.processInfo.environment)
-    -> Self
-  {
+  /// Debug builds run against mocks unless told to run live: by `NESSA_MODE=live` in the launch
+  /// environment (Xcode schemes, UI tests), or by the bundle's `NessaMode` entry, which
+  /// `iphone.sh` sets so an app opened from the phone's home screen talks to real Macs.
+  public static func configured(
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    bundleMode: String? = Bundle.main.object(forInfoDictionaryKey: "NessaMode") as? String
+  ) -> Self {
     #if DEBUG
-      if environment["NESSA_MODE"] == "live" {
+      if (environment["NESSA_MODE"] ?? bundleMode) == "live" {
         let launchConnection: (address: String, credential: String)?
         if let address = environment["NESSA_TEST_GATEWAY_URL"],
           let credential = environment["NESSA_TEST_CREDENTIAL"], !credential.isEmpty
