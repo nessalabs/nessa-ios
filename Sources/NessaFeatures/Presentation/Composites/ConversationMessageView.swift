@@ -56,21 +56,16 @@ struct ConversationMessageView: View {
     case .file(let file):
       HStack {
         Spacer(minLength: MessagesStyle.bubbleGutter)
-        fileContent(file)
+        FileAttachmentBubble(file: file, conversationID: conversationID, store: store)
           .messageReaction(
             reaction: reaction, outgoing: message.outgoing,
             onReact: { store.react($0, message: message, in: conversationID) },
-            onReply: { onReply(message.reply) }, preview: AnyView(fileContent(file)))
+            onReply: { onReply(message.reply) },
+            preview: AnyView(
+              FileAttachmentBubble(
+                file: file, conversationID: conversationID, store: store, preview: true)))
       }
     }
-  }
-
-  private func fileContent(_ file: NessaFileAttachment) -> some View {
-    Label(file.name, systemImage: "doc").font(MessagesStyle.body)
-      .padding(MessagesStyle.bubbleInset)
-      .background(
-        MessagesStyle.control,
-        in: RoundedRectangle(cornerRadius: MessagesStyle.replyPreviewRadius))
   }
 }
 

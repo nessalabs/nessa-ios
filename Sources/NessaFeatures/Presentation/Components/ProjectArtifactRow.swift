@@ -5,8 +5,10 @@ import SwiftUI
 /// and the chat it came from, and how long ago that chat changed.
 struct ProjectArtifactRow: View {
   let artifact: ProjectArtifact
-  /// Its picture is being fetched to open.
+  /// Its picture or file is being fetched to open.
   var opening = false
+  /// How far a large file being fetched has come, 0 to 1.
+  var progress: Double? = nil
 
   var body: some View {
     HStack(spacing: 0) {
@@ -33,8 +35,7 @@ struct ProjectArtifactRow: View {
       }
       Spacer(minLength: NessaSpacing.xs)
       if opening {
-        ProgressView().tint(MessagesStyle.secondary)
-          .accessibilityLabel("Opening")
+        FileOpeningIndicator(progress: progress)
       } else {
         Text(RelativeAge.short(sinceMs: artifact.updatedAtMs))
           .font(ArtifactsStyle.detail)

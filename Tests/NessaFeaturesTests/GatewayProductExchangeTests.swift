@@ -827,3 +827,70 @@ private func issueCard(_ number: Int, status: String, seq: Int) -> String {
   #expect(try await changes.next()?.map(\.status) == [.done])
   await client.disconnect()
 }
+
+private let heldChat = "00000000-0000-4000-8000-000000000004"
+private func heldFile(_ bytes: Data, digest: String? = nil) -> NessaUploadedFile {
+  let sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+  return .init(
+    digest: digest ?? "sha256:" + sha, mimeType: "application/pdf", size: bytes.count,
+    name: "plan.pdf")
+}
+private func heldRange(_ bytes: Data, at offset: Int) -> Data {
+  answered("{\"offset\":\(offset),\"data\":\"\(bytes.base64EncodedString())\"}")
+}
+private actor Counts {
+  var values: [Int] = []
+  func add(_ value: Int) { values.append(value) }
+}
+
+@Test func aHeldFileIsReadRangeByRangeRetryingABusyGatewayAndChecked() async throws {
+  let split = NessaGatewayClient.heldFilePieceBytes
+  let bytes = Data((0..<(split + 10)).map { UInt8($0 % 251) })
+  let exchange = ProductExchangeFixture(scripted: [
+    "artifact.read": [
+      heldRange(bytes.prefix(split), at: 0), refusedWith("temporarily_unavailable"),
+      heldRange(bytes.suffix(from: split), at: split),
+    ]
+  ])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let file = heldFile(bytes)
+  let counts = Counts()
+  let data = try await client.heldFileData(file, conversationID: heldChat) { count in
+    Task { await counts.add(count) }
+  }
+  #expect(data == bytes)
+  // Through the service, an upload's attachment names the same file.
+  #expect(NessaFileAttachment(held: file).held == file)
+  try await Task.sleep(for: .milliseconds(20))
+  #expect(await counts.values.sorted() == [split, bytes.count])
+  let ranges = try await exchange.allParameters("artifact.read").map {
+    try #require(try JSONSerialization.jsonObject(with: $0) as? [String: Any])
+  }
+  #expect(ranges.map { $0["offset"] as? Int } == [0, split, split])
+  #expect(ranges.allSatisfy { $0["maxBytes"] as? Int == split })
+  #expect(ranges.allSatisfy { $0["digest"] as? String == file.digest })
+  #expect(ranges.allSatisfy { $0["mimeType"] as? String == "application/pdf" })
+  #expect(ranges.allSatisfy { $0["size"] as? Int == bytes.count })
+  #expect(ranges.allSatisfy { $0["conversationId"] as? String == heldChat })
+  await client.disconnect()
+}
+
+@Test func aHeldFileThatIsGoneOrNotTheOneNamedIsNeverHandedOut() async throws {
+  let bytes = Data("contents".utf8)
+  let exchange = ProductExchangeFixture(scripted: [
+    "artifact.read": [refusedWith("attachment_not_found"), heldRange(bytes, at: 0)]
+  ])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let service = MessagingService(repository: client)
+  await #expect(throws: HeldFileError.notHeld) {
+    try await service.fileData(
+      for: NessaFileAttachment(held: heldFile(bytes)), conversationID: heldChat)
+  }
+  let wrong = heldFile(bytes, digest: "sha256:" + String(repeating: "0", count: 64))
+  await #expect(throws: HeldFileError.integrity) {
+    try await client.heldFileData(wrong, conversationID: heldChat) { _ in }
+  }
+  await client.disconnect()
+}

@@ -85,7 +85,7 @@ public struct ConversationReplies: Sendable {
         messages.append(
           person(
             ":upload:\(index)", turn,
-            .file(NessaFileAttachment(name: file.name, mimeType: file.mimeType))))
+            .file(NessaFileAttachment(held: file))))
       }
       if !userText.isEmpty { messages.append(person(":user", turn, .text(userText))) }
       for fragment in turn.displayBubbles {

@@ -5,7 +5,8 @@ import Foundation
 public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDirectory,
   ReviewNoticeSource, PermissionReviewReading, ConversationFollowing,
   ConnectionLeasing, PreparedCommandTransport, CommandRecoveryProviding,
-  AuthenticatedGatewaySessionProviding, GatewayPairingManaging, EarlierTurnsReading
+  AuthenticatedGatewaySessionProviding, GatewayPairingManaging, EarlierTurnsReading,
+  HeldFileReading
 {
   public nonisolated var attachmentPolicy: AttachmentPolicy { .nessa }
   private var imageCache: AttachmentImageCache?
@@ -456,6 +457,68 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     guard permission.review == review else { throw NessaGatewayError.invalidFrame }
     return permission
   }
+  /// Reads a held file range by range (`artifact.read`) and hands it out only once its size
+  /// and SHA-256 are the ones named. A range the gateway is too busy to read is asked again
+  /// after each of `heldFileBusyDelays`; past them the read fails.
+  public func heldFileData(
+    _ file: NessaUploadedFile, conversationID: String,
+    progress: @escaping @Sendable (Int) -> Void
+  ) async throws -> Data {
+    try requireConnection()
+    guard file.size >= 0, file.size <= AttachmentReferences.maximumFileBytes,
+      AttachmentReferences.digest(file.digest)
+    else { throw HeldFileError.unavailable }
+    struct Range: Encodable {
+      let conversationId: String
+      let digest: String
+      let mimeType: String
+      let size: Int
+      let offset: Int
+      let maxBytes: Int
+    }
+    struct Piece: Decodable {
+      let offset: Int
+      let data: String
+    }
+    var whole = Data()
+    whole.reserveCapacity(file.size)
+    var busy = 0
+    while whole.count < file.size {
+      try Task.checkCancellation()
+      let piece: Piece
+      do {
+        piece = try await request(
+          "artifact.read",
+          params: Range(
+            conversationId: conversationID, digest: file.digest, mimeType: file.mimeType,
+            size: file.size, offset: whole.count, maxBytes: Self.heldFilePieceBytes),
+          preserveRefusal: true)
+      } catch let refusal as GatewayProductRejection {
+        switch refusal.code {
+        case "temporarily_unavailable" where busy < Self.heldFileBusyDelays.count:
+          try await Task.sleep(for: Self.heldFileBusyDelays[busy])
+          busy += 1
+          continue
+        case "attachment_not_found": throw HeldFileError.notHeld
+        default: throw refusal
+        }
+      }
+      busy = 0
+      guard piece.offset == whole.count, let bytes = Data(base64Encoded: piece.data),
+        !bytes.isEmpty, bytes.count <= Self.heldFilePieceBytes,
+        whole.count + bytes.count <= file.size
+      else { throw NessaGatewayError.invalidFrame }
+      whole.append(bytes)
+      progress(whole.count)
+    }
+    let digest = "sha256:" + SHA256.hash(data: whole).map { String(format: "%02x", $0) }.joined()
+    guard whole.count == file.size, digest == file.digest else { throw HeldFileError.integrity }
+    return whole
+  }
+  /// The most one held-file range asks for: the schema's `ArtifactReadParams.maxBytes`.
+  static let heldFilePieceBytes = 32 * 1024
+  /// The waits before asking a busy range again, as the gateway's own client waits.
+  static let heldFileBusyDelays: [Duration] = [.milliseconds(250), .milliseconds(500), .seconds(1)]
   /// The most one range read asks for, which is the gateway's own limit.
   private static let reviewPieceBytes = 32 * 1024
   /// The largest review read in full here. One past it (a tool input of many megabytes)

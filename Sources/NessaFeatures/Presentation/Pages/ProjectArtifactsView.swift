@@ -10,15 +10,17 @@ struct ProjectArtifactsView: View {
   var store: MessagesViewModel
   /// Shown rather than kept alive behind another pill: only a shown page watches chats.
   let active: Bool
-  /// Opens a chat by its raw id, for a file, which the phone can't open by itself.
+  /// Opens the chat an artifact came from, by its raw id ("Show in Chat").
   let onOpenChat: (String) -> Void
   @State private var model: ProjectArtifactsModel
   /// No screen is pushed over the page.
   @State private var onTop = false
-  /// The picture being fetched to open; one at a time.
+  /// The picture being fetched to open; one artifact at a time, files included.
   @State private var opening: String?
   @State private var photo: Data?
   @State private var photoFailed = false
+  /// The file being fetched to show in Quick Look, and the copy shown.
+  @State private var files = FilePreviewLoader()
 
   init(
     store: MessagesViewModel, channel: NessaChannel, active: Bool,
@@ -50,11 +52,21 @@ struct ProjectArtifactsView: View {
               .padding(.bottom, NessaSpacing.xxs)
               .accessibilityAddTraits(.isHeader)
             ForEach(section.artifacts) { artifact in
+              let busy = opening ?? files.opening
               Button { open(artifact) } label: {
-                ProjectArtifactRow(artifact: artifact, opening: opening == artifact.id)
+                ProjectArtifactRow(
+                  artifact: artifact, opening: busy == artifact.id,
+                  progress: files.opening == artifact.id ? files.progress : nil)
               }
               .buttonStyle(.nessaPress)
-              .disabled(opening != nil && opening != artifact.id)
+              .disabled(busy != nil && busy != artifact.id)
+              .contextMenu {
+                Button {
+                  onOpenChat(artifact.conversationID)
+                } label: {
+                  Label("Show in Chat", systemImage: "bubble.left.and.bubble.right")
+                }
+              }
             }
           }
         }
@@ -77,6 +89,7 @@ struct ProjectArtifactsView: View {
     ) {
       if let photo { PhotoPreview(data: photo) }
     }
+    .filePreview(files)
     .alert("Couldn’t open the picture", isPresented: $photoFailed) {
       Button("OK", role: .cancel) {}
     } message: {
@@ -104,19 +117,19 @@ struct ProjectArtifactsView: View {
     }
   }
 
-  /// A picture opens full screen, as in the chat; a file opens the chat it came from.
+  /// A picture opens full screen, as in the chat; a file is fetched and shown in Quick Look.
   private func open(_ artifact: ProjectArtifact) {
+    guard opening == nil, files.opening == nil else { return }
     switch artifact.artifact.content {
     case .image(let image):
-      guard opening == nil else { return }
       opening = artifact.id
       Task {
         let data = await store.imageData(for: image)
         opening = nil
         if let data { photo = data } else { photoFailed = true }
       }
-    case .file:
-      onOpenChat(artifact.conversationID)
+    case .file(let file):
+      files.open(file, id: artifact.id, conversationID: artifact.conversationID, from: store)
     }
   }
 }
