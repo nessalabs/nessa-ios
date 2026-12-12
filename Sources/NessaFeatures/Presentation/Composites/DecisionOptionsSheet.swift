@@ -18,7 +18,7 @@ struct DecisionOptionsSheet: View {
   let projectName: String
   /// Every answer, one option per question in question order.
   let onSubmit: ([NessaPermission.Option]) -> Void
-  @State private var form: NessaDecisionForm
+  @State private var form: DecisionFormModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(
@@ -28,22 +28,24 @@ struct DecisionOptionsSheet: View {
     self.decision = decision
     self.projectName = projectName
     self.onSubmit = onSubmit
-    _form = State(initialValue: NessaDecisionForm(questions: decision.questions))
+    _form = State(initialValue: DecisionFormModel(questions: decision.questions))
   }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: NessaSpacing.md) {
-        DecisionMetaLine(parts: [projectName])
         if form.showsTabs {
+          DecisionMetaLine(parts: [projectName])
           MessagesSegmentedControl(
             labels: form.tabLabels,
             selectedIndex: Binding(get: { form.tab }, set: { form.show(tab: $0) }),
             accessibilityLabel: "Questions",
-            marked: form.answeredTabs)
+            marked: form.answers.answered,
+            oneLineLabels: true)
         }
         if let question = form.current {
-          questionPage(question, at: form.tab)
+          // One question keeps the project line over its prompt, as the sheet always read.
+          questionPage(question, at: form.tab, projectLine: !form.showsTabs)
             .id(question.id)
             .transition(.opacity)
         }
@@ -57,18 +59,23 @@ struct DecisionOptionsSheet: View {
     .foregroundStyle(MessagesStyle.foreground)
   }
 
-  private func questionPage(_ question: NessaDecision.Question, at index: Int) -> some View {
+  private func questionPage(
+    _ question: NessaDecision.Question, at index: Int, projectLine: Bool
+  ) -> some View {
     VStack(alignment: .leading, spacing: NessaSpacing.md) {
-      Text(question.prompt)
-        .font(MessagesStyle.title)
-        .foregroundStyle(MessagesStyle.foreground)
-        .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+        if projectLine { DecisionMetaLine(parts: [projectName]) }
+        Text(question.prompt)
+          .font(MessagesStyle.title)
+          .foregroundStyle(MessagesStyle.foreground)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       VStack(spacing: NessaSpacing.sm) {
         ForEach(Array(question.choices.enumerated()), id: \.element.id) { offset, choice in
           DecisionChoiceCard(
             choice: choice,
             recommended: question.recommendedIndex == offset,
-            selected: form.selection(at: index) == choice.id
+            selected: form.answers.selection(at: index) == choice.id
           ) {
             withAnimation(reduceMotion ? nil : NessaMotion.press) {
               form.select(choice.id, at: index)
@@ -81,14 +88,14 @@ struct DecisionOptionsSheet: View {
 
   private var submitBar: some View {
     Button {
-      if let submission = form.submission { onSubmit(submission) }
+      if let submission = form.answers.submission { onSubmit(submission) }
     } label: {
       Text(Self.submitTitle)
         .lineLimit(1)
         .frame(maxWidth: .infinity)
     }
     .buttonStyle(.nessaPrimary)
-    .disabled(!form.canSubmit)
+    .disabled(!form.answers.canSubmit)
     .padding(.horizontal, MessagesStyle.horizontal)
     .padding(.top, NessaSpacing.sm)
     .padding(.bottom, NessaSpacing.xs)

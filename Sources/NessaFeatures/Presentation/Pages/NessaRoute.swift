@@ -67,4 +67,13 @@ enum NessaRoute: Hashable {
       return !gateways.contains(owner)
     }
   }
+
+  /// Whether moving from `old` to `new` puts the keyboard away: every route change does,
+  /// except one that lands on a chat opened to type in, whose composer takes the keyboard
+  /// itself. Not dismissing there keeps that focus from racing a dismissal.
+  static func dismissesKeyboard(from old: [NessaRoute], to new: [NessaRoute]) -> Bool {
+    guard old != new else { return false }
+    if case .chat(_, focusComposer: true) = new.last { return false }
+    return true
+  }
 }

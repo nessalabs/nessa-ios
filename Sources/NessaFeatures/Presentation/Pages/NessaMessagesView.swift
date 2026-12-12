@@ -144,10 +144,12 @@ public struct NessaMessagesView: View {
     .sensoryFeedback(.impact(weight: .light), trigger: path) { old, new in
       new.count < old.count && Array(old.prefix(new.count)) == new
     }
-    // Every route change (a push, a pop, a chat switched from the sidebar) puts the keyboard
-    // away, so a field on the screen left behind doesn't keep it up over the next one. A chat
-    // opened to type in focuses its own composer once it appears, after this.
-    .nessaDismissesKeyboard(onChangeOf: path)
+    // A route change (a push, a pop, a chat switched from the sidebar) puts the keyboard away,
+    // so a field on the screen left behind doesn't keep it up over the next one. A chat opened
+    // to type in is left alone: its composer takes the keyboard.
+    .onChange(of: path) { old, new in
+      if NessaRoute.dismissesKeyboard(from: old, to: new) { NessaKeyboard.dismiss() }
+    }
   }
 
   private var stack: some View {

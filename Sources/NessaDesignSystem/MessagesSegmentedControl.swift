@@ -8,16 +8,19 @@ public struct MessagesSegmentedControl: View {
   public let labels: [String]
   public let accessibilityLabel: String
   public let marked: Set<Int>
+  /// Each label keeps to one line, with a little room at its sides.
+  public let oneLineLabels: Bool
   @Binding public var selectedIndex: Int
   @Namespace private var pill
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   public init(
     labels: [String], selectedIndex: Binding<Int>, accessibilityLabel: String = "Selection",
-    marked: Set<Int> = []
+    marked: Set<Int> = [], oneLineLabels: Bool = false
   ) {
     self.labels = labels
     self.accessibilityLabel = accessibilityLabel
     self.marked = marked
+    self.oneLineLabels = oneLineLabels
     self._selectedIndex = selectedIndex
   }
   public var body: some View {
@@ -27,13 +30,7 @@ public struct MessagesSegmentedControl: View {
         Button {
           withAnimation(reduceMotion ? nil : NessaMotion.morph) { selectedIndex = index }
         } label: {
-          HStack(spacing: NessaSpacing.xxs) {
-            if marked.contains(index) {
-              Image(systemName: "checkmark").font(MessagesStyle.smallIcon)
-            }
-            Text(labels[index]).font(AgentDetailsStyle.tabLabel).lineLimit(1)
-          }
-            .padding(.horizontal, NessaSpacing.xs)
+          label(at: index)
             .foregroundStyle(selected ? NessaColor.foreground : NessaColor.mutedForeground)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
@@ -59,6 +56,22 @@ public struct MessagesSegmentedControl: View {
           Text(marked.contains(index) ? "\(labels[index]), answered" : labels[index]).tag(index)
         }
       }.pickerStyle(.segmented)
+    }
+  }
+
+  /// The plain label, unless the segment is marked or asked to keep to one line with room at
+  /// its sides (a strip of many short tabs).
+  @ViewBuilder private func label(at index: Int) -> some View {
+    if oneLineLabels || marked.contains(index) {
+      HStack(spacing: NessaSpacing.xxs) {
+        if marked.contains(index) {
+          Image(systemName: "checkmark").font(MessagesStyle.smallIcon)
+        }
+        Text(labels[index]).font(AgentDetailsStyle.tabLabel).lineLimit(oneLineLabels ? 1 : nil)
+      }
+      .padding(.horizontal, oneLineLabels ? NessaSpacing.xs : 0)
+    } else {
+      Text(labels[index]).font(AgentDetailsStyle.tabLabel)
     }
   }
 }
