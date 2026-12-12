@@ -3290,7 +3290,7 @@ func taskCountsStayRightAfterLeavingTasksWhenTheMacChanges() async throws {
     makeMockTask(id: "iss_2", number: 2, title: "Second"),
     makeMockTask(id: "iss_3", number: 3, title: "Third"),
   ])
-  try await Task.sleep(for: GatewaysViewModel.taskCountsMaxAge + .milliseconds(100))
+  gateways.taskCountsMaxAge = .zero
   gateways.refreshTaskCounts()
   let refreshed = await waitUntil(timeoutMs: 3_000) {
     gateways.tasks.counts(filter: .all)[.active] == 3
@@ -3298,6 +3298,64 @@ func taskCountsStayRightAfterLeavingTasksWhenTheMacChanges() async throws {
   #expect(refreshed)
   let closed = await waitUntilAsync { await setup.studio.repo.activeTaskFollowCount == 0 }
   #expect(closed)
+}
+
+@Test @MainActor
+func taskCountsRefreshRepeatedlyWithoutEverVisitingTasks() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [makeMockTask(id: "iss_1", number: 1, title: "One")],
+    macBookTasks: []
+  )
+  let gateways = setup.gateways
+  let studio = setup.studio.repo
+  let counted = await waitUntil { gateways.tasks.counts(filter: .all)[.active] == 1 }
+  #expect(counted)
+  gateways.taskCountsMaxAge = .zero
+
+  // Each sidebar open reads again once the last read has finished, never opening Tasks.
+  var expected: [NessaTask] = [makeMockTask(id: "iss_1", number: 1, title: "One")]
+  for number in 2...3 {
+    expected.append(makeMockTask(id: "iss_\(number)", number: number, title: "Task \(number)"))
+    await studio.setTasksSnapshot(expected)
+    let count = expected.count
+    let refreshed = await waitUntil(timeoutMs: 3_000) {
+      gateways.refreshTaskCounts()
+      return gateways.tasks.counts(filter: .all)[.active] == count
+    }
+    #expect(refreshed)
+  }
+  let closed = await waitUntilAsync { await studio.activeTaskFollowCount == 0 }
+  #expect(closed)
+  #expect(!gateways.tasksVisible)
+}
+
+@Test @MainActor
+func aSnapshotAfterReconnectClearsTheStoppedPhase() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [makeMockTask(id: "iss_1", number: 1, title: "Studio task")],
+    macBookTasks: [makeMockTask(id: "iss_1", number: 1, title: "MacBook task")]
+  )
+  let gateways = setup.gateways
+  let macBookTasks = try #require(gateways.tasks(for: setup.macBook.id))
+  gateways.setTasksVisible(true)
+  let live = await waitUntil { macBookTasks.phase == TasksViewModel.Phase.live }
+  #expect(live)
+  gateways.setTasksVisible(false)
+
+  // MacBook drops while Tasks is hidden: what it holds is marked stopped.
+  let store = try #require(gateways.store(for: setup.macBook.id))
+  await store.manualDisconnect()
+  macBookTasks.markDisconnected(scope: store.deliveryScopeRevision)
+  #expect(macBookTasks.phase == TasksViewModel.Phase.offline(TaskCopy.stopped))
+
+  // Back on a live connection, the hidden snapshot read clears "stopped" before Tasks reopens.
+  await store.reconnectLinked()
+  await store.settled()
+  let cleared = await waitUntil(timeoutMs: 3_000) {
+    store.connected && macBookTasks.phase == TasksViewModel.Phase.idle
+      && macBookTasks.board["iss_1"] != nil
+  }
+  #expect(cleared)
 }
 
 @Test @MainActor

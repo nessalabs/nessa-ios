@@ -53,8 +53,14 @@ public final class GatewaysViewModel {
   /// One computer's task reading: a live feed while a Tasks screen is on top, otherwise a
   /// one-off snapshot that keeps counts right without holding a subscription open.
   struct TaskFeedState {
+    /// Whether a snapshot read is still running; it clears itself when the read ends.
+    @MainActor final class ReadProgress {
+      var running = true
+    }
+
     var watchTask: Task<Void, Never>?
     var snapshotTask: Task<Void, Never>?
+    var snapshotProgress: ReadProgress?
     /// The connection and scope the board was last read on, by feed or snapshot.
     var readRevision = -1
     var readScope = -1
@@ -65,14 +71,15 @@ public final class GatewaysViewModel {
       snapshotTask?.cancel()
       watchTask = nil
       snapshotTask = nil
+      snapshotProgress = nil
       readRevision = -1
       readScope = -1
       readAt = nil
     }
   }
 
-  /// How old a snapshot may be before `refreshTaskCounts` reads it again.
-  static let taskCountsMaxAge: Duration = .seconds(15)
+  /// How old a read may be before `refreshTaskCounts` reads it again (tests shorten it).
+  @ObservationIgnored var taskCountsMaxAge: Duration = .seconds(15)
 
   public static let filterPreferenceKey = "nessa.computers.filter"
   public static let lastUsedPreferenceKey = "nessa.computers.lastUsed"
@@ -1048,6 +1055,7 @@ public final class GatewaysViewModel {
       state.watchTask?.cancel()
       state.snapshotTask?.cancel()
       state.snapshotTask = nil
+      state.snapshotProgress = nil
       state.readRevision = revision
       state.readScope = scope
       state.watchTask = Task { @MainActor in
@@ -1061,15 +1069,19 @@ public final class GatewaysViewModel {
       state.watchTask = nil
       if current { state.readAt = .now }
     }
-    let stale = state.readAt.map { ContinuousClock.now - $0 > Self.taskCountsMaxAge } ?? false
-    let needsRead = !current || (refreshingCounts && stale && state.snapshotTask == nil)
+    let stale = state.readAt.map { ContinuousClock.now - $0 >= taskCountsMaxAge } ?? false
+    let reading = state.snapshotProgress?.running == true
+    let needsRead = !current || (refreshingCounts && stale && !reading)
     guard needsRead else { return }
     state.snapshotTask?.cancel()
     state.readRevision = revision
     state.readScope = scope
     state.readAt = .now
+    let progress = TaskFeedState.ReadProgress()
+    state.snapshotProgress = progress
     state.snapshotTask = Task { @MainActor in
       await tasks.refreshSnapshot(scope: scope, connected: true)
+      progress.running = false
     }
   }
 

@@ -90,6 +90,8 @@ import Observation
       Task { for try await _ in feed.changes {} }.cancel()
       guard started == epoch, !Task.isCancelled else { return }
       board.replace(with: feed.snapshot)
+      // Read on a live connection: a "stopped" left from the last disconnect no longer holds.
+      if case .offline = phase { phase = .idle }
     } catch {
       // Only counts ride on this read; the Tasks screen reports its own failures.
     }

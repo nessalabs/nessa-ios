@@ -34,14 +34,22 @@ extension NessaGatewayClient: NessaTaskGateway {
     struct Subscribed: Decodable { let subscriptionId: String }
     let (changes, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream(
       bufferingPolicy: .unbounded)
-    let subscribed: Subscribed = try await taskRequest(
-      "issue.subscribe", params: Subscribe(projectId: projectID))
+    // The subscribe runs to its answer even if the caller is cancelled meanwhile, so a
+    // subscription the Mac opened always has an id here to close.
+    let subscribed: Subscribed = try await Task {
+      try await self.taskRequest("issue.subscribe", params: Subscribe(projectId: projectID))
+    }.value
     let id = subscribed.subscriptionId
     guard !id.isEmpty, id.utf8.count <= 128 else { throw NessaGatewayError.invalidFrame }
     let generation = currentConnectionGeneration
     taskFeeds.register(id, continuation: continuation)
     continuation.onTermination = { [weak self] _ in
       Task { await self?.stopTaskFeed(id, generation: generation) }
+    }
+    guard !Task.isCancelled else {
+      // Finishing ends the feed, which unsubscribes on the Mac.
+      continuation.finish()
+      throw CancellationError()
     }
     do {
       let snapshot = try await pageTasks(subscriptionID: id)
