@@ -18,9 +18,6 @@ public enum AgentDetailsStyle {
   public static let tabInset: CGFloat = 3
   public static let tabLabel = Font.system(size: 14, weight: .semibold)
   public static let statusPillHeight: CGFloat = 22
-  public static let fileIcon: CGFloat = 40
-  /// How far a tab's content rises as it swaps in.
-  public static let tabSwapDistance: CGFloat = 10
 }
 
 /// A raised Nessa card: the card surface, a hairline edge, continuous corners.

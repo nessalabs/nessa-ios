@@ -2,8 +2,9 @@ import NessaDesignSystem
 import SwiftUI
 
 /// Every thread in one project, grouped by what needs attention (Waiting on you,
-/// Pinned, Working, Threads), with search and a composer that starts a new thread. Where the
-/// project's computer offers tasks, tabs at the top switch to the project's tasks inline.
+/// Pinned, Working, Threads), with search and a composer that starts a new thread. Pills at the
+/// top switch to the project's tasks inline (where its computer offers tasks) and to the
+/// artifacts its chats made.
 struct ProjectThreadsView: View {
   /// What the Tasks tab shows: one gateway-qualified project's tasks, and opening one.
   struct TasksTab {
@@ -21,14 +22,16 @@ struct ProjectThreadsView: View {
   let onOpen: (String) -> Void
   /// Starts a chat in this project with the composer's message; the caller opens it at once.
   let onStart: (HomeFirstMessage) -> Void
-  /// The project's tasks for the Tasks tab; nil where its computer offers no tasks, and then
-  /// there are no tabs at all.
+  /// The project's tasks for the Tasks pill; nil where its computer offers no tasks, and then
+  /// there is no Tasks pill.
   var tasks: TasksTab? = nil
   /// The chosen tab, kept by the navigation owner so it knows when tasks are on screen.
   @Binding var tab: ProjectPageTab
   @State private var searching = false
   @State private var query = ""
   @State private var collapsed: Set<SectionKind> = []
+  /// The Artifacts pill was shown once, so its page stays alive with what it read.
+  @State private var artifactsOpened = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private enum SectionKind: Hashable {
@@ -46,12 +49,12 @@ struct ProjectThreadsView: View {
   var body: some View {
     let tabs = ProjectPageTab.tabs(tasksAvailable: tasks != nil)
     let shown = ProjectPageTab.shown(tab, tasksAvailable: tasks != nil)
-    // With tabs the page is the project's, so it carries the project's name.
-    let title = tabs.isEmpty ? "Threads" : channel.name
+    // The pills make the page the project's, so it carries the project's name.
+    let title = channel.name
 
-    // Both tabs stay alive, the other one out of sight, so each keeps its scroll, search and
-    // filters across switches. Following the task feed is decided by the chosen tab, not by
-    // the hidden list being alive.
+    // Every page stays alive once opened, the others out of sight, so each keeps its scroll,
+    // search and filters across switches. Following the task feed is decided by the chosen
+    // pill, not by the hidden list being alive. Artifacts read nothing until first shown.
     ZStack {
       threadsList(active: shown == .threads)
         .hiddenTab(shown != .threads)
@@ -61,21 +64,35 @@ struct ProjectThreadsView: View {
           active: shown == .tasks, onOpen: tasks.onOpen)
         .hiddenTab(shown != .tasks)
       }
+      if artifactsOpened || shown == .artifacts {
+        ProjectArtifactsView(
+          store: store, channel: channel, active: shown == .artifacts, onOpenChat: onOpen)
+        .hiddenTab(shown != .artifacts)
+        .onAppear { artifactsOpened = true }
+      }
     }
     .nessaDismissesKeyboard(onChangeOf: shown)
     .messagesBar(edge: .top) {
-      if !tabs.isEmpty {
-        SegmentedTabs(
-          tabs: tabs, title: \.title, selection: $tab, accessibilityLabel: "\(channel.name) tabs"
-        )
-        .padding(.horizontal, MessagesStyle.horizontal)
-        .padding(.vertical, NessaSpacing.xs)
-        .messagesHeaderGrain()
-      }
+      NessaPillTabs(
+        tabs.map { NessaPillTabs.Item(id: $0, title: $0.title, count: count(for: $0)) },
+        selection: $tab
+      )
+      .padding(.horizontal, MessagesStyle.horizontal)
+      .padding(.vertical, NessaSpacing.xs)
+      .messagesHeaderGrain()
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("\(channel.name) pages")
     }
     .navigationTitle(title)
     .nessaInlineNavigationTitle()
     .toolbar { BarTitle(title) }
+  }
+
+  /// The quiet count on a pill: the project's active tasks on Tasks, nothing elsewhere.
+  private func count(for tab: ProjectPageTab) -> Int? {
+    guard tab == .tasks, let tasks else { return nil }
+    return tasks.gateways.tasks.counts(
+      projectID: tasks.project.raw, filter: .one(tasks.project.gateway))[.active]
   }
 
   private func threadsList(active: Bool) -> some View {

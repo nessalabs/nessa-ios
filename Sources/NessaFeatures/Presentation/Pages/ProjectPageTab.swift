@@ -1,17 +1,17 @@
 import Foundation
 
-/// The tabs at the top of a project's Threads page: its threads, and (where its computer offers
-/// tasks) its tasks inline.
+/// The pills at the top of a project's page: its threads, its tasks inline (where its
+/// computer offers tasks), and the artifacts its chats made.
 enum ProjectPageTab: String, CaseIterable, Hashable {
   case threads = "Threads"
   case tasks = "Tasks"
+  case artifacts = "Artifacts"
 
   var title: String { rawValue }
 
-  /// The tabs the strip shows: none at all where the computer offers no tasks, since a strip
-  /// with only Threads in it would choose nothing.
+  /// The pills the row shows: Tasks only where the computer offers tasks.
   static func tabs(tasksAvailable: Bool) -> [ProjectPageTab] {
-    tasksAvailable ? allCases : []
+    tasksAvailable ? allCases : allCases.filter { $0 != .tasks }
   }
 
   /// The tab the page shows: the chosen one, except Tasks falls back to Threads once the

@@ -37,12 +37,3 @@ struct AgentDetailsSummary: View {
     .accessibilityElement(children: .combine)
   }
 }
-
-struct AgentDetailsTabs: View {
-  @Binding var selection: AgentDetailsTab
-  var body: some View {
-    SegmentedTabs(
-      tabs: AgentDetailsTab.allCases, title: \.rawValue, selection: $selection,
-      accessibilityLabel: "Agent details")
-  }
-}

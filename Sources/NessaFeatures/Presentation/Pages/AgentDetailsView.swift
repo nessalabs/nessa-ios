@@ -7,7 +7,6 @@ struct AgentDetailsView: View {
   var store: MessagesViewModel
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var tab = AgentDetailsTab.overview
   private var conversation: NessaConversationView? { store.shownView(conversationID) }
   private var profile: AgentProfile? {
     let id = conversation?.runtime?.agent ?? store.agentID(for: conversationID)
@@ -20,24 +19,15 @@ struct AgentDetailsView: View {
 
   var body: some View {
     ScrollView {
-      LazyVStack(alignment: .leading, spacing: NessaSpacing.lg, pinnedViews: [.sectionHeaders]) {
+      // Just the overview: the chat's artifacts live on its project's Artifacts page.
+      LazyVStack(alignment: .leading, spacing: NessaSpacing.lg) {
         let summary = AgentDetailsSummary(profile: profile, working: working)
         if summary.hasContent { summary }
-        Section {
-          content
-            .id(tab)
-            .transition(
-              .asymmetric(
-                insertion: .opacity.combined(with: .offset(y: AgentDetailsStyle.tabSwapDistance)),
-                removal: .opacity))
-        } header: {
-          AgentDetailsTabs(selection: $tab)
-            .padding(.vertical, NessaSpacing.xs)
-        }
+        content
       }
       .padding(.horizontal, MessagesStyle.horizontal)
+      .padding(.top, NessaSpacing.xs)
       .padding(.bottom, NessaSpacing.xl)
-      .animation(reduceMotion ? nil : NessaMotion.morph, value: tab)
       .animation(reduceMotion ? nil : NessaMotion.morph, value: working)
     }
     .messagesScrollEdges()
@@ -76,15 +66,7 @@ struct AgentDetailsView: View {
       if let error = conversation?.interactionViewError {
         AgentDetailsSection(title: "Conversation unavailable", text: error)
       }
-      switch tab {
-      case .overview: AgentOverview(profile: profile, model: conversation?.runtime?.model)
-      case .artifacts: AgentArtifacts(conversation: conversation, store: store)
-      }
+      AgentOverview(profile: profile, model: conversation?.runtime?.model)
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
-}
-
-enum AgentDetailsTab: String, CaseIterable, Identifiable {
-  case overview = "Overview", artifacts = "Artifacts"
-  var id: Self { self }
 }

@@ -100,7 +100,7 @@ struct PhotoCanvas: View {
   }
 }
 
-private struct PhotoPreview: View {
+struct PhotoPreview: View {
   let data: Data
   @Environment(\.dismiss) private var dismiss
   var body: some View {

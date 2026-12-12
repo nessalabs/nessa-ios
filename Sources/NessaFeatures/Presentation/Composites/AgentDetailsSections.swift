@@ -75,34 +75,6 @@ struct AgentOverview: View {
   }
 }
 
-struct AgentArtifacts: View {
-  let conversation: NessaConversationView?
-  var store: MessagesViewModel
-  var body: some View {
-    let artifacts = ConversationArtifact.collect(from: conversation?.messages ?? [])
-    if conversation == nil {
-      AgentDetailsSection(
-        title: "Artifacts unavailable", symbol: "hourglass",
-        text: "Conversation history hasn’t loaded yet.")
-    } else if artifacts.isEmpty {
-      AgentDetailsSection(
-        title: "No artifacts yet", symbol: "square.stack",
-        text: "Images and files will appear here.")
-    } else {
-      LazyVStack(alignment: .leading, spacing: NessaSpacing.md) {
-        ForEach(artifacts) { artifact in
-          switch artifact.content {
-          case .image(let image):
-            PhotoAttachment(id: artifact.id) { await store.imageData(for: image) }
-          case .file(let file):
-            AgentFileArtifact(file: file)
-          }
-        }
-      }
-    }
-  }
-}
-
 /// The chat's model and the others its agent offers, all as `agents.list` reports them; the
 /// phone keeps no model catalogue of its own.
 struct AgentModelSection: View {

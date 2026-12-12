@@ -1,7 +1,8 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Every task across filtered computers, or one project's: tabs by stage, rows grouped by
+/// Every task across filtered computers, or one project's: a stage chosen in the filter menu
+/// (Active, Backlog, Done, All, with counts), rows grouped by
 /// computer (when showing All across 2+ computers) and status, search and filters in the bar,
 /// and a round button to add one.
 struct TasksView: View {
@@ -80,12 +81,6 @@ struct TasksView: View {
 
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        NessaUnderlineTabs(
-          NessaTaskTab.allCases.map {
-            .init(id: $0, title: $0.title, count: $0 == .all ? nil : counts[$0])
-          }, selection: $tab
-        )
-        .padding(.horizontal, TasksStyle.gutter)
         if searching { searchField.padding(.top, NessaSpacing.sm) }
         ForEach(offlineNotices, id: \.self) { message in
           notice(message).padding(.top, NessaSpacing.sm)
@@ -220,7 +215,7 @@ struct TasksView: View {
           }
           .buttonStyle(.nessaPress)
           .accessibilityLabel(searching ? "Close search" : "Search tasks")
-          filterMenu
+          filterMenu(counts: counts)
         }
       }
     }
@@ -257,10 +252,23 @@ struct TasksView: View {
     return items
   }
 
-  private var filterMenu: some View {
-    let active = priorityFilter != nil || projectFilter != nil
+  /// The one place to choose which tasks show (Active, Backlog, Done, All, with counts), then
+  /// the other filters.
+  private func filterMenu(counts: [NessaTaskTab: Int]) -> some View {
+    let active = TaskTabChoice.filtering(
+      tab: tab, otherFilters: priorityFilter != nil || projectFilter != nil)
     let showLabels = gateways.showsComputerLabels
     return Menu {
+      Section {
+        ForEach(TaskTabChoice.choices(counts: counts, selected: tab)) { choice in
+          Button {
+            withAnimation(reduceMotion ? nil : NessaMotion.standard()) { tab = choice.tab }
+          } label: {
+            MenuChoice(choice.title, chosen: choice.chosen)
+          }
+        }
+      }
+      Divider()
       if project == nil {
         Section("Project") {
           Button { projectFilter = nil } label: {
@@ -293,7 +301,7 @@ struct TasksView: View {
         .foregroundStyle(active ? NessaColor.accentInk : MessagesStyle.foreground)
     }
     .menuIndicator(.hidden)
-    .accessibilityLabel(active ? "Filter, on" : "Filter")
+    .accessibilityLabel(active ? "Filter, showing \(tab.title), on" : "Filter, showing \(tab.title)")
   }
 
   @ViewBuilder private func quickActions(_ item: GatewayItem<NessaTask>) -> some View {

@@ -8,10 +8,11 @@ private let macBook = GatewayID(rawValue: "gw-macbook")!
 private let project = GatewayItem(
   gateway: studio, value: NessaChannel(channelId: "ch-1", name: "API", folder: "/api"))
 
-@Test func projectPageShowsBothTabsOnlyWhereTasksAreOffered() {
-  #expect(ProjectPageTab.tabs(tasksAvailable: true) == [.threads, .tasks])
-  // No strip at all: one with only Threads would choose nothing.
-  #expect(ProjectPageTab.tabs(tasksAvailable: false).isEmpty)
+@Test func projectPageShowsTheTasksPillOnlyWhereTasksAreOffered() {
+  #expect(ProjectPageTab.tabs(tasksAvailable: true) == [.threads, .tasks, .artifacts])
+  // Threads and Artifacts are always there; Tasks only where the computer offers them.
+  #expect(ProjectPageTab.tabs(tasksAvailable: false) == [.threads, .artifacts])
+  #expect(ProjectPageTab.allCases.map(\.title) == ["Threads", "Tasks", "Artifacts"])
 }
 
 @Test func projectPageFallsBackToThreadsWhenTasksGoAway() {
@@ -19,6 +20,13 @@ private let project = GatewayItem(
   #expect(ProjectPageTab.shown(.tasks, tasksAvailable: false) == .threads)
   #expect(ProjectPageTab.shown(.threads, tasksAvailable: true) == .threads)
   #expect(ProjectPageTab.shown(.threads, tasksAvailable: false) == .threads)
+  #expect(ProjectPageTab.shown(.artifacts, tasksAvailable: true) == .artifacts)
+  #expect(ProjectPageTab.shown(.artifacts, tasksAvailable: false) == .artifacts)
+}
+
+@Test func theArtifactsPillDoesNotFollowTasks() {
+  let path: [NessaRoute] = [.projectThreads(project)]
+  #expect(!NessaRoute.showsTasks(path, chosen: [project.id: .artifacts]) { _ in true })
 }
 
 @Test func switchingProjectTabsFollowsTasksOnlyWhileTheTasksTabIsShown() {
