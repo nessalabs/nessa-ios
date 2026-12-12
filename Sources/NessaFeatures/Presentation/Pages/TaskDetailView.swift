@@ -27,6 +27,8 @@ struct TaskDetailView: View {
     }
     .messagesAmbientGround()
     .task(id: taskID) { await tasks.loadDetail(taskID) }
+    // Named for the back button's history menu; the bar shows the crumb in its place.
+    .navigationTitle(NessaScreenTitle.task(detail?.task ?? tasks.task(taskID)))
     .nessaInlineNavigationTitle()
     .toolbar {
       if let task = tasks.task(taskID) {
@@ -56,8 +58,8 @@ struct TaskDetailView: View {
           .foregroundStyle(MessagesStyle.foreground)
           .textSelection(.enabled)
           .padding(.horizontal, MessagesStyle.horizontal)
-          .padding(.top, NessaSpacing.sm)
-          .padding(.bottom, NessaSpacing.sm)
+          .padding(.top, TasksStyle.detailTitleTop)
+          .padding(.bottom, TasksStyle.detailTitleBottom)
         TaskPropertyChips(
           status: task.status, priority: task.priority,
           lead: task.leadThreadID.map { NessaTaskActor(kind: .thread, id: $0) },
@@ -68,17 +70,17 @@ struct TaskDetailView: View {
           onPriority: { priority in Task { await tasks.setPriority(priority, of: task.id) } })
         description(detail)
           .padding(.horizontal, MessagesStyle.horizontal)
-          .padding(.top, NessaSpacing.lg)
+          .padding(.top, TasksStyle.detailDescriptionTop)
         Rectangle().fill(TasksStyle.divider).frame(height: SettingsStyle.dividerHeight)
           .padding(.horizontal, MessagesStyle.horizontal)
-          .padding(.top, NessaSpacing.md)
+          .padding(.top, TasksStyle.detailDividerTop)
         if let detail {
           TaskActivity(
             entries: detail.entries, names: names, sending: tasks.sendingComments,
             moreEntries: detail.moreEntries
           )
           .padding(.horizontal, MessagesStyle.horizontal)
-          .padding(.top, NessaSpacing.md)
+          .padding(.top, TasksStyle.detailActivityTop)
         }
       }
       .padding(.bottom, NessaSpacing.xl)

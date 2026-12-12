@@ -27,6 +27,23 @@ extension NessaTaskPriority {
   }
 }
 
+extension NessaTaskActivityFilter {
+  var title: String {
+    switch self {
+    case .comments: "Comments"
+    case .all: "All activity"
+    }
+  }
+
+  /// The quiet line shown when nothing passes the filter.
+  var emptyText: String {
+    switch self {
+    case .comments: "No comments yet."
+    case .all: "No activity yet."
+    }
+  }
+}
+
 extension NessaTaskTab {
   var title: String {
     switch self {

@@ -617,3 +617,34 @@ private actor FakeTaskGateway: NessaTaskGateway {
     _ = try await mock.setPriority(.low, of: led)
   }
 }
+
+// MARK: Activity filter
+
+@Test func activityShowsOnlyCommentsUntilAskedForEverything() {
+  let owner = NessaTaskActor(kind: .person, id: "owner")
+  let entries = [
+    NessaTaskEntry(
+      id: "e1", atMs: 1, author: owner, content: .event(NessaTaskEvent(change: .opened))),
+    NessaTaskEntry(id: "c1", atMs: 2, author: owner, content: .comment(body: "First", cut: false)),
+    NessaTaskEntry(
+      id: "e2", atMs: 3, author: owner,
+      content: .event(NessaTaskEvent(change: .statusChanged, from: "todo", to: "working"))),
+    NessaTaskEntry(id: "c2", atMs: 4, author: owner, content: .comment(body: "Second", cut: true)),
+  ]
+  #expect(NessaTaskActivityFilter.initial == .comments)
+  #expect(NessaTaskActivityFilter.initial.entries(entries).map(\.id) == ["c1", "c2"])
+  #expect(NessaTaskActivityFilter.all.entries(entries).map(\.id) == ["e1", "c1", "e2", "c2"])
+  #expect(NessaTaskActivityFilter.comments.entries(entries.filter { !$0.isComment }).isEmpty)
+  #expect(NessaTaskActivityFilter.comments.emptyText == "No comments yet.")
+}
+
+// MARK: Screen titles
+
+@Test func everyScreenInTheStackHasANameForTheBackMenu() {
+  #expect(NessaScreenTitle.home == "Home")
+  #expect(NessaScreenTitle.chat("Release notes") == "Release notes")
+  #expect(NessaScreenTitle.chat("  ") == NessaScreenTitle.chatFallback)
+  #expect(NessaScreenTitle.task(task(7, .todo, title: "Ship tabs")) == "Ship tabs")
+  #expect(NessaScreenTitle.task(task(7, .todo, title: " ")) == NessaScreenTitle.taskFallback)
+  #expect(NessaScreenTitle.task(nil) == NessaScreenTitle.taskFallback)
+}

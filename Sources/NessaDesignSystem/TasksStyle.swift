@@ -26,7 +26,7 @@ public enum TasksStyle {
 
   // MARK: The list
 
-  public static let rowHeight: CGFloat = 40
+  public static let rowHeight: CGFloat = 44
   public static let rowGap: CGFloat = 10
   public static let gutter: CGFloat = 18
   public static let number = Font.system(size: 11.5, weight: .medium, design: .monospaced)
@@ -40,8 +40,8 @@ public enum TasksStyle {
   public static let groupTitle = Font.system(size: 12.5, weight: .medium)
   public static let groupInk = Color(hex: 0x9A9AA0)
   public static let groupCountInk = Color(hex: 0x55555A)
-  public static let groupTop: CGFloat = 14
-  public static let groupBottom: CGFloat = 6
+  public static let groupTop: CGFloat = 18
+  public static let groupBottom: CGFloat = 8
   /// A row still being made.
   public static let pendingOpacity: Double = 0.5
 
@@ -95,7 +95,12 @@ public enum TasksStyle {
   public static let crumbProjectInk = Color(hex: 0xA9A9AE)
   public static let projectMarkSize: CGFloat = 12
   public static let projectMarkRadius: CGFloat = 3.5
-  public static let sectionTitle = Font.system(size: 13, weight: .semibold)
+  /// The breathing room between the page's title, chips, description and activity.
+  public static let detailTitleTop: CGFloat = NessaSpacing.md
+  public static let detailTitleBottom: CGFloat = NessaSpacing.md
+  public static let detailDescriptionTop: CGFloat = NessaSpacing.lg + NessaSpacing.xxs
+  public static let detailDividerTop: CGFloat = NessaSpacing.lg
+  public static let detailActivityTop: CGFloat = NessaSpacing.lg
   public static let divider = Color.white.opacity(0.07)
 
   // MARK: Activity
@@ -104,7 +109,7 @@ public enum TasksStyle {
   public static let eventInk = Color(hex: 0x66666C)
   public static let eventNameInk = Color(hex: 0xA1A1A7)
   public static let timeInk = Color(hex: 0x4A4A50)
-  public static let eventVertical: CGFloat = 5
+  public static let eventVertical: CGFloat = 7
   public static let eventGlyphSlot: CGFloat = 18
   public static let commentName = Font.system(size: 13, weight: .semibold)
   public static let commentTime = Font.system(size: 12)
@@ -114,7 +119,11 @@ public enum TasksStyle {
   public static let commentInk = Color(hex: 0xD2D2D7)
   public static let commentLineSpacing: CGFloat = 4
   public static let commentIndent: CGFloat = 26
-  public static let commentVertical: CGFloat = 10
+  public static let commentVertical: CGFloat = 12
+  /// Between a comment's author line and its body.
+  public static let commentBodyGap: CGFloat = 6
+  /// Under the activity tabs, before the first entry.
+  public static let activityHeaderBottom: CGFloat = NessaSpacing.sm
   public static let commentAvatar: CGFloat = 18
   public static let eventAvatar: CGFloat = 14
 

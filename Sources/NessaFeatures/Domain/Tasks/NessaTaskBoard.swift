@@ -128,3 +128,19 @@ public enum NessaTaskMove: Hashable, Sendable {
     }
   }
 }
+
+/// Which of a task's timeline entries its page shows: only what people and agents wrote, or
+/// every change as well. Comments first, so the conversation isn't buried under changes.
+public enum NessaTaskActivityFilter: String, Sendable, CaseIterable, Hashable {
+  case comments, all
+
+  public static let initial: NessaTaskActivityFilter = .comments
+
+  /// The entries this filter keeps, in their order.
+  public func entries(_ entries: [NessaTaskEntry]) -> [NessaTaskEntry] {
+    switch self {
+    case .comments: entries.filter(\.isComment)
+    case .all: entries
+    }
+  }
+}

@@ -2,28 +2,40 @@ import NessaDesignSystem
 import SwiftUI
 
 /// A task's timeline: changes as quiet single grey lines, comments as plain text under their
-/// author.
+/// author. Tabs over it pick comments alone or every change as well.
 struct TaskActivity: View {
   let entries: [NessaTaskEntry]
   let names: TaskNames
   /// Comments still being sent, drawn dimmed.
   let sending: Set<String>
   let moreEntries: Bool
+  /// Kept for this visit to the page only.
+  @State private var filter = NessaTaskActivityFilter.initial
 
   var body: some View {
+    let shown = filter.entries(entries)
     VStack(alignment: .leading, spacing: 0) {
-      Text("Activity")
-        .font(TasksStyle.sectionTitle)
-        .foregroundStyle(MessagesStyle.foreground)
-        .padding(.bottom, NessaSpacing.xs)
-        .accessibilityAddTraits(.isHeader)
+      NessaUnderlineTabs(
+        NessaTaskActivityFilter.allCases.map {
+          .init(id: $0, title: $0.title, count: $0 == .comments ? commentCount : nil)
+        }, selection: $filter
+      )
+      .padding(.bottom, TasksStyle.activityHeaderBottom)
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Activity")
       if moreEntries {
         Text("Earlier activity is on your Mac.")
           .font(TasksStyle.event)
           .foregroundStyle(TasksStyle.eventInk)
           .padding(.vertical, TasksStyle.eventVertical)
       }
-      ForEach(entries) { entry in
+      if shown.isEmpty {
+        Text(filter.emptyText)
+          .font(TasksStyle.event)
+          .foregroundStyle(TasksStyle.eventInk)
+          .padding(.vertical, TasksStyle.eventVertical)
+      }
+      ForEach(shown) { entry in
         switch entry.content {
         case .event(let event):
           eventLine(entry, event: event)
@@ -34,6 +46,8 @@ struct TaskActivity: View {
       }
     }
   }
+
+  private var commentCount: Int { entries.lazy.filter(\.isComment).count }
 
   private func eventLine(_ entry: NessaTaskEntry, event: NessaTaskEvent) -> some View {
     let name = names.actor(entry.author)
@@ -59,7 +73,7 @@ struct TaskActivity: View {
   }
 
   private func comment(_ entry: NessaTaskEntry, body: String) -> some View {
-    VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+    VStack(alignment: .leading, spacing: TasksStyle.commentBodyGap) {
       HStack(spacing: NessaSpacing.xs) {
         TaskActorAvatar(actor: entry.author, size: TasksStyle.commentAvatar)
         Text(names.actor(entry.author))
