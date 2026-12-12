@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// A clean thread row inside a Project view: status indicator on the left,
-/// title (heavier while unread) + compact relative time on the first line, and a calm
+/// title (heavier while unread) + compact relative time + "Waiting" on the first line, and a calm
 /// muted preview underneath.
 struct ProjectThreadRow: View {
   enum Status {
@@ -26,8 +26,8 @@ struct ProjectThreadRow: View {
       VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
         HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.xs) {
           Text(title)
-            .font(MessagesStyle.sidebarRow.weight(unread ? MessagesStyle.unreadWeight : .medium))
-            .foregroundStyle(MessagesStyle.foreground)
+            .font(MessagesStyle.sidebarRow)
+            .unreadEmphasis(unread: unread)
             .lineLimit(1)
             .truncationMode(.tail)
           Spacer(minLength: NessaSpacing.xs)
@@ -35,6 +35,7 @@ struct ProjectThreadRow: View {
             .font(MessagesStyle.caption)
             .foregroundStyle(MessagesStyle.secondary)
             .fixedSize()
+          StatusAccessory(waiting: status == .waiting, font: MessagesStyle.caption)
         }
 
         Text(preview)

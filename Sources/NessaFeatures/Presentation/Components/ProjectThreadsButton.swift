@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// The top-bar control that opens a project's threads: the chats glyph and how
-/// many threads there are, with a quiet "Waiting" when one is waiting on the person.
+/// many threads there are, with the monochrome waiting mark when one is waiting on the person.
 struct ProjectThreadsButton: View {
   let count: Int
   let waiting: Bool
@@ -18,7 +18,7 @@ struct ProjectThreadsButton: View {
             .contentTransition(.numericText())
         }
         if waiting {
-          RowStatusAccessory(waiting: true, font: MessagesStyle.caption)
+          WaitingMark()
             .padding(.leading, NessaSpacing.xxs)
             .transition(.opacity)
         }

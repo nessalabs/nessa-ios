@@ -127,11 +127,11 @@ struct NessaSidebar: View {
           .foregroundStyle(MessagesStyle.secondary)
         Text(channel.name)
           .font(MessagesStyle.sidebarRow)
-          .rowTitleEmphasis(unread: unread)
+          .unreadEmphasis(unread: unread)
           .lineLimit(1)
           .truncationMode(.tail)
         Spacer(minLength: 0)
-        RowStatusAccessory(waiting: waiting)
+        StatusAccessory(waiting: waiting)
       }
       .foregroundStyle(MessagesStyle.foreground)
       .padding(.horizontal, NessaSpacing.sm)
@@ -152,14 +152,17 @@ struct NessaSidebar: View {
       HStack(spacing: NessaSpacing.xs) {
         Text(name)
           .font(MessagesStyle.sidebarRow)
-          .rowTitleEmphasis(unread: unread)
+          .unreadEmphasis(unread: unread)
           .lineLimit(1)
           .truncationMode(.tail)
-        Spacer(minLength: 0)
+          // A long name gives way before the Mac label (priority -1) and "Waiting" do; the
+          // spacer shares its priority so it never starves the name.
+          .layoutPriority(-2)
+        Spacer(minLength: 0).layoutPriority(-2)
         if let macLabel {
           MacSourceLabel(name: macLabel)
         }
-        RowStatusAccessory(waiting: waiting)
+        StatusAccessory(waiting: waiting)
       }
       .padding(.horizontal, NessaSpacing.sm)
       .frame(height: MessagesStyle.sidebarRowHeight)
@@ -258,7 +261,7 @@ struct NessaSidebar: View {
         if let trailing {
           Text(trailing)
             .font(MessagesStyle.preview)
-            .rowTitleEmphasis(unread: highlight)
+            .unreadEmphasis(unread: highlight)
         }
       }
       .font(MessagesStyle.sidebarRow).foregroundStyle(MessagesStyle.foreground)
