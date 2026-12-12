@@ -9,6 +9,8 @@ struct TasksView: View {
   /// One gateway-qualified project to scope to, or `nil` for all projects across filtered computers.
   let project: GatewayItemID?
   let onOpen: (GatewayItemID) -> Void
+  /// Shown inside another page (a project's Tasks tab), which keeps its own title.
+  let embedded: Bool
   @State private var newTask: NewTaskModel
   @State private var tab: NessaTaskTab = .active
   @State private var query = ""
@@ -22,10 +24,12 @@ struct TasksView: View {
   init(
     gateways: GatewaysViewModel,
     project: GatewayItemID?,
+    embedded: Bool = false,
     onOpen: @escaping (GatewayItemID) -> Void
   ) {
     self.gateways = gateways
     self.project = project
+    self.embedded = embedded
     self.onOpen = onOpen
     _newTask = State(initialValue: NewTaskModel(gateways: gateways, fixedGateway: project?.gateway))
   }
@@ -190,10 +194,9 @@ struct TasksView: View {
     } message: {
       Text(pendingError?.message ?? "")
     }
-    .navigationTitle("Tasks")
-    .nessaInlineNavigationTitle()
+    .ownNavigationTitle(embedded ? nil : "Tasks")
     .toolbar {
-      BarTitle(barTitle)
+      if !embedded { BarTitle(barTitle) }
       ToolbarItemGroup(placement: .automatic) {
         if project == nil && gateways.showsComputerSwitcher {
           ComputerFilterMenu(gateways: gateways, font: MessagesStyle.preview)
@@ -402,5 +405,17 @@ struct TasksView: View {
       }
     }
     .multilineTextAlignment(.center)
+  }
+}
+
+extension View {
+  /// The page's navigation title, or none at all for a view shown inside another page, so the
+  /// host's title stands.
+  @ViewBuilder fileprivate func ownNavigationTitle(_ title: String?) -> some View {
+    if let title {
+      navigationTitle(title).nessaInlineNavigationTitle()
+    } else {
+      self
+    }
   }
 }

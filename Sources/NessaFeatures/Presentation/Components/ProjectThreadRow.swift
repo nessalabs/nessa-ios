@@ -2,8 +2,8 @@ import NessaDesignSystem
 import SwiftUI
 
 /// A clean thread row inside a Project view: status indicator on the left,
-/// title (heavier while unread) + compact relative time + "Waiting" on the first line, and a calm
-/// muted preview underneath.
+/// title (heavier while unread) + compact relative time on the first line, and a calm muted
+/// preview underneath. No trailing "Waiting": its list's "Waiting on you" section says it.
 struct ProjectThreadRow: View {
   enum Status {
     case waiting
@@ -35,7 +35,6 @@ struct ProjectThreadRow: View {
             .font(MessagesStyle.caption)
             .foregroundStyle(MessagesStyle.secondary)
             .fixedSize()
-          StatusAccessory(waiting: status == .waiting, font: MessagesStyle.caption)
         }
 
         Text(preview)

@@ -10,8 +10,15 @@ public struct NessaMessagesView: View {
   @State private var organizationStore: OrganizationSignInViewModel
   private let dependencies: NessaDependencies
   private var store: MessagesViewModel { gateways.current }
-  /// A Tasks screen is on top: one buried under another pushed screen isn't followed.
-  private var isTasksScreenVisible: Bool { path.last?.isTasksScreen == true }
+  /// Tasks are on top (a Tasks screen, or a project page on its Tasks tab): one buried under
+  /// another pushed screen isn't followed.
+  private var isTasksScreenVisible: Bool {
+    NessaRoute.showsTasks(path, chosen: projectTabs) {
+      gateways.tasks(for: $0)?.available == true
+    }
+  }
+  /// The tab each project page in the stack has chosen; a page not here shows Threads.
+  @State private var projectTabs: [GatewayItemID: ProjectPageTab] = [:]
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
@@ -153,6 +160,13 @@ public struct NessaMessagesView: View {
     // to type in is left alone: its composer takes the keyboard.
     .onChange(of: path) { old, new in
       if NessaRoute.dismissesKeyboard(from: old, to: new) { NessaKeyboard.dismiss() }
+      // A project page left behind starts again on Threads when opened again.
+      let open = Set(new.compactMap { route -> GatewayItemID? in
+        if case .projectThreads(let item) = route { return item.id }
+        return nil
+      })
+      let kept = projectTabs.filter { open.contains($0.key) }
+      if kept != projectTabs { projectTabs = kept }
     }
   }
 
@@ -248,13 +262,14 @@ public struct NessaMessagesView: View {
                 start($0, channel: channel.isDefault ? nil : channel.channelId, at: owner)
               },
               tasks: owner.tasks.available
-                ? (
-                  owner.tasks.counts(projectID: channel.channelId)[.active] ?? 0,
-                  {
-                    path.append(
-                      .tasks(project: GatewayItemID(gateway: item.gateway, raw: channel.channelId)))
-                  }
-                ) : nil)
+                ? ProjectThreadsView.TasksTab(
+                  gateways: gateways,
+                  project: GatewayItemID(gateway: item.gateway, raw: channel.channelId),
+                  onOpen: { path.append(.task($0)) })
+                : nil,
+              tab: Binding(
+                get: { projectTabs[item.id] ?? .threads },
+                set: { projectTabs[item.id] = $0 }))
           }
         case .settings:
           NessaSettingsView(

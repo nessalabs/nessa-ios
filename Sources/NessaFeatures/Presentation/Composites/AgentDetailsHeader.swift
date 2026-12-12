@@ -41,16 +41,8 @@ struct AgentDetailsSummary: View {
 struct AgentDetailsTabs: View {
   @Binding var selection: AgentDetailsTab
   var body: some View {
-    MessagesSegmentedControl(
-      labels: AgentDetailsTab.allCases.map(\.rawValue),
-      selectedIndex: Binding(
-        get: { AgentDetailsTab.allCases.firstIndex(of: selection) ?? 0 },
-        set: { index in
-          guard AgentDetailsTab.allCases.indices.contains(index) else { return }
-          selection = AgentDetailsTab.allCases[index]
-        }
-      ),
-      accessibilityLabel: "Agent details"
-    )
+    SegmentedTabs(
+      tabs: AgentDetailsTab.allCases, title: \.rawValue, selection: $selection,
+      accessibilityLabel: "Agent details")
   }
 }

@@ -2,8 +2,16 @@ import NessaDesignSystem
 import SwiftUI
 
 /// Every thread in one project, grouped by what needs attention (Waiting on you,
-/// Pinned, Working, Threads), with search and a composer that starts a new thread.
+/// Pinned, Working, Threads), with search and a composer that starts a new thread. Where the
+/// project's computer offers tasks, tabs at the top switch to the project's tasks inline.
 struct ProjectThreadsView: View {
+  /// What the Tasks tab shows: one gateway-qualified project's tasks, and opening one.
+  struct TasksTab {
+    var gateways: GatewaysViewModel
+    let project: GatewayItemID
+    let onOpen: (GatewayItemID) -> Void
+  }
+
   var store: MessagesViewModel
   let channel: NessaChannel
   var gatewayEntry: GatewayEntryKey? = nil
@@ -13,9 +21,11 @@ struct ProjectThreadsView: View {
   let onOpen: (String) -> Void
   /// Starts a chat in this project with the composer's message; the caller opens it at once.
   let onStart: (HomeFirstMessage) -> Void
-  /// How many of the project's tasks are active, and opening its task list; nil where the
-  /// connected Mac offers no tasks.
-  var tasks: (active: Int, action: () -> Void)? = nil
+  /// The project's tasks for the Tasks tab; nil where its computer offers no tasks, and then
+  /// there are no tabs at all.
+  var tasks: TasksTab? = nil
+  /// The chosen tab, kept by the navigation owner so it knows when tasks are on screen.
+  @Binding var tab: ProjectPageTab
   @State private var searching = false
   @State private var query = ""
   @State private var collapsed: Set<SectionKind> = []
@@ -34,6 +44,34 @@ struct ProjectThreadsView: View {
   }
 
   var body: some View {
+    let tabs = ProjectPageTab.tabs(tasksAvailable: tasks != nil)
+    let shown = ProjectPageTab.shown(tab, tasksAvailable: tasks != nil)
+    // With tabs the page is the project's, so it carries the project's name.
+    let title = tabs.isEmpty ? "Threads" : channel.name
+
+    Group {
+      if shown == .tasks, let tasks {
+        TasksView(
+          gateways: tasks.gateways, project: tasks.project, embedded: true, onOpen: tasks.onOpen)
+      } else {
+        threadsList
+      }
+    }
+    .messagesBar(edge: .top) {
+      if !tabs.isEmpty {
+        SegmentedTabs(
+          tabs: tabs, title: \.title, selection: $tab, accessibilityLabel: "\(channel.name) tabs"
+        )
+        .padding(.horizontal, MessagesStyle.horizontal)
+        .padding(.vertical, NessaSpacing.xs)
+      }
+    }
+    .navigationTitle(title)
+    .nessaInlineNavigationTitle()
+    .toolbar { BarTitle(title) }
+  }
+
+  private var threadsList: some View {
     let chats = filtered(store.threads(in: channel))
     let grouped = group(chats)
 
@@ -43,11 +81,6 @@ struct ProjectThreadsView: View {
           searchBar
             .padding(.top, NessaSpacing.xs)
             .padding(.bottom, NessaSpacing.xs)
-        }
-
-        if let tasks, !searching {
-          ProjectTasksRow(active: tasks.active, action: tasks.action)
-            .padding(.top, NessaSpacing.xs)
         }
 
         if chats.isEmpty {
@@ -106,10 +139,7 @@ struct ProjectThreadsView: View {
         outgoing: outgoing,
         placeholder: "Start a new thread in \(channel.name)", onStart: onStart)
     }
-    .navigationTitle("Threads")
-    .nessaInlineNavigationTitle()
     .toolbar {
-      BarTitle("Threads")
       ToolbarItem(placement: .automatic) {
         Button {
           withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
