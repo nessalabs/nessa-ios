@@ -1,12 +1,12 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The amber half-filled circle that marks something waiting on the person.
+/// The half-filled circle, in the secondary colour, that marks something waiting on the person.
 struct WaitingMark: View {
   var body: some View {
     Image(systemName: "circle.lefthalf.filled")
       .font(MessagesStyle.smallIcon)
-      .foregroundStyle(NessaColor.warning)
+      .foregroundStyle(MessagesStyle.secondary)
       .accessibilityHidden(true)
   }
 }
