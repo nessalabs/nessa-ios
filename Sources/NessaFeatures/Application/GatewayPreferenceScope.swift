@@ -46,6 +46,7 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
   }
 
   public var pinKey: String { "nessa.pinnedChats." + rawValue }
+  public var pinnedProjectsKey: String { "nessa.pinnedProjects." + rawValue }
   public var threadKey: String { "nessa.agentThreads." + rawValue }
   public var identityKey: String { "nessa.conversationAgents." + rawValue }
   public var reactionKey: String { "nessa.reactions." + rawValue }
@@ -84,6 +85,7 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
 
     let arrayPairs: [(String, String)] = [
       (legacy.pinKey, target.pinKey),
+      (legacy.pinnedProjectsKey, target.pinnedProjectsKey),
       (legacy.unreadKey, target.unreadKey),
       (legacy.mutedKey, target.mutedKey),
     ]
@@ -134,6 +136,7 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
 
     let arrayPairs: [(String, String)] = [
       (source.pinKey, target.pinKey),
+      (source.pinnedProjectsKey, target.pinnedProjectsKey),
       (source.unreadKey, target.unreadKey),
       (source.mutedKey, target.mutedKey),
     ]

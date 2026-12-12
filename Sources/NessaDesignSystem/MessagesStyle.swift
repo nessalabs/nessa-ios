@@ -335,6 +335,34 @@ extension View {
     }
   }
 
+  /// Chat-thread scroll treatment: replaces iOS 26's delayed top scroll-edge blur pop-in
+  /// (which triggers after a bottom-anchored push transition settles) with an immediate
+  /// top gradient scrim rendered from frame 0.
+  @ViewBuilder public func messagesChatScrollEdges() -> some View {
+    let topFade = LinearGradient(
+      stops: [
+        .init(color: MessagesStyle.background, location: 0),
+        .init(color: MessagesStyle.background.opacity(0.88), location: 0.55),
+        .init(color: MessagesStyle.background.opacity(0), location: 1),
+      ],
+      startPoint: .top,
+      endPoint: .bottom
+    )
+    .frame(height: 112)
+    .ignoresSafeArea(edges: .top)
+    .allowsHitTesting(false)
+
+    if #available(iOS 26.0, macOS 26.0, *) {
+      self.scrollIndicators(.hidden)
+        .scrollEdgeEffectHidden(true, for: .top)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .overlay(alignment: .top) { topFade }
+    } else {
+      self.scrollIndicators(.hidden)
+        .overlay(alignment: .top) { topFade }
+    }
+  }
+
   public func messagesGlass() -> some View { modifier(MessagesGlass()) }
   public func messagesComposerSurface() -> some View { modifier(MessagesComposerSurface()) }
 }

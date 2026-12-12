@@ -24,4 +24,19 @@ extension View {
   public func nessaDismissesKeyboard<Value: Equatable>(onChangeOf value: Value) -> some View {
     onChange(of: value) { _, _ in NessaKeyboard.dismiss() }
   }
+
+  /// Tracks whether the software keyboard is currently shown on iOS.
+  public func nessaTracksKeyboardVisibility(_ visible: Binding<Bool>) -> some View {
+    #if os(iOS)
+      self
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+          visible.wrappedValue = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+          visible.wrappedValue = false
+        }
+    #else
+      self
+    #endif
+  }
 }

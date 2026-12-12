@@ -52,6 +52,7 @@ public final class MessagesViewModel {
   /// The person's channels, the default one first. Empty from a gateway that lists none.
   public private(set) var channels: [NessaChannel] = []
   public var pinnedChats: [String] = []
+  public var pinnedProjects: [String] = []
   public var unreadChats: [String] = []
   public var mutedChats: [String] = []
   /// The chats the gateway holds archived, read when Settings' Archived page is shown. The
@@ -122,6 +123,7 @@ public final class MessagesViewModel {
   @ObservationIgnored private var identityKey = ""
   private var agentThreads: [String: String] = [:]
   @ObservationIgnored private var pinKey = ""
+  @ObservationIgnored private var pinnedProjectsKey = ""
   @ObservationIgnored private var threadKey = ""
   @ObservationIgnored private(set) var currentPreferenceScope: GatewayPreferenceScope?
   let service: MessagingService
@@ -720,6 +722,18 @@ public final class MessagesViewModel {
     if isPinned(agent) { pinnedChats.removeAll { $0 == agent } } else { pinnedChats.append(agent) }
     preferences.save(pinnedChats, forKey: pinKey)
   }
+  public func isProjectPinned(_ channelID: String) -> Bool {
+    pinnedProjects.contains(channelID)
+  }
+  public func toggleProjectPin(_ channelID: String) {
+    if isProjectPinned(channelID) {
+      pinnedProjects.removeAll { $0 == channelID }
+    } else {
+      pinnedProjects.append(channelID)
+    }
+    guard !pinnedProjectsKey.isEmpty else { return }
+    preferences.save(pinnedProjects, forKey: pinnedProjectsKey)
+  }
   public func markUnread(_ agent: String) {
     if !unreadChats.contains(agent) { unreadChats.append(agent) }
     saveStatus()
@@ -1213,6 +1227,7 @@ public final class MessagesViewModel {
       commandActions = [:]
       checkingCommands = []
       pinnedChats = []
+      pinnedProjects = []
       unreadChats = []
       mutedChats = []
       archivedConversations = []
@@ -1562,6 +1577,7 @@ public final class MessagesViewModel {
     conversations = []
     agentProfiles = []
     pinnedChats = []
+    pinnedProjects = []
     unreadChats = []
     mutedChats = []
     archivedConversations = []
@@ -1652,6 +1668,7 @@ public final class MessagesViewModel {
           views = [:]
           waitingReviews = nil
           pinnedChats = []
+          pinnedProjects = []
           agentProfiles = []
         }
         self.error = error.localizedDescription
@@ -1905,6 +1922,7 @@ public final class MessagesViewModel {
     }
     currentPreferenceScope = scope
     pinKey = scope.pinKey
+    pinnedProjectsKey = scope.pinnedProjectsKey
     threadKey = scope.threadKey
     identityKey = scope.identityKey
     conversationAgents = preferences.mapping(forKey: identityKey) ?? [:]
@@ -1921,6 +1939,7 @@ public final class MessagesViewModel {
     let savedPins = preferences.strings(forKey: pinKey) ?? []
     pinnedChats = NessaPinPolicy.normalize(savedPins)
     preferences.save(pinnedChats, forKey: pinKey)
+    pinnedProjects = preferences.strings(forKey: pinnedProjectsKey) ?? []
     agentThreads = preferences.mapping(forKey: threadKey) ?? [:]
   }
   private func dial(_ profile: Profile, generation expected: Int) async throws {

@@ -67,3 +67,17 @@ private let project = GatewayItem(
   #expect(!NessaRoute.showsTasks([], chosen: none) { _ in true })
   #expect(!NessaRoute.showsTasks([.agents], chosen: none) { _ in true })
 }
+
+
+@Test func projectPageTabStepsAcrossVisiblePillsAndStopsAtEnds() {
+  #expect(ProjectPageTab.step(from: .threads, direction: -1, tasksAvailable: true) == nil)
+  #expect(ProjectPageTab.step(from: .threads, direction: 1, tasksAvailable: true) == .tasks)
+  #expect(ProjectPageTab.step(from: .tasks, direction: 1, tasksAvailable: true) == .artifacts)
+  #expect(ProjectPageTab.step(from: .artifacts, direction: 1, tasksAvailable: true) == nil)
+  #expect(ProjectPageTab.step(from: .artifacts, direction: -1, tasksAvailable: true) == .tasks)
+  #expect(ProjectPageTab.step(from: .tasks, direction: -1, tasksAvailable: true) == .threads)
+
+  // When Tasks is unavailable, swiping steps directly between Threads and Artifacts.
+  #expect(ProjectPageTab.step(from: .threads, direction: 1, tasksAvailable: false) == .artifacts)
+  #expect(ProjectPageTab.step(from: .artifacts, direction: -1, tasksAvailable: false) == .threads)
+}

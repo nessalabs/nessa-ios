@@ -33,6 +33,7 @@ struct ProjectThreadsView: View {
   /// The Artifacts pill was shown once, so its page stays alive with what it read.
   @State private var artifactsOpened = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dismiss) private var dismiss
 
   private enum SectionKind: Hashable {
     case waiting, pinned, working, recent
@@ -52,26 +53,67 @@ struct ProjectThreadsView: View {
     // The pills make the page the project's, so it carries the project's name.
     let title = channel.name
 
-    // Every page stays alive once opened, the others out of sight, so each keeps its scroll,
-    // search and filters across switches. Following the task feed is decided by the chosen
-    // pill, not by the hidden list being alive. Artifacts read nothing until first shown.
-    ZStack {
-      threadsList(active: shown == .threads)
-        .hiddenTab(shown != .threads)
-      if let tasks {
-        TasksView(
-          gateways: tasks.gateways, project: tasks.project, embedded: true,
-          active: shown == .tasks, onOpen: tasks.onOpen)
-        .hiddenTab(shown != .tasks)
-      }
-      if artifactsOpened || shown == .artifacts {
-        ProjectArtifactsView(
-          store: store, channel: channel, active: shown == .artifacts, onOpenChat: onOpen)
-        // A store swapped under the page starts the list again on the new one.
-        .id(ObjectIdentifier(store))
-        .hiddenTab(shown != .artifacts)
-        .onAppear { artifactsOpened = true }
-      }
+    // On iOS, TabView(.page) gives native 120fps interactive horizontal paging between
+    // Threads, Tasks, and Artifacts while keeping each tab's state alive. On the leftmost
+    // tab (Threads), swiping right from anywhere returns to the project coordinator chat.
+    Group {
+      #if os(iOS)
+        TabView(selection: Binding(
+          get: { shown },
+          set: { next in
+            if tab != next { tab = next }
+          }
+        )) {
+          threadsList(active: shown == .threads)
+            .tag(ProjectPageTab.threads)
+          if let tasks {
+            TasksView(
+              gateways: tasks.gateways, project: tasks.project, embedded: true,
+              active: shown == .tasks, onOpen: tasks.onOpen)
+            .tag(ProjectPageTab.tasks)
+          }
+          ProjectArtifactsView(
+            store: store, channel: channel, active: shown == .artifacts, onOpenChat: onOpen)
+          .id(ObjectIdentifier(store))
+          .tag(ProjectPageTab.artifacts)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .simultaneousGesture(
+          DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onEnded { value in
+              guard shown == .threads else { return }
+              // Leave the very leading edge to NavigationStack's native interactive pop.
+              guard value.startLocation.x >= NessaDrawerStyle.edgeGrab else { return }
+              let dx = value.translation.width
+              let dy = value.translation.height
+              guard dx > 0, abs(dx) > abs(dy) * 1.4 else { return }
+              let predicted = value.predictedEndTranslation.width
+              guard dx >= NessaEdgePullStyle.threshold || predicted >= NessaEdgePullStyle.flickDistance else {
+                return
+              }
+              dismiss()
+            }
+        )
+      #else
+        ZStack {
+          threadsList(active: shown == .threads)
+            .hiddenTab(shown != .threads)
+          if let tasks {
+            TasksView(
+              gateways: tasks.gateways, project: tasks.project, embedded: true,
+              active: shown == .tasks, onOpen: tasks.onOpen)
+            .hiddenTab(shown != .tasks)
+          }
+          if artifactsOpened || shown == .artifacts {
+            ProjectArtifactsView(
+              store: store, channel: channel, active: shown == .artifacts, onOpenChat: onOpen)
+            // A store swapped under the page starts the list again on the new one.
+            .id(ObjectIdentifier(store))
+            .hiddenTab(shown != .artifacts)
+            .onAppear { artifactsOpened = true }
+          }
+        }
+      #endif
     }
     .nessaDismissesKeyboard(onChangeOf: shown)
     .messagesBar(edge: .top) {

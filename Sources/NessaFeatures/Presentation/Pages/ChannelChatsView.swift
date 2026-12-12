@@ -53,6 +53,7 @@ struct ChannelChatsView: View {
     .onChange(of: coordinator, initial: true) { _, id in
       if coordinatorID == nil, let id { coordinatorID = id }
     }
+    .nessaTrailingEdgePull(icon: .chats, action: onShowThreads)
   }
 
   /// Picks the project's coordinator conversation: prefers one named after the

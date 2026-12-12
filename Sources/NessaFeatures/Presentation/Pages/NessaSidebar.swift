@@ -1,9 +1,8 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The sidebar under the home screen: Decisions, Agents, Projects (with folder
-/// icons), and Recents for quick thread access, with Settings and New chat at
-/// its foot.
+/// The sidebar under the home screen: Decisions, Agents, Tasks, Pinned projects (when any are
+/// pinned), and Recents for quick thread access, with Settings and New chat at its foot.
 struct NessaSidebar: View {
   var gateways: GatewaysViewModel
   var desktop: LinkedDesktop?
@@ -35,7 +34,14 @@ struct NessaSidebar: View {
   }
 
   var body: some View {
-    let projectGroups = gateways.projects.filter { !$0.channels.isEmpty }
+    let pinnedProjectGroups = gateways.projects.compactMap {
+      group -> ProjectGroup<GatewayItem<NessaChannel>>? in
+      let pinned = group.channels.filter { item in
+        gateways.store(for: item.gateway)?.isProjectPinned(item.value.channelId) == true
+      }
+      guard !pinned.isEmpty else { return nil }
+      return ProjectGroup(computer: group.computer, headed: group.headed, channels: pinned)
+    }
     let showMacLabel = gateways.showsComputerLabels
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -52,9 +58,9 @@ struct NessaSidebar: View {
             action: tasks.action)
         }
 
-        if !projectGroups.isEmpty {
-          section("Projects")
-          ForEach(Array(projectGroups.enumerated()), id: \.offset) { _, group in
+        if !pinnedProjectGroups.isEmpty {
+          section("Pinned")
+          ForEach(Array(pinnedProjectGroups.enumerated()), id: \.offset) { _, group in
             if group.headed, let computer = group.computer {
               MacGroupHeader(computer: computer)
             }
@@ -139,6 +145,15 @@ struct NessaSidebar: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)
+    .contextMenu {
+      if let owner {
+        Button {
+          owner.toggleProjectPin(channel.channelId)
+        } label: {
+          Label("Unpin project", systemImage: "pin.slash")
+        }
+      }
+    }
     .accessibilityLabel(Self.label(channel.name, waiting: waiting, unread: unread))
   }
 

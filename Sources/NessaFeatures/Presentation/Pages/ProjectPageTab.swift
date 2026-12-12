@@ -19,6 +19,20 @@ enum ProjectPageTab: String, CaseIterable, Hashable {
   static func shown(_ selected: ProjectPageTab, tasksAvailable: Bool) -> ProjectPageTab {
     selected == .tasks && !tasksAvailable ? .threads : selected
   }
+
+  /// Steps one pill forward (`direction > 0`, swipe left) or backward
+  /// (`direction < 0`, swipe right) within the visible pills, or returns `nil`
+  /// at the ends.
+  static func step(
+    from current: ProjectPageTab, direction: Int, tasksAvailable: Bool
+  ) -> ProjectPageTab? {
+    let available = tabs(tasksAvailable: tasksAvailable)
+    let resolved = shown(current, tasksAvailable: tasksAvailable)
+    guard let index = available.firstIndex(of: resolved) else { return nil }
+    let next = index + (direction > 0 ? 1 : -1)
+    guard available.indices.contains(next) else { return nil }
+    return available[next]
+  }
 }
 
 extension NessaRoute {

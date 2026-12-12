@@ -90,6 +90,9 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
             .allowsHitTesting(isOpen)
         }
         content
+          // The content ignores the container safe area to stay one card, so plain SwiftUI
+          // chrome inside it (such as a bottom tab bar) reads the real screen insets here.
+          .environment(\.nessaScreenInsets, insets)
           .frame(width: full.width, height: full.height)
           .overlay {
             Color.black.opacity(NessaDrawerStyle.contentDim * progress)

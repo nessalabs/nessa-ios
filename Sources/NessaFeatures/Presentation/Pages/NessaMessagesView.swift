@@ -13,7 +13,7 @@ public struct NessaMessagesView: View {
   /// Tasks are on top (a Tasks screen, or a project page on its Tasks tab): one buried under
   /// another pushed screen isn't followed.
   private var isTasksScreenVisible: Bool {
-    NessaRoute.showsTasks(path, chosen: projectTabs) {
+    NessaRoute.showsTasks(activePath, chosen: projectTabs) {
       gateways.tasks(for: $0)?.available == true
     }
   }
@@ -38,7 +38,14 @@ public struct NessaMessagesView: View {
   /// Home's draft and the computer a new chat goes to, shared with the sidebar's New chat.
   @State private var homeComposer: HomeComposerModel
   @State private var homeDictation: DictationViewModel
-  @State private var path: [NessaRoute] = []
+  @State private var homeTab: NessaHomeTab = .chat
+  @State private var keyboardVisible = false
+  @State private var chatPath: [NessaRoute] = []
+  @State private var projectsPath: [NessaRoute] = []
+
+  private var activePath: [NessaRoute] {
+    homeTab == .chat ? chatPath : projectsPath
+  }
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   public init(dependencies: NessaDependencies) {
@@ -59,7 +66,7 @@ public struct NessaMessagesView: View {
   public var body: some View {
     // The edge drag opens the sidebar only on the home screen; anywhere deeper it is the
     // system's swipe back.
-    NessaSideDrawer(isOpen: $sidebar, edgeDragEnabled: path.isEmpty) {
+    NessaSideDrawer(isOpen: $sidebar, edgeDragEnabled: activePath.isEmpty) {
       NessaSidebar(
         gateways: gateways,
         desktop: linkStore.current,
@@ -72,16 +79,26 @@ public struct NessaMessagesView: View {
             { show([.tasks(project: nil)]) }
           )
           : nil,
-        onChannel: { show([.channel($0)]) },
-        onOpenChat: { id in show([.chat(id: id, focusComposer: false)]) },
+        onChannel: {
+          homeTab = .projects
+          show([.channel($0)])
+        },
+        onOpenChat: { id in
+          homeTab = .chat
+          show([.chat(id: id, focusComposer: false)])
+        },
         canStartNewChat: homeComposer.canStart,
-        onNewChat: newChatFromSidebar,
+        onNewChat: {
+          homeTab = .chat
+          newChatFromSidebar()
+        },
         onSettings: { show([.settings]) })
     } content: {
       stack
     }
     .preferredColorScheme(.dark)
     .tint(MessagesStyle.foreground)
+    .nessaTracksKeyboardVisibility($keyboardVisible)
     // Above the stack, not on a screen in it: a screen's tasks run again each time it comes
     // back into view, and connecting again would drop the live connection mid-transition.
     .task {
@@ -134,7 +151,7 @@ public struct NessaMessagesView: View {
     .onChange(of: sidebar) { _, open in
       if open { gateways.refreshTaskCounts() }
     }
-    .onChange(of: path.last) { _, top in
+    .onChange(of: activePath.last) { _, top in
       if case .channel = top { gateways.refreshTaskCounts() }
     }
     .task(id: scenePhase) {
@@ -147,21 +164,22 @@ public struct NessaMessagesView: View {
     }
     .onChange(of: gateways.gatewayScopeRevisions) { oldScopes, newScopes in
       let affected = GatewaysViewModel.affectedGateways(from: oldScopes, to: newScopes)
-      path = NessaRoute.pruning(path, removing: affected)
+      chatPath = NessaRoute.pruning(chatPath, removing: affected)
+      projectsPath = NessaRoute.pruning(projectsPath, removing: affected)
       gateways.noteScopeChange()
     }
     // A light tap on every step back, by the back button or the edge swipe: the stack lost
     // its top and kept the rest. The sidebar replacing the stack is not a step back.
-    .sensoryFeedback(.impact(weight: .light), trigger: path) { old, new in
+    .sensoryFeedback(.impact(weight: .light), trigger: activePath) { old, new in
       new.count < old.count && Array(old.prefix(new.count)) == new
     }
     // A route change (a push, a pop, a chat switched from the sidebar) puts the keyboard away,
     // so a field on the screen left behind doesn't keep it up over the next one. A chat opened
     // to type in is left alone: its composer takes the keyboard.
-    .onChange(of: path) { old, new in
+    .onChange(of: activePath) { old, new in
       if NessaRoute.dismissesKeyboard(from: old, to: new) { NessaKeyboard.dismiss() }
       // A project page left behind starts again on Threads when opened again.
-      let open = Set(new.compactMap { route -> GatewayItemID? in
+      let open = Set((chatPath + projectsPath).compactMap { route -> GatewayItemID? in
         if case .projectThreads(let item) = route { return item.id }
         return nil
       })
@@ -171,7 +189,7 @@ public struct NessaMessagesView: View {
   }
 
   /// The screen one route shows.
-  @ViewBuilder private func destination(for route: NessaRoute) -> some View {
+  @ViewBuilder private func destination(for route: NessaRoute, in tab: NessaHomeTab) -> some View {
     switch route {
     case .chat(let id, let focusComposer, let inPlace):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
@@ -184,30 +202,31 @@ public struct NessaMessagesView: View {
     case .decisions:
       DecisionsView(
         gateways: gateways,
-        onOpen: { id in path.append(.chat(id: id, focusComposer: false)) },
-        onInspect: { id, project in path.append(.decision(id: id, project: project)) })
+        onOpen: { id in append(.chat(id: id, focusComposer: false), in: tab) },
+        onInspect: { id, project in append(.decision(id: id, project: project), in: tab) })
     case .decision(let id, let project):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { _ in
         // Opening the chat replaces the pager, so going back returns to the inbox.
         DecisionPager(gateways: gateways, startID: id, project: project) { opened in
-          path.removeLast()
-          path.append(.chat(id: opened, focusComposer: false))
+          removeLast(in: tab)
+          append(.chat(id: opened, focusComposer: false), in: tab)
         }
       }
     case .agents:
       AgentsView(
-        gateways: gateways, onOpen: { id in path.append(.chat(id: id, focusComposer: false)) })
+        gateways: gateways,
+        onOpen: { id in append(.chat(id: id, focusComposer: false), in: tab) })
     case .tasks(let project):
       if let project {
         GatewayRouteContent(destination: gateways.destination(for: project.gateway)) { _ in
           TasksView(
             gateways: gateways, project: project,
-            onOpen: { path.append(.task($0)) })
+            onOpen: { append(.task($0), in: tab) })
         }
       } else {
         TasksView(
           gateways: gateways, project: nil,
-          onOpen: { path.append(.task($0)) })
+          onOpen: { append(.task($0), in: tab) })
       }
     case .task(let id):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
@@ -223,9 +242,10 @@ public struct NessaMessagesView: View {
           dictation: dependencies.makeDictationViewModel(),
           outgoing: outgoing,
           onOpen: { rawID in
-            path.append(
+            append(
               .chat(
-                id: GatewayItemID(gateway: item.gateway, raw: rawID), focusComposer: false))
+                id: GatewayItemID(gateway: item.gateway, raw: rawID), focusComposer: false),
+              in: tab)
           },
           // The default channel is no stored channel: a chat made without one lands there.
           onStart: { first, coordinator in
@@ -234,7 +254,7 @@ public struct NessaMessagesView: View {
               conversationID: coordinator, agent: channel.agent,
               entry: owner.entry, store: owner.store)
           },
-          onShowThreads: { path.append(.projectThreads(item)) })
+          onShowThreads: { append(.projectThreads(item), in: tab) })
       }
     case .projectThreads(let item):
       GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
@@ -244,18 +264,19 @@ public struct NessaMessagesView: View {
           dictation: dependencies.makeDictationViewModel(),
           outgoing: outgoing,
           onOpen: { rawID in
-            path.append(
+            append(
               .chat(
-                id: GatewayItemID(gateway: item.gateway, raw: rawID), focusComposer: false))
+                id: GatewayItemID(gateway: item.gateway, raw: rawID), focusComposer: false),
+              in: tab)
           },
           onStart: {
-            start($0, channel: channel.isDefault ? nil : channel.channelId, at: owner)
+            start($0, channel: channel.isDefault ? nil : channel.channelId, at: owner, in: tab)
           },
           tasks: owner.tasks.available
             ? ProjectThreadsView.TasksTab(
               gateways: gateways,
               project: GatewayItemID(gateway: item.gateway, raw: channel.channelId),
-              onOpen: { path.append(.task($0)) })
+              onOpen: { append(.task($0), in: tab) })
             : nil,
           tab: Binding(
             get: { projectTabs[item.id] ?? .threads },
@@ -264,59 +285,66 @@ public struct NessaMessagesView: View {
     case .settings:
       NessaSettingsView(
         store: store, desktop: linkStore, organization: organizationStore, cloud: cloudStore,
-        onAccount: { path.append(.account) },
-        onOrganization: { path.append(.organization) },
-        onDevices: { path.append(.devices) },
-        onArchived: { path.append(.archived(gateways.currentGatewayID)) },
-        onAbout: { path.append(.about) })
+        onAccount: { append(.account, in: tab) },
+        onOrganization: { append(.organization, in: tab) },
+        onDevices: { append(.devices, in: tab) },
+        onArchived: { append(.archived(gateways.currentGatewayID), in: tab) },
+        onAbout: { append(.about, in: tab) })
     case .account:
-      AccountView(cloud: cloudStore) { pop(.account) }
+      AccountView(cloud: cloudStore) { pop(.account, in: tab) }
     case .organization:
       OrganizationDetailView(
         store: store, organization: organizationStore, onRouteChanged: { enter() },
-        onSignedOut: { pop(.organization) })
+        onSignedOut: { pop(.organization, in: tab) })
     case .devices:
       DevicesView(
         store: store, gateways: gateways, desktop: linkStore, organization: organizationStore,
         cloud: cloudStore,
-        onMacDetail: { path.append(.macDetail($0)) },
-        onOrganization: { path.append(.organization) },
+        onMacDetail: { append(.macDetail($0), in: tab) },
+        onOrganization: { append(.organization, in: tab) },
         onConnect: connect(to:))
     case .macDetail(let id):
       MacDetailView(
         desktopID: id, store: store, gateways: gateways, desktop: linkStore,
         organization: organizationStore,
-        onShowChats: { path.append(.linkedChats(id)) }, onConnect: connect,
+        onShowChats: { append(.linkedChats(id), in: tab) }, onConnect: connect,
         onSwitch: {
           linkStore.select(id)
           enter(asked: true)
         },
         canConnect: loaded || fixed, onRouteChanged: { enter() },
-        onForgotten: { pop(.macDetail(id)) })
+        onForgotten: { pop(.macDetail(id), in: tab) })
     case .about:
       AboutView()
     case .archived(let gateway):
       GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
         ArchivedChatsView(store: owner.store) { rawID in
-          path.append(
-            .chat(id: GatewayItemID(gateway: gateway, raw: rawID), focusComposer: false))
+          append(
+            .chat(id: GatewayItemID(gateway: gateway, raw: rawID), focusComposer: false),
+            in: tab)
         }
       }
     case .linkedChats(let id):
       LinkedDesktopChatsView(desktopID: id, store: linkStore) {
-        path.append(.linkedChat(id, $0))
+        append(.linkedChat(id, $0), in: tab)
       }
     case .linkedChat(let desktopID, let id):
       LinkedDesktopThreadView(desktopID: desktopID, store: linkStore, conversationID: id)
     }
   }
 
-  private var stack: some View {
-    NavigationStack(path: $path) {
+  private var needsPairing: Bool {
+    !store.connected && !store.reconnecting && linkStore.current == nil
+      && organizationStore.organization == nil
+  }
+
+  private func tabStack(tab: NessaHomeTab, path: Binding<[NessaRoute]>) -> some View {
+    NavigationStack(path: path) {
       NessaHomeView(
         gateways: gateways, composer: homeComposer, desktop: linkStore,
         organization: organizationStore,
         dictation: homeDictation,
+        tab: .constant(tab),
         onMenu: openSidebar,
         onPair: pair,
         onSignIn: signIn,
@@ -324,43 +352,111 @@ public struct NessaMessagesView: View {
         // Home turns into the chat it started, rather than sliding it in over itself.
         // A keyboard up as the message left stays up: the chat's composer takes it over.
         onOpenChat: { id, keyboardUp in
-          navigate(to: [.chat(id: id, focusComposer: keyboardUp, inPlace: true)])
+          homeTab = .chat
+          navigate(to: [.chat(id: id, focusComposer: keyboardUp, inPlace: true)], in: .chat)
+        },
+        onOpenProject: { project in
+          homeTab = .projects
+          navigate(to: [.channel(project)], in: .projects)
         }
       )
+      // Pulling in from the trailing edge of Chat brings Projects over, like a project chat
+      // pulls in its threads.
+      .nessaTrailingEdgePull(icon: .folder, enabled: tab == .chat && !needsPairing) {
+        switchTab(to: .projects)
+      }
+      // On Projects, a sideways swipe back toward the leading side returns to Chat. The
+      // leading edge itself stays the sidebar's.
+      .simultaneousGesture(
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+          .onEnded { value in
+            guard tab == .projects, homeTab == .projects else { return }
+            guard value.startLocation.x >= NessaDrawerStyle.edgeGrab else { return }
+            let dx = value.translation.width
+            guard dx > 0, abs(dx) > abs(value.translation.height) * 1.4 else { return }
+            guard dx >= NessaEdgePullStyle.threshold
+              || value.predictedEndTranslation.width >= NessaEdgePullStyle.flickDistance
+            else { return }
+            switchTab(to: .chat)
+          },
+        including: tab == .projects ? .all : .subviews
+      )
       .navigationDestination(for: NessaRoute.self) { route in
-        destination(for: route).nessaChevronBackButton()
+        destination(for: route, in: tab).nessaChevronBackButton()
       }
-      .sheet(
-        isPresented: $pairing,
-        onDismiss: {
-          pairingMac = nil
-          if organizationNext {
-            organizationNext = false
-            signIn()
-          }
+    }
+  }
+
+  private var stack: some View {
+    VStack(spacing: 0) {
+      ZStack {
+        tabStack(tab: .chat, path: $chatPath)
+          .opacity(homeTab == .chat ? 1 : 0)
+          .allowsHitTesting(homeTab == .chat)
+          .accessibilityHidden(homeTab != .chat)
+        if !needsPairing {
+          tabStack(tab: .projects, path: $projectsPath)
+            .opacity(homeTab == .projects ? 1 : 0)
+            .allowsHitTesting(homeTab == .projects)
+            .accessibilityHidden(homeTab != .projects)
         }
+      }
+      if !needsPairing && !keyboardVisible {
+        NessaHomeTabBar(
+          [
+            .init(id: NessaHomeTab.chat, icon: .chats, label: "Chat"),
+            .init(id: NessaHomeTab.projects, icon: .folder, label: "Projects"),
+          ],
+          selection: Binding(
+            get: { homeTab },
+            set: { next in
+              if next == homeTab {
+                // Reselecting the active tab pops back to its root.
+                if next == .chat {
+                  if !chatPath.isEmpty { chatPath = [] }
+                } else {
+                  if !projectsPath.isEmpty { projectsPath = [] }
+                }
+              } else {
+                // Switching tabs preserves each tab's current view and scroll state.
+                switchTab(to: next)
+              }
+            }
+          )
+        )
+        .background(MessagesStyle.background.ignoresSafeArea(edges: .bottom))
+      }
+    }
+    .sheet(
+      isPresented: $pairing,
+      onDismiss: {
+        pairingMac = nil
+        if organizationNext {
+          organizationNext = false
+          signIn()
+        }
+      }
+    ) {
+      PairWithDesktopView(
+        store: linkStore, cloud: cloudStore, organization: organizationStore,
+        chosen: pairingMac
       ) {
-        PairWithDesktopView(
-          store: linkStore, cloud: cloudStore, organization: organizationStore,
-          chosen: pairingMac
-        ) {
-          organizationNext = true
-          pairing = false
-        }
+        organizationNext = true
+        pairing = false
+      }
+      .presentationBackground(MessagesStyle.background)
+    }
+    .sheet(isPresented: $signingIn) {
+      OrganizationSignInView(store: organizationStore)
         .presentationBackground(MessagesStyle.background)
-      }
-      .sheet(isPresented: $signingIn) {
-        OrganizationSignInView(store: organizationStore)
-          .presentationBackground(MessagesStyle.background)
-      }
-      .alert(
-        "Nessa connection",
-        isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })
-      ) {
-        Button("OK") { store.error = nil }
-      } message: {
-        Text(store.error ?? "")
-      }
+    }
+    .alert(
+      "Nessa connection",
+      isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })
+    ) {
+      Button("OK") { store.error = nil }
+    } message: {
+      Text(store.error ?? "")
     }
   }
 
@@ -412,9 +508,32 @@ public struct NessaMessagesView: View {
     pairing = true
   }
 
+  /// Moves to another bottom tab, keeping each tab's own stack where it was.
+  private func switchTab(to next: NessaHomeTab) {
+    guard next != homeTab else { return }
+    NessaKeyboard.dismiss()
+    withAnimation(reduceMotion ? nil : NessaMotion.standard()) { homeTab = next }
+  }
+
+  private func append(_ route: NessaRoute, in tab: NessaHomeTab) {
+    if tab == .chat { chatPath.append(route) } else { projectsPath.append(route) }
+  }
+
+  private func removeLast(in tab: NessaHomeTab) {
+    if tab == .chat {
+      if !chatPath.isEmpty { chatPath.removeLast() }
+    } else {
+      if !projectsPath.isEmpty { projectsPath.removeLast() }
+    }
+  }
+
   /// Back from `route`'s page when what it showed is gone, if it is still on top.
-  private func pop(_ route: NessaRoute) {
-    if path.last == route { path.removeLast() }
+  private func pop(_ route: NessaRoute, in tab: NessaHomeTab) {
+    if tab == .chat {
+      if chatPath.last == route { chatPath.removeLast() }
+    } else {
+      if projectsPath.last == route { projectsPath.removeLast() }
+    }
   }
 
   private func openSidebar() {
@@ -427,23 +546,28 @@ public struct NessaMessagesView: View {
 
   /// Opens what the sidebar picked in place of whatever was open, as the sidebar closes.
   private func show(_ routes: [NessaRoute]) {
-    navigate(to: routes)
+    navigate(to: routes, in: homeTab)
     closeSidebar()
   }
 
   /// Moves the stack to `routes`: a chat just started on Home appears in Home's place without
   /// the stack's slide (see `NessaRoute.opensInPlace`); anything else moves as the system does.
-  private func navigate(to routes: [NessaRoute]) {
-    withTransaction(NessaRoute.transaction(from: path, to: routes)) { path = routes }
+  private func navigate(to routes: [NessaRoute], in tab: NessaHomeTab? = nil) {
+    let target = tab ?? homeTab
+    let current = target == .chat ? chatPath : projectsPath
+    withTransaction(NessaRoute.transaction(from: current, to: routes)) {
+      if target == .chat { chatPath = routes } else { projectsPath = routes }
+    }
   }
 
   /// Opens a new chat with `first` already in it, while the chat is made and the message sent
   /// behind it: a slow or failed send shows in the chat, never in the composer it left.
   private func start(
-    _ first: HomeFirstMessage, channel: String?, at owner: GatewaysViewModel.Destination
+    _ first: HomeFirstMessage, channel: String?, at owner: GatewaysViewModel.Destination,
+    in tab: NessaHomeTab
   ) {
     let id = outgoing.start(first, channel: channel, entry: owner.entry, store: owner.store)
-    path.append(.chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: false))
+    append(.chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: false), in: tab)
   }
 
   /// A new, empty chat, opened with its composer ready on `owner`.

@@ -30,7 +30,9 @@ struct DecisionsView: View {
         if waiting.isEmpty {
           Self.emptyState
         } else {
-          header(total: waiting.count, projects: projects)
+          if projects.count > 1 {
+            projectFilters(projects: projects)
+          }
           ForEach(shown) { item in
             if let permission = item.permission {
               DecisionQueueRow(
@@ -91,25 +93,18 @@ struct DecisionsView: View {
     }
   }
 
-  private func header(total: Int, projects: [ProjectFilter]) -> some View {
-    VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-      Text(total == 1 ? "1 decision waiting on you" : "\(total) decisions waiting on you")
-        .font(MessagesStyle.caption)
-        .foregroundStyle(MessagesStyle.secondary)
-      if projects.count > 1 {
-        ScrollView(.horizontal) {
-          HStack(spacing: NessaSpacing.xs) {
-            filterChip("All", selected: selectedProject == nil) { selectedProject = nil }
-            ForEach(projects) { project in
-              filterChip(project.title, selected: selectedProject == project.id) {
-                selectedProject = selectedProject == project.id ? nil : project.id
-              }
-            }
+  private func projectFilters(projects: [ProjectFilter]) -> some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: NessaSpacing.xs) {
+        filterChip("All", selected: selectedProject == nil) { selectedProject = nil }
+        ForEach(projects) { project in
+          filterChip(project.title, selected: selectedProject == project.id) {
+            selectedProject = selectedProject == project.id ? nil : project.id
           }
         }
-        .scrollIndicators(.hidden)
       }
     }
+    .scrollIndicators(.hidden)
     .padding(.bottom, NessaSpacing.xs)
   }
 
