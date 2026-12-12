@@ -11,6 +11,10 @@ struct TasksView: View {
   let onOpen: (GatewayItemID) -> Void
   /// Shown inside another page (a project's Tasks tab), which keeps its own title.
   let embedded: Bool
+  /// Shown, rather than kept alive out of sight behind its host's other tab (which keeps its
+  /// tab, search and filters): only a shown list puts its buttons in the bar, offers New task
+  /// or raises an error.
+  let active: Bool
   @State private var newTask: NewTaskModel
   @State private var tab: NessaTaskTab = .active
   @State private var query = ""
@@ -25,11 +29,13 @@ struct TasksView: View {
     gateways: GatewaysViewModel,
     project: GatewayItemID?,
     embedded: Bool = false,
+    active: Bool = true,
     onOpen: @escaping (GatewayItemID) -> Void
   ) {
     self.gateways = gateways
     self.project = project
     self.embedded = embedded
+    self.active = active
     self.onOpen = onOpen
     _newTask = State(initialValue: NewTaskModel(gateways: gateways, fixedGateway: project?.gateway))
   }
@@ -69,7 +75,8 @@ struct TasksView: View {
       tab: tab, query: query, projectID: effectiveProjectID, priority: priorityFilter,
       computers: sectionComputers, filter: filter)
     let showComputerInReference = gateways.showsComputerSwitcher
-    let pendingError = isVisible ? gateways.taskError(for: project?.gateway, filter: filter) : nil
+    let pendingError =
+      isVisible && active ? gateways.taskError(for: project?.gateway, filter: filter) : nil
 
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
@@ -120,7 +127,7 @@ struct TasksView: View {
       }
     }
     .overlay(alignment: .bottomTrailing) {
-      if newTask.canCreate {
+      if active, newTask.canCreate {
         NessaFloatingButton(.compose, label: "New task") { _ = newTask.start() }
           .padding(.trailing, TasksStyle.fabInset)
           .padding(.bottom, TasksStyle.fabInset)
@@ -197,22 +204,24 @@ struct TasksView: View {
     .ownNavigationTitle(embedded ? nil : "Tasks")
     .toolbar {
       if !embedded { BarTitle(barTitle) }
-      ToolbarItemGroup(placement: .automatic) {
-        if project == nil && gateways.showsComputerSwitcher {
-          ComputerFilterMenu(gateways: gateways, font: MessagesStyle.preview)
-        }
-        Button {
-          withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
-            searching.toggle()
-            if searching { searchFocused = true } else { query = "" }
+      if active {
+        ToolbarItemGroup(placement: .automatic) {
+          if project == nil && gateways.showsComputerSwitcher {
+            ComputerFilterMenu(gateways: gateways, font: MessagesStyle.preview)
           }
-        } label: {
-          NessaIcon(.search, size: MessagesStyle.rowIcon)
-            .foregroundStyle(searching ? NessaColor.accentInk : MessagesStyle.foreground)
+          Button {
+            withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
+              searching.toggle()
+              if searching { searchFocused = true } else { query = "" }
+            }
+          } label: {
+            NessaIcon(.search, size: MessagesStyle.rowIcon)
+              .foregroundStyle(searching ? NessaColor.accentInk : MessagesStyle.foreground)
+          }
+          .buttonStyle(.nessaPress)
+          .accessibilityLabel(searching ? "Close search" : "Search tasks")
+          filterMenu
         }
-        .buttonStyle(.nessaPress)
-        .accessibilityLabel(searching ? "Close search" : "Search tasks")
-        filterMenu
       }
     }
   }

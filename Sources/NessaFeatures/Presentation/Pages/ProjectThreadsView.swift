@@ -49,14 +49,20 @@ struct ProjectThreadsView: View {
     // With tabs the page is the project's, so it carries the project's name.
     let title = tabs.isEmpty ? "Threads" : channel.name
 
-    Group {
-      if shown == .tasks, let tasks {
+    // Both tabs stay alive, the other one out of sight, so each keeps its scroll, search and
+    // filters across switches. Following the task feed is decided by the chosen tab, not by
+    // the hidden list being alive.
+    ZStack {
+      threadsList(active: shown == .threads)
+        .hiddenTab(shown != .threads)
+      if let tasks {
         TasksView(
-          gateways: tasks.gateways, project: tasks.project, embedded: true, onOpen: tasks.onOpen)
-      } else {
-        threadsList
+          gateways: tasks.gateways, project: tasks.project, embedded: true,
+          active: shown == .tasks, onOpen: tasks.onOpen)
+        .hiddenTab(shown != .tasks)
       }
     }
+    .nessaDismissesKeyboard(onChangeOf: shown)
     .messagesBar(edge: .top) {
       if !tabs.isEmpty {
         SegmentedTabs(
@@ -64,6 +70,7 @@ struct ProjectThreadsView: View {
         )
         .padding(.horizontal, MessagesStyle.horizontal)
         .padding(.vertical, NessaSpacing.xs)
+        .messagesHeaderGrain()
       }
     }
     .navigationTitle(title)
@@ -71,7 +78,7 @@ struct ProjectThreadsView: View {
     .toolbar { BarTitle(title) }
   }
 
-  private var threadsList: some View {
+  private func threadsList(active: Bool) -> some View {
     let chats = filtered(store.threads(in: channel))
     let grouped = group(chats)
 
@@ -140,18 +147,20 @@ struct ProjectThreadsView: View {
         placeholder: "Start a new thread in \(channel.name)", onStart: onStart)
     }
     .toolbar {
-      ToolbarItem(placement: .automatic) {
-        Button {
-          withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
-            searching.toggle()
-            if !searching { query = "" }
+      if active {
+        ToolbarItem(placement: .automatic) {
+          Button {
+            withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
+              searching.toggle()
+              if !searching { query = "" }
+            }
+          } label: {
+            NessaIcon(.search, size: MessagesStyle.rowIcon)
+              .foregroundStyle(searching ? NessaColor.accentInk : MessagesStyle.foreground)
           }
-        } label: {
-          NessaIcon(.search, size: MessagesStyle.rowIcon)
-            .foregroundStyle(searching ? NessaColor.accentInk : MessagesStyle.foreground)
+          .buttonStyle(.nessaPress)
+          .accessibilityLabel(searching ? "Close search" : "Search threads")
         }
-        .buttonStyle(.nessaPress)
-        .accessibilityLabel(searching ? "Close search" : "Search threads")
       }
     }
   }
@@ -262,5 +271,14 @@ struct ProjectThreadsView: View {
     if !working.isEmpty { sections.append((.working, working)) }
     if !recent.isEmpty { sections.append((.recent, recent)) }
     return sections
+  }
+}
+
+extension View {
+  /// A tab kept alive out of sight: not drawn, not touched, not read aloud.
+  fileprivate func hiddenTab(_ hidden: Bool) -> some View {
+    opacity(hidden ? 0 : 1)
+      .allowsHitTesting(!hidden)
+      .accessibilityHidden(hidden)
   }
 }
