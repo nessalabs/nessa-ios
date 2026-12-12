@@ -170,12 +170,11 @@ struct NessaHomeView: View {
       }
     }
     // Hidden, but named: a screen opened from Home lists it by name in the back button's
-    // long-press history menu. The editor role keeps that back button a bare chevron, as it
-    // was before Home had a title.
+    // long-press history menu, while that back button stays a bare chevron.
     .navigationTitle(NessaScreenTitle.home)
+    .nessaChevronBackButton()
     #if os(iOS)
       .toolbar(.hidden, for: .navigationBar)
-      .toolbarRole(.editor)
     #endif
     // The greeting follows the clock while the app stays open across an hour.
     .task {

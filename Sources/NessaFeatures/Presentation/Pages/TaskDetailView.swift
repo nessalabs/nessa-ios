@@ -15,8 +15,10 @@ struct TaskDetailView: View {
   var body: some View {
     let names = TaskNames(store: store)
     let detail = tasks.details[taskID]
+    // One task value for the page, its crumb and its title, so the crumb always covers the title.
+    let shown = detail?.task ?? tasks.task(taskID)
     Group {
-      if let task = detail?.task ?? tasks.task(taskID) {
+      if let task = shown {
         content(task, detail: detail, names: names)
       } else if let error = tasks.detailErrors[taskID] {
         unavailable(error)
@@ -27,13 +29,16 @@ struct TaskDetailView: View {
     }
     .messagesAmbientGround()
     .task(id: taskID) { await tasks.loadDetail(taskID) }
-    // Named for the back button's history menu; the bar shows the crumb in its place.
-    .navigationTitle(NessaScreenTitle.task(detail?.task ?? tasks.task(taskID)))
+    // Named for the back button's history menu; the bar shows the crumb in its place, or
+    // nothing while the task loads, never the title itself.
+    .navigationTitle(NessaScreenTitle.task(shown))
     .nessaInlineNavigationTitle()
     .toolbar {
-      if let task = tasks.task(taskID) {
+      if let task = shown {
         ToolbarItem(placement: .principal) { crumb(task, names: names) }
         ToolbarItem(placement: .automatic) { moreMenu(task) }
+      } else {
+        ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
       }
     }
     .alert(

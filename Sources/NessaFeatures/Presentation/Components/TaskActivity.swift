@@ -23,14 +23,8 @@ struct TaskActivity: View {
       .padding(.bottom, TasksStyle.activityHeaderBottom)
       .accessibilityElement(children: .contain)
       .accessibilityLabel("Activity")
-      if moreEntries {
-        Text("Earlier activity is on your Mac.")
-          .font(TasksStyle.event)
-          .foregroundStyle(TasksStyle.eventInk)
-          .padding(.vertical, TasksStyle.eventVertical)
-      }
-      if shown.isEmpty {
-        Text(filter.emptyText)
+      if let note = filter.note(isEmpty: shown.isEmpty, moreEntries: moreEntries) {
+        Text(note)
           .font(TasksStyle.event)
           .foregroundStyle(TasksStyle.eventInk)
           .padding(.vertical, TasksStyle.eventVertical)

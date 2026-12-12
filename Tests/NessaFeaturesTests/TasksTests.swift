@@ -635,7 +635,15 @@ private actor FakeTaskGateway: NessaTaskGateway {
   #expect(NessaTaskActivityFilter.initial.entries(entries).map(\.id) == ["c1", "c2"])
   #expect(NessaTaskActivityFilter.all.entries(entries).map(\.id) == ["e1", "c1", "e2", "c2"])
   #expect(NessaTaskActivityFilter.comments.entries(entries.filter { !$0.isComment }).isEmpty)
-  #expect(NessaTaskActivityFilter.comments.emptyText == "No comments yet.")
+  #expect(NessaTaskActivityFilter.comments.note(isEmpty: true, moreEntries: false) == "No comments yet.")
+  #expect(NessaTaskActivityFilter.comments.note(isEmpty: false, moreEntries: false) == nil)
+  #expect(
+    NessaTaskActivityFilter.comments.note(isEmpty: true, moreEntries: true)
+      == "No recent comments. Earlier activity is on your Mac.")
+  #expect(
+    NessaTaskActivityFilter.all.note(isEmpty: false, moreEntries: true)
+      == "Earlier activity is on your Mac.")
+  #expect(NessaTaskActivityFilter.all.note(isEmpty: true, moreEntries: false) == "No activity yet.")
 }
 
 // MARK: Screen titles
