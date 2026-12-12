@@ -394,6 +394,7 @@ public final class MessagesViewModel {
     views = [:]
     waitingReviews = nil
     previewViews = [:]
+    previewStamps = [:]
     viewCursors = [:]
     readVersions = [:]
     unlistedCreations = [:]
@@ -849,6 +850,27 @@ public final class MessagesViewModel {
     else { return false }
     return row.updatedAtMs > stamp
   }
+  /// The view held of a listed chat, live or read, without looking it up in the chat list.
+  public func heldView(ofListed id: String) -> NessaConversationView? {
+    guard !isDeleting(id), !deletedIDs.contains(id) else { return nil }
+    return views[id] ?? previewViews[id]
+  }
+  /// What a list of listed chats needs from previews, in one pass: each chat's title, whether
+  /// a view of it is held (live or read), and whether `loadPreview` would read it. Takes the
+  /// rows themselves, so nothing is looked up in the chat list again per chat.
+  public func previewStatus(of rows: [NessaConversation])
+    -> [(title: String, loaded: Bool, needsRead: Bool)]
+  {
+    rows.map { row in
+      let id = row.id
+      let title = row.title ?? agentName(for: id)
+      guard !isDeleting(id), !deletedIDs.contains(id) else { return (title, false, false) }
+      if views[id] != nil { return (title, true, false) }
+      guard previewViews[id] != nil else { return (title, false, true) }
+      let stale = previewStamps[id].map { row.updatedAtMs > $0 } ?? false
+      return (title, true, stale)
+    }
+  }
   /// Whether `loadPreview` would read the chat: it isn't followed live and has no saved
   /// preview, or only one older than the chat's last change.
   public func previewNeedsRead(_ identifier: String) -> Bool {
@@ -931,6 +953,7 @@ public final class MessagesViewModel {
     agentThreads = agentThreads.filter { $0.value != id }
     preferences.save(agentThreads, forKey: threadKey)
     previewViews.removeValue(forKey: id)
+    previewStamps.removeValue(forKey: id)
     unreadChats.removeAll { identifiers.contains($0) }
     mutedChats.removeAll { identifiers.contains($0) }
     archivedConversations.removeAll { $0.id == id }
@@ -1168,6 +1191,7 @@ public final class MessagesViewModel {
       views = [:]
       waitingReviews = nil
       previewViews = [:]
+      previewStamps = [:]
       replyProjections = [:]
       viewCursors = [:]
       readVersions = [:]
@@ -1259,6 +1283,7 @@ public final class MessagesViewModel {
           unavailableNativeIDs.insert(id)
           views.removeValue(forKey: id)
           previewViews.removeValue(forKey: id)
+          previewStamps.removeValue(forKey: id)
           replyProjections.removeValue(forKey: id)
           phoneSyncFailure = failure
           phoneSyncError = "Saved conversation unavailable."
@@ -1272,6 +1297,7 @@ public final class MessagesViewModel {
       views = [:]
       waitingReviews = nil
       previewViews = [:]
+      previewStamps = [:]
       replyProjections = [:]
       phoneSyncFailure = error
       phoneSyncError = "Saved chats unavailable."
@@ -1536,6 +1562,7 @@ public final class MessagesViewModel {
     replyTargets = [:]
     replyProjections = [:]
     previewViews = [:]
+    previewStamps = [:]
     conversationAgents = [:]
     agentThreads = [:]
     deletedIDs = []
@@ -1746,6 +1773,7 @@ public final class MessagesViewModel {
               self.unavailableNativeIDs.insert(id)
               self.views.removeValue(forKey: id)
               self.previewViews.removeValue(forKey: id)
+              self.previewStamps.removeValue(forKey: id)
               self.replyProjections.removeValue(forKey: id)
               self.phoneSyncError = "Conversation unavailable."
             }
@@ -1762,6 +1790,7 @@ public final class MessagesViewModel {
           self.views = [:]
           self.waitingReviews = nil
           self.previewViews = [:]
+          self.previewStamps = [:]
           self.replyProjections = [:]
           self.phoneSyncError = "Phone sync unavailable."
           if self.phoneProfile?.profile.phase == .retired {
@@ -1786,6 +1815,7 @@ public final class MessagesViewModel {
     conversations.removeAll { $0.id == id }
     views.removeValue(forKey: id)
     previewViews.removeValue(forKey: id)
+    previewStamps.removeValue(forKey: id)
     replyProjections.removeValue(forKey: id)
     unavailableNativeIDs.insert(id)
   }
@@ -1880,6 +1910,7 @@ public final class MessagesViewModel {
     mutedChats = preferences.strings(forKey: scope.mutedKey) ?? []
     archivedConversations = []
     previewViews = [:]
+    previewStamps = [:]
     let savedPins = preferences.strings(forKey: pinKey) ?? []
     pinnedChats = NessaPinPolicy.normalize(savedPins)
     preferences.save(pinnedChats, forKey: pinKey)

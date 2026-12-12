@@ -67,6 +67,8 @@ struct ProjectThreadsView: View {
       if artifactsOpened || shown == .artifacts {
         ProjectArtifactsView(
           store: store, channel: channel, active: shown == .artifacts, onOpenChat: onOpen)
+        // A store swapped under the page starts the list again on the new one.
+        .id(ObjectIdentifier(store))
         .hiddenTab(shown != .artifacts)
         .onAppear { artifactsOpened = true }
       }

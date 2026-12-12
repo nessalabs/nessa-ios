@@ -37,15 +37,11 @@ final class ProjectArtifactsModel {
 
   /// What the list depends on now. Cheap: it reads the store's rows and flags, no history.
   func currentChats() -> [Chat] {
-    store.conversations(inChannel: channel.id).prefix(Self.readLimit).map { chat in
-      let loaded: Bool =
-        switch store.previewState(for: chat.id) {
-        case .available, .empty: true
-        case .loading, .unavailable: false
-        }
-      return Chat(
-        id: chat.id, updatedAtMs: chat.updatedAtMs, title: store.chatName(chat.id),
-        loaded: loaded, needsRead: store.previewNeedsRead(chat.id))
+    let rows = Array(store.conversations(inChannel: channel.id).prefix(Self.readLimit))
+    return zip(rows, store.previewStatus(of: rows)).map { row, status in
+      Chat(
+        id: row.id, updatedAtMs: row.updatedAtMs, title: status.title, loaded: status.loaded,
+        needsRead: status.needsRead)
     }
   }
 
@@ -59,9 +55,7 @@ final class ProjectArtifactsModel {
       uniquingKeysWith: { first, _ in first })
     let sources = chats.compactMap { chat -> ProjectArtifacts.Source? in
       guard let row = rows[chat.id] else { return nil }
-      let view: NessaConversationView? =
-        if case .available(let view) = store.previewState(for: chat.id) { view } else { nil }
-      return .init(conversation: row, title: chat.title, view: view)
+      return .init(conversation: row, title: chat.title, view: store.heldView(ofListed: chat.id))
     }
     sections = ProjectArtifacts.sections(ProjectArtifacts.collect(sources), now: now)
     reads.enqueue(chats.filter(\.needsRead).map(\.id))
