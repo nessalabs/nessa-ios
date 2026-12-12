@@ -19,7 +19,7 @@ struct ProjectArtifactsView: View {
   @State private var opening: String?
   @State private var photo: Data?
   @State private var photoFailed = false
-  /// The file being fetched to show in Quick Look, and the copy shown.
+  /// The file being fetched to show, and the copy shown.
   @State private var files = FilePreviewLoader()
 
   init(
@@ -127,7 +127,7 @@ struct ProjectArtifactsView: View {
     }
   }
 
-  /// A picture opens full screen, as in the chat; a file is fetched and shown in Quick Look.
+  /// A picture opens full screen, as in the chat; a file is fetched and shown in the text viewer or Quick Look.
   private func open(_ artifact: ProjectArtifact) {
     guard opening == nil, files.opening == nil else { return }
     switch artifact.artifact.content {

@@ -2,8 +2,9 @@ import NessaDesignSystem
 import SwiftUI
 
 /// A file sent in a chat: its name in a tile. Tapping one whose bytes can be had fetches it
-/// through the chat's shared loader, one file at a time, and shows it in Quick Look; one
-/// whose bytes never reached the gateway (a linked path) only shows its name.
+/// through the chat's shared loader, one file at a time, and shows it: text in the app's
+/// viewer, the rest in Quick Look. One whose bytes never reached the gateway (a linked path)
+/// only shows its name.
 struct FileAttachmentBubble: View {
   let file: NessaFileAttachment
   /// The message it is, which names it to the loader.

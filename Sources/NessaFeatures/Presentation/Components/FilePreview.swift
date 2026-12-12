@@ -22,7 +22,16 @@ final class FilePreviewCopy: Sendable {
   }
 }
 
-/// Opens one file at a time to show it in Quick Look: from the cache at once when it is kept,
+/// A text-like file shown in the app's own viewer rather than Quick Look.
+struct TextFilePreview: Identifiable, Equatable {
+  let url: URL
+  let name: String
+  let kind: TextFileKind
+  var id: URL { url }
+}
+
+/// Opens one file at a time to show it, in the app's text viewer when it is text-like and in
+/// Quick Look otherwise: from the cache at once when it is kept,
 /// otherwise streamed to disk through the cache. Which one is opening and how far it has come,
 /// the file being shown, and whether the last one failed.
 @MainActor
@@ -38,6 +47,8 @@ final class FilePreviewLoader {
   private(set) var received = 0
   private var expected: Int?
   private var copy: FilePreviewCopy?
+  /// The name and type the file being shown was opened with.
+  private var shown: (name: String, mimeType: String)?
   var failed = false
   private(set) var failure: (any Error)?
   @ObservationIgnored let cache: FilePreviewCache
@@ -45,8 +56,19 @@ final class FilePreviewLoader {
 
   init(cache: FilePreviewCache = .shared) { self.cache = cache }
 
-  /// The file Quick Look shows.
+  /// The file being shown, whichever viewer shows it.
   var preview: URL? { copy?.url }
+
+  /// The file Quick Look shows: one the text viewer doesn't.
+  var quickLookPreview: URL? { textPreview == nil ? preview : nil }
+
+  /// The file the text viewer shows: markdown, plain text, code or data.
+  var textPreview: TextFilePreview? {
+    guard let url = copy?.url, let shown,
+      let kind = TextFileKind.detect(name: shown.name, mimeType: shown.mimeType)
+    else { return nil }
+    return TextFilePreview(url: url, name: shown.name, kind: kind)
+  }
 
   /// How far a large file has come, 0 to 1; nil for a small or unsized one.
   var progress: Double? {
@@ -90,6 +112,7 @@ final class FilePreviewLoader {
         }
         opening = nil
         task = nil
+        shown = (name, mimeType)
         copy = FilePreviewCopy(lease, in: cache)
       } catch {
         guard !Task.isCancelled, opening == id else { return }
@@ -140,10 +163,14 @@ final class FilePreviewLoader {
   func cancel() {
     cancelFetch()
     copy = nil
+    shown = nil
   }
 
   /// The viewer closed: its file is let go.
-  func closePreview() { copy = nil }
+  func closePreview() {
+    copy = nil
+    shown = nil
+  }
 
   private func advance(_ count: Int, for id: String) {
     guard opening == id else { return }
@@ -177,9 +204,10 @@ extension EnvironmentValues {
 }
 
 extension View {
-  /// Shows `loader`'s file full screen in Quick Look, which renders documents, pictures, text,
-  /// code and Office files and offers share, and says so when a file couldn't be opened. A
-  /// fetch still under way when the view goes away is stopped.
+  /// Shows `loader`'s file full screen: markdown, plain text, code and data in the app's text
+  /// viewer, everything else (documents, pictures, Office files) in Quick Look; and says so
+  /// when a file couldn't be opened. A fetch still under way when the view goes away is
+  /// stopped.
   func filePreview(_ loader: FilePreviewLoader) -> some View {
     modifier(FilePreviewPresentation(loader: loader))
   }
@@ -190,8 +218,13 @@ private struct FilePreviewPresentation: ViewModifier {
   func body(content: Content) -> some View {
     content
       .quickLookPreview(
-        Binding(get: { loader.preview }, set: { if $0 == nil { loader.closePreview() } })
+        Binding(get: { loader.quickLookPreview }, set: { if $0 == nil { loader.closePreview() } })
       )
+      .nessaFullScreenCover(
+        item: Binding(get: { loader.textPreview }, set: { if $0 == nil { loader.closePreview() } })
+      ) { file in
+        TextFileViewer(file: file)
+      }
       .alert("Couldn’t open the file", isPresented: $loader.failed) {
         Button("OK", role: .cancel) {}
       } message: {

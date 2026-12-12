@@ -31,7 +31,7 @@ struct NessaThreadView: View {
     _dictation = State(initialValue: dictation)
   }
   @State private var messageContext = MessageContextController()
-  /// The chat's one file loader: its file bubbles open one file at a time, in Quick Look.
+  /// The chat's one file loader: its file bubbles open one file at a time, in the text viewer or Quick Look.
   @State private var files = FilePreviewLoader()
   @State private var position = ScrollPosition(edge: .bottom)
   @State private var composer = ComposerDraftViewModel()

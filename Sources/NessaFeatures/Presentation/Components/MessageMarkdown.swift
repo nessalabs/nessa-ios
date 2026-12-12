@@ -24,16 +24,19 @@ struct MessageMarkdown: View {
   }
 }
 
-private struct MarkdownBlockView: View {
+/// One markdown block, shared by chat replies, decision documents and the text file viewer.
+struct MarkdownBlockView: View {
   let block: MarkdownBlock
   let editorial: Bool
   let isFirst: Bool
+  /// A whole markdown file: headings step down in size by level, as in a document.
+  var levelledHeadings = false
 
   var body: some View {
     switch block.kind {
     case .heading(let level):
       Text(block.text)
-        .font(editorial ? NessaDocumentStyle.heading : MessagesStyle.markdownHeading(level))
+        .font(headingFont(level))
         .foregroundStyle(MessagesStyle.foreground)
         .padding(.top, editorial && !isFirst ? NessaDocumentStyle.headingTopSpacing : 0)
     case .paragraph:
@@ -87,6 +90,11 @@ private struct MarkdownBlockView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(block.text))
     }
+  }
+
+  private func headingFont(_ level: Int) -> Font {
+    if levelledHeadings { return TextFileStyle.heading(level) }
+    return editorial ? NessaDocumentStyle.heading : MessagesStyle.markdownHeading(level)
   }
 }
 

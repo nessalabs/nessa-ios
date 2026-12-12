@@ -66,7 +66,7 @@ struct PhotoAttachmentsGroup: View {
       }
     }.onChange(of: attachments.count) { _, count in
       page = min(page, max(0, count - 1))
-    }.nessaGalleryPresentation(item: $galleryRequest) { request in
+    }.nessaFullScreenCover(item: $galleryRequest) { request in
       PhotoGallery(attachments: attachments, initialPage: request.initialPage, load: load)
     }
   }
@@ -147,17 +147,4 @@ private struct GalleryPhotoPage: View {
       loaded = true
     }
   }
-}
-
-extension View {
-  @ViewBuilder fileprivate func nessaGalleryPresentation<Item: Identifiable, Content: View>(
-    item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Content
-  ) -> some View {
-    #if os(iOS)
-      self.fullScreenCover(item: item, content: content)
-    #else
-      self.sheet(item: item, content: content)
-    #endif
-  }
-
 }

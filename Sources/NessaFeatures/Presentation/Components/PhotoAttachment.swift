@@ -121,4 +121,16 @@ extension View {
       self.sheet(isPresented: isPresented, content: content)
     #endif
   }
+
+  /// Covers the screen with `item`'s view while it is set (a sheet where there is no full-screen
+  /// cover), for galleries and file viewers.
+  @ViewBuilder func nessaFullScreenCover<Item: Identifiable, Content: View>(
+    item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Content
+  ) -> some View {
+    #if os(iOS)
+      self.fullScreenCover(item: item, content: content)
+    #else
+      self.sheet(item: item, content: content)
+    #endif
+  }
 }
