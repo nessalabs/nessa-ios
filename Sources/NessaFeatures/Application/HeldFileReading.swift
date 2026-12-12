@@ -1,13 +1,15 @@
 import Foundation
 
 /// A repository that reads back the bytes of a file a conversation holds (`artifact.read`),
-/// range by range, and checks the whole against its size and digest before handing it out.
+/// range by range, handing each range on as it arrives and never the whole file at once.
 public protocol HeldFileReading: Sendable {
-  /// The whole of `file`, verified. `progress` hears how many bytes have arrived so far.
-  func heldFileData(
+  /// Hands `file`'s bytes to `sink` in order, a range at a time, then checks the whole
+  /// against its size and SHA-256: on a mismatch it throws `HeldFileError.integrity` after
+  /// the last range, and what the sink kept must be thrown away.
+  func readHeldFile(
     _ file: NessaUploadedFile, conversationID: String,
-    progress: @escaping @Sendable (Int) -> Void
-  ) async throws -> Data
+    into sink: @escaping @Sendable (Data) throws -> Void
+  ) async throws
 }
 
 /// Why a file's bytes could not be handed back.
@@ -21,16 +23,16 @@ public enum HeldFileError: Error, Equatable, Sendable {
 }
 
 extension MessagingService {
-  /// The bytes of a file in a chat: the ones it carries, or the held file read from the
-  /// gateway.
-  public func fileData(
-    for file: NessaFileAttachment, conversationID: String,
-    progress: @escaping @Sendable (Int) -> Void = { _ in }
-  ) async throws -> Data {
-    if let data = file.data { return data }
+  /// Hands the bytes of a file in a chat to `sink` in order: the ones it carries, or the held
+  /// file read from the gateway range by range.
+  public func readFile(
+    _ file: NessaFileAttachment, conversationID: String,
+    into sink: @escaping @Sendable (Data) throws -> Void
+  ) async throws {
+    if let data = file.data { return try sink(data) }
     guard let held = file.held, let reader = repository as? any HeldFileReading else {
       throw HeldFileError.unavailable
     }
-    return try await reader.heldFileData(held, conversationID: conversationID, progress: progress)
+    try await reader.readHeldFile(held, conversationID: conversationID, into: sink)
   }
 }

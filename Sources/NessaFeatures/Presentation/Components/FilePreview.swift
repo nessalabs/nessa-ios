@@ -3,96 +3,50 @@ import NessaDesignSystem
 import Observation
 import QuickLook
 import SwiftUI
-import UniformTypeIdentifiers
+import Synchronization
 
-/// The temporary copies Quick Look shows: each file in a folder of its own under one root, so
-/// it keeps its real name and extension, and goes with its folder once it is closed.
-enum FilePreviewFiles {
-  /// Copies older than this are left from a viewer that never closed cleanly.
-  static let staleAge: TimeInterval = 60 * 60
-
-  static var defaultRoot: URL {
-    FileManager.default.temporaryDirectory.appendingPathComponent(
-      "FilePreviews", isDirectory: true)
+/// One file being shown, held open in the cache while it lives: let go, by the viewer closing
+/// or the loader going away, it may be evicted again, and a temporary copy goes.
+final class FilePreviewCopy: Sendable {
+  let lease: FilePreviewCache.Lease
+  private let cache: FilePreviewCache
+  init(_ lease: FilePreviewCache.Lease, in cache: FilePreviewCache) {
+    self.lease = lease
+    self.cache = cache
   }
-
-  /// The name a copy is written under: the file's own name made safe for one path component,
-  /// with the extension its type gives when the name has none, so Quick Look knows the type.
-  static func fileName(name: String, mimeType: String) -> String {
-    let unsafe = CharacterSet(charactersIn: "/:\\").union(.controlCharacters)
-    var safe = String(
-      String.UnicodeScalarView(name.unicodeScalars.map { unsafe.contains($0) ? "-" : $0 })
-    ).trimmingCharacters(in: .whitespacesAndNewlines)
-    while safe.hasPrefix(".") { safe.removeFirst() }
-    if safe.isEmpty { safe = "File" }
-    if (safe as NSString).pathExtension.isEmpty,
-      let ext = UTType(mimeType: mimeType.lowercased())?.preferredFilenameExtension
-    {
-      safe += "." + ext
-    }
-    return safe
-  }
-
-  /// Writes `data` as a copy to show, in a new folder under `root`, after clearing copies
-  /// left there long ago.
-  static func write(_ data: Data, name: String, mimeType: String, in root: URL, now: Date = .now)
-    throws -> URL
-  {
-    sweep(root, olderThan: now.addingTimeInterval(-staleAge))
-    let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let url = folder.appendingPathComponent(fileName(name: name, mimeType: mimeType))
-    do {
-      try data.write(to: url, options: .atomic)
-    } catch {
-      try? FileManager.default.removeItem(at: folder)
-      throw error
-    }
-    return url
-  }
-
-  /// Removes a copy written by `write`, with its folder; nothing outside `root`.
-  static func remove(_ url: URL, root: URL) {
-    let folder = url.deletingLastPathComponent().standardizedFileURL
-    guard folder.deletingLastPathComponent().path == root.standardizedFileURL.path else { return }
-    try? FileManager.default.removeItem(at: folder)
-  }
-
-  /// Removes the folders under `root` last changed before `cutoff`.
-  static func sweep(_ root: URL, olderThan cutoff: Date) {
-    let folders =
-      (try? FileManager.default.contentsOfDirectory(
-        at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-    for folder in folders {
-      let changed = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?
-        .contentModificationDate
-      if (changed ?? .distantPast) < cutoff { try? FileManager.default.removeItem(at: folder) }
-    }
+  var url: URL { lease.url }
+  deinit {
+    let lease = lease
+    let cache = cache
+    Task { await cache.release(lease) }
   }
 }
 
-/// Fetches one file at a time to show it in Quick Look: which one is opening and how far it
-/// has come, the copy being shown, and whether the last one failed. Closing the viewer
-/// removes the copy.
+/// Opens one file at a time to show it in Quick Look: from the cache at once when it is kept,
+/// otherwise streamed to disk through the cache. Which one is opening and how far it has come,
+/// the file being shown, and whether the last one failed.
 @MainActor
 @Observable
 final class FilePreviewLoader {
-  typealias Fetch = @Sendable (_ progress: @escaping @Sendable (Int) -> Void) async throws -> Data
+  /// Hands a file's bytes to the sink in order.
+  typealias Fetch = @Sendable (_ sink: @escaping FileChunkSink) async throws -> Void
   /// Files at least this large show how far they have come, not only a spinner.
   static let progressFloor = 512 * 1024
 
-  /// The file being fetched, by the id its opener gave it.
+  /// The file being opened, by the id its opener gave it.
   private(set) var opening: String?
   private(set) var received = 0
   private var expected: Int?
-  /// The copy Quick Look shows.
-  private(set) var preview: URL?
+  private var copy: FilePreviewCopy?
   var failed = false
   private(set) var failure: (any Error)?
-  @ObservationIgnored let root: URL
+  @ObservationIgnored let cache: FilePreviewCache
   @ObservationIgnored private var task: Task<Void, Never>?
 
-  init(root: URL = FilePreviewFiles.defaultRoot) { self.root = root }
+  init(cache: FilePreviewCache = .shared) { self.cache = cache }
+
+  /// The file Quick Look shows.
+  var preview: URL? { copy?.url }
 
   /// How far a large file has come, 0 to 1; nil for a small or unsized one.
   var progress: Double? {
@@ -100,33 +54,47 @@ final class FilePreviewLoader {
     return min(Double(received) / Double(expected), 1)
   }
 
-  /// Fetches the file and shows it, unless another is already opening.
-  func open(id: String, name: String, mimeType: String, size: Int?, fetch: @escaping Fetch) {
+  /// Opens the file kept under `key`, or fetches it into the cache, and shows it; unless
+  /// another is already opening.
+  func open(
+    id: String, key: String, name: String, mimeType: String, size: Int, fetch: @escaping Fetch
+  ) {
     guard opening == nil else { return }
     opening = id
     received = 0
     expected = size
     failed = false
     failure = nil
-    let root = root
+    let cache = cache
     task = Task {
       do {
-        let data = try await fetch { [weak self] count in
-          Task { @MainActor in self?.advance(count, for: id) }
+        let lease: FilePreviewCache.Lease
+        if let kept = await cache.open(key) {
+          lease = kept
+        } else {
+          let counter = ByteCounter()
+          lease = try await cache.download(key, name: name, mimeType: mimeType, size: size) {
+            sink in
+            try await fetch { [weak self] bytes in
+              try Task.checkCancellation()
+              try sink(bytes)
+              let count = counter.add(bytes.count)
+              Task { @MainActor in self?.advance(count, for: id) }
+            }
+          }
         }
-        try Task.checkCancellation()
-        let url = try await Task.detached(priority: .userInitiated) {
-          try FilePreviewFiles.write(data, name: name, mimeType: mimeType, in: root)
-        }.value
+        // A fetch stopped meanwhile shows nothing: nobody is looking for it.
         guard !Task.isCancelled, opening == id else {
-          FilePreviewFiles.remove(url, root: root)
+          await cache.release(lease)
           return
         }
         opening = nil
-        show(url)
+        task = nil
+        copy = FilePreviewCopy(lease, in: cache)
       } catch {
-        guard opening == id else { return }
+        guard !Task.isCancelled, opening == id else { return }
         opening = nil
+        task = nil
         if !(error is CancellationError) {
           failure = error
           failed = true
@@ -135,16 +103,23 @@ final class FilePreviewLoader {
     }
   }
 
-  /// Fetches a chat's file through the computer's store it lives on, and shows it.
+  /// Opens a chat's file through the computer's store it lives on, and shows it.
   func open(
     _ file: NessaFileAttachment, id: String, conversationID: String, from store: MessagesViewModel
   ) {
+    let key =
+      file.held.flatMap { FilePreviewCache.key(digest: $0.digest) }
+      ?? file.data.map(FilePreviewCache.key(data:))
+    guard let key else {
+      failure = HeldFileError.unavailable
+      failed = true
+      return
+    }
     open(
-      id: id, name: file.name, mimeType: file.mimeType, size: file.held?.size ?? file.data?.count
-    ) { [weak store] progress in
-      guard let store else { throw CancellationError() }
-      return try await store.fileData(
-        for: file, conversationID: conversationID, progress: progress)
+      id: id, key: key, name: file.name, mimeType: file.mimeType,
+      size: file.held?.size ?? file.data?.count ?? 0
+    ) { sink in
+      try await store.readFile(file, conversationID: conversationID, into: sink)
     }
   }
 
@@ -153,21 +128,22 @@ final class FilePreviewLoader {
     file.data != nil || file.held != nil
   }
 
-  /// Stops a fetch under way and closes the viewer.
-  func cancel() {
+  /// Stops a fetch under way; nothing is shown for it and nothing said, and its partial file
+  /// goes. A file already shown stays until its viewer closes.
+  func cancelFetch() {
     task?.cancel()
     task = nil
     opening = nil
-    show(nil)
   }
 
-  /// The viewer closed: its copy goes.
-  func closePreview() { show(nil) }
-
-  private func show(_ url: URL?) {
-    if let old = preview, old != url { FilePreviewFiles.remove(old, root: root) }
-    preview = url
+  /// Stops a fetch under way and closes the viewer.
+  func cancel() {
+    cancelFetch()
+    copy = nil
   }
+
+  /// The viewer closed: its file is let go.
+  func closePreview() { copy = nil }
 
   private func advance(_ count: Int, for id: String) {
     guard opening == id else { return }
@@ -176,17 +152,34 @@ final class FilePreviewLoader {
 
   /// What the failure alert says.
   var failureMessage: String {
+    if failure as? FilePreviewError == .notSaved {
+      return "It couldn’t be saved on your phone to show it. Free up some space and try again."
+    }
     switch failure as? HeldFileError {
-    case .notHeld: "Your Mac no longer keeps this file."
-    case .unavailable: "This file’s contents can’t be opened on your phone."
-    default: "It couldn’t be fetched from your Mac. Try again in a moment."
+    case .notHeld: return "Your Mac no longer keeps this file."
+    case .unavailable: return "This file’s contents can’t be opened on your phone."
+    case .integrity: return "What arrived wasn’t the file your Mac sent. Try again in a moment."
+    case nil: return "It couldn’t be fetched from your Mac. Try again in a moment."
     }
   }
 }
 
+/// Bytes counted as they arrive, from whichever context hands them.
+private final class ByteCounter: Sendable {
+  private let total = Mutex(0)
+  func add(_ count: Int) -> Int { total.withLock { $0 += count; return $0 } }
+}
+
+extension EnvironmentValues {
+  /// The one file loader of the chat on screen, shared by its file bubbles so that only one
+  /// file opens at a time; nil outside a chat.
+  @Entry var filePreviews: FilePreviewLoader? = nil
+}
+
 extension View {
   /// Shows `loader`'s file full screen in Quick Look, which renders documents, pictures, text,
-  /// code and Office files and offers share, and says so when a file couldn't be fetched.
+  /// code and Office files and offers share, and says so when a file couldn't be opened. A
+  /// fetch still under way when the view goes away is stopped.
   func filePreview(_ loader: FilePreviewLoader) -> some View {
     modifier(FilePreviewPresentation(loader: loader))
   }
@@ -204,6 +197,9 @@ private struct FilePreviewPresentation: ViewModifier {
       } message: {
         Text(loader.failureMessage)
       }
+      // Only the fetch: presenting the viewer full screen can itself make the view disappear,
+      // and an open viewer's file is let go when it closes or when the loader goes away.
+      .onDisappear { loader.cancelFetch() }
   }
 }
 

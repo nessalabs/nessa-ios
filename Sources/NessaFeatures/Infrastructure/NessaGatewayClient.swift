@@ -457,13 +457,14 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     guard permission.review == review else { throw NessaGatewayError.invalidFrame }
     return permission
   }
-  /// Reads a held file range by range (`artifact.read`) and hands it out only once its size
-  /// and SHA-256 are the ones named. A range the gateway is too busy to read is asked again
-  /// after each of `heldFileBusyDelays`; past them the read fails.
-  public func heldFileData(
+  /// Reads a held file range by range (`artifact.read`), handing each range to `sink` as it
+  /// arrives and hashing as it goes, so the whole file is never held; once every range is in,
+  /// its size and SHA-256 must be the ones named. A range the gateway is too busy to read is
+  /// asked again after each of `heldFileBusyDelays`; past them the read fails.
+  public func readHeldFile(
     _ file: NessaUploadedFile, conversationID: String,
-    progress: @escaping @Sendable (Int) -> Void
-  ) async throws -> Data {
+    into sink: @escaping @Sendable (Data) throws -> Void
+  ) async throws {
     try requireConnection()
     guard file.size >= 0, file.size <= AttachmentReferences.maximumFileBytes,
       AttachmentReferences.digest(file.digest)
@@ -480,10 +481,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let offset: Int
       let data: String
     }
-    var whole = Data()
-    whole.reserveCapacity(file.size)
+    var hasher = SHA256()
+    var received = 0
     var busy = 0
-    while whole.count < file.size {
+    while received < file.size {
       try Task.checkCancellation()
       let piece: Piece
       do {
@@ -491,7 +492,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
           "artifact.read",
           params: Range(
             conversationId: conversationID, digest: file.digest, mimeType: file.mimeType,
-            size: file.size, offset: whole.count, maxBytes: Self.heldFilePieceBytes),
+            size: file.size, offset: received, maxBytes: Self.heldFilePieceBytes),
           preserveRefusal: true)
       } catch let refusal as GatewayProductRejection {
         switch refusal.code {
@@ -504,16 +505,16 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         }
       }
       busy = 0
-      guard piece.offset == whole.count, let bytes = Data(base64Encoded: piece.data),
+      guard piece.offset == received, let bytes = Data(base64Encoded: piece.data),
         !bytes.isEmpty, bytes.count <= Self.heldFilePieceBytes,
-        whole.count + bytes.count <= file.size
+        received + bytes.count <= file.size
       else { throw NessaGatewayError.invalidFrame }
-      whole.append(bytes)
-      progress(whole.count)
+      hasher.update(data: bytes)
+      received += bytes.count
+      try sink(bytes)
     }
-    let digest = "sha256:" + SHA256.hash(data: whole).map { String(format: "%02x", $0) }.joined()
-    guard whole.count == file.size, digest == file.digest else { throw HeldFileError.integrity }
-    return whole
+    let digest = "sha256:" + hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    guard received == file.size, digest == file.digest else { throw HeldFileError.integrity }
   }
   /// The most one held-file range asks for: the schema's `ArtifactReadParams.maxBytes`.
   static let heldFilePieceBytes = 32 * 1024

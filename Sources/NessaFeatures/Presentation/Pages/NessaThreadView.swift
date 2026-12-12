@@ -31,6 +31,8 @@ struct NessaThreadView: View {
     _dictation = State(initialValue: dictation)
   }
   @State private var messageContext = MessageContextController()
+  /// The chat's one file loader: its file bubbles open one file at a time, in Quick Look.
+  @State private var files = FilePreviewLoader()
   @State private var position = ScrollPosition(edge: .bottom)
   @State private var composer = ComposerDraftViewModel()
   @State private var details = false
@@ -176,6 +178,8 @@ struct NessaThreadView: View {
     .sheet(isPresented: $details) {
       AgentDetailsView(name: name, conversationID: conversationID, store: store)
     }
+    .environment(\.filePreviews, files)
+    .filePreview(files)
     .navigationDestination(item: $activeDecision) { permission in
       DecisionDetailView(
         permission: permission,

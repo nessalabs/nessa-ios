@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import NessaFeatures
@@ -838,9 +839,11 @@ private func heldFile(_ bytes: Data, digest: String? = nil) -> NessaUploadedFile
 private func heldRange(_ bytes: Data, at offset: Int) -> Data {
   answered("{\"offset\":\(offset),\"data\":\"\(bytes.base64EncodedString())\"}")
 }
-private actor Counts {
-  var values: [Int] = []
-  func add(_ value: Int) { values.append(value) }
+/// The ranges a sink was handed, in order.
+private final class HeldChunks: Sendable {
+  private let chunks = Mutex<[Data]>([])
+  func add(_ data: Data) { chunks.withLock { $0.append(data) } }
+  var values: [Data] { chunks.withLock { $0 } }
 }
 
 @Test func aHeldFileIsReadRangeByRangeRetryingABusyGatewayAndChecked() async throws {
@@ -855,15 +858,13 @@ private actor Counts {
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
   let file = heldFile(bytes)
-  let counts = Counts()
-  let data = try await client.heldFileData(file, conversationID: heldChat) { count in
-    Task { await counts.add(count) }
-  }
-  #expect(data == bytes)
-  // Through the service, an upload's attachment names the same file.
-  #expect(NessaFileAttachment(held: file).held == file)
-  try await Task.sleep(for: .milliseconds(20))
-  #expect(await counts.values.sorted() == [split, bytes.count])
+  let chunks = HeldChunks()
+  // Through the service, as an upload's attachment names it.
+  try await MessagingService(repository: client).readFile(
+    NessaFileAttachment(held: file), conversationID: heldChat, into: chunks.add)
+  // Each range is handed on as it arrives, never the whole file at once.
+  #expect(chunks.values.map(\.count) == [split, 10])
+  #expect(chunks.values.reduce(Data(), +) == bytes)
   let ranges = try await exchange.allParameters("artifact.read").map {
     try #require(try JSONSerialization.jsonObject(with: $0) as? [String: Any])
   }
@@ -883,14 +884,67 @@ private actor Counts {
   ])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
-  let service = MessagingService(repository: client)
   await #expect(throws: HeldFileError.notHeld) {
-    try await service.fileData(
-      for: NessaFileAttachment(held: heldFile(bytes)), conversationID: heldChat)
+    try await client.readHeldFile(heldFile(bytes), conversationID: heldChat) { _ in }
   }
+  // The bytes were handed on, but the whole is checked at the end and refused.
   let wrong = heldFile(bytes, digest: "sha256:" + String(repeating: "0", count: 64))
+  let chunks = HeldChunks()
   await #expect(throws: HeldFileError.integrity) {
-    try await client.heldFileData(wrong, conversationID: heldChat) { _ in }
+    try await client.readHeldFile(wrong, conversationID: heldChat, into: chunks.add)
   }
+  #expect(chunks.values == [bytes])
+  await client.disconnect()
+}
+
+@Test func aGatewayBusyThroughEveryRetryFailsTheRead() async throws {
+  let bytes = Data("contents".utf8)
+  let busy = refusedWith("temporarily_unavailable")
+  let exchange = ProductExchangeFixture(scripted: ["artifact.read": [busy, busy, busy, busy]])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  await #expect(throws: (any Error).self) {
+    try await client.readHeldFile(heldFile(bytes), conversationID: heldChat) { _ in }
+  }
+  #expect(
+    await exchange.callCount("artifact.read") == NessaGatewayClient.heldFileBusyDelays.count + 1)
+  await client.disconnect()
+}
+
+@Test func aRangeAtTheWrongOffsetOrLargerThanAskedIsRefused() async throws {
+  let split = NessaGatewayClient.heldFilePieceBytes
+  let bytes = Data(repeating: 1, count: split + 1)
+  let exchange = ProductExchangeFixture(scripted: [
+    "artifact.read": [heldRange(bytes.prefix(4), at: 4), heldRange(bytes, at: 0)]
+  ])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let chunks = HeldChunks()
+  await #expect(throws: NessaGatewayError.invalidFrame) {
+    try await client.readHeldFile(heldFile(bytes), conversationID: heldChat, into: chunks.add)
+  }
+  await #expect(throws: NessaGatewayError.invalidFrame) {
+    try await client.readHeldFile(heldFile(bytes), conversationID: heldChat, into: chunks.add)
+  }
+  #expect(chunks.values.isEmpty)
+  await client.disconnect()
+}
+
+@Test func aCancelledHeldFileReadAsksForNoMoreRanges() async throws {
+  let split = NessaGatewayClient.heldFilePieceBytes
+  let bytes = Data(repeating: 2, count: split * 2)
+  let exchange = ProductExchangeFixture(scripted: [
+    "artifact.read": [heldRange(bytes.prefix(split), at: 0), heldRange(bytes.suffix(split), at: split)]
+  ])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let task = Task {
+    try await client.readHeldFile(heldFile(bytes), conversationID: heldChat) { _ in
+      // The reader goes away as the first range lands.
+      withUnsafeCurrentTask { $0?.cancel() }
+    }
+  }
+  await #expect(throws: CancellationError.self) { try await task.value }
+  #expect(await exchange.callCount("artifact.read") == 1)
   await client.disconnect()
 }

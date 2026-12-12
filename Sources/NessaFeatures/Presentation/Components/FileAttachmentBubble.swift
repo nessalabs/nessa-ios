@@ -2,35 +2,37 @@ import NessaDesignSystem
 import SwiftUI
 
 /// A file sent in a chat: its name in a tile. Tapping one whose bytes can be had fetches it
-/// and shows it in Quick Look; one whose bytes never reached the gateway only shows its name.
+/// through the chat's shared loader, one file at a time, and shows it in Quick Look; one
+/// whose bytes never reached the gateway (a linked path) only shows its name.
 struct FileAttachmentBubble: View {
   let file: NessaFileAttachment
+  /// The message it is, which names it to the loader.
+  let id: String
   let conversationID: String
   var store: MessagesViewModel
-  /// A static copy for the reaction menu's preview: no button, no viewer.
+  /// A static copy for the reaction menu's preview: no button.
   var preview = false
-  @State private var loader = FilePreviewLoader()
+  @Environment(\.filePreviews) private var loader
 
   var body: some View {
-    if preview || !FilePreviewLoader.canOpen(file) {
-      tile(opening: false)
-    } else {
+    if !preview, let loader, FilePreviewLoader.canOpen(file) {
       Button {
-        loader.open(file, id: file.name, conversationID: conversationID, from: store)
+        loader.open(file, id: id, conversationID: conversationID, from: store)
       } label: {
-        tile(opening: loader.opening != nil)
+        tile(opening: loader.opening == id, progress: loader.progress)
       }
       .buttonStyle(.plain)
       .disabled(loader.opening != nil)
       .accessibilityHint("Opens the file")
-      .filePreview(loader)
+    } else {
+      tile(opening: false, progress: nil)
     }
   }
 
-  private func tile(opening: Bool) -> some View {
+  private func tile(opening: Bool, progress: Double?) -> some View {
     HStack(spacing: NessaSpacing.xs) {
       Label(file.name, systemImage: "doc").font(MessagesStyle.body)
-      if opening { FileOpeningIndicator(progress: loader.progress) }
+      if opening { FileOpeningIndicator(progress: progress) }
     }
     .padding(MessagesStyle.bubbleInset)
     .background(

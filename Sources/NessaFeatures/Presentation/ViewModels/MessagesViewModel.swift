@@ -704,12 +704,12 @@ public final class MessagesViewModel {
   public func imageData(for attachment: NessaStoredAttachment) async -> Data? {
     try? await service.imageData(for: attachment)
   }
-  /// A chat file's bytes, read from this computer's gateway; `progress` hears the bytes so far.
-  func fileData(
-    for file: NessaFileAttachment, conversationID: String,
-    progress: @escaping @Sendable (Int) -> Void
-  ) async throws -> Data {
-    try await service.fileData(for: file, conversationID: conversationID, progress: progress)
+  /// Hands a chat file's bytes, read from this computer's gateway, to `sink` as they arrive.
+  nonisolated func readFile(
+    _ file: NessaFileAttachment, conversationID: String,
+    into sink: @escaping @Sendable (Data) throws -> Void
+  ) async throws {
+    try await service.readFile(file, conversationID: conversationID, into: sink)
   }
   public func isPinned(_ agent: String) -> Bool { pinnedChats.contains(agent) }
   public func canTogglePin(_ agent: String) -> Bool {

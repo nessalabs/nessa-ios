@@ -56,14 +56,17 @@ struct ConversationMessageView: View {
     case .file(let file):
       HStack {
         Spacer(minLength: MessagesStyle.bubbleGutter)
-        FileAttachmentBubble(file: file, conversationID: conversationID, store: store)
-          .messageReaction(
-            reaction: reaction, outgoing: message.outgoing,
-            onReact: { store.react($0, message: message, in: conversationID) },
-            onReply: { onReply(message.reply) },
-            preview: AnyView(
-              FileAttachmentBubble(
-                file: file, conversationID: conversationID, store: store, preview: true)))
+        FileAttachmentBubble(
+          file: file, id: message.id, conversationID: conversationID, store: store
+        )
+        .messageReaction(
+          reaction: reaction, outgoing: message.outgoing,
+          onReact: { store.react($0, message: message, in: conversationID) },
+          onReply: { onReply(message.reply) },
+          preview: AnyView(
+            FileAttachmentBubble(
+              file: file, id: message.id, conversationID: conversationID, store: store,
+              preview: true)))
       }
     }
   }

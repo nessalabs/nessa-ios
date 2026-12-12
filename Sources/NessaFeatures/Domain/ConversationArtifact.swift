@@ -18,6 +18,25 @@ public struct NessaFileAttachment: Codable, Sendable, Equatable {
   init(held file: NessaUploadedFile) {
     self.init(name: file.name, mimeType: file.mimeType, held: file)
   }
+
+  private enum CodingKeys: String, CodingKey { case name, mimeType, data, held }
+  private enum LinkedKeys: String, CodingKey { case path }
+
+  /// Reads the phone's own shape, or a file a turn points at by path alone (the gateway's
+  /// `LinkedFile`), which is named by the path's last component and carries no type or bytes.
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    if let name = try values.decodeIfPresent(String.self, forKey: .name) {
+      self.init(
+        name: name, mimeType: try values.decodeIfPresent(String.self, forKey: .mimeType) ?? "",
+        data: try values.decodeIfPresent(Data.self, forKey: .data),
+        held: try values.decodeIfPresent(NessaUploadedFile.self, forKey: .held))
+      return
+    }
+    let path = try decoder.container(keyedBy: LinkedKeys.self).decode(String.self, forKey: .path)
+    let last = (path as NSString).lastPathComponent
+    self.init(name: last.isEmpty ? path : last, mimeType: "")
+  }
 }
 
 public struct ConversationArtifact: Identifiable, Sendable, Equatable {
