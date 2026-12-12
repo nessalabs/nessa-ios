@@ -167,7 +167,9 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
       }
       previous = part
     }
-    return result.filter { !$0.text.isEmpty }
+    // A reply whose first words are only spacing so far has nothing to show yet: it would be
+    // an empty bubble flashing in where the typing bubble was.
+    return result.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   }
 }
 

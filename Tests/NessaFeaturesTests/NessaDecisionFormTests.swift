@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import NessaFeatures
@@ -144,4 +145,21 @@ private let threeQuestions = [
   #expect(NessaRoute.dismissesKeyboard(from: [], to: [.chat(id: chat, focusComposer: false)]))
   #expect(!NessaRoute.dismissesKeyboard(from: [], to: [.chat(id: chat, focusComposer: true)]))
   #expect(!NessaRoute.dismissesKeyboard(from: [.agents], to: [.agents]))
+}
+
+// MARK: - A chat started on Home opens in place
+
+@Test func onlyAChatStartedOnHomeOpensWithoutTheStacksSlide() throws {
+  let gateway = try #require(GatewayID(rawValue: "gw-1"))
+  let chat = GatewayItemID(gateway: gateway, raw: "c1")
+  let started = NessaRoute.chat(id: chat, focusComposer: false, inPlace: true)
+  let opened = NessaRoute.chat(id: chat, focusComposer: false)
+  #expect(NessaRoute.opensInPlace(from: [], to: [started]))
+  #expect(NessaRoute.transaction(from: [], to: [started]).disablesAnimations)
+  // An existing chat opened from the sidebar, or any deeper push or pop, slides as usual.
+  #expect(!NessaRoute.opensInPlace(from: [], to: [opened]))
+  #expect(!NessaRoute.transaction(from: [], to: [opened]).disablesAnimations)
+  #expect(!NessaRoute.opensInPlace(from: [.agents], to: [.agents, started]))
+  #expect(!NessaRoute.opensInPlace(from: [started], to: []))
+  #expect(!NessaRoute.opensInPlace(from: [], to: [.decisions]))
 }

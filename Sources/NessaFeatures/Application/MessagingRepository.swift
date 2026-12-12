@@ -20,6 +20,13 @@ public protocol MessagingRepository: Sendable {
   @discardableResult
   func send(_ text: String, attachments: [DraftAttachment], conversationID: String) async throws
     -> String
+  /// A message sent as the turn the phone already shows it under, so the turn it becomes
+  /// keeps that identity. Returns the turn's id, which a repository that picks its own ids may
+  /// not honour.
+  @discardableResult
+  func send(
+    _ text: String, attachments: [DraftAttachment], conversationID: String, executionID: String
+  ) async throws -> String
   func answer(_ permission: NessaPermission, option: NessaPermission.Option, conversationID: String)
     async throws
   func delete(_ conversationID: String) async throws
@@ -44,6 +51,13 @@ extension MessagingRepository {
     try await create(agent: agent, model: model, channel: channel)
   }
   public func imageData(for attachment: NessaStoredAttachment) async throws -> Data? { nil }
+  /// A repository that picks its own turn ids sends as it always does.
+  @discardableResult
+  public func send(
+    _ text: String, attachments: [DraftAttachment], conversationID: String, executionID: String
+  ) async throws -> String {
+    try await send(text, attachments: attachments, conversationID: conversationID)
+  }
   @discardableResult
   public func send(_ text: String, conversationID: String) async throws -> String {
     try await send(text, attachments: [], conversationID: conversationID)

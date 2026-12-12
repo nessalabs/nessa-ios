@@ -180,16 +180,18 @@ public struct NessaMessagesView: View {
         onPair: pair,
         onSignIn: signIn,
         onCompose: compose(at:),
-        onOpenChat: { path.append(.chat(id: $0, focusComposer: false)) }
+        // Home turns into the chat it started, rather than sliding it in over itself.
+        onOpenChat: { navigate(to: [.chat(id: $0, focusComposer: false, inPlace: true)]) }
       )
       .navigationDestination(for: NessaRoute.self) { route in
         switch route {
-        case .chat(let id, let focusComposer):
+        case .chat(let id, let focusComposer, let inPlace):
           GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
             NessaThreadView(
               store: owner.store, outgoing: outgoing, conversationID: id.raw,
               gatewayEntry: owner.entry,
-              dictation: dependencies.makeDictationViewModel(), autoFocusComposer: focusComposer)
+              dictation: dependencies.makeDictationViewModel(), autoFocusComposer: focusComposer,
+              fadesIn: inPlace)
           }
         case .decisions:
           DecisionsView(
@@ -417,8 +419,14 @@ public struct NessaMessagesView: View {
 
   /// Opens what the sidebar picked in place of whatever was open, as the sidebar closes.
   private func show(_ routes: [NessaRoute]) {
-    path = routes
+    navigate(to: routes)
     closeSidebar()
+  }
+
+  /// Moves the stack to `routes`: a chat just started on Home appears in Home's place without
+  /// the stack's slide (see `NessaRoute.opensInPlace`); anything else moves as the system does.
+  private func navigate(to routes: [NessaRoute]) {
+    withTransaction(NessaRoute.transaction(from: path, to: routes)) { path = routes }
   }
 
   /// Opens a new chat with `first` already in it, while the chat is made and the message sent
@@ -434,7 +442,7 @@ public struct NessaMessagesView: View {
   private func compose(at owner: GatewaysViewModel.Destination) {
     Task {
       if let id = await homeComposer.create(at: owner) {
-        show([.chat(id: id, focusComposer: true)])
+        show([.chat(id: id, focusComposer: true, inPlace: true)])
       }
     }
   }

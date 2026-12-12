@@ -145,4 +145,36 @@ func aSentMessageKeepsOneIdentityWhileSendingAndAfter() async throws {
   #expect(outgoing.sent(as: execution) == message.id)
   await settle { outgoing.messages.isEmpty }
   #expect(outgoing.sent(as: execution) == message.id)
+  // The transcript's turn is the one the phone sent, so its row takes the sent bubble over
+  // rather than drawing the message a second time beside it.
+  let turn = try #require(model.views[id]?.messages.last)
+  #expect(turn.executions.contains(execution))
+}
+
+@Test @MainActor
+func aStartedChatsTurnKeepsTheSentMessagesIdentity() async throws {
+  let model = await connectedModel()
+  let outgoing = OutgoingMessagesViewModel()
+  let id = outgoing.start(
+    HomeFirstMessage(text: "Hello", attachments: []), channel: nil, store: model)
+  let sent = try #require(outgoing.messages.first)
+  let execution = sent.identity.executionID
+  #expect(outgoing.sent(as: execution) == sent.id)
+  await settle { outgoing.messages.isEmpty }
+  let turn = try #require(model.views[id]?.messages.last)
+  #expect(turn.executions.contains(execution))
+  #expect(outgoing.sent(as: execution) == sent.id)
+  #expect(outgoing.messages(in: id, shown: Set(turn.executions)).isEmpty)
+}
+
+@Test
+func aReplyWithOnlySpacingSoFarShowsNoBubble() {
+  let waiting = NessaTurn(
+    executionId: "e1", userText: "Hi", status: "running", error: nil,
+    parts: [NessaPart(offset: 0, kind: "text", text: "\n ", messageId: "m1")])
+  #expect(waiting.displayBubbles.isEmpty)
+  let started = NessaTurn(
+    executionId: "e1", userText: "Hi", status: "running", error: nil,
+    parts: [NessaPart(offset: 0, kind: "text", text: "\nHello", messageId: "m1")])
+  #expect(started.displayBubbles.map(\.text) == ["\nHello"])
 }

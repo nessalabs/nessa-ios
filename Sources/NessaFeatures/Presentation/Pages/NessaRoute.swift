@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Navigation destinations in `NessaMessagesView`'s `NavigationStack`.
 ///
@@ -7,7 +7,9 @@ import Foundation
 /// resolves to its owning per-gateway store and never shows another Mac's content when the
 /// current Mac changes underneath it.
 enum NessaRoute: Hashable {
-  case chat(id: GatewayItemID, focusComposer: Bool)
+  /// `inPlace`: a chat just started from Home or the sidebar's New chat, which takes Home's
+  /// place where it stands instead of sliding in over it (see `opensInPlace`).
+  case chat(id: GatewayItemID, focusComposer: Bool, inPlace: Bool = false)
   /// One project: its coordinator chat.
   case channel(GatewayItem<NessaChannel>)
   /// Every thread in one project.
@@ -35,7 +37,7 @@ enum NessaRoute: Hashable {
   case linkedChat(UUID, String)
 
   var conversationID: GatewayItemID? {
-    if case .chat(let id, _) = self { return id }
+    if case .chat(let id, _, _) = self { return id }
     return nil
   }
 
@@ -53,7 +55,7 @@ enum NessaRoute: Hashable {
   /// The gateway this route belongs to, or `nil` for cross-Mac or app-level screens.
   var gatewayID: GatewayID? {
     switch self {
-    case .chat(let id, _):
+    case .chat(let id, _, _):
       return id.gateway
     case .channel(let item), .projectThreads(let item):
       return item.gateway
@@ -86,7 +88,25 @@ enum NessaRoute: Hashable {
   /// itself. Not dismissing there keeps that focus from racing a dismissal.
   static func dismissesKeyboard(from old: [NessaRoute], to new: [NessaRoute]) -> Bool {
     guard old != new else { return false }
-    if case .chat(_, focusComposer: true) = new.last { return false }
+    if case .chat(_, focusComposer: true, _) = new.last { return false }
     return true
+  }
+
+  /// Whether moving from `old` to `new` shows without the stack's slide: only when Home turns
+  /// into a chat it just started, so the composer stays where it was and the chat appears
+  /// under it. Every other push, pop or switch keeps the system's motion.
+  static func opensInPlace(from old: [NessaRoute], to new: [NessaRoute]) -> Bool {
+    guard old.isEmpty, new.count == 1, case .chat(_, _, inPlace: true) = new[0] else {
+      return false
+    }
+    return true
+  }
+
+  /// The transaction a move from `old` to `new` runs in: one with animations off when the
+  /// chat opens in place, so the stack doesn't slide; otherwise a plain one.
+  static func transaction(from old: [NessaRoute], to new: [NessaRoute]) -> Transaction {
+    var transaction = Transaction()
+    transaction.disablesAnimations = opensInPlace(from: old, to: new)
+    return transaction
   }
 }

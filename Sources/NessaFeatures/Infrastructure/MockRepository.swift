@@ -512,6 +512,16 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
   public func send(_ text: String, attachments: [DraftAttachment], conversationID: String)
     async throws -> String
   {
+    try await send(
+      text, attachments: attachments, conversationID: conversationID,
+      executionID: UUID().uuidString)
+  }
+  /// Sent as the turn the phone chose, as a Mac does, so the phone's sent bubble becomes the
+  /// turn without being drawn a second time.
+  @discardableResult
+  public func send(
+    _ text: String, attachments: [DraftAttachment], conversationID: String, executionID: String
+  ) async throws -> String {
     if text.contains("#slow") { try await Task.sleep(for: .seconds(3)) }
     if text.contains("#fail") {
       throw NessaGatewayError.rejected("Your Mac didn’t take this message.")
@@ -519,7 +529,7 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
     if text.contains("#lost") { throw NessaGatewayError.timeout }
     let current = try read(conversationID)
     var turn = NessaTurn(
-      executionId: UUID().uuidString,
+      executionId: executionID,
       userText: text + (attachments.filter { !$0.isImage }.map { "\n📎 " + $0.name }.joined()),
       status: "running", error: nil, parts: [])
     for attachment in attachments where attachment.isImage {
@@ -546,7 +556,6 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
       at: 0)
     changed(conversationID)
     let expectedGeneration = generation
-    let executionID = turn.id
     Task {
       try? await Task.sleep(for: .seconds(1.2))
       guard !Task.isCancelled, generation == expectedGeneration, connected,

@@ -14,7 +14,7 @@ struct NessaThreadView: View {
   init(
     store: MessagesViewModel, outgoing: OutgoingMessagesViewModel, conversationID: String,
     gatewayEntry: GatewayEntryKey? = nil,
-    dictation: DictationViewModel, autoFocusComposer: Bool = false,
+    dictation: DictationViewModel, autoFocusComposer: Bool = false, fadesIn: Bool = false,
     titleOverride: String? = nil,
     projectThreads: (count: Int, waiting: Bool, action: () -> Void)? = nil
   ) {
@@ -23,6 +23,9 @@ struct NessaThreadView: View {
     self.conversationID = conversationID
     self.gatewayEntry = gatewayEntry
     self.autoFocusComposer = autoFocusComposer
+    // A chat that took Home's place without a slide fades its messages in under the composer
+    // instead of showing them in one frame.
+    _revealed = State(initialValue: !fadesIn)
     self.titleOverride = titleOverride
     self.projectThreads = projectThreads
     _dictation = State(initialValue: dictation)
@@ -38,11 +41,8 @@ struct NessaThreadView: View {
   @State private var readerScrolled = false
   /// Whether the newest message is out of reach, so a nudge at the bottom shows no arrow.
   @State private var awayFromLatest = false
-  /// Every typing bubble shown so far, keyed by its turn and the reply it stands in for. The
-  /// reply that takes a typing bubble's place grows out of it. Only ever added to, so a reply
-  /// keeps the same look for its whole life on screen.
-  @State private var typingShown: Set<String> = []
-  @Namespace private var replyMorph
+  /// The messages have faded in, for a chat that opened in Home's place (see `fadesIn`).
+  @State private var revealed: Bool
   @State private var layoutClock = LayoutSettleClock()
   private static let bottomMarker = "thread-bottom"
   nonisolated private static func scrollRange(_ geometry: ScrollGeometry) -> CGFloat {
@@ -266,9 +266,10 @@ struct NessaThreadView: View {
         )
         .padding(.horizontal, NessaSpacing.sm).padding(.top, NessaSpacing.sm).padding(
           .bottom, NessaSpacing.sm)
-        // History can arrive a beat after the thread opens; fade it in rather than pop.
+        // History can arrive a beat after the thread opens, and a chat that took Home's place
+        // shows its messages a beat after it; fade them in rather than pop.
         .animation(reduceMotion ? nil : NessaMotion.standard()) {
-          $0.opacity(current == nil && rows.isEmpty ? 0 : 1)
+          $0.opacity(!revealed || (current == nil && rows.isEmpty) ? 0 : 1)
         }
         // The thread's last point, as a view the scroll position can move to. On device a
         // follow to the bottom edge stepped in single frames where a follow to a view eases.
@@ -339,12 +340,6 @@ struct NessaThreadView: View {
           guard !readerScrolled && composer.reply == nil else { return }
           follow(animated: followAnimates)
         }
-        .onChange(of: messageStructure, initial: true) { _, _ in
-          for turn in current?.messages ?? [] where turn.awaitsReply {
-            let replyCount = replies.messages(in: turn.id).filter { !$0.outgoing }.count
-            typingShown.insert(Self.typingSlot(turn.id, replyCount))
-          }
-        }
         .onChange(of: current != nil, initial: true) { _, loaded in
           hasLoadedHistory = loaded
         }
@@ -357,7 +352,13 @@ struct NessaThreadView: View {
             layoutClock.prepended = true
           }
         }
-        .onAppear { layoutClock.openedAt = Date() }
+        .onAppear {
+          layoutClock.openedAt = Date()
+          // Its own transaction, apart from the one that opened the chat with animations off.
+          if !revealed {
+            withAnimation(reduceMotion ? nil : NessaMotion.standard()) { revealed = true }
+          }
+        }
         // On the list, inside the safe area the bar below leaves, so it rests just above the
         // composer without ever changing the bar's height (which would grow the scroll range
         // and set the thread following itself). It shows only when the reader has left the
@@ -434,24 +435,18 @@ struct NessaThreadView: View {
         RetryCaptionLine(caption: caption)
       }
       ForEach(turnMessages) { message in
-        let slot = incoming.firstIndex(of: message.id).map { Self.typingSlot(turn.id, $0) }
-        let grows = slot.map { typingShown.contains($0) } ?? false
         ConversationMessageView(
           message: message, conversationID: conversationID,
           store: store, parent: replies.parent(of: message),
           replyCount: replies.count(for: message.id), arrivesWithTurn: true,
-          growsFromTyping: grows,
           onReply: { composer.reply = $0 }, onOpenThread: { composer.reply = $0 })
-        .environment(
-          \.messageMorph, grows ? slot.map { MessageMorph(id: $0, namespace: replyMorph) } : nil)
       }
       if turn.awaitsReply {
-        // A new typing bubble per reply: the old one becomes the reply that just landed,
-        // and the next one grows in beneath it.
-        let slot = Self.typingSlot(turn.id, incoming.count)
+        // A new typing bubble per reply: it steps aside as the reply lands with its text
+        // already in it, never as an empty bubble waiting for its words, and the next one
+        // grows in beneath it.
         TypingIndicator()
-          .environment(\.messageMorph, MessageMorph(id: slot, namespace: replyMorph))
-          .id(slot)
+          .id(Self.typingSlot(turn.id, incoming.count))
           .transition(MessagesStyle.typingTransition)
       }
       if let error = turn.error {

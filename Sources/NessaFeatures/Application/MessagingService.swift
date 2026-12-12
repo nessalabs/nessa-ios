@@ -221,7 +221,8 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
         conversationID: conversationID, identity: identity, replyTo: reply?.id)
     }
     return try await repository.send(
-      contextualText, attachments: attachments, conversationID: conversationID)
+      contextualText, attachments: attachments, conversationID: conversationID,
+      executionID: identity.executionID)
   }
   public func delete(_ id: String) async throws { try await repository.delete(id) }
   public func answer(

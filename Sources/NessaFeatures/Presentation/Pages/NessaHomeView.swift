@@ -148,7 +148,8 @@ struct NessaHomeView: View {
             onSend: { open(composer.send()) })
         }
       }
-      .padding(.bottom, MessagesStyle.bottomInset)
+      // No inset of its own: the composer keeps its own, as in a chat, so it rests exactly where
+      // the chat's composer does and doesn't jump as Home turns into the chat it starts.
       // A dark ground under the bar keeps the composer clear of what scrolls behind it.
       .background {
         LinearGradient(
