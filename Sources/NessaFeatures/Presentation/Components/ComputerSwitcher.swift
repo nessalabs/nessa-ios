@@ -104,11 +104,14 @@ struct ComputerFilterMenu: View {
   }
 }
 
-/// Mac/computer chooser chip placed first in the chip row directly above the Home composer.
-/// Built on the design-system `NessaPropertyChip` and hidden when fewer than 2 computers exist.
+/// Mac/computer chooser chip placed first in a chip row: above the Home composer and in the
+/// new-task sheet. Built on the design-system `NessaPropertyChip`; callers hide it when fewer
+/// than 2 computers exist.
 struct ComputerChooserChip: View {
   let computers: [Computer]
   let selected: Computer?
+  /// Whether a computer may be picked; one that can't take the item is shown but disabled.
+  var isEnabled: (Computer) -> Bool = { _ in true }
   let onChoose: (Computer) -> Void
 
   var body: some View {
@@ -122,6 +125,7 @@ struct ComputerChooserChip: View {
         ) {
           onChoose(computer)
         }
+        .disabled(!isEnabled(computer))
       }
     } label: {
       NessaPropertyChip(

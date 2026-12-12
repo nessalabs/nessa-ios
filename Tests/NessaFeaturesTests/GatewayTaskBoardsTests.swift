@@ -148,11 +148,11 @@ private func makeTask(
 
 @Test func taskReferenceIncludesComputerLabelOnlyWhenProvided() {
   let normal = makeTask(id: "iss_12", number: 12)
-  #expect(normal.reference(computerLabel: nil) == "#12")
-  #expect(normal.reference(computerLabel: "") == "#12")
-  #expect(normal.reference(computerLabel: "Studio") == "Studio · #12")
+  #expect(TaskReference.text(for: normal, computerLabel: nil) == "#12")
+  #expect(TaskReference.text(for: normal, computerLabel: "") == "#12")
+  #expect(TaskReference.text(for: normal, computerLabel: "Studio") == "Studio · #12")
 
   let pending = makeTask(id: "pending-1", number: 0)
-  #expect(pending.reference(computerLabel: nil) == "#…")
-  #expect(pending.reference(computerLabel: "Studio") == "Studio · #…")
+  #expect(TaskReference.text(for: pending, computerLabel: nil) == "#…")
+  #expect(TaskReference.text(for: pending, computerLabel: "Studio") == "Studio · #…")
 }

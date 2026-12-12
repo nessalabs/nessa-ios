@@ -76,6 +76,16 @@ struct TaskActorAvatar: View {
   }
 }
 
+/// How a task's reference reads on screen: `#n` (`#…` while it is being made), or
+/// `Studio · #n` when a computer label is supplied (2+ computers).
+enum TaskReference {
+  static func text(for task: NessaTask, computerLabel: String?) -> String {
+    let base = task.number == 0 ? "#…" : task.reference
+    guard let computerLabel, !computerLabel.isEmpty else { return base }
+    return "\(computerLabel) · \(base)"
+  }
+}
+
 /// One dense line of the list: `#n` (or `Studio · #n` with 2+ computers), the title, then priority and lead.
 struct TaskRow: View {
   let task: NessaTask
@@ -84,7 +94,7 @@ struct TaskRow: View {
 
   var body: some View {
     let pending = task.number == 0
-    let reference = task.reference(computerLabel: computerLabel)
+    let reference = TaskReference.text(for: task, computerLabel: computerLabel)
     HStack(spacing: TasksStyle.rowGap) {
       // `#n` keeps its fixed column; `Studio · #n` may grow past it.
       Text(reference)

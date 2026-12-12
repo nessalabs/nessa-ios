@@ -65,10 +65,10 @@ import Observation
     await watch()
   }
 
-  /// Refreshes advertised task abilities for `scope` without opening a live task feed
-  /// subscription. Called when a gateway connects while Tasks is not visible so entry points
-  /// know whether the gateway supports tasks without subscribing.
-  public func refreshAbilities(scope: Int, connected: Bool) async {
+  /// Reads abilities and one snapshot of every project's tasks for `scope` without keeping a
+  /// feed open: the subscription closes as soon as its first page is in. Keeps counts shown
+  /// outside Tasks right while Tasks isn't visible.
+  public func refreshSnapshot(scope: Int, connected: Bool) async {
     enter(scope: scope)
     guard connected else {
       markDisconnected(scope: scope)
@@ -79,10 +79,19 @@ import Observation
     let offered = await service.abilities()
     guard started == epoch, !Task.isCancelled else { return }
     abilities = offered
-    if !offered.contains(.follow) {
+    guard offered.contains(.follow) else {
       phase = .unsupported
-    } else if phase == .unsupported {
-      phase = .idle
+      return
+    }
+    if phase == .unsupported { phase = .idle }
+    do {
+      let feed = try await service.follow(projectID: nil)
+      // Ending the iteration ends the subscription on the Mac.
+      Task { for try await _ in feed.changes {} }.cancel()
+      guard started == epoch, !Task.isCancelled else { return }
+      board.replace(with: feed.snapshot)
+    } catch {
+      // Only counts ride on this read; the Tasks screen reports its own failures.
     }
   }
 

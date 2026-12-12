@@ -139,10 +139,12 @@ struct TasksView: View {
         Button(title) {
           _ = newTask.choose(computer.gatewayID)
         }
-        .disabled(
-          gateways.destination(for: computer.gatewayID).map(NewTaskModel.canCreate(at:)) != true)
+        .disabled(!newTask.canCreate(on: computer.gatewayID))
       }
       Button("Cancel", role: .cancel) { newTask.cancelAsk() }
+    } message: {
+      // The chosen computer can't take it: say why, and let another be picked.
+      if let reason = newTask.blockedReason { Text(reason) }
     }
     .sheet(
       isPresented: Binding(
@@ -157,8 +159,13 @@ struct TasksView: View {
           projects: targetProjects,
           projectID: initialProject,
           names: TaskNames(store: destination.store),
-          computerLabel: project == nil && gateways.showsComputerSwitcher
-            ? gateways.label(for: destination.gateway) : nil,
+          computerChooser: newTask.canChooseComputer
+            ? ComputerChooserChip(
+              computers: gateways.computers,
+              selected: gateways.computers.first { $0.gatewayID == destination.gateway },
+              isEnabled: { newTask.canCreate(on: $0.gatewayID) },
+              onChoose: { newTask.switchSheet(to: $0.gatewayID) })
+            : nil,
           statuses: destination.tasks.abilities.contains(.setStatus) ? [.backlog, .todo] : [.todo]
         ) { draft in
           newTask.sheetDestination = nil

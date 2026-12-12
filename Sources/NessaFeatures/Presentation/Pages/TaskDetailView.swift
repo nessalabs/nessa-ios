@@ -118,7 +118,7 @@ struct TaskDetailView: View {
   }
 
   private func crumb(_ task: NessaTask, names: TaskNames) -> some View {
-    let reference = task.reference(computerLabel: computerLabel)
+    let reference = TaskReference.text(for: task, computerLabel: computerLabel)
     return HStack(spacing: NessaSpacing.xs) {
       HStack(spacing: TasksStyle.chipGap) {
         NessaProjectMark()
@@ -136,8 +136,7 @@ struct TaskDetailView: View {
   }
 
   private func moreMenu(_ task: NessaTask) -> some View {
-    let reference = task.reference(computerLabel: computerLabel)
-    return Menu {
+    Menu {
       if tasks.canMove(task, to: .done) {
         Button("Mark done", systemImage: "checkmark.circle") {
           Task { await tasks.setStatus(.done, of: task.id) }
@@ -154,8 +153,9 @@ struct TaskDetailView: View {
           Task { await tasks.setStatus(.canceled, of: task.id) }
         }
       }
-      Button("Copy \(reference)", systemImage: "number") {
-        MessageClipboard.copy("\(reference) \(task.title)")
+      // The copy names the task as the Mac does, without this phone's computer label.
+      Button("Copy \(task.reference)", systemImage: "number") {
+        MessageClipboard.copy("\(task.reference) \(task.title)")
       }
     } label: {
       Image(systemName: "ellipsis")

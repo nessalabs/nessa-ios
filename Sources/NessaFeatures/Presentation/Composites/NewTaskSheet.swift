@@ -6,8 +6,9 @@ import SwiftUI
 struct NewTaskSheet: View {
   let projects: [NessaChannel]
   let names: TaskNames
-  /// Owning computer label shown in the project picker when 2+ computers exist; `nil` otherwise.
-  let computerLabel: String?
+  /// The computer the task goes to, changeable before creating; `nil` with one computer or
+  /// inside one project's Tasks.
+  let computerChooser: ComputerChooserChip?
   /// The statuses a new task can start in: Backlog only where the Mac lets the phone park it.
   let statuses: [NessaTaskStatus]
   let onCreate: (NessaTaskDraft) -> Void
@@ -20,13 +21,13 @@ struct NewTaskSheet: View {
 
   init(
     projects: [NessaChannel], projectID: String, names: TaskNames,
-    computerLabel: String? = nil,
+    computerChooser: ComputerChooserChip? = nil,
     statuses: [NessaTaskStatus] = [.backlog, .todo],
     onCreate: @escaping (NessaTaskDraft) -> Void
   ) {
     self.projects = projects
     self.names = names
-    self.computerLabel = computerLabel
+    self.computerChooser = computerChooser
     self.statuses = statuses
     self.onCreate = onCreate
     _draft = State(initialValue: NessaTaskDraft(projectID: projectID))
@@ -35,6 +36,14 @@ struct NewTaskSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
+      if let computerChooser {
+        HStack(spacing: TasksStyle.chipSpacing) {
+          computerChooser
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, MessagesStyle.horizontal)
+        .padding(.top, NessaSpacing.sm)
+      }
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           TextField("Task title", text: $draft.title, axis: .vertical)
@@ -69,6 +78,13 @@ struct NewTaskSheet: View {
       if focus != nil { accessories }
     }
     .onAppear { focus = .title }
+    // Another computer was chosen: keep what was typed, but only its projects and statuses.
+    .onChange(of: projects.map(\.channelId)) { _, ids in
+      if !ids.contains(draft.projectID), let first = ids.first { draft.projectID = first }
+    }
+    .onChange(of: statuses) { _, allowed in
+      if !allowed.contains(draft.status), let fallback = allowed.last { draft.status = fallback }
+    }
     .alert("Add a label", isPresented: $addingLabel) {
       TextField("Label", text: $newLabel)
       Button("Add") { addLabel() }
@@ -117,11 +133,7 @@ struct NewTaskSheet: View {
     } label: {
       HStack(spacing: TasksStyle.chipGap) {
         NessaProjectMark()
-        Text(
-          computerLabel.map { "\($0) · \(names.project(draft.projectID))" }
-            ?? names.project(draft.projectID)
-        )
-        .lineLimit(1)
+        Text(names.project(draft.projectID)).lineLimit(1)
         NessaIcon(.chevronDown, size: TasksStyle.glyphSmall)
           .foregroundStyle(TasksStyle.crumbInk)
       }

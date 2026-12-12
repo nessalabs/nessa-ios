@@ -10,7 +10,8 @@ public struct NessaMessagesView: View {
   @State private var organizationStore: OrganizationSignInViewModel
   private let dependencies: NessaDependencies
   private var store: MessagesViewModel { gateways.current }
-  private var isTasksScreenVisible: Bool { path.contains { $0.isTasksScreen } }
+  /// A Tasks screen is on top: one buried under another pushed screen isn't followed.
+  private var isTasksScreenVisible: Bool { path.last?.isTasksScreen == true }
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
@@ -118,9 +119,16 @@ public struct NessaMessagesView: View {
       Task { await gateways.noteDirectoryRefresh(macs) }
     }
     // Every live computer's task feed is followed while and only while a Tasks screen
-    // (list or detail) is visible.
+    // (list or detail) is on top.
     .onChange(of: isTasksScreenVisible, initial: true) { _, visible in
       gateways.setTasksVisible(visible)
+    }
+    // Task counts shown outside Tasks are read again (when stale) as they come into view.
+    .onChange(of: sidebar) { _, open in
+      if open { gateways.refreshTaskCounts() }
+    }
+    .onChange(of: path.last) { _, top in
+      if case .channel = top { gateways.refreshTaskCounts() }
     }
     .task(id: scenePhase) {
       guard !Task.isCancelled else { return }
@@ -133,6 +141,7 @@ public struct NessaMessagesView: View {
     .onChange(of: gateways.gatewayScopeRevisions) { oldScopes, newScopes in
       let affected = GatewaysViewModel.affectedGateways(from: oldScopes, to: newScopes)
       path = NessaRoute.pruning(path, removing: affected)
+      gateways.noteScopeChange()
     }
     // A light tap on every step back, by the back button or the edge swipe: the stack lost
     // its top and kept the rest. The sidebar replacing the stack is not a step back.
