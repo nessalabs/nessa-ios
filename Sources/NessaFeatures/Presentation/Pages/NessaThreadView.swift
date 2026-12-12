@@ -185,6 +185,10 @@ struct NessaThreadView: View {
         }
       )
     }
+    // The details sheet and a decision opened from the chat cover the composer: its keyboard
+    // goes down first rather than staying over them or rising again on return.
+    .nessaDismissesKeyboard(onChangeOf: details)
+    .nessaDismissesKeyboard(onChangeOf: activeDecision?.id)
     .onAppear { outgoing.onScreen(conversationID, entry: gatewayEntry, true) }
     .onDisappear { outgoing.onScreen(conversationID, entry: gatewayEntry, false) }
     // A chat the gateway hasn't made yet has nothing to watch; watching starts once it has.

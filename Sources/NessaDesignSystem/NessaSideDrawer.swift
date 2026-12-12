@@ -141,9 +141,9 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
     }
   }
 
-  /// Carries the drawer to rest, open or closed: the one place `settled` and `live` move.
+  /// Carries the drawer to rest, open or closed: the one place `settled` moves.
   private func settle(open: Bool) {
-    if open { live = true }
+    if open { uncover() }
     withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) { settled = open ? 1 : 0 }
     if !open { closings += 1 }
   }
@@ -161,7 +161,7 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       }
       .onChanged { value in
         // The sidebar comes into the tree as soon as a drag can uncover it.
-        if accepts(value), !live { live = true }
+        if accepts(value), !live { uncover() }
       }
       .onEnded { value in
         guard accepts(value) else { return }
@@ -193,4 +193,12 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   }
 
   private func close() { isOpen = false }
+
+  /// Brings the sidebar into the tree, by a drag or by `isOpen`: the one place `live` turns on.
+  /// The keyboard goes down with it, whichever field in the content held it: a sidebar is no
+  /// place to type, and a keyboard left up would cover it.
+  private func uncover() {
+    live = true
+    NessaKeyboard.dismiss()
+  }
 }

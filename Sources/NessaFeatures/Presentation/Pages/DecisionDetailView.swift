@@ -55,8 +55,10 @@ struct DecisionDetailView: View {
     .messagesAmbientGround()
     .overlay(alignment: .bottomTrailing) { decideButton }
     .sheet(isPresented: $deciding, onDismiss: sendSubmitted) {
-      DecisionOptionsSheet(decision: decision, projectName: source.projectName) { option in
-        submitted = option
+      DecisionOptionsSheet(decision: decision, projectName: source.projectName) { answers in
+        // The wire answers a decision with one option (its one `OwnerAsk` question), so the
+        // form built from it returns exactly one.
+        submitted = answers.first
         deciding = false
       }
       .presentationDetents([.medium, .large])

@@ -47,6 +47,38 @@ public struct NessaDecision: Equatable, Sendable {
   public let toolName: String
   public let commandOrSpec: String?
 
+  /// One question the person answers, with its own choices. A tabbed form shows each under
+  /// its short `header`.
+  public struct Question: Identifiable, Equatable, Sendable {
+    public let id: String
+    /// The tab's label; nil falls back to the question's place in the form.
+    public let header: String?
+    public let prompt: String
+    public let choices: [Choice]
+    public let recommendedIndex: Int?
+
+    public init(
+      id: String, header: String? = nil, prompt: String, choices: [Choice],
+      recommendedIndex: Int? = nil
+    ) {
+      self.id = id
+      self.header = header
+      self.prompt = prompt
+      self.choices = choices
+      self.recommendedIndex = recommendedIndex
+    }
+  }
+
+  /// The questions the decision asks. The wire's `OwnerAsk` (and a plain permission review)
+  /// carries exactly one question, answered by one option, so this is always one today; the
+  /// form over it is written for any number.
+  public var questions: [Question] {
+    [
+      Question(
+        id: "question", prompt: question, choices: choices, recommendedIndex: recommendedIndex)
+    ]
+  }
+
   public var recommendedChoice: Choice? {
     guard let recommendedIndex, choices.indices.contains(recommendedIndex) else { return nil }
     return choices[recommendedIndex]

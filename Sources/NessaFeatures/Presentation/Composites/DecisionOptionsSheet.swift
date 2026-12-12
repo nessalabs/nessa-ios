@@ -5,37 +5,47 @@ import SwiftUI
 /// structured `OwnerAskChoice` options (consequence, undo, effort, pros and
 /// cons). Tapping a choice only selects it; nothing is sent until Submit, so a
 /// stray tap while scrolling can't answer the decision.
+///
+/// A decision with several questions is a tabbed form: a strip of the questions' short
+/// headers on top, each tab its question's choices, an answer moving on to the next
+/// unanswered tab, and Submit sending every answer once all are given. One question shows
+/// no strip.
 struct DecisionOptionsSheet: View {
+  /// The submit button's title, the same whatever is selected.
+  static let submitTitle = "Submit"
+
   let decision: NessaDecision
   let projectName: String
-  let onAnswer: (NessaPermission.Option) -> Void
-  @State private var selection: NessaDecision.Choice.ID?
+  /// Every answer, one option per question in question order.
+  let onSubmit: ([NessaPermission.Option]) -> Void
+  @State private var form: NessaDecisionForm
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private var selected: NessaDecision.Choice? {
-    decision.choices.first { $0.id == selection }
+  init(
+    decision: NessaDecision, projectName: String,
+    onSubmit: @escaping ([NessaPermission.Option]) -> Void
+  ) {
+    self.decision = decision
+    self.projectName = projectName
+    self.onSubmit = onSubmit
+    _form = State(initialValue: NessaDecisionForm(questions: decision.questions))
   }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: NessaSpacing.md) {
-        VStack(alignment: .leading, spacing: NessaSpacing.xs) {
-          DecisionMetaLine(parts: [projectName])
-          Text(decision.question)
-            .font(MessagesStyle.title)
-            .foregroundStyle(MessagesStyle.foreground)
-            .fixedSize(horizontal: false, vertical: true)
+        DecisionMetaLine(parts: [projectName])
+        if form.showsTabs {
+          MessagesSegmentedControl(
+            labels: form.tabLabels,
+            selectedIndex: Binding(get: { form.tab }, set: { form.show(tab: $0) }),
+            accessibilityLabel: "Questions",
+            marked: form.answeredTabs)
         }
-        VStack(spacing: NessaSpacing.sm) {
-          ForEach(Array(decision.choices.enumerated()), id: \.element.id) { index, choice in
-            DecisionChoiceCard(
-              choice: choice,
-              recommended: decision.recommendedIndex == index,
-              selected: selection == choice.id
-            ) {
-              withAnimation(reduceMotion ? nil : NessaMotion.press) { selection = choice.id }
-            }
-          }
+        if let question = form.current {
+          questionPage(question, at: form.tab)
+            .id(question.id)
+            .transition(.opacity)
         }
       }
       .padding(MessagesStyle.horizontal)
@@ -43,20 +53,42 @@ struct DecisionOptionsSheet: View {
       .padding(.bottom, NessaSpacing.md)
     }
     .safeAreaInset(edge: .bottom) { submitBar }
-    .sensoryFeedback(.selection, trigger: selection)
+    .sensoryFeedback(.selection, trigger: form.answers)
     .foregroundStyle(MessagesStyle.foreground)
+  }
+
+  private func questionPage(_ question: NessaDecision.Question, at index: Int) -> some View {
+    VStack(alignment: .leading, spacing: NessaSpacing.md) {
+      Text(question.prompt)
+        .font(MessagesStyle.title)
+        .foregroundStyle(MessagesStyle.foreground)
+        .fixedSize(horizontal: false, vertical: true)
+      VStack(spacing: NessaSpacing.sm) {
+        ForEach(Array(question.choices.enumerated()), id: \.element.id) { offset, choice in
+          DecisionChoiceCard(
+            choice: choice,
+            recommended: question.recommendedIndex == offset,
+            selected: form.selection(at: index) == choice.id
+          ) {
+            withAnimation(reduceMotion ? nil : NessaMotion.press) {
+              form.select(choice.id, at: index)
+            }
+          }
+        }
+      }
+    }
   }
 
   private var submitBar: some View {
     Button {
-      if let selected { onAnswer(selected.option) }
+      if let submission = form.submission { onSubmit(submission) }
     } label: {
-      Text(selected.map { "Submit · \($0.label)" } ?? "Choose an option")
+      Text(Self.submitTitle)
         .lineLimit(1)
         .frame(maxWidth: .infinity)
     }
     .buttonStyle(.nessaPrimary)
-    .disabled(selected == nil)
+    .disabled(!form.canSubmit)
     .padding(.horizontal, MessagesStyle.horizontal)
     .padding(.top, NessaSpacing.sm)
     .padding(.bottom, NessaSpacing.xs)

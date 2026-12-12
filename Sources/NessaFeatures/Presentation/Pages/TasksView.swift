@@ -62,6 +62,7 @@ struct TasksView: View {
           .padding(.bottom, TasksStyle.fabInset)
       }
     }
+    .nessaDismissesKeyboard(onChangeOf: creating)
     .sheet(isPresented: $creating) {
       NewTaskSheet(
         projects: projects, projectID: scope ?? projects.first?.channelId ?? NessaChannel.defaultID,
