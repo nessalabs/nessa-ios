@@ -181,7 +181,10 @@ public struct NessaMessagesView: View {
         onSignIn: signIn,
         onCompose: compose(at:),
         // Home turns into the chat it started, rather than sliding it in over itself.
-        onOpenChat: { navigate(to: [.chat(id: $0, focusComposer: false, inPlace: true)]) }
+        // A keyboard up as the message left stays up: the chat's composer takes it over.
+        onOpenChat: { id, keyboardUp in
+          navigate(to: [.chat(id: id, focusComposer: keyboardUp, inPlace: true)])
+        }
       )
       .navigationDestination(for: NessaRoute.self) { route in
         switch route {

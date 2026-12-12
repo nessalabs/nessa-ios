@@ -145,6 +145,14 @@ private let threeQuestions = [
   #expect(NessaRoute.dismissesKeyboard(from: [], to: [.chat(id: chat, focusComposer: false)]))
   #expect(!NessaRoute.dismissesKeyboard(from: [], to: [.chat(id: chat, focusComposer: true)]))
   #expect(!NessaRoute.dismissesKeyboard(from: [.agents], to: [.agents]))
+  // Home sent with the keyboard up: the chat it turns into takes the keyboard over, so the
+  // route change leaves it up. Sent with it down, there is nothing to keep.
+  #expect(
+    !NessaRoute.dismissesKeyboard(
+      from: [], to: [.chat(id: chat, focusComposer: true, inPlace: true)]))
+  #expect(
+    NessaRoute.dismissesKeyboard(
+      from: [], to: [.chat(id: chat, focusComposer: false, inPlace: true)]))
 }
 
 // MARK: - A chat started on Home opens in place

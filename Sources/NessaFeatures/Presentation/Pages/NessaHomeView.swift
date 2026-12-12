@@ -20,9 +20,12 @@ struct NessaHomeView: View {
   let onPair: () -> Void
   let onSignIn: () -> Void
   let onCompose: (GatewaysViewModel.Destination) -> Void
-  /// Opens a chat Home started with the composer's message.
-  let onOpenChat: (GatewayItemID) -> Void
+  /// Opens a chat Home started with the composer's message; `true` when the keyboard was up
+  /// as it was sent, so the chat's composer takes it over without it going down.
+  let onOpenChat: (GatewayItemID, Bool) -> Void
   @State private var reply: MessageReply?
+  /// The composer holds the keyboard.
+  @State private var keyboardUp = false
   @State private var now = Date()
 
   private var showsChooser: Bool { gateways.showsComputerSwitcher }
@@ -144,8 +147,11 @@ struct NessaHomeView: View {
             attachmentPolicy: store.attachmentPolicy,
             submissionAllowed: canStart,
             placeholder: composerPlaceholder,
-            endsEditingOnSend: true,
-            onSend: { open(composer.send()) })
+            // A keyboard that is up stays up: the chat this send opens in Home's place takes it
+            // over, so the composer doesn't drop and rise again. One that is down stays down.
+            endsEditingOnSend: !keyboardUp,
+            keyboardUp: $keyboardUp,
+            onSend: { open(composer.send(), keyboardUp: keyboardUp) })
         }
       }
       // No inset of its own: the composer keeps its own, as in a chat, so it rests exactly where
@@ -232,9 +238,9 @@ struct NessaHomeView: View {
   /// computer while one is still to be chosen.
   private var canStart: Bool { composer.canStart }
 
-  private func open(_ opened: HomeComposerModel.Opened?) {
+  private func open(_ opened: HomeComposerModel.Opened?, keyboardUp: Bool = false) {
     switch opened {
-    case .chat(let id): onOpenChat(id)
+    case .chat(let id): onOpenChat(id, keyboardUp)
     case .compose(let destination): onCompose(destination)
     case nil: break
     }

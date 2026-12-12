@@ -40,6 +40,9 @@ struct MessageComposer: View {
   /// the keyboard goes down with the send. Left up, SwiftUI hands focus back to this field
   /// when the person returns, and the keyboard rises over a screen with nothing to type in.
   var endsEditingOnSend = false
+  /// Mirrors whether this field holds the keyboard, for a screen that hands the keyboard on to
+  /// the composer of the screen a send opens (Home turning into the chat it starts).
+  var keyboardUp: Binding<Bool>? = nil
   let onSend: () -> Void
   @FocusState private var focused: Bool
   @Environment(\.scenePhase) private var scenePhase
@@ -207,6 +210,7 @@ struct MessageComposer: View {
       }
     }
     .onChange(of: autoFocus, initial: true) { _, value in if value { focused = true } }
+    .onChange(of: focused, initial: true) { _, value in keyboardUp?.wrappedValue = value }
     .onChange(of: reply?.id) { _, _ in if autoFocus { focused = true } }
     .alert(
       "Attachment",
