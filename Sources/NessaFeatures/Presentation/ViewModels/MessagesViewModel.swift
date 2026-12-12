@@ -108,6 +108,8 @@ public final class MessagesViewModel {
     case loading, empty, unavailable
   }
   private var previewViews: [String: NessaConversationView] = [:]
+  /// Each saved preview's chat time (`updatedAtMs`) as listed when it was read.
+  @ObservationIgnored private var previewStamps: [String: Double] = [:]
   private struct PreviewRead: Sendable {
     let token: UUID
     let task: Task<Void, Never>
@@ -794,7 +796,7 @@ public final class MessagesViewModel {
   }
   public func loadPreview(_ identifier: String) async {
     guard let id = existingConversationID(for: identifier), !isDeleting(identifier),
-      !deletedIDs.contains(id), views[id] == nil, previewViews[id] == nil
+      !deletedIDs.contains(id), views[id] == nil, previewViews[id] == nil || previewIsStale(id)
     else { return }
     if let read = previewReads[id] {
       await read.task.value
@@ -809,13 +811,17 @@ public final class MessagesViewModel {
     let expected = generation
     let version = readVersions[id] ?? 0
     let token = UUID()
+    // The chat's last change as listed when the read starts: a later one makes it stale.
+    let stamp = conversations.first { $0.id == id }?.updatedAtMs ?? 0
     // The model owns this read; dismissing one observer must not cancel another.
     let task = Task { [weak self, service] in
       do {
         let result = try await service.read(id)
-        self?.finishPreview(result, id: id, token: token, generation: expected, version: version)
+        self?.finishPreview(
+          result, id: id, token: token, generation: expected, version: version, stamp: stamp)
       } catch {
-        self?.finishPreview(nil, id: id, token: token, generation: expected, version: version)
+        self?.finishPreview(
+          nil, id: id, token: token, generation: expected, version: version, stamp: stamp)
       }
     }
     previewReads[id] = PreviewRead(token: token, task: task)
@@ -824,7 +830,7 @@ public final class MessagesViewModel {
   }
   private func finishPreview(
     _ result: NessaConversationView?, id: String, token: UUID, generation expected: Int,
-    version: Int
+    version: Int, stamp: Double
   ) {
     guard previewReads[id]?.token == token else { return }
     previewReads.removeValue(forKey: id)
@@ -833,7 +839,23 @@ public final class MessagesViewModel {
       !pendingDeletionIDs.contains(id), (readVersions[id] ?? 0) == version,
       let result, result.conversationId == id
     else { return }
+    previewStamps[id] = stamp
     previewViews[id] = result
+  }
+  /// A saved preview is stale once the list says its chat changed after it was read.
+  private func previewIsStale(_ id: String) -> Bool {
+    guard previewViews[id] != nil, let stamp = previewStamps[id],
+      let row = conversations.first(where: { $0.id == id })
+    else { return false }
+    return row.updatedAtMs > stamp
+  }
+  /// Whether `loadPreview` would read the chat: it isn't followed live and has no saved
+  /// preview, or only one older than the chat's last change.
+  public func previewNeedsRead(_ identifier: String) -> Bool {
+    guard let id = existingConversationID(for: identifier), !isDeleting(identifier),
+      !deletedIDs.contains(id), views[id] == nil
+    else { return false }
+    return previewViews[id] == nil || previewIsStale(id)
   }
   private func cancelPreviews(_ id: String? = nil) {
     if let id {

@@ -5,6 +5,8 @@ import SwiftUI
 /// and the chat it came from, and how long ago that chat changed.
 struct ProjectArtifactRow: View {
   let artifact: ProjectArtifact
+  /// Its picture is being fetched to open.
+  var opening = false
 
   var body: some View {
     HStack(spacing: 0) {
@@ -30,10 +32,15 @@ struct ProjectArtifactRow: View {
           .lineLimit(1)
       }
       Spacer(minLength: NessaSpacing.xs)
-      Text(RelativeAge.short(sinceMs: artifact.updatedAtMs))
-        .font(ArtifactsStyle.detail)
-        .foregroundStyle(MessagesStyle.secondary)
-        .fixedSize()
+      if opening {
+        ProgressView().tint(MessagesStyle.secondary)
+          .accessibilityLabel("Opening")
+      } else {
+        Text(RelativeAge.short(sinceMs: artifact.updatedAtMs))
+          .font(ArtifactsStyle.detail)
+          .foregroundStyle(MessagesStyle.secondary)
+          .fixedSize()
+      }
     }
     .frame(minHeight: ArtifactsStyle.rowHeight)
     .contentShape(Rectangle())

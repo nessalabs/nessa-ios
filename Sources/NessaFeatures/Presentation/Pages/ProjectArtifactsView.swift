@@ -3,53 +3,46 @@ import SwiftUI
 
 /// Every artifact a project's chats hold, newest first under "This week" and "Earlier". The
 /// gateway has no project-wide artifacts query, so the page reads the project's chats itself:
-/// only once it is shown, a few at a time, through the computer's own store, which keeps what
-/// it read so coming back reads nothing again.
+/// only while it is shown and on top, a few at a time, through the computer's own store, which
+/// keeps what it read until the chat changes again.
 struct ProjectArtifactsView: View {
   /// The computer's store the project lives on.
   var store: MessagesViewModel
-  let channel: NessaChannel
-  /// Shown rather than kept alive behind another pill: only a shown page reads chats.
+  /// Shown rather than kept alive behind another pill: only a shown page watches chats.
   let active: Bool
   /// Opens a chat by its raw id, for a file, which the phone can't open by itself.
   let onOpenChat: (String) -> Void
-  @State private var reading = false
+  @State private var model: ProjectArtifactsModel
+  /// No screen is pushed over the page.
+  @State private var onTop = false
+  /// The picture being fetched to open; one at a time.
+  @State private var opening: String?
   @State private var photo: Data?
+  @State private var photoFailed = false
 
-  /// Chats read at once, and the most recent chats read at all.
-  static let readWidth = 4
-  static let readLimit = 50
-
-  private var chats: [NessaConversation] {
-    Array(store.conversations(inChannel: channel.id).prefix(Self.readLimit))
+  init(
+    store: MessagesViewModel, channel: NessaChannel, active: Bool,
+    onOpenChat: @escaping (String) -> Void
+  ) {
+    self.store = store
+    self.active = active
+    self.onOpenChat = onOpenChat
+    _model = State(initialValue: ProjectArtifactsModel(store: store, channel: channel))
   }
 
   var body: some View {
-    let chats = chats
-    let artifacts = ProjectArtifacts.collect(
-      chats.map { chat in
-        let view: NessaConversationView? =
-          if case .available(let view) = store.previewState(for: chat.id) { view } else { nil }
-        return .init(conversation: chat, title: store.chatName(chat.id), view: view)
-      })
-    let sections = ProjectArtifacts.sections(artifacts)
+    let watching = active && onTop
+    // Read only while watching, so a hidden or covered page doesn't follow the store at all.
+    let chats = watching ? model.currentChats() : nil
 
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        if sections.isEmpty {
-          Group {
-            if reading {
-              ProgressView().tint(MessagesStyle.secondary)
-            } else {
-              Text("No artifacts yet")
-                .font(MessagesStyle.body)
-                .foregroundStyle(MessagesStyle.secondary)
-            }
-          }
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, NessaSpacing.xl)
+        if model.sections.isEmpty {
+          emptyState
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, NessaSpacing.xl)
         } else {
-          ForEach(sections) { section in
+          ForEach(model.sections) { section in
             Text(section.period.rawValue)
               .font(MessagesStyle.sidebarSection)
               .foregroundStyle(MessagesStyle.secondary)
@@ -57,8 +50,11 @@ struct ProjectArtifactsView: View {
               .padding(.bottom, NessaSpacing.xxs)
               .accessibilityAddTraits(.isHeader)
             ForEach(section.artifacts) { artifact in
-              Button { open(artifact) } label: { ProjectArtifactRow(artifact: artifact) }
-                .buttonStyle(.nessaPress)
+              Button { open(artifact) } label: {
+                ProjectArtifactRow(artifact: artifact, opening: opening == artifact.id)
+              }
+              .buttonStyle(.nessaPress)
+              .disabled(opening != nil && opening != artifact.id)
             }
           }
         }
@@ -68,19 +64,43 @@ struct ProjectArtifactsView: View {
     }
     .messagesScrollEdges()
     .messagesAmbientGround()
-    .task(id: active) {
-      guard active else { return }
-      reading = true
-      let store = store
-      await BoundedConcurrency.forEach(chats.map(\.id), limit: Self.readWidth) { id in
-        await store.loadPreview(id)
-      }
-      reading = false
+    .onAppear { onTop = true }
+    .onDisappear { onTop = false }
+    .onChange(of: chats, initial: true) { _, chats in
+      if let chats { model.update(chats) }
+    }
+    .onChange(of: watching, initial: true) { _, watching in
+      if watching { model.reads.resume() } else { model.reads.pause() }
     }
     .nessaPhotoPresentation(
       isPresented: Binding(get: { photo != nil }, set: { if !$0 { photo = nil } })
     ) {
       if let photo { PhotoPreview(data: photo) }
+    }
+    .alert("Couldn’t open the picture", isPresented: $photoFailed) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text("It couldn’t be fetched from your Mac. Try again in a moment.")
+    }
+  }
+
+  @ViewBuilder private var emptyState: some View {
+    if model.reads.busy {
+      ProgressView().tint(MessagesStyle.secondary)
+    } else if !store.connected {
+      VStack(spacing: NessaSpacing.xxs) {
+        Text("Can’t load artifacts")
+          .font(MessagesStyle.title)
+          .foregroundStyle(MessagesStyle.foreground)
+        Text("Connect to your Mac to see them here.")
+          .font(MessagesStyle.preview)
+          .foregroundStyle(MessagesStyle.secondary)
+      }
+      .multilineTextAlignment(.center)
+    } else {
+      Text("No artifacts yet")
+        .font(MessagesStyle.body)
+        .foregroundStyle(MessagesStyle.secondary)
     }
   }
 
@@ -88,9 +108,12 @@ struct ProjectArtifactsView: View {
   private func open(_ artifact: ProjectArtifact) {
     switch artifact.artifact.content {
     case .image(let image):
+      guard opening == nil else { return }
+      opening = artifact.id
       Task {
         let data = await store.imageData(for: image)
-        photo = data
+        opening = nil
+        if let data { photo = data } else { photoFailed = true }
       }
     case .file:
       onOpenChat(artifact.conversationID)

@@ -19,6 +19,9 @@ private actor DelayedRepository: MessagingRepository {
   private var sendWaiter: CheckedContinuation<Void, Never>?
   private var immediateRead: NessaConversationView?
   func useImmediateRead(_ view: NessaConversationView) { immediateRead = view }
+  /// Answers reads of these chats at once, each with its own view.
+  private var immediateReads: [String: NessaConversationView] = [:]
+  func useImmediateReads(_ views: [String: NessaConversationView]) { immediateReads = views }
   func waitForSend() async {
     if !sends.isEmpty { return }
     await withCheckedContinuation { sendWaiter = $0 }
@@ -54,6 +57,7 @@ private actor DelayedRepository: MessagingRepository {
   }
   func read(_ id: String) async throws -> NessaConversationView {
     totalReadCount += 1
+    if let view = immediateReads[id] { return view }
     if let immediateRead { return immediateRead }
     return try await withCheckedThrowingContinuation { continuation in
       reads.append(continuation)
@@ -477,4 +481,91 @@ private func previewThread(_ text: String? = nil) -> NessaConversationView {
     #expect(activeSnapshots.first?.key == admitted.first?.0)
     #expect(activeSnapshots.first?.gatewayID?.rawValue == reported)
   }
+}
+
+private func artifactThread(_ id: String, file: String) -> NessaConversationView {
+  var turn = NessaTurn(executionId: "\(id)-turn", userText: "", status: "done", error: nil, parts: [])
+  turn.files = [NessaFileAttachment(name: file, mimeType: "text/plain")]
+  return NessaConversationView(
+    conversationId: id, messages: [turn], permissions: [], truncated: false,
+    interactionViewError: nil, runtime: nil)
+}
+private func artifactChat(_ id: String, at updatedAtMs: Double) -> NessaConversation {
+  NessaConversation(
+    conversationId: id, title: id, preview: nil, updatedAtMs: updatedAtMs, running: false)
+}
+@MainActor private func settle(_ model: ProjectArtifactsModel) async {
+  for _ in 0..<400 {
+    model.update(model.currentChats())
+    if !model.reads.busy, !model.currentChats().contains(where: \.needsRead) {
+      model.update(model.currentChats())
+      return
+    }
+    try? await Task.sleep(for: .milliseconds(5))
+  }
+}
+@MainActor private func artifactTitles(_ model: ProjectArtifactsModel) -> [String] {
+  model.sections.flatMap(\.artifacts).map(\.title)
+}
+
+@Test @MainActor func savedPreviewsAreReadAgainOnceTheirChatChanges() async {
+  let repository = DelayedRepository()
+  let model = await previewModel(repository)
+  let first = artifactThread("thread", file: "first.txt")
+  let second = artifactThread("thread", file: "second.txt")
+  model.conversations = [artifactChat("thread", at: 1_000)]
+  await repository.useImmediateReads(["thread": first])
+  await model.loadPreview("thread")
+  #expect(model.previewState(for: "thread") == .available(first))
+  #expect(!model.previewNeedsRead("thread"))
+
+  // Unchanged chat: the saved preview stands and nothing is read again.
+  await repository.useImmediateReads(["thread": second])
+  await model.loadPreview("thread")
+  #expect(await repository.totalReadCount == 1)
+
+  // The list reports a newer change: the preview is stale and is read again.
+  model.conversations = [artifactChat("thread", at: 2_000)]
+  #expect(model.previewNeedsRead("thread"))
+  // Until then the old preview still shows, rather than nothing.
+  #expect(model.previewState(for: "thread") == .available(first))
+  await model.loadPreview("thread")
+  #expect(await repository.totalReadCount == 2)
+  #expect(model.previewState(for: "thread") == .available(second))
+  #expect(!model.previewNeedsRead("thread"))
+}
+
+@Test @MainActor func theArtifactsPagePicksUpChatsAndChangesWhileOpen() async {
+  let repository = DelayedRepository()
+  let store = await previewModel(repository)
+  store.conversations = [artifactChat("thread", at: 1_000)]
+  await repository.useImmediateReads([
+    "thread": artifactThread("thread", file: "first.txt"),
+    "later": artifactThread("later", file: "later.txt"),
+  ])
+  let page = ProjectArtifactsModel(
+    store: store,
+    channel: NessaChannel(channelId: NessaChannel.defaultID, name: "Default", folder: ""))
+  await settle(page)
+  #expect(artifactTitles(page) == ["first.txt"])
+
+  // A chat made while the page is open is read and listed, newest first.
+  store.conversations = [artifactChat("later", at: 3_000), artifactChat("thread", at: 1_000)]
+  await settle(page)
+  #expect(artifactTitles(page) == ["later.txt", "first.txt"])
+  #expect(await repository.totalReadCount == 2)
+
+  // The same chats unchanged: nothing is read again.
+  page.update(page.currentChats())
+  #expect(await repository.totalReadCount == 2)
+
+  // A chat that changed is read again and its new artifact shows.
+  await repository.useImmediateReads([
+    "thread": artifactThread("thread", file: "second.txt"),
+    "later": artifactThread("later", file: "later.txt"),
+  ])
+  store.conversations = [artifactChat("thread", at: 4_000), artifactChat("later", at: 3_000)]
+  await settle(page)
+  #expect(artifactTitles(page) == ["second.txt", "later.txt"])
+  #expect(await repository.totalReadCount == 3)
 }
