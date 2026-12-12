@@ -38,8 +38,9 @@ struct TextFileViewer: View {
     }
     .preferredColorScheme(.dark)
     .task(id: file) {
-      let file = file
-      loaded = await Task.detached(priority: .userInitiated) { Self.load(file) }.value
+      // Structured, so closing the viewer cancels the read.
+      let result = await Self.load(file)
+      if let result, !Task.isCancelled { loaded = result }
     }
   }
 
@@ -108,7 +109,7 @@ struct TextFileViewer: View {
   }
 
   /// What the note under a file shown only in part says.
-  static func note(_ truncation: TextFileContent.Truncation) -> String {
+  nonisolated static func note(_ truncation: TextFileContent.Truncation) -> String {
     switch truncation {
     case .lines(let count):
       return "Showing the first \(count.formatted()) lines. Share the file to see all of it."
@@ -118,12 +119,21 @@ struct TextFileViewer: View {
     }
   }
 
-  /// Reads and lays out the file; run off the main thread.
-  nonisolated static func load(_ file: TextFilePreview) -> Loaded {
-    guard let content = try? TextFileContent.read(file.url, as: file.kind) else { return .failed }
+  /// Reads and lays out the file off the main thread; nil when cancelled, the viewer having
+  /// closed or moved to another file.
+  @concurrent nonisolated static func load(_ file: TextFilePreview) async -> Loaded? {
+    let content: TextFileContent
+    do {
+      content = try TextFileContent.read(file.url, as: file.kind)
+    } catch is CancellationError {
+      return nil
+    } catch {
+      return .failed
+    }
     switch file.kind {
     case .markdown:
       let blocks = MarkdownBlocks.parse(content.text)
+      if Task.isCancelled { return nil }
       return blocks.isEmpty ? .empty : .markdown(blocks, content.truncation)
     case _ where content.lines.isEmpty:
       return .empty

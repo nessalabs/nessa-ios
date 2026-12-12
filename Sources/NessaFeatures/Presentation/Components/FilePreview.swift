@@ -47,8 +47,8 @@ final class FilePreviewLoader {
   private(set) var received = 0
   private var expected: Int?
   private var copy: FilePreviewCopy?
-  /// The name and type the file being shown was opened with.
-  private var shown: (name: String, mimeType: String)?
+  /// The file being shown's name, and how the text viewer reads it; nil kind for Quick Look.
+  private var shown: (name: String, kind: TextFileKind?)?
   var failed = false
   private(set) var failure: (any Error)?
   @ObservationIgnored let cache: FilePreviewCache
@@ -64,9 +64,7 @@ final class FilePreviewLoader {
 
   /// The file the text viewer shows: markdown, plain text, code or data.
   var textPreview: TextFilePreview? {
-    guard let url = copy?.url, let shown,
-      let kind = TextFileKind.detect(name: shown.name, mimeType: shown.mimeType)
-    else { return nil }
+    guard let url = copy?.url, let shown, let kind = shown.kind else { return nil }
     return TextFilePreview(url: url, name: shown.name, kind: kind)
   }
 
@@ -105,6 +103,9 @@ final class FilePreviewLoader {
             }
           }
         }
+        // A text-like name with binary bytes is left to Quick Look.
+        var kind = TextFileKind.detect(name: name, mimeType: mimeType)
+        if kind != nil, await Self.looksBinary(lease.url) { kind = nil }
         // A fetch stopped meanwhile shows nothing: nobody is looking for it.
         guard !Task.isCancelled, opening == id else {
           await cache.release(lease)
@@ -112,7 +113,7 @@ final class FilePreviewLoader {
         }
         opening = nil
         task = nil
-        shown = (name, mimeType)
+        shown = (name, kind)
         copy = FilePreviewCopy(lease, in: cache)
       } catch {
         guard !Task.isCancelled, opening == id else { return }
@@ -144,6 +145,11 @@ final class FilePreviewLoader {
     ) { sink in
       try await store.readFile(file, conversationID: conversationID, into: sink)
     }
+  }
+
+  /// Whether a file's start looks binary, read off the main thread.
+  @concurrent nonisolated private static func looksBinary(_ url: URL) async -> Bool {
+    TextFileContent.looksBinary(at: url)
   }
 
   /// Whether a file's bytes can be had at all: it carries them, or the gateway holds them.
