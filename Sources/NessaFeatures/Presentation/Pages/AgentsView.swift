@@ -256,10 +256,6 @@ struct AgentsView: View {
         if let macLabel {
           MacSourceLabel(name: macLabel)
         }
-        if group == .needsYou || group == .working {
-          Circle().fill(NessaColor.accent)
-            .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
-        }
       }
       .foregroundStyle(MessagesStyle.foreground)
       .padding(.horizontal, MessagesStyle.horizontal)

@@ -127,10 +127,11 @@ struct NessaSidebar: View {
           .foregroundStyle(MessagesStyle.secondary)
         Text(channel.name)
           .font(MessagesStyle.sidebarRow)
+          .rowTitleEmphasis(unread: unread)
           .lineLimit(1)
           .truncationMode(.tail)
         Spacer(minLength: 0)
-        stateDot(waiting: waiting, unread: unread)
+        RowStatusAccessory(waiting: waiting)
       }
       .foregroundStyle(MessagesStyle.foreground)
       .padding(.horizontal, NessaSpacing.sm)
@@ -151,14 +152,14 @@ struct NessaSidebar: View {
       HStack(spacing: NessaSpacing.xs) {
         Text(name)
           .font(MessagesStyle.sidebarRow)
-          .foregroundStyle(unread || waiting ? MessagesStyle.foreground : MessagesStyle.secondary)
+          .rowTitleEmphasis(unread: unread)
           .lineLimit(1)
           .truncationMode(.tail)
         Spacer(minLength: 0)
         if let macLabel {
           MacSourceLabel(name: macLabel)
         }
-        stateDot(waiting: waiting, unread: unread)
+        RowStatusAccessory(waiting: waiting)
       }
       .padding(.horizontal, NessaSpacing.sm)
       .frame(height: MessagesStyle.sidebarRowHeight)
@@ -167,16 +168,6 @@ struct NessaSidebar: View {
     .buttonStyle(.nessaPress)
     .accessibilityLabel(
       Self.label(name, macLabel: macLabel, waiting: waiting, unread: unread))
-  }
-
-  /// Amber when a chat waits on the person, the accent when it is only unread.
-  @ViewBuilder private func stateDot(waiting: Bool, unread: Bool) -> some View {
-    if waiting || unread {
-      Circle()
-        .fill(waiting ? NessaColor.warning : NessaColor.accent)
-        .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
-        .accessibilityHidden(true)
-    }
   }
 
   private static func label(
@@ -265,16 +256,9 @@ struct NessaSidebar: View {
         Text(title).lineLimit(1)
         Spacer(minLength: 0)
         if let trailing {
-          HStack(spacing: NessaSpacing.xs) {
-            if highlight {
-              Circle()
-                .fill(NessaColor.accent)
-                .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
-            }
-            Text(trailing)
-              .font(MessagesStyle.preview.weight(highlight ? .semibold : .regular))
-              .foregroundStyle(highlight ? MessagesStyle.foreground : MessagesStyle.secondary)
-          }
+          Text(trailing)
+            .font(MessagesStyle.preview)
+            .rowTitleEmphasis(unread: highlight)
         }
       }
       .font(MessagesStyle.sidebarRow).foregroundStyle(MessagesStyle.foreground)

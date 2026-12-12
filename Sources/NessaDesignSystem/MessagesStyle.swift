@@ -150,6 +150,8 @@ public enum MessagesStyle {
   public static let headerPressScale: CGFloat = 0.97
   /// The connection's live dot, beside its status word.
   public static let statusDot: CGFloat = 8
+  /// How an unread row's title stands out from read ones: weight, never a coloured dot.
+  public static let unreadWeight: Font.Weight = .semibold
   /// A hairline between the rows of one card.
   public static let rowDivider: CGFloat = 0.5
   public static let body = Font.system(size: 17)

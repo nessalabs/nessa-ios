@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// The top-bar control that opens a project's threads: the chats glyph and how
-/// many threads there are, with an amber dot when one is waiting on the person.
+/// many threads there are, with a quiet "Waiting" when one is waiting on the person.
 struct ProjectThreadsButton: View {
   let count: Int
   let waiting: Bool
@@ -12,20 +12,15 @@ struct ProjectThreadsButton: View {
     Button(action: action) {
       HStack(spacing: NessaSpacing.xxs) {
         NessaIcon(.chats, size: MessagesStyle.rowIcon)
-          .overlay(alignment: .topTrailing) {
-            if waiting {
-              Circle()
-                .fill(NessaColor.warning)
-                .stroke(MessagesStyle.background, lineWidth: MessagesStyle.rowDivider * 2)
-                .frame(width: MessagesStyle.statusDot, height: MessagesStyle.statusDot)
-                .offset(x: NessaSpacing.xxs, y: -NessaSpacing.xxs / 2)
-                .transition(.scale.combined(with: .opacity))
-            }
-          }
         if count > 0 {
           Text(count, format: .number)
             .font(MessagesStyle.caption.weight(.semibold).monospacedDigit())
             .contentTransition(.numericText())
+        }
+        if waiting {
+          RowStatusAccessory(waiting: true, font: MessagesStyle.caption)
+            .padding(.leading, NessaSpacing.xxs)
+            .transition(.opacity)
         }
       }
       .foregroundStyle(MessagesStyle.foreground)
