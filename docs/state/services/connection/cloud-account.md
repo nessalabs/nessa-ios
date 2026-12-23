@@ -16,7 +16,7 @@ sources:
     "Sources/NessaFeatures/Presentation/Composites/CloudPairingSection.swift",
     "Tests/NessaFeaturesTests/NessaCloudPairingTests.swift"
   ]
-sourceRevision: "b77fffdbc29144dc2415fb42381076c4c7e7c7c3"
+sourceRevision: "48d04c177714a16412c869a3b93d27770c667abf"
 diagramLinks: {}
 model:
   {
@@ -24,9 +24,9 @@ model:
     "config": "tla/CloudAccountScreens.cfg"
   }
 modelCheck:
-  sourceRevision: "b77fffdbc29144dc2415fb42381076c4c7e7c7c3"
+  sourceRevision: "48d04c177714a16412c869a3b93d27770c667abf"
   checker: tlc-1.7.4
-  date: 2026-12-23T14:08:29.607Z
+  date: 2026-12-23T14:12:23.855Z
   config: tla/CloudAccountScreens.cfg
   modelDigest: 16e438d54534860de201a2419cd075059615ba58f5846070dc4c37ca8a774ea8
   states: 591
@@ -85,8 +85,8 @@ first two.
 Nessa Cloud keeps only the hour in which a device was last used. So the screens
 say when it was last seen, and never that it is awake. A refreshed list still
 wakes a sleeping connection to a paired Mac, when the Mac was used in a later
-hour than the one in which it fell asleep. A Mac that asked Nessa Cloud nothing
-for over an hour is first tried after 30 seconds instead of at once.
+hour than the one in which it fell asleep. A Mac whose last hour of use ended
+more than five minutes ago is first tried after 30 seconds instead of at once.
 
 A computer appears for pairing only after it signed where it is reached. Until
 then it is "Not ready yet".
