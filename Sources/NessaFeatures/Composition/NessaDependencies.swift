@@ -184,7 +184,11 @@ import Foundation
         return Self(
           mode: .live, repository: liveRepository(),
           credentials: NessaCredentialStore(), preferences: UserDefaultsChatPreferences(),
-          launchConnection: launchConnection, retainedSessions: NativeRetainedSessionFactory())
+          launchConnection: launchConnection, retainedSessions: NativeRetainedSessionFactory(),
+          // The `nessa-cloud.json` of a Nessa Cloud other than the released one.
+          nessaCloud: environment["NESSA_TEST_CLOUD"].map {
+            NativeNessaCloudAccount(configJson: $0)
+          })
       }
       return .development(repository: MockRepository(richDecisions: true))
     #else

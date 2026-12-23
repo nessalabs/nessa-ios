@@ -65,7 +65,7 @@ In Agents, swipe a chat left for **Archive** and **Delete**. Each asks in an ale
 
 `App/Nessa/NessaApp.swift` is the app composition entry point. `Sources/NessaFeatures/Composition/NessaDependencies.swift` constructs either live adapters or in-memory development adapters. Pages receive a view model from that container; view models receive a `MessagingService`, credential and preferences ports, a snapshot session, and a recovery policy. They never construct infrastructure.
 
-Debug defaults to fake data: twelve chats with scrollable message histories. Send, create, archive, and delete work in memory. Restarting resets development data. Set `NESSA_MODE=live` in the Xcode scheme environment to use your real backend during Debug. Release always selects live. Tests and previews can inject a custom repository with `NessaDependencies.development(repository:)`.
+Debug defaults to fake data: twelve chats with scrollable message histories. Send, create, archive, and delete work in memory. Restarting resets development data. Set `NESSA_MODE=live` in the Xcode scheme environment to use your real backend during Debug. With it, `NESSA_TEST_CLOUD` can hold the contents of a `nessa-cloud.json`, to sign in to a Nessa Cloud running on this Mac (`pnpm local` in nessa-pages writes `local/.state/nessa-cloud.json`) instead of the released one. Release always selects live. Tests and previews can inject a custom repository with `NessaDependencies.development(repository:)`.
 
 Source layout:
 
