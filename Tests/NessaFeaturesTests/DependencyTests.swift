@@ -102,7 +102,10 @@ func makeGatewayStoreBuildsFreshClientServiceSnapshotAndOutboxPerCall() {
 
   // Each call builds a fresh client/service repository, snapshot session, and product chat outbox.
   #expect(first !== second)
-  #expect((first.service.repository as AnyObject) !== (second.service.repository as AnyObject))
+  // Cast outside `#expect`: Swift 6.3.3 crashes on the cast inside it.
+  let firstClient = first.service.repository as AnyObject
+  let secondClient = second.service.repository as AnyObject
+  #expect(firstClient !== secondClient)
   #expect(first.service.repository is NessaGatewayClient)
   #expect(second.service.repository is NessaGatewayClient)
   #expect(first.snapshots != nil)
