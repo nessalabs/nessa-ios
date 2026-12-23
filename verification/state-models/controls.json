@@ -138,5 +138,26 @@
     "rule": "HoleReadOrSaid",
     "from": "THEN GapRead(held, next, version) ELSE reading",
     "to": "THEN NoRead ELSE reading"
+  },
+  {
+    "owner": "connection-cloud-account",
+    "name": "cloud-earlier-account-read-lands",
+    "rule": "ShownIsKept",
+    "from": "IF read.n = accountReads /\\",
+    "to": "IF TRUE /\\"
+  },
+  {
+    "owner": "connection-cloud-account",
+    "name": "cloud-list-before-removal-lands",
+    "rule": "RemovedStaysGone",
+    "from": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ deviceReads' = deviceReads + 1",
+    "to": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ deviceReads' = deviceReads"
+  },
+  {
+    "owner": "connection-cloud-account",
+    "name": "cloud-list-of-another-account-shown",
+    "rule": "ListIsOfShown",
+    "from": "/\\ read.who = shown",
+    "to": "/\\ TRUE"
   }
 ]
