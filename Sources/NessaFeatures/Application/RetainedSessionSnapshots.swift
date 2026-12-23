@@ -535,7 +535,7 @@ extension RetainedSessionError: LocalizedError {
     case .storage: "This phone couldn't keep what it needs to talk to your Mac."
     case .away: "Your Mac is asleep or offline."
     case .signedOut: "Sign in to Nessa again to reach your Mac."
-    case .introductionRefused, .noDesktop, .unreachable, .cloudUnavailable, .other:
+    case .introductionRefused, .noDesktop, .unreachable, .cloudUnavailable, .clockOff, .other:
       "Can't reach your Mac right now."
     }
   }

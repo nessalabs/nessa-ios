@@ -158,10 +158,12 @@ public enum DesktopLinkFailure: Error, Equatable, Sendable {
   case storage
   /// The Mac turned down this account's phone.
   case introductionRefused(IntroductionRefusal)
-  /// The Nessa account is signed out or its sign-in ran out: sign in again.
+  /// The Nessa account is signed out on this phone: sign in again.
   case signedOut
-  /// Nessa's device directory did not answer, or asked the phone to wait.
+  /// Nessa Cloud did not answer, or asked the phone to wait.
   case cloudUnavailable
+  /// This phone's clock is wrong, so Nessa Cloud takes nothing it signs.
+  case clockOff
   /// Anything else; the detail is for diagnostics, not for the person.
   case other(String)
 }

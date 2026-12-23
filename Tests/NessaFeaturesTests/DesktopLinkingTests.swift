@@ -267,8 +267,8 @@ private func linking(
   let linker = linking(native, store: store, locations: locations)
   let cloud = StubCloud(receipt: receipt(.active, receiver: "r1"))
   let cloudMac = CloudMac(
-    id: "nk-studio", name: "Studio", platform: "macos", relay: "relay.nessa.dev:443",
-    updatedAtMs: 3)
+    id: "nk-studio", name: "Studio", relay: "relay.nessa.dev:443",
+    seenAtMs: 3)
   let studioNew = try await linker.introduce(to: cloudMac, deviceName: "Phone", through: cloud)
   await linker.settled()
   #expect(await store.desktops == [laptop, studioNew])
@@ -396,8 +396,8 @@ private func linking(
   while await native.held == nil { await Task.yield() }
   let cloud = StubCloud(receipt: receipt(.active, receiver: "r1"))
   let cloudMac = CloudMac(
-    id: "nk-same", name: "Studio", platform: "macos", relay: "relay.nessa.dev:443",
-    updatedAtMs: 2)
+    id: "nk-same", name: "Studio", relay: "relay.nessa.dev:443",
+    seenAtMs: 2)
   let desktop = try await linker.introduce(to: cloudMac, deviceName: "Phone", through: cloud)
   #expect(await store.desktops == [desktop])
   #expect(await locations.discarded.isEmpty)
@@ -409,12 +409,12 @@ private func linking(
 
 private struct StubCloud: NessaCloudAccountPort {
   let receipt: RetainedEnrollmentReceipt
-  func account() async throws -> CloudAccount? { nil }
-  func signIn(deviceName: String) async throws -> CloudAccount {
-    throw NessaCloudFailure.signedOut
-  }
+  func current() async throws -> CloudSignIn { .signedOut }
+  func signIn(deviceName: String) async throws { throw NessaCloudFailure.signedOut }
   func signOut() async throws {}
-  func macs() async throws -> [CloudMac] { [] }
+  func person() async throws -> CloudAccount { throw NessaCloudFailure.signedOut }
+  func devices() async throws -> CloudDeviceList { throw NessaCloudFailure.signedOut }
+  func remove(_ device: CloudDevice) async throws {}
   func introduce(_ mac: CloudMac, deviceName: String, on session: any RetainedSession)
     async throws -> CloudIntroduction
   {

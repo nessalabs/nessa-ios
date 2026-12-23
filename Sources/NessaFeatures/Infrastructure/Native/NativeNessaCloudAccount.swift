@@ -10,9 +10,9 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
   private let keychain: KeychainCloudAccount
   private let configJson: String?
   private var cloud: NativeNessaCloud?
-  /// The verified gateways the last listing returned, by `CloudMac.id`: the
+  /// The computers the last listing returned, by `CloudMac.id`: the
   /// introduction needs the native record, which never leaves this adapter.
-  private var listed: [String: NativeCloudGateway] = [:]
+  private var listed: [String: NativeCloudComputer] = [:]
 
   public init(configJson: String? = nil) {
     self.init(keychain: KeychainCloudAccount(), configJson: configJson)
@@ -22,38 +22,48 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
     self.configJson = configJson
   }
 
-  public func account() async throws -> CloudAccount? {
+  public func current() async throws -> CloudSignIn {
     let cloud = try await native()
-    return try await Self.blocking { try cloud.account().map(Self.account) }
+    return try await Self.blocking { Self.signIn(try cloud.account()) }
   }
 
-  public func signIn(deviceName: String) async throws -> CloudAccount {
+  public func signIn(deviceName: String) async throws {
     let cloud = try await native()
-    return try await Self.blocking {
-      Self.account(
-        try cloud.signIn(browser: WebSignInSheet(), deviceName: deviceName, provider: nil))
+    try await Self.blocking {
+      _ = try cloud.signIn(browser: WebSignInSheet(), deviceName: deviceName)
     }
   }
 
   public func signOut() async throws {
     let cloud = try await native()
-    listed = [:]
     try await Self.blocking { try cloud.signOut() }
+    listed = [:]
   }
 
-  public func macs() async throws -> [CloudMac] {
+  public func person() async throws -> CloudAccount {
     let cloud = try await native()
-    let gateways = try await Self.blocking { try cloud.gateways() }
-    var listed: [String: NativeCloudGateway] = [:]
-    var macs: [CloudMac] = []
-    for gateway in gateways {
-      let mac = Self.mac(gateway)
-      guard listed[mac.id] == nil else { continue }
-      listed[mac.id] = gateway
-      macs.append(mac)
+    let (account, person) = try await Self.blocking { try Self.asked(cloud) { try cloud.person() } }
+    return CloudAccount(id: account, name: person.name, email: person.email)
+  }
+
+  public func devices() async throws -> CloudDeviceList {
+    let cloud = try await native()
+    let (account, answer) = try await Self.blocking {
+      try Self.asked(cloud) { try cloud.devices() }
+    }
+    var listed: [String: NativeCloudComputer] = [:]
+    let devices = answer.map { one in
+      let device = Self.device(one)
+      if let mac = device.mac { listed[mac.id] = one.computer }
+      return device
     }
     self.listed = listed
-    return macs.sorted { $0.updatedAtMs > $1.updatedAtMs }
+    return CloudDeviceList(accountID: account, devices: devices)
+  }
+
+  public func remove(_ device: CloudDevice) async throws {
+    let cloud = try await native()
+    try await Self.blocking { try cloud.removeDevice(signIn: device.id) }
   }
 
   public func introduce(_ mac: CloudMac, deviceName: String, on session: any RetainedSession)
@@ -61,10 +71,10 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
   {
     // Only a session the native factory opened can carry the introduction.
     guard let session = session as? any NativeIntroducing else { throw NessaCloudFailure.other }
-    if listed[mac.id] == nil { _ = try await macs() }
-    guard let gateway = listed[mac.id] else { throw NessaCloudFailure.other }
+    if listed[mac.id] == nil { _ = try await devices() }
+    guard let computer = listed[mac.id] else { throw NessaCloudFailure.other }
     let cloud = try await native()
-    return try await session.introduce(cloud: cloud, gateway: gateway, deviceName: deviceName)
+    return try await session.introduce(cloud: cloud, computer: computer, deviceName: deviceName)
   }
 
   /// The native account, made once, off this actor's caller.
@@ -94,35 +104,65 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
     }
   }
 
+  /// `call`'s answer with the account it is for. The native answer names none:
+  /// it is this one's only when the phone was signed in to it before and
+  /// after. Without a sign-in, `call` itself says why there is none.
+  private static func asked<Value>(_ cloud: NativeNessaCloud, _ call: () throws -> Value) throws
+    -> (String, Value)
+  {
+    let before = try cloud.account()
+    let answer = try call()
+    guard case .signedIn(let account) = before, try cloud.account() == before else {
+      throw NessaCloudFailure.notFinished
+    }
+    return (account, answer)
+  }
+
   static func failure(_ error: NativeCloudError) -> NessaCloudFailure {
     switch error {
     case .NotFinished, .Superseded: .notFinished
-    case .SignedOut, .Expired: .signedOut
+    case .SignedOut: .signedOut
+    case .EndedElsewhere: .endedElsewhere
+    case .TooLate: .tooLate
     case .Unreachable, .RateLimited, .Unavailable: .unreachable
     case .Refused: .refused
+    case .ClockOff: .clockOff
     case .Store: .storage
     case .InvalidAnswer: .other
     }
   }
 
-  static func account(_ native: NativeCloudAccount) -> CloudAccount {
-    CloudAccount(
-      userId: native.userId, email: native.email, username: native.username,
-      expired: native.expired)
+  static func signIn(_ native: NativeCloudAccount) -> CloudSignIn {
+    switch native {
+    case .signedOut: .signedOut
+    case .signedIn(let account): .signedIn(accountID: account)
+    case .endedElsewhere: .endedElsewhere
+    }
   }
 
-  static func mac(_ gateway: NativeCloudGateway) -> CloudMac {
-    CloudMac(
-      id: gateway.nativeKey().map { String(format: "%02x", $0) }.joined(),
-      name: gateway.name(), platform: gateway.platform(),
-      relay: gateway.relay().flatMap { $0.isEmpty ? nil : $0 },
-      updatedAtMs: Double(gateway.updatedAtS()) * 1_000)
+  static func device(_ native: NativeCloudDevice) -> CloudDevice {
+    CloudDevice(
+      id: native.signIn, kind: kind(native.kind), name: native.name,
+      isThisPhone: native.isThisPhone, seenAtMs: Double(native.seenAtMs),
+      reach: native.computer.map { computer in
+        CloudReach(
+          nativeKey: computer.nativeKey().map { String(format: "%02x", $0) }.joined(),
+          relay: computer.relay())
+      })
+  }
+
+  private static func kind(_ native: NativeCloudDeviceKind) -> CloudDevice.Kind {
+    switch native {
+    case .computer: .computer
+    case .phone: .phone
+    case .browser: .browser
+    }
   }
 }
 
 /// The Nessa Cloud account's one Keychain item, readable on this device
 /// only while it is unlocked, as the native core asks (nothing in the
-/// background lists Macs; reconnecting uses the paired Mac's own record),
+/// background asks Nessa Cloud; reconnecting uses the paired Mac's own record),
 /// and never synced or backed up to another device.
 final class KeychainCloudAccount: NativeCloudKeychain, @unchecked Sendable {
   static let defaultService = "app.nessa.ios.cloud"
@@ -153,13 +193,6 @@ final class KeychainCloudAccount: NativeCloudKeychain, @unchecked Sendable {
       status = SecItemAdd(query as CFDictionary, nil)
     }
     guard status == errSecSuccess else { throw NativeCloudError.Store }
-  }
-
-  func remove() throws {
-    let status = SecItemDelete(query() as CFDictionary)
-    guard status == errSecSuccess || status == errSecItemNotFound else {
-      throw NativeCloudError.Store
-    }
   }
 
   private func query() -> [String: Any] {

@@ -825,9 +825,8 @@ func directorySightingWakesAsleepNonCurrentMacAndDialTimeoutDeliversLost() async
   let freshCloudMac = CloudMac(
     id: macB.nativeKey ?? macB.gateway,
     name: macB.name,
-    platform: "macos",
-    relay: macB.relay,
-    updatedAtMs: Double(fixedNowMs + 500)
+    relay: macB.relay ?? "",
+    seenAtMs: Double(fixedNowMs + 500)
   )
   await gateways.noteDirectoryRefresh([freshCloudMac], nowMs: fixedNowMs + 1_000)
 

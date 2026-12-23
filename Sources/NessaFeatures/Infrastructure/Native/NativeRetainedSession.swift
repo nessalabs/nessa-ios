@@ -34,7 +34,7 @@ public struct NativeRetainedSessionFactory: RetainedSessionFactory {
 /// A retained session the Nessa account can introduce this phone on. Only
 /// sessions this factory opened are; the account adapter checks for it.
 protocol NativeIntroducing: Sendable {
-  func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String)
+  func introduce(cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String)
     async throws -> CloudIntroduction
 }
 
@@ -42,12 +42,12 @@ private final class NativeRetainedSession: RetainedSession, NativeIntroducing {
   private let worker: NativeSessionWorker
   init(worker: NativeSessionWorker) { self.worker = worker }
 
-  func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String)
+  func introduce(cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String)
     async throws -> CloudIntroduction
   {
     try await NativeRetainedExecutor.run { [worker] in
       let receipt = try await worker.introduce(
-        cloud: cloud, gateway: gateway, deviceName: deviceName,
+        cloud: cloud, computer: computer, deviceName: deviceName,
         capture: { NativeRetainedCapture.capture($0) })
       // Only for the person to compare; a failed read leaves it out.
       let fingerprint = try? await worker.enrollmentShortFingerprint()

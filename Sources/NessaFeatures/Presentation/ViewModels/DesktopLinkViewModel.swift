@@ -304,7 +304,8 @@ import Foundation
     case .storage: return "This phone couldn't save the pairing."
     case .introductionRefused(let refusal): return sentence(refusal)
     case .signedOut: return "Your Nessa sign-in has ended. Sign in again to connect."
-    case .cloudUnavailable: return "Couldn't reach Nessa right now. Try again in a moment."
+    case .cloudUnavailable: return NessaCloudViewModel.sentence(.unreachable)
+    case .clockOff: return NessaCloudViewModel.sentence(.clockOff)
     case .other: return "Pairing stopped. Try again."
     }
   }

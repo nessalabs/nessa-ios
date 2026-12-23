@@ -38,14 +38,16 @@ struct CloudPairingSection: View {
       NessaConnectionStageCard(
         icon: "desktopcomputer",
         title: "Finding your Macs…",
-        detail: cloud.account.map { "Signed in as \($0.displayName)." },
+        detail: cloud.account.flatMap { $0.isNamed ? "Signed in as \($0.displayName)." : nil },
         step: (current: 0, total: 3)
       ) { EmptyView() }
     case .macs(let macs) where macs.isEmpty:
       NessaConnectionStageCard(
         icon: "desktopcomputer",
-        title: "No Macs yet",
-        detail: "Sign in to Nessa on your Mac with the same account, then try again.",
+        title: cloud.listsUnreachableComputer ? "Your Mac isn't ready yet" : "No Macs yet",
+        detail: cloud.listsUnreachableComputer
+          ? "It is signed in, but this phone can't reach it yet. Open Nessa on your Mac, then try again."
+          : "Sign in to Nessa on your Mac with the same account, then try again.",
         tone: .neutral
       ) {
         Button { cloud.findMacs() } label: {
@@ -88,7 +90,9 @@ struct CloudPairingSection: View {
     NessaConnectionStageCard(
       icon: "person.crop.circle.badge.checkmark",
       title: "Connect with your Nessa account",
-      detail: "Sign in with the same account you use on your Mac. Your Mac asks you to approve this phone the first time.",
+      detail: cloud.endedElsewhere
+        ? NessaCloudViewModel.endedElsewhereSentence
+        : "Sign in with the same account you use on your Mac. Your Mac asks you to approve this phone the first time.",
       tone: .neutral
     ) {
       Button { cloud.signIn() } label: {
@@ -116,26 +120,6 @@ struct CloudPairingSection: View {
   }
 
   static func choice(_ mac: CloudMac) -> PairingChoice {
-    PairingChoice(
-      id: mac.id, title: mac.name,
-      detail: [platform(mac.platform), lastSeen(mac.updatedAtMs)]
-        .compactMap { $0 }.joined(separator: " · "))
-  }
-
-  static func platform(_ raw: String) -> String? {
-    switch raw.lowercased() {
-    case "": return nil
-    case "macos", "darwin", "mac": return "macOS"
-    default: return raw
-    }
-  }
-
-  /// "Seen 5m ago", "Seen just now", or "Seen Mar 4" once it is weeks old.
-  static func lastSeen(_ updatedAtMs: Double, now: Date = .now) -> String? {
-    guard updatedAtMs > 0 else { return nil }
-    let age = RelativeAge.short(sinceMs: updatedAtMs, now: now)
-    if age == "now" { return "Seen just now" }
-    let recent = now.timeIntervalSince1970 - updatedAtMs / 1000 < 14 * 86_400
-    return recent ? "Seen \(age) ago" : "Seen \(age)"
+    PairingChoice(id: mac.id, title: mac.name, detail: DeviceStatus.seen(mac.seenAtMs))
   }
 }

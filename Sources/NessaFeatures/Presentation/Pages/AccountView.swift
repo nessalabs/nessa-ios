@@ -1,38 +1,22 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The Nessa account this phone is signed in to, and signing out of it. Signing out keeps
-/// the paired Mac paired.
+/// The Nessa account this phone is signed in to: whose it is, the one list of the devices
+/// signed in to it, removing one of them, and signing this phone out. None of that unpairs
+/// a Mac.
 struct AccountView: View {
   var cloud: NessaCloudViewModel
-  /// The account is gone from this phone: back to Settings.
+  /// Nobody is signed in on this phone any more: back to Settings.
   let onSignedOut: () -> Void
   @State private var signingOut = false
+  @State private var confirming: CloudDevice?
 
   var body: some View {
     SettingsPage(title: "Account", showsTitle: false) {
       if let account = cloud.account {
-        VStack(spacing: SettingsStyle.profileGap) {
-          NessaGraphiteDisc(AccountMark.of(account), size: SettingsStyle.profileDisc, lifted: true)
-          Text(account.shortName)
-            .font(SettingsStyle.profileName)
-            .tracking(SettingsStyle.rowTitleTracking)
-            .lineLimit(1)
-          if let email = account.email, !email.isEmpty {
-            Text(email)
-              .font(SettingsStyle.profileDetail)
-              .foregroundStyle(SettingsStyle.valueInk)
-              .lineLimit(1)
-              .truncationMode(.middle)
-          }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, NessaSpacing.lg)
-        .padding(.bottom, SettingsStyle.profileBottom - SettingsStyle.groupGap)
-        .accessibilityElement(children: .combine)
-
-        if account.expired {
-          NessaSettingsCard { NessaSettingsRow("Sign-in", value: "Ended") }
+        identity(account)
+        if !cloud.devices.isEmpty {
+          SettingsSection(header: "Signed in on") { devices }
         }
         NessaSettingsCard {
           NessaSettingsRow("Sign Out", role: .destructive, busy: signingOut) {
@@ -40,12 +24,60 @@ struct AccountView: View {
             Task {
               await cloud.signOut()
               signingOut = false
-              if cloud.account == nil { onSignedOut() }
             }
           }
           .disabled(signingOut)
         }
+        if let problem = cloud.problem {
+          SettingsNote(NessaCloudViewModel.sentence(problem))
+        }
       }
+    }
+    .task { await cloud.refresh() }
+    // Signed out here, or found to be signed out from elsewhere while the page is open.
+    .onChange(of: cloud.signedIn) { _, signedIn in if !signedIn { onSignedOut() } }
+    .confirmationDialog(
+      confirming.map { "Remove \($0.name)?" } ?? "",
+      isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+      titleVisibility: .visible,
+      presenting: confirming
+    ) { device in
+      Button("Remove", role: .destructive) { Task { await cloud.remove(device) } }
+      Button("Cancel", role: .cancel) {}
+    } message: { device in
+      Text("\(device.name) will be signed out of your Nessa account.")
+    }
+  }
+
+  private func identity(_ account: CloudAccount) -> some View {
+    VStack(spacing: SettingsStyle.profileGap) {
+      NessaGraphiteDisc(AccountMark.of(account), size: SettingsStyle.profileDisc, lifted: true)
+      Text(account.shortName)
+        .font(SettingsStyle.profileName)
+        .tracking(SettingsStyle.rowTitleTracking)
+        .lineLimit(1)
+      if let email = account.email, !email.isEmpty {
+        Text(email)
+          .font(SettingsStyle.profileDetail)
+          .foregroundStyle(SettingsStyle.valueInk)
+          .lineLimit(1)
+          .truncationMode(.middle)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.top, NessaSpacing.lg)
+    .padding(.bottom, SettingsStyle.profileBottom - SettingsStyle.groupGap)
+    .accessibilityElement(children: .combine)
+  }
+
+  private var devices: some View {
+    ForEach(Array(cloud.devices.enumerated()), id: \.element.id) { index, device in
+      if index > 0 { NessaSettingsDivider() }
+      NessaSettingsRow(
+        device.name, symbol: DeviceStatus.symbol(device.kind),
+        value: device.isThisPhone ? "This phone" : DeviceStatus.seen(device.seenAtMs),
+        busy: cloud.removing.contains(device.id),
+        action: device.isThisPhone ? nil : { confirming = device })
     }
   }
 }

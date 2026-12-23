@@ -629,8 +629,8 @@ public final class GatewaysViewModel {
   public func noteDirectoryRefresh(_ macs: [CloudMac], nowMs explicitNowMs: UInt64? = nil) async {
     await ensureWired()
     let currentSnapshots = await registry.currentSnapshots()
-    for mac in macs where mac.updatedAtMs > 0 {
-      let sightingMs = UInt64(mac.updatedAtMs)
+    for mac in macs where mac.seenAtMs > 0 {
+      let sightingMs = UInt64(mac.seenAtMs)
       for snapshot in currentSnapshots {
         guard let entry = await registry.entry(for: snapshot.key),
           case .accountMac(let desktop) = entry.source,

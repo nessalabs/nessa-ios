@@ -41,3 +41,16 @@ struct SettingsSection<Content: View>: View {
     }
   }
 }
+
+/// A quiet sentence under a settings card.
+struct SettingsNote: View {
+  let text: String
+  init(_ text: String) { self.text = text }
+  var body: some View {
+    Text(text)
+      .font(SettingsStyle.identityDetail)
+      .foregroundStyle(SettingsStyle.valueInk)
+      .padding(.horizontal, SettingsStyle.sectionHeaderInset - SettingsStyle.gutter)
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}

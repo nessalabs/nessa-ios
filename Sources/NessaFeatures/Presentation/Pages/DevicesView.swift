@@ -28,8 +28,7 @@ struct DevicesView: View {
 
   /// The account's Macs that are not approved on this phone yet.
   private var otherMacs: [CloudMac] {
-    guard cloud.signedIn else { return [] }
-    return cloud.listedMacs.filter { !isApproved($0) }
+    cloud.listedMacs.filter { !isApproved($0) }
   }
 
   var body: some View {
@@ -44,7 +43,7 @@ struct DevicesView: View {
         }
       }
     }
-    .task(id: cloud.account?.userId) { await cloud.refreshMacs() }
+    .task(id: cloud.account?.id) { await cloud.refresh() }
     .confirmationDialog(
       confirming.map { "Approve \($0.name)?" } ?? "",
       isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -119,7 +118,7 @@ struct DevicesView: View {
         presence: summary.state)
     case .listed(let mac):
       NessaSettingsRow(
-        mac.name, symbol: "display", value: DeviceStatus.listed(mac),
+        mac.name, symbol: "display", value: DeviceStatus.seen(mac.seenAtMs),
         presence: .disconnected,
         busy: desktop.busy(for: mac.id),
         action: cloud.available ? { confirming = mac } : nil)
@@ -169,12 +168,26 @@ enum DeviceStatus {
     }
   }
 
-  /// A Mac the account lists but this phone is not paired with: awake when the directory
-  /// heard from it in the last few minutes, else asleep.
-  static func listed(_ mac: CloudMac, now: Date = .now) -> String {
-    let age = now.timeIntervalSince1970 - mac.updatedAtMs / 1000
-    return mac.updatedAtMs > 0 && age < awakeWindow ? "Available" : "Asleep"
+  /// When a listed device was last used. Nessa Cloud keeps only the hour, so nothing here
+  /// says whether it is awake now.
+  static func seen(_ seenAtMs: Double, now: Date = .now) -> String? {
+    guard seenAtMs > 0 else { return nil }
+    let elapsed = now.timeIntervalSince1970 - seenAtMs / 1000
+    if elapsed < recentWindow { return "Seen recently" }
+    let age = RelativeAge.short(sinceMs: seenAtMs, now: now)
+    return elapsed < datedAfter ? "Seen \(age) ago" : "Seen \(age)"
   }
 
-  static let awakeWindow: TimeInterval = 5 * 60
+  /// The symbol of a device on the account's list.
+  static func symbol(_ kind: CloudDevice.Kind) -> String {
+    switch kind {
+    case .computer: return "display"
+    case .phone: return "iphone"
+    case .browser: return "globe"
+    }
+  }
+
+  static let recentWindow: TimeInterval = 2 * 3_600
+  /// `RelativeAge` names the day from here on.
+  static let datedAfter: TimeInterval = 14 * 86_400
 }
