@@ -16,7 +16,7 @@ sources:
     "Sources/NessaFeatures/Presentation/Composites/CloudPairingSection.swift",
     "Tests/NessaFeaturesTests/NessaCloudPairingTests.swift"
   ]
-sourceRevision: "20ac45e83fdedd524beaae7651e29413bd7bbb0e"
+sourceRevision: "b77fffdbc29144dc2415fb42381076c4c7e7c7c3"
 diagramLinks: {}
 model:
   {
@@ -24,12 +24,12 @@ model:
     "config": "tla/CloudAccountScreens.cfg"
   }
 modelCheck:
-  sourceRevision: "20ac45e83fdedd524beaae7651e29413bd7bbb0e"
+  sourceRevision: "b77fffdbc29144dc2415fb42381076c4c7e7c7c3"
   checker: tlc-1.7.4
-  date: 2026-12-23T14:01:49.877Z
+  date: 2026-12-23T14:08:29.607Z
   config: tla/CloudAccountScreens.cfg
-  modelDigest: d719fed15c35c4ad6e8f1ef901ae4aa119924970dacf932d948e1d0a00b7ab6e
-  states: 634
+  modelDigest: 16e438d54534860de201a2419cd075059615ba58f5846070dc4c37ca8a774ea8
+  states: 591
   held:
     - ShownIsKept
     - ListIsOfShown
@@ -50,6 +50,7 @@ stateDiagram-v2
   SignedIn --> SignedOut: Sign out
   SignedIn --> EndedElsewhere: Removed on another device, or unused for 90 days
   EndedElsewhere --> SignedIn: Sign in
+  EndedElsewhere --> SignedOut: Stay signed out
 ```
 
 ## Who owns what
@@ -71,6 +72,8 @@ Reading the devices takes a moment, and other things can happen meanwhile:
 
 - A list read before a device was removed does not bring it back.
 - A list says which account it is of, and is shown only under that account.
+- When a later reading fails, an earlier one still counts. The screens say why
+  the list is missing or old, and offer to read it again.
 - The name and email are shown only for the account they were read for.
 
 The model checks the first two and that the screens end at what the phone keeps,
@@ -80,10 +83,16 @@ first two.
 ## Known bounds
 
 Nessa Cloud keeps only the hour in which a device was last used. So the screens
-say when it was last seen, and never that it is awake. For the same reason, a
-refreshed list wakes a sleeping connection to a paired Mac only in the first
-minutes of an hour. The connection's own retries, and Reconnect, do not depend
-on it.
+say when it was last seen, and never that it is awake. A refreshed list still
+wakes a sleeping connection to a paired Mac, when the Mac was used in a later
+hour than the one in which it fell asleep. A Mac that asked Nessa Cloud nothing
+for over an hour is first tried after 30 seconds instead of at once.
+
+A computer appears for pairing only after it signed where it is reached. Until
+then it is "Not ready yet".
+
+Removing a computer leaves its saved copies in Nessa Cloud. The phone does not
+offer to delete them, because the native core has no call for that yet.
 
 The phone learns that it was removed elsewhere when it next asks Nessa Cloud:
 when Settings, the account or the devices are opened, or while pairing. A paired

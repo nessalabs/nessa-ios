@@ -150,8 +150,8 @@
     "owner": "connection-cloud-account",
     "name": "cloud-list-before-removal-lands",
     "rule": "RemovedStaysGone",
-    "from": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ deviceReads' = deviceReads + 1",
-    "to": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ deviceReads' = deviceReads"
+    "from": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ landed' = deviceReads",
+    "to": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ landed' = landed"
   },
   {
     "owner": "connection-cloud-account",
