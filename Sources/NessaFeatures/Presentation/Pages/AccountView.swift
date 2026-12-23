@@ -18,6 +18,7 @@ struct AccountView: View {
         if !cloud.devices.isEmpty {
           SettingsSection(header: "Signed in on") { devices }
         }
+        CloudListingNote(cloud: cloud)
         NessaSettingsCard {
           NessaSettingsRow("Sign Out", role: .destructive, busy: signingOut) {
             signingOut = true
@@ -33,7 +34,10 @@ struct AccountView: View {
         }
       }
     }
-    .task { await cloud.refresh() }
+    .task {
+      cloud.clearProblem()
+      await cloud.refresh()
+    }
     // Signed out here, or found to be signed out from elsewhere while the page is open.
     .onChange(of: cloud.signedIn) { _, signedIn in if !signedIn { onSignedOut() } }
     .confirmationDialog(
@@ -45,8 +49,16 @@ struct AccountView: View {
       Button("Remove", role: .destructive) { Task { await cloud.remove(device) } }
       Button("Cancel", role: .cancel) {}
     } message: { device in
-      Text("\(device.name) will be signed out of your Nessa account.")
+      Text(Self.removal(of: device))
     }
+  }
+
+  /// What removing `device` does, before the person agrees to it.
+  static func removal(of device: CloudDevice) -> String {
+    let signedOut = "\(device.name) will be signed out of your Nessa account."
+    guard device.kind == .computer else { return signedOut }
+    return signedOut
+      + " Its webhook addresses stop for good. Its saved copies stay, and it stays paired with this phone if it was."
   }
 
   private func identity(_ account: CloudAccount) -> some View {

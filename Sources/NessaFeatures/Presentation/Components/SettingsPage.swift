@@ -42,6 +42,27 @@ struct SettingsSection<Content: View>: View {
   }
 }
 
+/// Why the account's devices are missing or old, and reading them again.
+struct CloudListingNote: View {
+  var cloud: NessaCloudViewModel
+  @State private var reading = false
+  var body: some View {
+    if let failure = cloud.listingFailure {
+      SettingsNote(NessaCloudViewModel.listingSentence(failure))
+      NessaSettingsCard {
+        NessaSettingsRow("Try Again", busy: reading) {
+          reading = true
+          Task {
+            await cloud.refresh()
+            reading = false
+          }
+        }
+        .disabled(reading)
+      }
+    }
+  }
+}
+
 /// A quiet sentence under a settings card.
 struct SettingsNote: View {
   let text: String

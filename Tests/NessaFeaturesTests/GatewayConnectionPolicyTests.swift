@@ -4,7 +4,7 @@ import Testing
 @testable import NessaFeatures
 
 @Suite struct GatewayConnectionPolicyTests {
-  private static let nowMs: UInt64 = 1_000_000
+  private static let nowMs: UInt64 = 100_000_000
   private static let gwA = GatewayID(rawValue: "gw-a")!
   private static let gwB = GatewayID(rawValue: "gw-b")!
   private static let gwC = GatewayID(rawValue: "gw-c")!
@@ -120,13 +120,13 @@ import Testing
         key: staleKey, gatewayID: Self.gwB, status: .idle,
         directoryUpdatedAtMs: Self.nowMs - GatewayConnectionPolicy.awakeWindowMs - 1_000,
         probeBackoff: 0),
-      // Directory sighting is < 5 min old, but OLDER than when the Mac went asleep -> must NOT loop!
+      // Directory sighting is fresh, but OLDER than when the Mac went asleep -> must NOT loop!
       GatewayPolicyEntry(
         key: staleSightingAsleepKey, gatewayID: Self.gwC, status: .asleep,
         directoryUpdatedAtMs: Self.nowMs - 10_000,
         asleepSinceMs: Self.nowMs - 5_000,
         probeBackoff: 1),
-      // Directory sighting is < 5 min old, but asleepSinceMs is unknown -> must NOT loop!
+      // Directory sighting is fresh, but asleepSinceMs is unknown -> must NOT loop!
       GatewayPolicyEntry(
         key: unknownAsleepTimeKey, gatewayID: Self.gwD, status: .asleep,
         directoryUpdatedAtMs: Self.nowMs - 10_000,
@@ -303,7 +303,7 @@ import Testing
 
   @Test func probeCycleWithStaleDirectoryGrowsBackoffAcrossRealEvents() {
     let key = GatewayEntryKey()
-    let staleDirectoryMs = Self.nowMs - (6 * 60 * 1_000)
+    let staleDirectoryMs = Self.nowMs - GatewayConnectionPolicy.awakeWindowMs - 60_000
 
     // Start from a previously connected entry so remounts show .reconnecting.
     var state = GatewayEntryState(phase: .idle, mount: 0)
@@ -396,7 +396,7 @@ import Testing
 
   @Test func pressReconnectWithStaleDirectoryStaysLiveOnNextDecide() {
     let key = GatewayEntryKey()
-    let staleDirectoryMs = Self.nowMs - (6 * 60 * 1_000)
+    let staleDirectoryMs = Self.nowMs - GatewayConnectionPolicy.awakeWindowMs - 60_000
 
     var state = GatewayEntryState(phase: .idle, mount: 0, gatewayID: Self.gwA)
     _ = GatewayEntryMachine.reduce(&state, .demand(.live))
@@ -441,7 +441,7 @@ import Testing
 
   @Test func launchWithStaleDirectoryStillDialsOnceWhenProbeFires() {
     let key = GatewayEntryKey()
-    let staleDirectoryMs = Self.nowMs - (6 * 60 * 1_000)
+    let staleDirectoryMs = Self.nowMs - GatewayConnectionPolicy.awakeWindowMs - 60_000
 
     // Launch: idle entry with a stale directory sighting.
     var state = GatewayEntryState(phase: .idle, mount: 0, gatewayID: Self.gwA)

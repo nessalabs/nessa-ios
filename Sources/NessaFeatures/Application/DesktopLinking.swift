@@ -486,11 +486,11 @@ public actor DesktopLinking {
 
   static func cloudFailure(_ failure: NessaCloudFailure) -> DesktopLinkFailure {
     switch failure {
-    case .signedOut, .endedElsewhere, .refused: return .signedOut
+    case .signedOut, .endedElsewhere: return .signedOut
     case .clockOff: return .clockOff
     case .unreachable: return .cloudUnavailable
     case .storage: return .storage
-    case .notFinished, .tooLate, .other: return .other("cloud")
+    case .notFinished, .tooLate, .refused, .other: return .other("cloud")
     }
   }
 

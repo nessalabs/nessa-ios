@@ -33,7 +33,8 @@ struct DevicesView: View {
 
   var body: some View {
     SettingsPage(title: "Devices") {
-      SettingsSection(header: "Your Macs") { macs }
+      if !macRows.isEmpty { SettingsSection(header: "Your Macs") { macs } }
+      CloudListingNote(cloud: cloud)
       if let signedIn = organization.organization {
         let status = OrganizationStatus.of(signedIn, store: store)
         SettingsSection(header: "Organization") {
@@ -63,6 +64,8 @@ struct DevicesView: View {
     /// A gateway this run was pointed at, with no Mac or organization behind it.
     case gateway
     case listed(CloudMac)
+    /// Signed in, but it did not say yet where it is reached.
+    case unready(CloudDevice)
     case signIn
     case none
     var id: String {
@@ -70,6 +73,7 @@ struct DevicesView: View {
       case .paired(let linked): return "paired-" + linked.id.uuidString
       case .gateway: return "gateway"
       case .listed(let mac): return "mac-" + mac.id
+      case .unready(let device): return "unready-" + device.id
       case .signIn: return "sign-in"
       case .none: return "none"
       }
@@ -84,8 +88,10 @@ struct DevicesView: View {
       rows.append(.gateway)
     }
     rows += otherMacs.map(MacRow.listed)
+    // Nothing says which paired Mac an unready computer is, so it shows only with none paired.
+    if desktop.linkedDesktops.isEmpty { rows += cloud.unreadyComputers.map(MacRow.unready) }
     if !cloud.signedIn && cloud.accountAvailable { rows.append(.signIn) }
-    if rows.isEmpty { rows.append(.none) }
+    if rows.isEmpty, cloud.listingFailure == nil { rows.append(.none) }
     return rows
   }
 
@@ -122,6 +128,9 @@ struct DevicesView: View {
         presence: .disconnected,
         busy: desktop.busy(for: mac.id),
         action: cloud.available ? { confirming = mac } : nil)
+    case .unready(let device):
+      NessaSettingsRow(
+        device.name, symbol: "display", value: "Not ready yet", presence: .disconnected)
     case .signIn:
       NessaSettingsRow(
         "Sign in to see your Macs", symbol: "person.crop.circle",

@@ -648,7 +648,69 @@ private func linking(
   await model.refresh()
   #expect(model.devices == [thisPhone, listed(studio), browser, quiet, listed(laptop)])
   #expect(model.listedMacs == [laptop, studio])
-  #expect(model.listsUnreachableComputer)
+  #expect(model.unreadyComputers == [quiet])
+}
+
+@Test func aComputerListedTwiceIsOneMacAtItsLatestSignIn() {
+  func row(_ id: String, relay: String, signedIn: Double, seen: Double) -> CloudDevice {
+    CloudDevice(
+      id: id, kind: .computer, name: "Studio", signedInAtMs: signedIn, seenAtMs: seen,
+      reach: CloudReach(nativeKey: "ab01", relay: relay))
+  }
+  let earlier = row("s1", relay: "old:443", signedIn: 1, seen: 5_000)
+  let latest = row("s2", relay: "new:443", signedIn: 2, seen: 5_000)
+  for rows in [[earlier, latest], [latest, earlier]] {
+    #expect(CloudDevice.macs(in: rows).map(\.relay) == ["new:443"])
+  }
+}
+
+@MainActor @Test func aListThatCannotBeReadSaysWhyAndStays() async {
+  let cloud = Cloud(kept: ada)
+  await cloud.set(devices: [thisPhone, browser])
+  let (model, _) = models(cloud)
+  await model.refresh()
+  #expect(model.devices == [thisPhone, browser] && model.listingFailure == nil)
+  await cloud.set(macs: .failure(.clockOff))
+  await model.refresh()
+  #expect(model.devices == [thisPhone, browser] && model.listingFailure == .clockOff)
+  #expect(
+    NessaCloudViewModel.listingSentence(.clockOff)
+      == NessaCloudViewModel.sentence(NessaCloudFailure.clockOff))
+  await cloud.set(devices: [thisPhone])
+  await model.refresh()
+  #expect(model.devices == [thisPhone] && model.listingFailure == nil)
+}
+
+@MainActor @Test func anEarlierListStillCountsWhenTheLaterReadingFailed() async {
+  let cloud = Cloud(kept: ada)
+  await cloud.set(devices: [thisPhone, browser])
+  let (model, _) = models(cloud)
+  await model.load()
+  let gate = Gate()
+  await cloud.hold(listing: gate)
+  let earlier = Task { await model.refresh() }
+  while await gate.waiting == 0 { await Task.yield() }
+  await cloud.set(macs: .failure(.unreachable))
+  await model.refresh()
+  #expect(model.listingFailure == .unreachable)
+  await gate.release()
+  await earlier.value
+  #expect(model.devices == [thisPhone, browser] && model.listingFailure == nil)
+}
+
+@MainActor @Test func stayingSignedOutPutsTheReasonAway() async {
+  let cloud = Cloud()
+  await cloud.endElsewhere()
+  let (model, _) = models(cloud)
+  await model.load()
+  #expect(model.endedElsewhere)
+  await model.signOut()
+  #expect(!model.endedElsewhere && !model.signedIn && model.problem == nil)
+}
+
+@MainActor @Test func removingAComputerSaysWhatGoesForGood() {
+  #expect(AccountView.removal(of: listed(studio)).contains("webhook addresses stop for good"))
+  #expect(AccountView.removal(of: browser) == "Safari will be signed out of your Nessa account.")
 }
 
 @MainActor @Test func anotherDeviceIsRemovedAndThisPhoneIsNot() async {
@@ -673,6 +735,8 @@ private func linking(
   await model.refresh()
   await model.remove(browser)
   #expect(model.devices == [thisPhone, browser] && model.problem == .remove(.unreachable))
+  model.clearProblem()
+  #expect(model.problem == nil)
 }
 
 @MainActor @Test func aListReadBeforeARemovalDoesNotBringTheDeviceBack() async {
@@ -736,6 +800,8 @@ private func linking(
 @MainActor @Test func aWrongClockIsSaidAsThat() {
   #expect(DesktopLinking.failure(NessaCloudFailure.clockOff) == .clockOff)
   #expect(DesktopLinking.failure(NessaCloudFailure.endedElsewhere) == .signedOut)
+  // Still signed in: a refused request is not the end of the sign-in.
+  #expect(DesktopLinking.failure(NessaCloudFailure.refused) == .other("cloud"))
   #expect(
     DesktopLinkViewModel.sentence(.clockOff)
       == NessaCloudViewModel.sentence(NessaCloudFailure.clockOff))

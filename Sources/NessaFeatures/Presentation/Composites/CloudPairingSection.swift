@@ -44,10 +44,10 @@ struct CloudPairingSection: View {
     case .macs(let macs) where macs.isEmpty:
       NessaConnectionStageCard(
         icon: "desktopcomputer",
-        title: cloud.listsUnreachableComputer ? "Your Mac isn't ready yet" : "No Macs yet",
-        detail: cloud.listsUnreachableComputer
-          ? "It is signed in, but this phone can't reach it yet. Open Nessa on your Mac, then try again."
-          : "Sign in to Nessa on your Mac with the same account, then try again.",
+        title: cloud.unreadyComputers.isEmpty ? "No Macs yet" : "Your Mac isn't ready yet",
+        detail: cloud.unreadyComputers.isEmpty
+          ? "Sign in to Nessa on your Mac with the same account, then try again."
+          : "It is signed in, but this phone can't reach it yet. Open Nessa on your Mac, then try again.",
         tone: .neutral
       ) {
         Button { cloud.findMacs() } label: {

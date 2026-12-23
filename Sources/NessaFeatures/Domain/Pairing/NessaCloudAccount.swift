@@ -52,6 +52,8 @@ public struct CloudDevice: Equatable, Sendable, Identifiable {
   public let kind: Kind
   public let name: String
   public let isThisPhone: Bool
+  /// When this sign-in was made, in milliseconds since 1970.
+  public let signedInAtMs: Double
   /// When it was last used, in milliseconds since 1970. Nessa Cloud keeps
   /// only the hour.
   public let seenAtMs: Double
@@ -59,13 +61,14 @@ public struct CloudDevice: Equatable, Sendable, Identifiable {
   /// computer's own signature. None for a computer that did not say.
   public let reach: CloudReach?
   public init(
-    id: String, kind: Kind, name: String, isThisPhone: Bool = false, seenAtMs: Double,
-    reach: CloudReach? = nil
+    id: String, kind: Kind, name: String, isThisPhone: Bool = false,
+    signedInAtMs: Double = 0, seenAtMs: Double, reach: CloudReach? = nil
   ) {
     self.id = id
     self.kind = kind
     self.name = name
     self.isThisPhone = isThisPhone
+    self.signedInAtMs = signedInAtMs
     self.seenAtMs = seenAtMs
     self.reach = reach
   }
@@ -73,6 +76,16 @@ public struct CloudDevice: Equatable, Sendable, Identifiable {
   public var mac: CloudMac? {
     guard kind == .computer, let reach else { return nil }
     return CloudMac(id: reach.nativeKey, name: name, relay: reach.relay, seenAtMs: seenAtMs)
+  }
+  /// The computers in `devices` this phone can reach, the one used last first.
+  /// A computer that made a new device id is listed twice until the earlier
+  /// sign-in ends: its latest sign-in counts.
+  public static func macs(in devices: [CloudDevice]) -> [CloudMac] {
+    var known: Set<CloudMac.ID> = []
+    return devices.sorted { $0.signedInAtMs > $1.signedInAtMs }
+      .compactMap(\.mac)
+      .filter { known.insert($0.id).inserted }
+      .sorted { $0.seenAtMs > $1.seenAtMs }
   }
 }
 

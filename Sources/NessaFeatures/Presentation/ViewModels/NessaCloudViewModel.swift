@@ -34,6 +34,8 @@ import Observation
   public private(set) var endedElsewhere = false
   /// The devices the person is signed in on, as listed last.
   public private(set) var devices: [CloudDevice] = []
+  /// Why the devices could not be read last, until they are.
+  public private(set) var listingFailure: NessaCloudFailure?
   /// The devices being removed now.
   public private(set) var removing: Set<CloudDevice.ID> = []
   public private(set) var problem: Problem?
@@ -46,9 +48,11 @@ import Observation
   @ObservationIgnored private var generation = 0
   /// Each reading of who is signed in; only the one begun last lands.
   @ObservationIgnored private var accountReads = 0
-  /// Each reading of the devices, and each change that makes an earlier one
-  /// out of date; only a reading begun after all of them lands.
+  /// Each reading of the devices.
   @ObservationIgnored private var deviceReads = 0
+  /// The last of those that is shown, or that a change since made out of
+  /// date; only a reading begun after it lands.
+  @ObservationIgnored private var devicesLanded = 0
 
   public init(
     cloud: (any NessaCloudAccountPort)?, link: DesktopLinkViewModel, deviceName: String
@@ -64,9 +68,9 @@ import Observation
   public var accountAvailable: Bool { cloud != nil }
   public var busy: Bool { phase == .signingIn || phase == .findingMacs }
   public var signedIn: Bool { account != nil }
-  /// Whether the account lists a computer that this phone cannot reach.
-  public var listsUnreachableComputer: Bool {
-    devices.contains { $0.kind == .computer && $0.mac == nil }
+  /// The listed computers that did not say yet where they are reached.
+  public var unreadyComputers: [CloudDevice] {
+    devices.filter { $0.kind == .computer && $0.reach == nil }
   }
 
   /// Reads who is signed in, from this phone alone.
@@ -75,11 +79,14 @@ import Observation
     try? await readAccount(cloud)
   }
 
-  /// Asks Nessa Cloud whose account this is and for the devices, without
-  /// moving the pairing's steps. What it does not answer stays as it was. This
-  /// is also how the phone learns that it was signed out from elsewhere.
+  /// Reads who is signed in, then asks Nessa Cloud whose account it is and for
+  /// the devices, without moving the pairing's steps. What it does not answer
+  /// stays as it was, with the reason in `listingFailure`. This is also how
+  /// the phone learns that it was signed out from elsewhere.
   public func refresh() async {
-    guard let cloud, signedIn else { return }
+    guard let cloud else { return }
+    try? await readAccount(cloud)
+    guard signedIn else { return }
     _ = try? await readDevices(cloud)
     await readPerson(cloud)
   }
@@ -106,23 +113,19 @@ import Observation
     guard let cloud, !busy else { return }
     let mine = advance(to: .signingIn)
     Task {
-      do {
-        try await cloud.signIn(deviceName: deviceName)
-        // Read even when superseded: this phone may be signed in all the same.
-        try await readAccount(cloud)
-        guard mine == generation else { return }
-        guard findingMacs else {
-          phase = .signedOut
-          return await refresh()
-        }
+      var stopped: NessaCloudFailure?
+      do { try await cloud.signIn(deviceName: deviceName) } catch { stopped = Self.failure(error) }
+      // Read even when superseded: this phone may be signed in all the same.
+      do { try await readAccount(cloud) } catch { stopped = stopped ?? Self.failure(error) }
+      guard mine == generation else { return }
+      if let stopped {
+        phase = stopped == .notFinished ? .signedOut : .failed(stopped)
+      } else if findingMacs {
         await listMacs(cloud, mine)
         await readPerson(cloud)
-      } catch NessaCloudFailure.notFinished {
-        guard mine == generation else { return }
+      } else {
         phase = .signedOut
-      } catch {
-        guard mine == generation else { return }
-        phase = .failed(Self.failure(error))
+        await refresh()
       }
     }
   }
@@ -139,7 +142,7 @@ import Observation
   private func listMacs(_ cloud: any NessaCloudAccountPort, _ mine: Int) async {
     phase = .findingMacs
     do {
-      let macs = Self.macs(try await readDevices(cloud))
+      let macs = CloudDevice.macs(in: try await readDevices(cloud))
       guard mine == generation else { return }
       phase = .macs(macs)
       if macs.count == 1 { connect(macs[0]) }
@@ -218,8 +221,12 @@ import Observation
     }
   }
 
+  /// The person has seen, or left, what did not happen.
+  public func clearProblem() { problem = nil }
+
   /// Signs out, and shows the account as it really is afterwards: kept when
-  /// the phone could not save that. A paired Mac stays paired.
+  /// the phone could not save that. A paired Mac stays paired. After
+  /// `endedElsewhere` it says the person has read that.
   public func signOut() async {
     reset()
     guard let cloud else { return }
@@ -261,10 +268,13 @@ import Observation
     let mine = deviceReads
     do {
       let read = try await cloud.devices()
-      if mine == deviceReads, read.accountID == account?.id { show(read.devices) }
+      if mine > devicesLanded, read.accountID == account?.id {
+        show(read.devices, landing: mine)
+      }
       return read.devices
     } catch {
       await settle(error, cloud)
+      if mine == deviceReads, signedIn { listingFailure = Self.failure(error) }
       throw error
     }
   }
@@ -287,15 +297,13 @@ import Observation
     }
   }
 
-  /// Shows `list`; a reading of the devices that began earlier lands nowhere.
-  private func show(_ list: [CloudDevice]) {
-    deviceReads += 1
+  /// Shows `list`, the answer of the reading `landing`, or a change after
+  /// which no reading begun so far counts. An earlier reading lands nowhere.
+  private func show(_ list: [CloudDevice], landing read: Int? = nil) {
+    devicesLanded = read ?? deviceReads
+    listingFailure = nil
     devices = list
-    listedMacs = Self.macs(list)
-  }
-
-  static func macs(_ devices: [CloudDevice]) -> [CloudMac] {
-    devices.compactMap(\.mac).sorted { $0.seenAtMs > $1.seenAtMs }
+    listedMacs = CloudDevice.macs(in: list)
   }
 
   public func reset() {
@@ -331,6 +339,14 @@ import Observation
   /// Why nobody is signed in on this phone any more, when the phone did not do it.
   public static let endedElsewhereSentence =
     "This phone was signed out of Nessa. It was removed on another device, or not used for 90 days."
+
+  /// Why the list of devices is missing or old.
+  public static func listingSentence(_ failure: NessaCloudFailure) -> String {
+    switch failure {
+    case .unreachable, .clockOff: return sentence(failure)
+    default: return "Your devices couldn't be read. Try again."
+    }
+  }
 
   /// What a problem says to the person.
   public static func sentence(_ problem: Problem) -> String {

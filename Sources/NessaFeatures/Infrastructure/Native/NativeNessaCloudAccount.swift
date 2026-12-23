@@ -10,9 +10,9 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
   private let keychain: KeychainCloudAccount
   private let configJson: String?
   private var cloud: NativeNessaCloud?
-  /// The computers the last listing returned, by `CloudMac.id`: the
+  /// The computers the last listing returned, by where they are reached: the
   /// introduction needs the native record, which never leaves this adapter.
-  private var listed: [String: NativeCloudComputer] = [:]
+  private var listed: [CloudReach: NativeCloudComputer] = [:]
 
   public init(configJson: String? = nil) {
     self.init(keychain: KeychainCloudAccount(), configJson: configJson)
@@ -51,10 +51,10 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
     let (account, answer) = try await Self.blocking {
       try Self.asked(cloud) { try cloud.devices() }
     }
-    var listed: [String: NativeCloudComputer] = [:]
+    var listed: [CloudReach: NativeCloudComputer] = [:]
     let devices = answer.map { one in
       let device = Self.device(one)
-      if let mac = device.mac { listed[mac.id] = one.computer }
+      if let reach = device.reach { listed[reach] = one.computer }
       return device
     }
     self.listed = listed
@@ -71,8 +71,9 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
   {
     // Only a session the native factory opened can carry the introduction.
     guard let session = session as? any NativeIntroducing else { throw NessaCloudFailure.other }
-    if listed[mac.id] == nil { _ = try await devices() }
-    guard let computer = listed[mac.id] else { throw NessaCloudFailure.other }
+    let reach = CloudReach(nativeKey: mac.id, relay: mac.relay)
+    if listed[reach] == nil { _ = try await devices() }
+    guard let computer = listed[reach] else { throw NessaCloudFailure.other }
     let cloud = try await native()
     return try await session.introduce(cloud: cloud, computer: computer, deviceName: deviceName)
   }
@@ -143,7 +144,8 @@ public actor NativeNessaCloudAccount: NessaCloudAccountPort {
   static func device(_ native: NativeCloudDevice) -> CloudDevice {
     CloudDevice(
       id: native.signIn, kind: kind(native.kind), name: native.name,
-      isThisPhone: native.isThisPhone, seenAtMs: Double(native.seenAtMs),
+      isThisPhone: native.isThisPhone, signedInAtMs: Double(native.signedInAtMs),
+      seenAtMs: Double(native.seenAtMs),
       reach: native.computer.map { computer in
         CloudReach(
           nativeKey: computer.nativeKey().map { String(format: "%02x", $0) }.joined(),

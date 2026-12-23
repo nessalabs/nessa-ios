@@ -22,7 +22,13 @@ struct NessaSettingsView: View {
   var body: some View {
     SettingsPage(title: "Settings") {
       if cloud.accountAvailable {
-        NessaSettingsCard { accountRow }
+        NessaSettingsCard {
+          accountRow
+          if cloud.endedElsewhere {
+            NessaSettingsDivider(inset: SettingsStyle.plainDividerInset)
+            NessaSettingsRow("Stay Signed Out") { Task { await cloud.signOut() } }
+          }
+        }
         if let note = accountNote { SettingsNote(note) }
       }
       if let signedIn = organization.organization {
@@ -44,7 +50,7 @@ struct NessaSettingsView: View {
         NessaSettingsRow("About", symbol: "info.circle", action: onAbout)
       }
     }
-    .task { await cloud.refresh() }
+    .task(id: cloud.account?.id) { await cloud.refresh() }
     .task(id: store.connected) { if store.connected { await store.loadArchived() } }
   }
 
