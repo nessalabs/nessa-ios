@@ -353,7 +353,7 @@ import Testing
 }
 
 @Test func staleRepeatedSightingDoesNotKeepCancellingTheProbe() {
-  let now: UInt64 = 10 * 60 * 1_000
+  let now: UInt64 = 1_000 + GatewayConnectionPolicy.awakeWindowMs + 1
   var state = GatewayEntryState(phase: .connecting, mount: 1)
   _ = GatewayEntryMachine.reduce(&state, .lost(mount: 1, failure: .other("down")))
   let token = state.probeToken

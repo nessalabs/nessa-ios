@@ -345,7 +345,7 @@ import Testing
     #expect(remount2 == [.mount(version: 2)])
     #expect(state.connectionState == .reconnecting)
 
-    // Policy decide with 6-min-old directory MUST keep the in-flight probe mount .live.
+    // Policy decide with stale directory MUST keep the in-flight probe mount .live.
     let demandDuringProbe2 = GatewayConnectionPolicy.decide(
       entries: [policyEntry(nowMs: t1)],
       foreground: true,

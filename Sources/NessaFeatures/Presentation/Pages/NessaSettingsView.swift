@@ -68,10 +68,11 @@ struct NessaSettingsView: View {
     }
   }
 
-  /// Why nobody is signed in: the last try failed, or somebody signed this phone out from
+  /// Why nobody is signed in: the last step was not saved, the last try failed, or somebody signed this phone out from
   /// elsewhere.
   private var accountNote: String? {
     guard !cloud.signedIn else { return nil }
+    if let problem = cloud.problem { return NessaCloudViewModel.sentence(problem) }
     if case .failed(let failure) = cloud.phase { return NessaCloudViewModel.sentence(failure) }
     return cloud.endedElsewhere ? NessaCloudViewModel.endedElsewhereSentence : nil
   }

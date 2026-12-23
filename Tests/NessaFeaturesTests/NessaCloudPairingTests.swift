@@ -526,7 +526,7 @@ private func linking(
     NativeCloudDevice(
       device: "d", signIn: "s", kind: .computer, name: "Studio", isThisPhone: false,
       signedInAtMs: 1, seenAtMs: 2_000, computer: nil))
-  #expect(device == CloudDevice(id: "s", kind: .computer, name: "Studio", seenAtMs: 2_000))
+  #expect(device == CloudDevice(id: "s", kind: .computer, name: "Studio", signedInAtMs: 1, seenAtMs: 2_000))
   #expect(device.mac == nil)
 }
 
@@ -704,6 +704,10 @@ private func linking(
   let (model, _) = models(cloud)
   await model.load()
   #expect(model.endedElsewhere)
+  await cloud.set(signOut: .storage)
+  await model.signOut()
+  #expect(model.endedElsewhere && model.problem == .signOut)
+  await cloud.set(signOut: nil)
   await model.signOut()
   #expect(!model.endedElsewhere && !model.signedIn && model.problem == nil)
 }

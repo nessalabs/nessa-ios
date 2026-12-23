@@ -112,6 +112,7 @@ import Observation
   public func signIn(findingMacs: Bool = true) {
     guard let cloud, !busy else { return }
     let mine = advance(to: .signingIn)
+    problem = nil
     Task {
       var stopped: NessaCloudFailure?
       do { try await cloud.signIn(deviceName: deviceName) } catch { stopped = Self.failure(error) }
@@ -236,7 +237,7 @@ import Observation
       try await readAccount(cloud)
     } catch {
       try? await readAccount(cloud)
-      if signedIn { problem = .signOut }
+      if signedIn || endedElsewhere { problem = .signOut }
     }
   }
 
@@ -274,7 +275,7 @@ import Observation
       return read.devices
     } catch {
       await settle(error, cloud)
-      if mine == deviceReads, signedIn { listingFailure = Self.failure(error) }
+      if mine == deviceReads, mine > devicesLanded, signedIn { listingFailure = Self.failure(error) }
       throw error
     }
   }
@@ -351,7 +352,7 @@ import Observation
   /// What a problem says to the person.
   public static func sentence(_ problem: Problem) -> String {
     switch problem {
-    case .signOut: return "This phone couldn't sign out. Try again."
+    case .signOut: return "This phone couldn't save that. Try again."
     case .remove(.unreachable): return sentence(NessaCloudFailure.unreachable)
     case .remove(.clockOff): return sentence(NessaCloudFailure.clockOff)
     case .remove: return "That device couldn't be removed. Try again."
