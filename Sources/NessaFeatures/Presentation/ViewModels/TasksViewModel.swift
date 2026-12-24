@@ -261,7 +261,10 @@ import Observation
         detail.entries.append(entry)
       }
     }
-    if let held = board[detail.task.id], held.changeSeq > detail.task.changeSeq {
+    let read = detail.task
+    if let local = unanswered[read.id], local.changeSeq >= read.changeSeq {
+      detail.task = local
+    } else if let held = board[read.id], held.changeSeq > read.changeSeq {
       detail.task = held
     } else {
       board.put(detail.task)
@@ -417,6 +420,9 @@ import Observation
   /// Puts `before` back, unless something newer than the stand-in arrived meanwhile.
   private func rollBack(to before: NessaTask, from expected: NessaTask) {
     answered(expected)
+    if board[before.id] == nil, details[before.id]?.task == expected {
+      details[before.id]?.task = before
+    }
     guard board[before.id] == expected else { return }
     show(before)
   }

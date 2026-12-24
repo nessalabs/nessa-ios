@@ -13,7 +13,7 @@ sources:
     "Sources/NessaFeatures/Application/MessagingService.swift",
     "Tests/NessaFeaturesTests/LiveFeedTests.swift",
   ]
-sourceRevision: "c8ce6f0dcfe149b8531351c604b7b2d86ed88736"
+sourceRevision: "04c2fb87a1bcc097e16de107ec097e736c7351dd"
 diagramLinks: {}
 model: { "spec": "tla/FollowNames.tla", "config": "tla/FollowNames.cfg" }
 diagramDetails:
@@ -30,7 +30,7 @@ diagramDetails:
     },
   ]
 modelCheck:
-  sourceRevision: "c8ce6f0dcfe149b8531351c604b7b2d86ed88736"
+  sourceRevision: "04c2fb87a1bcc097e16de107ec097e736c7351dd"
   checker: tlc-1.7.4
   date: 2026-12-24T04:09:17.504Z
   config: tla/FollowNames.cfg
@@ -73,7 +73,7 @@ The list, and the tasks, start whole and then tell only what changed; the phone
 shows a start once all of it arrived. A thread is always told whole. While the
 gateway still reads a long history in, its views are marked as unfinished: the
 phone shows them only when it has nothing whole to show, and never goes on from
-one. A chat restored from the phone's own cache counts as something whole. A slow screen keeps only the newest list or view. Every change to a task is
+one. Only whole views are kept in the phone's cache, so a restored chat is whole too. A slow screen keeps only the newest list or view. Every change to a task is
 kept. What a person changed, and the gateway has not answered yet, stays shown when
 the tasks start whole again.
 
