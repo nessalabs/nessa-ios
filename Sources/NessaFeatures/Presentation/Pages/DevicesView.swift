@@ -45,17 +45,6 @@ struct DevicesView: View {
       }
     }
     .task(id: cloud.account?.id) { await cloud.refresh() }
-    .confirmationDialog(
-      confirming.map { "Approve \($0.name)?" } ?? "",
-      isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-      titleVisibility: .visible,
-      presenting: confirming
-    ) { mac in
-      Button("Continue") { onConnect(mac) }
-      Button("Cancel", role: .cancel) {}
-    } message: { mac in
-      Text("Approve this phone on \(mac.name) to finish.")
-    }
   }
 
   /// One row of the Macs card.
@@ -127,7 +116,15 @@ struct DevicesView: View {
         mac.name, symbol: "display", value: DeviceStatus.seen(mac.seenAtMs),
         presence: .disconnected,
         busy: desktop.busy(for: mac.id),
-        action: cloud.available ? { confirming = mac } : nil)
+        action: cloud.available ? { confirming = mac } : nil
+      )
+      .question(
+        about: mac, asking: $confirming, title: "Approve \(mac.name)?",
+        message: "Approve this phone on \(mac.name) to finish."
+      ) {
+        Button("Continue") { onConnect(mac) }
+        Button("Cancel", role: .cancel) {}
+      }
     case .unready(let device):
       NessaSettingsRow(
         device.name, symbol: "display", value: "Not ready yet", presence: .disconnected)
