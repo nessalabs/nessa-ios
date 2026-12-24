@@ -40,17 +40,6 @@ struct AccountView: View {
     }
     // Signed out here, or found to be signed out from elsewhere while the page is open.
     .onChange(of: cloud.signedIn) { _, signedIn in if !signedIn { onSignedOut() } }
-    .confirmationDialog(
-      confirming.map { "Remove \($0.name)?" } ?? "",
-      isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-      titleVisibility: .visible,
-      presenting: confirming
-    ) { device in
-      Button("Remove", role: .destructive) { Task { await cloud.remove(device) } }
-      Button("Cancel", role: .cancel) {}
-    } message: { device in
-      Text(Self.removal(of: device))
-    }
   }
 
   /// What removing `device` does, before the person agrees to it.
@@ -89,7 +78,15 @@ struct AccountView: View {
         device.name, symbol: DeviceStatus.symbol(device.kind),
         value: device.isThisPhone ? "This phone" : DeviceStatus.seen(device.seenAtMs),
         busy: cloud.removing.contains(device.id),
-        action: device.isThisPhone ? nil : { confirming = device })
+        action: device.isThisPhone ? nil : { confirming = device }
+      )
+      .question(
+        about: device, asking: $confirming, title: "Remove \(device.name)?",
+        message: Self.removal(of: device)
+      ) {
+        Button("Remove", role: .destructive) { Task { await cloud.remove(device) } }
+        Button("Cancel", role: .cancel) {}
+      }
     }
   }
 }
