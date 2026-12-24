@@ -261,7 +261,10 @@ import Observation
         detail.entries.append(entry)
       }
     }
-    if let held = board[detail.task.id], held.changeSeq > detail.task.changeSeq {
+    let read = detail.task
+    if let local = unanswered[read.id], local.changeSeq >= read.changeSeq {
+      detail.task = local
+    } else if let held = board[read.id], held.changeSeq > read.changeSeq {
       detail.task = held
     } else {
       board.put(detail.task)
