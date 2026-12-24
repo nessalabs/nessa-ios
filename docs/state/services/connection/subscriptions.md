@@ -13,7 +13,7 @@ sources:
     "Sources/NessaFeatures/Application/MessagingService.swift",
     "Tests/NessaFeaturesTests/LiveFeedTests.swift",
   ]
-sourceRevision: "924a4f3a940083894d87eb1091953166b4c77633"
+sourceRevision: "c8ce6f0dcfe149b8531351c604b7b2d86ed88736"
 diagramLinks: {}
 model: { "spec": "tla/FollowNames.tla", "config": "tla/FollowNames.cfg" }
 diagramDetails:
@@ -30,7 +30,7 @@ diagramDetails:
     },
   ]
 modelCheck:
-  sourceRevision: "924a4f3a940083894d87eb1091953166b4c77633"
+  sourceRevision: "c8ce6f0dcfe149b8531351c604b7b2d86ed88736"
   checker: tlc-1.7.4
   date: 2026-12-24T04:09:17.504Z
   config: tla/FollowNames.cfg
