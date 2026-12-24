@@ -1,12 +1,14 @@
 import Foundation
 
 /// The Nessa account development builds show: signed in, with two approved
-/// Macs (`MockNessaCloudAccount.pairedMacs`) plus one unapproved Mac. Nothing
-/// reaches the network, and introducing this phone to a Mac is refused.
+/// Macs (`MockNessaCloudAccount.pairedMacs`), one unapproved Mac, a second
+/// phone and a browser. Nothing reaches the network, and introducing this phone
+/// to a Mac is refused.
 actor MockNessaCloudAccount: NessaCloudAccountPort {
   private static let developmentAccount = CloudAccount(
-    userId: "development", email: "you@example.com", username: "you", expired: false)
-  private var kept: CloudAccount? = MockNessaCloudAccount.developmentAccount
+    id: "development", name: "you", email: "you@example.com")
+  private var kept = CloudSignIn.signedIn(accountID: MockNessaCloudAccount.developmentAccount.id)
+  private var removed: Set<CloudDevice.ID> = []
 
   /// The primary Mac development builds show as paired, and connected through its relay.
   static let pairedMac = LinkedDesktop(
@@ -25,36 +27,56 @@ actor MockNessaCloudAccount: NessaCloudAccountPort {
   /// The two Macs development builds start with already approved.
   static let pairedMacs: [LinkedDesktop] = [pairedMac, secondPairedMac]
 
-  func account() async throws -> CloudAccount? { kept }
+  func current() async throws -> CloudSignIn { kept }
 
-  func signIn(deviceName: String) async throws -> CloudAccount {
-    kept = Self.developmentAccount
+  func signIn(deviceName: String) async throws {
+    kept = .signedIn(accountID: Self.developmentAccount.id)
+  }
+
+  func signOut() async throws { kept = .signedOut }
+
+  func person() async throws -> CloudAccount {
+    try requireSignIn()
     return Self.developmentAccount
   }
 
-  func signOut() async throws { kept = nil }
-
-  func macs() async throws -> [CloudMac] {
-    guard kept != nil else { throw NessaCloudFailure.signedOut }
+  func devices() async throws -> CloudDeviceList {
+    try requireSignIn()
     let now = Date().timeIntervalSince1970 * 1000
-    let first = Self.pairedMac
-    let second = Self.secondPairedMac
-    return [
-      CloudMac(
-        id: first.nativeKey ?? first.gateway, name: first.name, platform: "macos",
-        relay: first.relay, updatedAtMs: now),
-      CloudMac(
-        id: second.nativeKey ?? second.gateway, name: second.name, platform: "macos",
-        relay: second.relay, updatedAtMs: now - 2 * 60_000),
-      CloudMac(
-        id: "development-mac-mini", name: "Mac mini", platform: "macos", relay: nil,
-        updatedAtMs: now - 2 * 3_600_000),
+    let hour = 3_600_000.0
+    let paired = Self.pairedMacs.map { mac in
+      CloudDevice(
+        id: "sign-in-" + mac.gateway, kind: .computer, name: mac.name, seenAtMs: now,
+        reach: CloudReach(nativeKey: mac.gateway, relay: "relay.nessa.dev:443"))
+    }
+    let others = [
+      CloudDevice(
+        id: "sign-in-this-phone", kind: .phone, name: "iPhone", isThisPhone: true, seenAtMs: now),
+      CloudDevice(
+        id: "sign-in-mac-mini", kind: .computer, name: "Mac mini", seenAtMs: now - 5 * hour,
+        reach: CloudReach(nativeKey: "development-mac-mini", relay: "relay.nessa.dev:443")),
+      CloudDevice(
+        id: "sign-in-old-phone", kind: .phone, name: "Old iPhone", seenAtMs: now - 40 * 24 * hour),
+      CloudDevice(
+        id: "sign-in-browser", kind: .browser, name: "Safari", seenAtMs: now - 26 * hour),
     ]
+    return CloudDeviceList(
+      accountID: Self.developmentAccount.id,
+      devices: (paired + others).filter { !removed.contains($0.id) })
+  }
+
+  func remove(_ device: CloudDevice) async throws {
+    try requireSignIn()
+    removed.insert(device.id)
   }
 
   func introduce(_ mac: CloudMac, deviceName: String, on session: any RetainedSession)
     async throws -> CloudIntroduction
   {
     throw NessaCloudFailure.unreachable
+  }
+
+  private func requireSignIn() throws {
+    guard case .signedIn = kept else { throw NessaCloudFailure.signedOut }
   }
 }

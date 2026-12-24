@@ -28,8 +28,13 @@ private func registrationHandoff(_ endpoint: String, rapid: Bool) async throws {
         try await PhoneSharingVerification.run(Array(CommandLine.arguments.dropFirst(2)))
         return
       }
-      _ = try await next.value
-      throw Failure.assertion("Obsolete navigation registered")
+      // The one in between may have been taken before it was replaced. Then it ends by
+      // itself, having told nothing of another chat.
+      for try await update in try await next.value {
+        guard case .view(_, let view) = update, view.conversationId == b else {
+          throw Failure.assertion("A replaced follow told of another chat")
+        }
+      }
     } catch is CancellationError {}
   } else {
     stream = try await next.value

@@ -158,7 +158,8 @@ private func followingTasks(_ follows: inout GatewayFollows) throws
   follows.begin(
     "tasks", method: "issue.follow", params: .init(), slot: nil,
     reader: TaskFollowReader(continuation: continuation))
-  return (stream, try #require(follows.ask("tasks")).params.followId)
+  let asked = follows.ask("tasks")
+  return (stream, try #require(asked).params.followId)
 }
 private func numbers(_ update: NessaTaskUpdate?) -> [Int] {
   switch update {

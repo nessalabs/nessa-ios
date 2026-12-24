@@ -186,17 +186,22 @@ private func decodePairing<T: Decodable>(_ type: T.Type, _ wire: [String: Any]) 
     ["type": "res", "id": "1", "ok": true],
     [
       "type": "res", "id": "1", "ok": true, "payload": [:],
-      "error": ["code": "forbidden", "message": ""],
+      "error": ["applied": "no", "code": "forbidden", "message": ""],
     ],
-    ["type": "res", "id": "1", "ok": false, "error": ["message": "forbidden"]],
-    ["type": "res", "id": "1", "ok": false, "error": ["code": "", "message": ""]],
-    ["type": "res", "id": "1", "ok": false, "error": ["code": "forbidden", "message": NSNull()]],
+    ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "message": "forbidden"]],
+    ["type": "res", "id": "1", "ok": false, "error": ["code": "forbidden", "message": ""]],
     [
       "type": "res", "id": "1", "ok": false,
-      "error": ["code": "forbidden", "message": "", "extra": true],
+      "error": ["applied": "perhaps", "code": "forbidden", "message": ""],
+    ],
+    ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "", "message": ""]],
+    ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "forbidden", "message": NSNull()]],
+    [
+      "type": "res", "id": "1", "ok": false,
+      "error": ["applied": "no", "code": "forbidden", "message": "", "extra": true],
     ],
     [
-      "type": "res", "id": "1", "ok": false, "error": ["code": "forbidden", "message": ""],
+      "type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "forbidden", "message": ""],
       "payload": [:],
     ],
     ["type": "res", "id": "1", "ok": true, "payload": [:], "extra": true],
@@ -207,7 +212,7 @@ private func decodePairing<T: Decodable>(_ type: T.Type, _ wire: [String: Any]) 
     GatewayPairingEnvelope.self,
     [
       "type": "res", "id": "1", "ok": false,
-      "error": ["code": "forbidden", "message": "", "details": NSNull()],
+      "error": ["applied": "no", "code": "forbidden", "message": "", "details": NSNull()],
     ])
 }
 @Test func pairingOpaqueEqualityPreservesUtf8() {

@@ -28,17 +28,22 @@ To pair without a code, tap Sign in with Nessa on the pairing screen. The
 phone lists the Macs signed in to the same Nessa account; with one, it
 connects on its own. Scan code instead still pairs with the orb.
 
-- Signing in stores your Nessa account id and a list of your devices (name,
-  platform, public keys and relay address) in Nessa's device directory, so
-  your phone can find your Mac.
-- The directory is encrypted at rest (AES-GCM), and account ids in it are
-  hashed with HMAC.
+- Signing in puts this phone on your account's device list in Nessa Cloud:
+  its name, that it is a phone, its public keys, and when it signed in and was
+  last used, to the hour. A computer also puts there where it is reached, signed
+  by that computer, so your phone can find it.
+- Settings, Nessa account shows whose account it is and every device on the
+  list. You can remove another device there. When this phone is removed on
+  another device, or not used for 90 days, it says so and asks you to sign in
+  again.
 - The first connection to a Mac always needs approval on that Mac. Check
   that the fingerprint on the phone matches the one the Mac shows.
-- Deleting your Nessa account removes its directory entries.
-- No messages or other content go through the directory.
-- The phone keeps its sign-in in its Keychain, on this device only.
-  Signing out (Settings, Nessa account) does not unpair your Mac.
+- The device list holds no messages or other content.
+- The phone keeps its keys and its sign-in in its Keychain, on this device
+  only. Signing out, or removing a device, does not unpair a Mac.
+
+How the screens follow the account is in
+[Sign in to Nessa on the phone](docs/state/services/connection/cloud-account.md).
 
 ## Check your changes
 

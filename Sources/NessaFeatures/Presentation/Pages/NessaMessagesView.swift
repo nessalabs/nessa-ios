@@ -63,6 +63,7 @@ public struct NessaMessagesView: View {
       wrappedValue: dependencies.makeOrganizationSignInViewModel())
     _homeDictation = State(initialValue: dependencies.makeDictationViewModel())
   }
+
   private var activeTasks: (active: Int, action: () -> Void)? {
     guard gateways.tasksAvailable else { return nil }
     let counts = gateways.tasks.counts(projectID: nil, filter: gateways.shownFilter)
@@ -94,7 +95,33 @@ public struct NessaMessagesView: View {
     homeTab = .chat
     newChatFromSidebar()
   }
+
+  // One chain of all of these is more than the compiler type-checks in its time limit,
+  // so each step is a view of its own.
   public var body: some View {
+    followingScreens
+      // A light tap on every step back, by the back button or the edge swipe: the stack lost
+      // its top and kept the rest. The sidebar replacing the stack is not a step back.
+      .sensoryFeedback(.impact(weight: .light), trigger: activePath) { old, new in
+        new.count < old.count && Array(old.prefix(new.count)) == new
+      }
+      // A route change (a push, a pop, a chat switched from the sidebar) puts the keyboard away,
+      // so a field on the screen left behind doesn't keep it up over the next one. A chat opened
+      // to type in is left alone: its composer takes the keyboard.
+      .onChange(of: activePath) { old, new in
+        if NessaRoute.dismissesKeyboard(from: old, to: new) { NessaKeyboard.dismiss() }
+        // A project page left behind starts again on Threads when opened again.
+        let open = Set((chatPath + projectsPath).compactMap { route -> GatewayItemID? in
+          if case .projectThreads(let item) = route { return item.id }
+          return nil
+        })
+        let kept = projectTabs.filter { open.contains($0.key) }
+        if kept != projectTabs { projectTabs = kept }
+      }
+  }
+
+  /// The home screen with the sidebar under it.
+  private var home: some View {
     // The edge drag opens the sidebar only on the home screen; anywhere deeper it is the
     // system's swipe back.
     NessaSideDrawer(isOpen: $sidebar, edgeDragEnabled: activePath.isEmpty) {
@@ -105,93 +132,85 @@ public struct NessaMessagesView: View {
     .preferredColorScheme(.dark)
     .tint(MessagesStyle.foreground)
     .nessaTracksKeyboardVisibility($keyboardVisible)
-    // Above the stack, not on a screen in it: a screen's tasks run again each time it comes
-    // back into view, and connecting again would drop the live connection mid-transition.
-    .task {
-      if dependencies.mode == .development {
-        fixed = true
-        await gateways.connectAddress(
-          "mock://development", credential: "", instance: "development")
+  }
+
+  /// Home, moved to the way in the phone keeps.
+  private var connecting: some View {
+    home
+      // Above the stack, not on a screen in it: a screen's tasks run again each time it comes
+      // back into view, and connecting again would drop the live connection mid-transition.
+      .task {
+        if dependencies.mode == .development {
+          fixed = true
+          await gateways.connectAddress(
+            "mock://development", credential: "", instance: "development")
+          await cloudStore.load()
+          return
+        }
+        if instance.isEmpty { instance = UUID().uuidString.lowercased() }
+        // A fixed launch connection is the way in for this run; nothing moves it.
+        if let connection = dependencies.launchConnection {
+          fixed = true
+          await gateways.connectAddress(
+            connection.address, credential: connection.credential, instance: instance)
+          if store.connected { address = connection.address }
+          return
+        }
+        // Both are read, so each card shows what the phone keeps; `WayIn`
+        // decides which one the session takes.
+        await organizationStore.load()
+        await linkStore.load()
+        loaded = true
+        enter()
+        // Only for Settings and the pairing sheet: the account decides no way in.
         await cloudStore.load()
-        return
       }
-      if instance.isEmpty { instance = UUID().uuidString.lowercased() }
-      // A fixed launch connection is the way in for this run; nothing moves it.
-      if let connection = dependencies.launchConnection {
-        fixed = true
-        await gateways.connectAddress(
-          connection.address, credential: connection.credential, instance: instance)
-        if store.connected { address = connection.address }
-        return
+      // A record read, made or removed moves the session to the way in the
+      // phone now keeps; one made in the open pairing or sign-in sheet is the
+      // person asking for it.
+      .onChange(of: linkStore.current) { _, current in
+        enter(made: pairing ? current.map(WayIn.desktop) : nil)
       }
-      // Both are read, so each card shows what the phone keeps; `WayIn`
-      // decides which one the session takes.
-      await organizationStore.load()
-      await linkStore.load()
-      loaded = true
-      enter()
-      // Only for Settings and the pairing sheet: the account decides no way in.
-      await cloudStore.load()
-    }
-    // A record read, made or removed moves the session to the way in the
-    // phone now keeps; one made in the open pairing or sign-in sheet is the
-    // person asking for it.
-    .onChange(of: linkStore.current) { _, current in
-      enter(made: pairing ? current.map(WayIn.desktop) : nil)
-    }
-    .onChange(of: linkStore.linkedDesktops) { _, _ in
-      enter()
-    }
-    .onChange(of: organizationStore.organization) { _, organization in
-      enter(made: signingIn ? organization.map(WayIn.organization) : nil)
-    }
-    .onChange(of: cloudStore.listedMacs) { _, macs in
-      Task { await gateways.noteDirectoryRefresh(macs) }
-    }
-    // Every live computer's task feed is followed while and only while a Tasks screen
-    // (list or detail) is on top.
-    .onChange(of: isTasksScreenVisible, initial: true) { _, visible in
-      gateways.setTasksVisible(visible)
-    }
-    // Task counts shown outside Tasks are read again (when stale) as they come into view.
-    .onChange(of: sidebar) { _, open in
-      if open { gateways.refreshTaskCounts() }
-    }
-    .onChange(of: activePath.last) { _, top in
-      if case .channel = top { gateways.refreshTaskCounts() }
-    }
-    .task(id: scenePhase) {
-      guard !Task.isCancelled else { return }
-      if scenePhase == .background {
-        await gateways.setForeground(false)
-      } else if scenePhase == .active {
-        await gateways.setForeground(true)
+      .onChange(of: linkStore.linkedDesktops) { _, _ in
+        enter()
       }
-    }
-    .onChange(of: gateways.gatewayScopeRevisions) { oldScopes, newScopes in
-      let affected = GatewaysViewModel.affectedGateways(from: oldScopes, to: newScopes)
-      chatPath = NessaRoute.pruning(chatPath, removing: affected)
-      projectsPath = NessaRoute.pruning(projectsPath, removing: affected)
-      gateways.noteScopeChange()
-    }
-    // A light tap on every step back, by the back button or the edge swipe: the stack lost
-    // its top and kept the rest. The sidebar replacing the stack is not a step back.
-    .sensoryFeedback(.impact(weight: .light), trigger: activePath) { old, new in
-      new.count < old.count && Array(old.prefix(new.count)) == new
-    }
-    // A route change (a push, a pop, a chat switched from the sidebar) puts the keyboard away,
-    // so a field on the screen left behind doesn't keep it up over the next one. A chat opened
-    // to type in is left alone: its composer takes the keyboard.
-    .onChange(of: activePath) { old, new in
-      if NessaRoute.dismissesKeyboard(from: old, to: new) { NessaKeyboard.dismiss() }
-      // A project page left behind starts again on Threads when opened again.
-      let open = Set((chatPath + projectsPath).compactMap { route -> GatewayItemID? in
-        if case .projectThreads(let item) = route { return item.id }
-        return nil
-      })
-      let kept = projectTabs.filter { open.contains($0.key) }
-      if kept != projectTabs { projectTabs = kept }
-    }
+      .onChange(of: organizationStore.organization) { _, organization in
+        enter(made: signingIn ? organization.map(WayIn.organization) : nil)
+      }
+      .onChange(of: cloudStore.listedMacs) { _, macs in
+        Task { await gateways.noteDirectoryRefresh(macs) }
+      }
+  }
+
+  /// Connected home, with each computer told what is on screen.
+  private var followingScreens: some View {
+    connecting
+      // Every live computer's task feed is followed while and only while a Tasks screen
+      // (list or detail) is on top.
+      .onChange(of: isTasksScreenVisible, initial: true) { _, visible in
+        gateways.setTasksVisible(visible)
+      }
+      // Task counts shown outside Tasks are read again (when stale) as they come into view.
+      .onChange(of: sidebar) { _, open in
+        if open { gateways.refreshTaskCounts() }
+      }
+      .onChange(of: activePath.last) { _, top in
+        if case .channel = top { gateways.refreshTaskCounts() }
+      }
+      .task(id: scenePhase) {
+        guard !Task.isCancelled else { return }
+        if scenePhase == .background {
+          await gateways.setForeground(false)
+        } else if scenePhase == .active {
+          await gateways.setForeground(true)
+        }
+      }
+      .onChange(of: gateways.gatewayScopeRevisions) { oldScopes, newScopes in
+        let affected = GatewaysViewModel.affectedGateways(from: oldScopes, to: newScopes)
+        chatPath = NessaRoute.pruning(chatPath, removing: affected)
+        projectsPath = NessaRoute.pruning(projectsPath, removing: affected)
+        gateways.noteScopeChange()
+      }
   }
 
   /// The screen one route shows.

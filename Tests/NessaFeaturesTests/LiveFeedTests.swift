@@ -19,14 +19,16 @@ private func followingChat(
   follows.begin(
     token, method: "conversation.followView", params: .init(conversationId: "chat"), slot: "chat",
     reader: ChatFollowReader(conversationID: "chat", shown: shown, continuation: continuation))
-  return (stream, try #require(follows.ask(token)).params.followId)
+  let asked = follows.ask(token)
+  return (stream, try #require(asked).params.followId)
 }
 private func followingList(_ follows: inout GatewayFollows) throws -> (Updates, String) {
   let (stream, continuation) = Updates.makeStream(bufferingPolicy: .bufferingNewest(1))
   follows.begin(
     "list", method: "conversation.followList", params: .init(), slot: "list",
     reader: ChatListFollowReader(continuation: continuation))
-  return (stream, try #require(follows.ask("list")).params.followId)
+  let asked = follows.ask("list")
+  return (stream, try #require(asked).params.followId)
 }
 @Test func cursorRejectsNoncanonicalOrOverflowingPositions() throws {
   for value in ["", "01", "-1", "+1", "1.0", "18446744073709551616", "١"] {
@@ -122,7 +124,8 @@ private func followingList(_ follows: inout GatewayFollows) throws -> (Updates, 
     }
     #expect(token == "list")
     pauses.append(pause)
-    let next = try #require(follows.ask(token)).params
+    let asked = follows.ask(token)
+    let next = try #require(asked).params
     #expect(next.after == "p1" && next.followId != id)
     id = next.followId
   }

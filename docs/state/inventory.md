@@ -35,6 +35,7 @@ other behavior is explicitly source/test evidence rather than a borrowed proof.
 | [Archive or delete a chat](services/chat/archive-delete.md)                            | Source review; no direct model      | `Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift`          |
 | [Connect the phone](services/connection/README.md)                                     | Index                               | `Sources/NessaFeatures/Presentation/Pages/NessaConnectionView.swift`             |
 | [Pair with a Mac or forget its link](services/connection/pairing.md)                   | Direct model: `LinkedRetirement`    | `Sources/NessaFeatures/Application/DesktopLinking.swift`                         |
+| [Sign in to Nessa on the phone](services/connection/cloud-account.md)                  | Direct model: `CloudAccountScreens` | `Sources/NessaFeatures/Presentation/ViewModels/NessaCloudViewModel.swift`        |
 | [Pause a connection and reconnect](services/connection/session.md)                     | Source review; no direct model      | `Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift`          |
 | [Follow the inbox and current thread](services/connection/subscriptions.md)            | Direct model: `FollowNames`         | `Sources/NessaFeatures/Infrastructure/GatewayFollows.swift`                      |
 | [Understand the native bridge boundary](services/connection/native.md)                 | Source review; no direct model      | `Sources/NessaFeatures/Infrastructure/Native/NativeGatewayProductExchange.swift` |

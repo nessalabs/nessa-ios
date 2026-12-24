@@ -29,7 +29,8 @@ async def peer(socket):
             mode = params['surface']['instance']
             response['payload'] = {'version':1,'gatewayId':'gateway','principalId':'owner-'+mode,'organizationId':'org',
                                    'membershipId':'membership','credentialId':'credential','audienceId':'audience',
-                                   'expiresAt':None,'grants':[],'methods':['pairing.create','pairing.status','pairing.approve','pairing.cancel','pairing.pending']}
+                                   'expiresAt':None,'grants':[],'methods':['pairing.create','pairing.status','pairing.approve','pairing.cancel','pairing.pending'],
+                                   'buildVersion':'fixture','complete':True}
         elif method.startswith('pairing.'):
             ROOT.joinpath(mode+'.request').write_text(json.dumps({'method':method,'params':params}))
             expected = {'pairing.create': {'enrollee':'device'}, 'pairing.status': {'invitationId':list(range(16))},
@@ -44,20 +45,20 @@ async def peer(socket):
             payload = status()
             if method == 'pairing.create': payload = {'code':'ABCD-EFGH','status':payload}
             if method == 'pairing.approve': payload = {'status':payload,'activationStopped':'retryable'}
-            if method == 'pairing.pending': payload = {'items':[payload]}
+            if method == 'pairing.pending': payload = {'items':[payload],'complete':True}
             response['payload'] = payload
             if mode.startswith('error-'):
                 response.pop('payload'); response['ok'] = False
-                response['error'] = {'code':mode[6:],'message':'diagnostic which says active and revoked but is not authority','details':{'ordinal':2**64-1}}
+                response['error'] = {'applied':'no','code':mode[6:],'message':'diagnostic which says active and revoked but is not authority','details':{'ordinal':2**64-1}}
             elif mode == 'bad-ok': response['ok'] = 1
             elif mode == 'missing-ok': response.pop('ok')
             elif mode == 'missing-id': response.pop('id')
             elif mode == 'empty-id': response['id'] = ''
             elif mode == 'wrong-kind': response['type'] = 7
             elif mode == 'missing-payload': response.pop('payload')
-            elif mode == 'contradiction': response['error'] = {'code':'forbidden','message':''}
+            elif mode == 'contradiction': response['error'] = {'applied':'no','code':'forbidden','message':''}
             elif mode == 'missing-code':
-                response.pop('payload'); response['ok'] = False; response['error'] = {'message':'forbidden'}
+                response.pop('payload'); response['ok'] = False; response['error'] = {'applied':'no','message':'forbidden'}
             elif mode == 'null-option': response['payload'] = dict(status(), receiver=None)
             elif mode == 'zero-generation': response['payload'] = dict(status(), generation=0)
             elif mode == 'overflow': response['payload'] = dict(status(), generation=2**64)

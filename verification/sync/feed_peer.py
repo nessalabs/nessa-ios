@@ -28,7 +28,7 @@ async def peer(socket):
         "minVersion": 1, "maxVersion": 1, "nonce": nonce, "expiresAt": time.time() + 60}}))
     async def reply(request, payload=None, code=None):
         frame = {"type": "res", "id": request["id"], "ok": code is None}
-        if code: frame["error"] = {"code": code, "message": code}
+        if code: frame["error"] = {"code": code, "message": code, "applied": "no"}
         else: frame["payload"] = payload or {}
         await socket.send(json.dumps(frame))
     async def event(name, payload):
@@ -65,7 +65,7 @@ async def peer(socket):
                 ready = {"version": 1, "gatewayId": "fixture-gateway", "principalId": "owner-" + mode,
                     "organizationId": "fixture-org", "membershipId": "fixture-membership",
                     "credentialId": "fixture-credential", "audienceId": "fixture-audience",
-                    "expiresAt": None, "grants": [], "methods": []}
+                    "expiresAt": None, "grants": [], "methods": [], "buildVersion": "fixture", "complete": True}
                 if mode.startswith("auth-delay-"):
                     Path(sys.argv[1]).parent.joinpath(mode).touch()
                     await asyncio.sleep(0.3)

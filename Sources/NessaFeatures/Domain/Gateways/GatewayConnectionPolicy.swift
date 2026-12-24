@@ -86,8 +86,11 @@ public struct GatewayPolicyEntry: Equatable, Sendable {
 
 /// Pure connection policy deciding which entries should be live, probing, or idle.
 public enum GatewayConnectionPolicy {
-  /// Directory freshness window matching `DeviceStatus.awakeWindow` (5 minutes).
-  public static let awakeWindowMs: UInt64 = 5 * 60 * 1_000
+  /// How old a sighting may be and still count as fresh. Nessa Cloud keeps only the hour in
+  /// which a computer was last used, so a sighting of a moment ago can read as an hour old.
+  public static let awakeWindowMs: UInt64 = sightingPrecisionMs + 5 * 60 * 1_000
+  /// Nessa Cloud rounds the time of a sighting down to this.
+  public static let sightingPrecisionMs: UInt64 = 60 * 60 * 1_000
   /// Unfocused idle eviction window on restricted networks (10 minutes).
   public static let idleEvictionWindowMs: UInt64 = 10 * 60 * 1_000
   /// Maximum number of entries allowed to dial concurrently during launch/reconnect.
@@ -201,7 +204,7 @@ public enum GatewayConnectionPolicy {
 
     // Launch order: fill remaining connect slots (up to maxConcurrentConnecting total
     // including already in-flight dials) in priority order:
-    // 1. filter's Mac, 2. last-used Mac, 3. directory fresh (< 5 min), 4. the rest.
+    // 1. filter's Mac, 2. last-used Mac, 3. directory fresh, 4. the rest.
     let orderedCandidates = candidatesToConnect.sorted { lhs, rhs in
       let leftRank = launchPriority(
         lhs, filterTarget: filterTarget, lastUsed: lastUsed, nowMs: nowMs
