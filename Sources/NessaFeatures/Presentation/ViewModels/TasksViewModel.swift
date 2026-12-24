@@ -417,6 +417,9 @@ import Observation
   /// Puts `before` back, unless something newer than the stand-in arrived meanwhile.
   private func rollBack(to before: NessaTask, from expected: NessaTask) {
     answered(expected)
+    if board[before.id] == nil, details[before.id]?.task == expected {
+      details[before.id]?.task = before
+    }
     guard board[before.id] == expected else { return }
     show(before)
   }

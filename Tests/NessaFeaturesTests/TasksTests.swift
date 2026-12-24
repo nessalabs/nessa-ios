@@ -472,6 +472,26 @@ private actor FakeTaskGateway: NessaTaskGateway {
   watching.cancel()
 }
 
+@Test @MainActor func aRefusedChangeGoesBackOnThePageOfATaskNoLongerListed() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway))
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  let id = task(1, .todo).id
+  await store.loadDetail(id)
+  await gateway.hold()
+  let raising = Task { await store.setPriority(.urgent, of: id) }
+  await until { await gateway.waitingCount == 1 }
+  #expect(store.details[id]?.task.priority == .urgent)
+  await gateway.push(whole: [])
+  await until { store.board.isEmpty }
+  await gateway.set(refuse: NessaTaskRefusal(code: "issue_stale"))
+  await gateway.release()
+  await raising.value
+  #expect(store.details[id]?.task.priority == task(1, .todo).priority)
+  watching.cancel()
+}
+
 @Test @MainActor func aFreshReadShowsOnAnOpenTaskEvenWhenItsPageCannotBeRead() async {
   let gateway = FakeTaskGateway([task(1, .todo, seq: 1)])
   let store = TasksViewModel(service: TasksService(gateway: gateway))

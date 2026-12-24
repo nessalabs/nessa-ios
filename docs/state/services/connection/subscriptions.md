@@ -73,7 +73,7 @@ The list, and the tasks, start whole and then tell only what changed; the phone
 shows a start once all of it arrived. A thread is always told whole. While the
 gateway still reads a long history in, its views are marked as unfinished: the
 phone shows them only when it has nothing whole to show, and never goes on from
-one. A chat restored from the phone's own cache counts as something whole. A slow screen keeps only the newest list or view. Every change to a task is
+one. Only whole views are kept in the phone's cache, so a restored chat is whole too. A slow screen keeps only the newest list or view. Every change to a task is
 kept. What a person changed, and the gateway has not answered yet, stays shown when
 the tasks start whole again.
 

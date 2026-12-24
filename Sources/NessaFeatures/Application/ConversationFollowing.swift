@@ -15,6 +15,7 @@ public enum ConversationUpdate: Sendable {
 public struct ConversationCursor: Codable, Equatable, Sendable {
   public let incarnation: String
   public let position: String
+  private(set) var isUnfinished = false
   public var offset: UInt64 { UInt64(position)! }
   public init(incarnation: String, position: String) throws {
     guard !incarnation.isEmpty, incarnation.unicodeScalars.count <= 128,
@@ -24,14 +25,16 @@ public struct ConversationCursor: Codable, Equatable, Sendable {
     self.incarnation = incarnation
     self.position = position
   }
-  private init(_ incarnation: String, at position: String) {
+  private init(_ incarnation: String, at position: String, isUnfinished: Bool = false) {
     self.incarnation = incarnation
     self.position = position
+    self.isUnfinished = isUnfinished
   }
   static let restored = ConversationCursor("restored", at: "1")
   /// The place of a view the gateway has not finished reading: every whole view is ahead of it.
-  var unfinished: ConversationCursor { .init(incarnation, at: "0") }
-  var isUnfinished: Bool { position == "0" }
+  var unfinished: ConversationCursor {
+    .init(incarnation, at: "0", isUnfinished: true)
+  }
   private enum CodingKeys: String, CodingKey { case incarnation, position }
   public init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)

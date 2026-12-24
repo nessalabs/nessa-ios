@@ -91,6 +91,20 @@ private func example() -> PhoneSnapshot {
   #expect(try await store.load(scope())?.views.isEmpty == true)
   #expect(try await store.load(scope())?.list?.conversations.isEmpty == true)
 }
+@Test func anUnfinishedViewIsNotKeptAsTheChatsHistory() async throws {
+  let store = InMemoryPhoneSnapshotStore()
+  let session = PhoneSnapshotSession(store: store, coalescingDelay: .zero)
+  let (lease, _) = try await session.prepare(scope())
+  await session.record(.list(list(["a", "b"])), lease: lease)
+  guard case .view(let cursor, let whole) = try update("a"),
+    case .view(_, let part) = try update("b")
+  else { return }
+  await session.record(.view(cursor, whole), lease: lease)
+  await session.record(.view(cursor.unfinished, part), lease: lease)
+  await session.flush()
+  let kept = try await store.load(scope())?.views
+  #expect(kept?["a"] != nil && kept?["b"] == nil)
+}
 @Test func staleIdentityLeaseCannotMutateAReopenedIdentity() async throws {
   let store = InMemoryPhoneSnapshotStore()
   let session = PhoneSnapshotSession(store: store, coalescingDelay: .zero)
