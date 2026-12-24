@@ -37,16 +37,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   /// Set once this connection sent a review notice this build cannot read; its feed stays
   /// ended until the next connection.
   private var reviewsUnreadable = false
-  private var subscriptions = GatewaySubscriptions()
-  /// The task feeds this connection carries; they end with it.
-  var taskFeeds = GatewayTaskFeeds()
-  private struct RegistrationWaiter {
-    let inbox: Bool?
-    let continuation: CheckedContinuation<Void, Never>
-  }
-  private var registrationWaiters: [String: [RegistrationWaiter]] = [:]
-  private var followVersions: [Bool: Int] = [:]
-  private var cleanupTasks: [String: Task<Void, Never>] = [:]
+  /// Everything this connection follows; it ends with it.
+  private var follows = GatewayFollows()
   private var challenge: Data?
   private var challengeWaiter: CheckedContinuation<Data, Error>?
   private var authenticated = false
@@ -56,28 +48,18 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   private var authenticatedPublication: AuthenticatedGatewaySession?
 
   private let pairingAccepted: (@Sendable () async -> Void)?
-  private let productBatchWaiting: (@Sendable () -> Void)?
   private let commands: JournaledGatewayCommands?
   private var commandBinding: JournaledGatewayCommands.Binding?
   private var commandBindingError: (any Error)?
   public init(journal: PhoneCommandJournal? = nil) {
     commands = journal.map { JournaledGatewayCommands(journal: $0) }
     pairingAccepted = nil
-    productBatchWaiting = nil
   }
   /// Internal ordering seam: the production initializer never installs this observer.
   init(pairingAccepted: @escaping @Sendable () async -> Void) {
     commands = nil
     self.pairingAccepted = pairingAccepted
-    productBatchWaiting = nil
   }
-  /// Ordering observation only; production never holds or alters transport data.
-  init(productBatchWaiting: @escaping @Sendable () -> Void) {
-    commands = nil
-    pairingAccepted = nil
-    self.productBatchWaiting = productBatchWaiting
-  }
-
   public func connect(address: String, credential: String, instance: String) async throws {
     _ = try await connectWithLease(address: address, credential: credential, instance: instance)
   }
@@ -884,96 +866,77 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   public func follow(_ conversationID: String?, after: ConversationCursor? = nil) async throws
     -> AsyncThrowingStream<ConversationUpdate, Error>
   {
-    try requireConnection()
-    let generation = connectionGeneration
-    let inbox = conversationID == nil
-    followVersions[inbox, default: 0] += 1
-    let version = followVersions[inbox]!
-    // A newer navigation request wakes obsolete admission waiters immediately.
-    for token in Array(registrationWaiters.keys) {
-      let obsolete = (registrationWaiters[token] ?? []).filter { $0.inbox == inbox }
-      registrationWaiters[token]?.removeAll { $0.inbox == inbox }
-      for waiter in obsolete { waiter.continuation.resume() }
-    }
-    while true {
-      try checkFollow(generation: generation, inbox: inbox, version: version)
-      if let cleanup = cleanupTasks.values.first {
-        await cleanup.value
-        continue
-      }
-      if let previous = subscriptions.replacement(for: conversationID) {
-        await cancelSubscription(previous, generation: generation)
-        if subscriptions.awaiting(previous) {
-          await withCheckedContinuation {
-            registrationWaiters[previous, default: []].append(
-              RegistrationWaiter(inbox: inbox, continuation: $0))
-          }
-        }
-        continue
-      }
-      break
-    }
+    let (stream, continuation) = AsyncThrowingStream<ConversationUpdate, Error>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
     let token = UUID().uuidString
-    let stream = try subscriptions.prepare(token, conversationID: conversationID) { [weak self] in
-      Task { await self?.cancelSubscription(token, generation: generation) }
+    continuation.onTermination = leavingFollow(token)
+    if let conversationID {
+      try await openFollow(
+        token, method: "conversation.followView", params: .init(conversationId: conversationID),
+        slot: "chat",
+        reader: ChatFollowReader(
+          conversationID: conversationID, shown: after, continuation: continuation))
+    } else {
+      try await openFollow(
+        token, method: "conversation.followList", params: .init(), slot: "list",
+        reader: ChatListFollowReader(continuation: continuation))
     }
+    return stream
+  }
+
+  /// Begins one follow and waits until the gateway took it. A new one in a `slot` replaces the
+  /// one there: the phone shows one list and one chat.
+  func openFollow(
+    _ token: String, method: String, params: GatewayFollowParams, slot: String? = nil,
+    reader: any GatewayFollowReader
+  ) async throws {
+    try requireConnection()
+    try Task.checkCancellation()
+    let generation = connectionGeneration
+    if let slot { for replaced in follows.holding(slot) { leaveFollow(replaced) } }
+    follows.begin(token, method: method, params: params, slot: slot, reader: reader)
     do {
-      return try await withTaskCancellationHandler {
-        if let conversationID {
-          struct Follow: Encodable {
-            let conversationId: String
-            let after: ConversationCursor?
-          }
-          let _: Ignored = try await request(
-            "conversation.subscribe",
-            params: Follow(conversationId: conversationID, after: after), id: token)
-        } else {
-          let _: Ignored = try await request(
-            "conversation.subscribeList", params: Empty(), id: token)
-        }
-        try checkFollow(generation: generation, inbox: inbox, version: version)
-        return stream
-      } onCancel: {
-        Task { await self.cancelSubscription(token, generation: generation) }
-      }
+      try await askFollow(token)
+      try Task.checkCancellation()
     } catch {
-      subscriptions.fail(token, error: error)
-      registrationSettled(token)
+      if generation == connectionGeneration { leaveFollow(token, throwing: error) }
       throw error
     }
-  }
-  private func checkFollow(generation: Int, inbox: Bool, version: Int) throws {
-    try Task.checkCancellation()
     guard generation == connectionGeneration else { throw NessaGatewayError.disconnected }
-    guard followVersions[inbox] == version else { throw CancellationError() }
+    // Another took its place while the gateway answered.
+    guard follows.holds(token) else { throw CancellationError() }
   }
-  private func cancelSubscription(_ token: String, generation: Int) async {
-    guard generation == connectionGeneration else { return }
-    if let id = subscriptions.cancel(token) { await beginCleanup(id, generation: generation).value }
+  /// What a stream does when its reader lets go of it.
+  func leavingFollow<Reason>(_ token: String) -> @Sendable (Reason) -> Void {
+    { [weak self] _ in Task { await self?.leaveFollow(token) } }
   }
-  private func beginCleanup(_ id: String, generation: Int) -> Task<Void, Never> {
-    if let existing = cleanupTasks[id] { return existing }
-    let task = Task { await self.stopSubscription(id, generation: generation) }
-    cleanupTasks[id] = task
-    return task
+  private func askFollow(_ token: String) async throws {
+    guard let ask = follows.ask(token) else { throw CancellationError() }
+    let _: Ignored = try await request(ask.method, params: ask.params, preserveRefusal: true)
   }
-  private func stopSubscription(_ id: String, generation: Int) async {
-    defer { if generation == connectionGeneration { cleanupTasks.removeValue(forKey: id) } }
-    guard generation == connectionGeneration, authenticated else { return }
-    struct Stop: Encodable { let subscriptionId: String }
-    do {
-      let _: Ignored = try await request(
-        "conversation.unsubscribe", params: Stop(subscriptionId: id))
-    } catch {
-      let behavior = (error as? GatewayProductRejection)?.behavior ?? error as? NessaGatewayError
-      // A terminal publication can retire the remote subscription before cleanup arrives.
-      if case .unknownSubscription = behavior { return }
-      if generation == connectionGeneration { close(error) }
+  private func leaveFollow(_ token: String, throwing error: (any Error)? = nil) {
+    if let followID = follows.leave(token, throwing: error) { stopFollow(followID) }
+  }
+  /// Tells the gateway to stop. Without an answer nothing is lost: what it still tells of a
+  /// name no longer followed is ignored.
+  private func stopFollow(_ followID: String) {
+    let generation = connectionGeneration
+    struct Stop: Encodable { let followId: String }
+    Task {
+      guard generation == self.connectionGeneration, self.authenticated else { return }
+      let _: Ignored? = try? await self.request("follows.stop", params: Stop(followId: followID))
     }
   }
-  private func registrationSettled(_ token: String) {
-    for waiter in registrationWaiters.removeValue(forKey: token) ?? [] {
-      waiter.continuation.resume()
+  private func hearFollow(_ name: String, payload: Data) {
+    switch follows.receive(name, payload: payload) {
+    case .other, .taken: return
+    case .stop(let followID): stopFollow(followID)
+    case .again(let token, let pause):
+      Task {
+        try? await Task.sleep(for: pause)
+        guard self.follows.holds(token) else { return }
+        do { try await self.askFollow(token) } catch { self.leaveFollow(token, throwing: error) }
+      }
     }
   }
   public func disconnect() { close(NessaGatewayError.disconnected) }
@@ -984,12 +947,6 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     commandBinding = nil
     commandBindingError = nil
     connectionGeneration += 1
-    let waiters = registrationWaiters.values.flatMap { $0 }
-    registrationWaiters.removeAll()
-    for waiter in waiters { waiter.continuation.resume() }
-    followVersions.removeAll()
-    for cleanup in cleanupTasks.values { cleanup.cancel() }
-    cleanupTasks.removeAll()
     authenticated = false
     reader?.cancel()
     reader = nil
@@ -999,8 +956,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     }
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
-    subscriptions.finishAll(error)
-    taskFeeds.finishAll(error)
+    follows.finishAll(error)
     endReviews()
     reviewsUnreadable = false
     failPending(error)
@@ -1061,25 +1017,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       expectedGeneration == nil || expectedGeneration == connectionGeneration
     else { throw NessaGatewayError.disconnected }
     if let product, expectedSocket == nil, pairingSource == nil {
-      let generation = connectionGeneration
       // Native admission and its ticket are the sole response/deadline owners.
       let response = try await product.request(
         method: method, parameters: JSONEncoder().encode(params))
-      let payload = try productPayload(response)
-      if generation == connectionGeneration, subscriptions.awaiting(id) {
-        do {
-          if let stopped = try subscriptions.activate(id, data: payload) {
-            _ = beginCleanup(stopped, generation: generation)
-          }
-          registrationSettled(id)
-        } catch {
-          subscriptions.fail(id, error: error)
-          registrationSettled(id)
-          close(error)
-          throw error
-        }
-      }
-      return try JSONDecoder().decode(R.self, from: payload)
+      return try JSONDecoder().decode(R.self, from: productPayload(response))
     }
     guard let socket, expectedSocket == nil || socket === expectedSocket else {
       throw NessaGatewayError.disconnected
@@ -1145,20 +1086,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       code: code, diagnostic: message, details: details,
       behavior: GatewayFailureDTO.failure(code: code, message: message))
   }
-  private func receiveProduct(_ batch: [Data], generation: Int) async {
+  private func receiveProduct(_ batch: [Data], generation: Int) {
     do {
-      // One native batch stays held here if event capture wins the scheduling
-      // race with registration completion. Submit/completion run independently.
-      for token in subscriptions.registrations {
-        guard generation == connectionGeneration else { return }
-        if subscriptions.awaiting(token) {
-          await withCheckedContinuation {
-            registrationWaiters[token, default: []].append(
-              RegistrationWaiter(inbox: nil, continuation: $0))
-            productBatchWaiting?()
-          }
-        }
-      }
       guard generation == connectionGeneration else { return }
       for data in batch {
         guard let frame = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -1166,10 +1095,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         else { throw NessaGatewayError.invalidFrame }
         let bytes = try JSONSerialization.data(withJSONObject: payload, options: .fragmentsAllowed)
         if receiveReviews(name, payload: bytes) { continue }
-        if taskFeeds.receive(name, payload: bytes) { continue }
-        if let stopped = subscriptions.receive(name, payload: bytes) {
-          _ = beginCleanup(stopped, generation: generation)
-        }
+        hearFollow(name, payload: bytes)
       }
     } catch { if generation == connectionGeneration { close(error) } }
   }
@@ -1178,12 +1104,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   }
   private func expire(_ id: String, error: Error) {
     timeouts.removeValue(forKey: id)?.cancel()
-    let registration = subscriptions.awaiting(id)
-    subscriptions.fail(id, error: error)
-    registrationSettled(id)
     pending.removeValue(forKey: id)?.continuation.resume(throwing: error)
-    // A lost registration answer may leave an unnamed remote watcher. Close its owner socket.
-    if registration { disconnect() }
   }
   private func receive(_ message: URLSessionWebSocketTask.Message, task: URLSessionWebSocketTask) {
     guard socket === task else { return }
@@ -1226,18 +1147,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         let waiter = pending.removeValue(forKey: id)
       {
         timeouts.removeValue(forKey: id)?.cancel()
-        let registration = subscriptions.awaiting(id)
         do {
           if frame["ok"] as? Bool == true {
             let payload = try JSONSerialization.data(
               withJSONObject: frame["payload"] ?? [:], options: .fragmentsAllowed)
-            if subscriptions.awaiting(id),
-              let stopped = try subscriptions.activate(id, data: payload)
-            {
-              let generation = connectionGeneration
-              _ = beginCleanup(stopped, generation: generation)
-            }
-            registrationSettled(id)
             waiter.continuation.resume(returning: payload)
           } else {
             let error = frame["error"] as? [String: Any]
@@ -1247,26 +1160,17 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
             let failure = waiter.failure(
               strict?.rejection?.code ?? error?["code"] as? String,
               strict?.rejection?.diagnostic ?? error?["message"] as? String, details)
-            subscriptions.fail(id, error: failure)
-            registrationSettled(id)
             waiter.continuation.resume(throwing: failure)
           }
         } catch {
-          subscriptions.fail(id, error: error)
-          registrationSettled(id)
           waiter.continuation.resume(throwing: error)
-          if registration { close(error) }
         }
       } else if frame["type"] as? String == "event", let name = frame["event"] as? String,
         let payload = frame["payload"]
       {
         let bytes = try JSONSerialization.data(withJSONObject: payload)
         if receiveReviews(name, payload: bytes) { return }
-        if taskFeeds.receive(name, payload: bytes) { return }
-        if let stopped = subscriptions.receive(name, payload: bytes) {
-          let generation = connectionGeneration
-          _ = beginCleanup(stopped, generation: generation)
-        }
+        hearFollow(name, payload: bytes)
       }
     } catch { close(error) }
   }

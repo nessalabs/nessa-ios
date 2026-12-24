@@ -31,21 +31,15 @@ private actor ProductListGateway: MessagingRepository, ConversationFollowing, Ag
   func setArchived(_ archived: Bool, conversationID: String) {}
   func disconnect() async {}
   func agents() async throws -> [AgentProfile] { [] }
-  private var conversationFollows = 0
   func follow(_ id: String?, after: ConversationCursor?) async throws
     -> AsyncThrowingStream<ConversationUpdate, Error>
   {
     followedAfter.append(after)
     let (stream, continuation) = AsyncThrowingStream<ConversationUpdate, Error>.makeStream()
     if let id {
-      conversationFollows += 1
       continuation.yield(
         .view(try ConversationCursor(incarnation: "live", position: "4"), try view(id)))
-      if conversationFollows == 1 {
-        continuation.finish(throwing: ConversationFeedEnded(reason: .lagging, code: nil))
-      } else {
-        continuation.finish()
-      }
+      continuation.finish()
     } else {
       continuation.yield(.list(try await list()))
       continuation.finish()
@@ -151,6 +145,7 @@ private final class CatalogueSpy: PhoneSyncRunning, @unchecked Sendable {
   #expect(model.conversations.map(\.id) == [emptyChat])
   await model.watchConversation(emptyChat)
   #expect(model.views[emptyChat]?.messages.first?.parts.first?.text == "On my way.")
+  await model.watchConversation(emptyChat)
   let cursors = await gateway.followedAfter
   #expect(cursors.count >= 3)
   #expect(cursors[2]?.position == "4")

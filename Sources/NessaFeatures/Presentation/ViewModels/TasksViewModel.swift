@@ -66,7 +66,7 @@ import Observation
   }
 
   /// Reads abilities and one snapshot of every project's tasks for `scope` without keeping a
-  /// feed open: the subscription closes as soon as its first page is in. Keeps counts shown
+  /// feed open: the follow stops as soon as its first tasks are in. Keeps counts shown
   /// outside Tasks right while Tasks isn't visible.
   public func refreshSnapshot(scope: Int, connected: Bool) async {
     enter(scope: scope)
@@ -86,7 +86,7 @@ import Observation
     if phase == .unsupported { phase = .idle }
     do {
       let feed = try await service.follow(projectID: nil)
-      // Ending the iteration ends the subscription on the Mac.
+      // Ending the iteration stops the follow on the Mac.
       Task { for try await _ in feed.changes {} }.cancel()
       guard started == epoch, !Task.isCancelled else { return }
       board.replace(with: feed.snapshot)
@@ -138,12 +138,14 @@ import Observation
     do {
       let feed = try await service.follow(projectID: nil)
       guard started == epoch else { return }
-      board.replace(with: feed.snapshot)
+      hold(feed.snapshot)
       phase = .live
-      for task in feed.snapshot where details[task.id] != nil { refreshDetail(task) }
-      for try await changed in feed.changes {
+      for try await update in feed.changes {
         guard started == epoch else { return }
-        apply(changed)
+        switch update {
+        case .whole(let tasks): hold(tasks)
+        case .changed(let tasks): apply(tasks)
+        }
       }
       // A feed ended by leaving (the screen, the connection's task) is not the Mac stopping.
       guard !Task.isCancelled, started == epoch else { return }
@@ -158,6 +160,12 @@ import Observation
         phase = .offline(Self.message(error))
       }
     }
+  }
+
+  /// Holds a fresh read of every task, and reads the open ones again.
+  private func hold(_ tasks: [NessaTask]) {
+    board.replace(with: tasks)
+    for task in tasks where details[task.id] != nil { refreshDetail(task) }
   }
 
   /// Applies one change frame, and reads again any open task whose timeline moved.

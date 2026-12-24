@@ -4,12 +4,29 @@ import Testing
 @testable import NessaFeatures
 
 private func data(_ string: String) -> Data { Data(string.utf8) }
-private func frame(_ subscription: String, conversation: String = "chat", position: Int) -> Data {
-  data(
-    """
-    {"subscriptionId":"\(subscription)","cursor":{"incarnation":"history","position":"\(position)"},
-    "view":{"conversationId":"\(conversation)","messages":[],"permissions":[],"truncated":false}}
-    """)
+private func view(_ position: Int, of chat: String = "chat", incarnation: String = "history") -> String {
+  #"{"cursor":{"incarnation":"\#(incarnation)","position":"\#(position)"},"view":{"conversationId":"\#(chat)","messages":[],"permissions":[],"truncated":false}}"#
+}
+private func told(_ id: String, _ fields: String = "") -> Data {
+  data(#"{"followId":"\#(id)"\#(fields.isEmpty ? "" : ",")\#(fields)}"#)
+}
+private typealias Updates = AsyncThrowingStream<ConversationUpdate, Error>
+/// One follow the gateway was asked for, and the name it was given.
+private func followingChat(
+  _ follows: inout GatewayFollows, token: String = "chat", shown: ConversationCursor? = nil
+) throws -> (Updates, String) {
+  let (stream, continuation) = Updates.makeStream(bufferingPolicy: .bufferingNewest(1))
+  follows.begin(
+    token, method: "conversation.followView", params: .init(conversationId: "chat"), slot: "chat",
+    reader: ChatFollowReader(conversationID: "chat", shown: shown, continuation: continuation))
+  return (stream, try #require(follows.ask(token)).params.followId)
+}
+private func followingList(_ follows: inout GatewayFollows) throws -> (Updates, String) {
+  let (stream, continuation) = Updates.makeStream(bufferingPolicy: .bufferingNewest(1))
+  follows.begin(
+    "list", method: "conversation.followList", params: .init(), slot: "list",
+    reader: ChatListFollowReader(continuation: continuation))
+  return (stream, try #require(follows.ask("list")).params.followId)
 }
 @Test func cursorRejectsNoncanonicalOrOverflowingPositions() throws {
   for value in ["", "01", "-1", "+1", "1.0", "18446744073709551616", "١"] {
@@ -20,94 +37,117 @@ private func frame(_ subscription: String, conversation: String = "chat", positi
   #expect(
     try ConversationCursor(incarnation: "a", position: "18446744073709551615").offset == UInt64.max)
 }
-@Test func firstFrameIsHeldBeforeTheCallerStartsConsumingAndBurstIsBounded() async throws {
-  var router = GatewaySubscriptions()
-  let stream = try router.prepare("request", conversationID: "chat", cancelled: {})
-  #expect(try router.activate("request", data: data("{\"subscriptionId\":\"sub\"}")) == nil)
+@Test func whatIsToldBeforeTheAnswerIsKeptAndABurstIsBounded() async throws {
+  var follows = GatewayFollows()
+  let (stream, id) = try followingChat(&follows)
   for index in 1...1000 {
-    #expect(router.receive("conversation.view", payload: frame("sub", position: index)) == nil)
+    #expect(follows.receive("follows.changed", payload: told(id, #""whole":true,"change":\#(view(index))"#)) == .taken)
   }
   var iterator = stream.makeAsyncIterator()
   guard case .view(let cursor, _) = try await iterator.next() else {
-    Issue.record("Expected held replacement")
+    Issue.record("Expected the newest view")
     return
   }
   #expect(cursor.offset == 1000)
-  router.finishAll(NessaGatewayError.disconnected)
+  follows.finishAll(NessaGatewayError.disconnected)
 }
-@Test func cancellationBeforeAcknowledgementCleansUpTheExactRegisteredID() async throws {
-  var router = GatewaySubscriptions()
-  let stream = try router.prepare("pending", conversationID: "chat", cancelled: {})
-  #expect(router.cancel("pending") == nil)
-  #expect(try router.activate("pending", data: data("{\"subscriptionId\":\"late\"}")) == "late")
-  #expect(router.count == 0)
-  var iterator = stream.makeAsyncIterator()
-  #expect(try await iterator.next() == nil)
-}
-@Test func canceledSubscriptionIgnoresLateFramesAndCannotCancelAReplacement() async throws {
-  var router = GatewaySubscriptions()
-  let first = try router.prepare("old", conversationID: "chat", cancelled: {})
-  _ = try router.activate("old", data: data("{\"subscriptionId\":\"old-sub\"}"))
-  #expect(router.cancel("old") == "old-sub")
-  let second = try router.prepare("new", conversationID: "chat", cancelled: {})
-  _ = try router.activate("new", data: data("{\"subscriptionId\":\"new-sub\"}"))
-  #expect(router.cancel("old") == nil)
-  _ = router.receive("conversation.view", payload: frame("old-sub", position: 999))
-  _ = router.receive("conversation.view", payload: frame("new-sub", position: 2))
+@Test func aFollowThatWasLeftIgnoresWhatIsStillTold() async throws {
+  var follows = GatewayFollows()
+  let (first, old) = try followingChat(&follows, token: "old")
+  #expect(follows.holding("chat") == ["old"])
+  #expect(follows.leave("old") == old)
+  #expect(follows.leave("old") == nil)
+  let (second, new) = try followingChat(&follows, token: "new")
+  #expect(follows.receive("follows.changed", payload: told(old, #""change":\#(view(999))"#)) == .taken)
+  #expect(follows.receive("follows.changed", payload: told(new, #""change":\#(view(2))"#)) == .taken)
   var iterator = second.makeAsyncIterator()
   guard case .view(let cursor, _) = try await iterator.next() else {
-    Issue.record("Expected current view")
+    Issue.record("Expected the view of the follow that is open")
     return
   }
   #expect(cursor.offset == 2)
-  var old = first.makeAsyncIterator()
-  #expect(try await old.next() == nil)
-  router.finishAll(NessaGatewayError.disconnected)
+  var left = first.makeAsyncIterator()
+  #expect(try await left.next() == nil)
+  follows.finishAll(NessaGatewayError.disconnected)
 }
-@Test func foreignViewFailsOnlyItsOwnSubscription() async throws {
-  var router = GatewaySubscriptions()
-  let chat = try router.prepare("chat", conversationID: "chat", cancelled: {})
-  let inbox = try router.prepare("inbox", conversationID: nil, cancelled: {})
-  _ = try router.activate("chat", data: data("{\"subscriptionId\":\"chat-sub\"}"))
-  _ = try router.activate("inbox", data: data("{\"subscriptionId\":\"inbox-sub\"}"))
+@Test func aForeignViewEndsOnlyItsOwnFollow() async throws {
+  var follows = GatewayFollows()
+  let (chat, chatID) = try followingChat(&follows)
+  let (list, listID) = try followingList(&follows)
   #expect(
-    router.receive(
-      "conversation.view", payload: frame("chat-sub", conversation: "foreign", position: 1))
-      == "chat-sub")
-  _ = router.receive(
-    "conversation.listed",
-    payload: data(
-      "{\"subscriptionId\":\"inbox-sub\",\"replace\":true,\"conversations\":[],\"removed\":[],\"complete\":true,\"serverNowMs\":0}"))
+    follows.receive(
+      "follows.changed", payload: told(chatID, #""change":\#(view(1, of: "foreign"))"#))
+      == .stop(followID: chatID))
+  #expect(follows.receive("follows.changed", payload: told(listID, #""whole":true"#)) == .taken)
   var failed = chat.makeAsyncIterator()
   await #expect(throws: NessaGatewayError.self) { _ = try await failed.next() }
-  var good = inbox.makeAsyncIterator()
-  guard case .list(let list) = try await good.next() else {
-    Issue.record("Inbox should survive")
+  var good = list.makeAsyncIterator()
+  guard case .list(let whole) = try await good.next() else {
+    Issue.record("The list should go on")
     return
   }
-  #expect(list.complete)
-  router.finishAll(NessaGatewayError.disconnected)
+  #expect(whole.complete && whole.conversations.isEmpty)
+  follows.finishAll(NessaGatewayError.disconnected)
 }
-@Test func terminalRefusalAndSocketFailureRetireTheirFeeds() async throws {
-  var router = GatewaySubscriptions()
-  let stream = try router.prepare("chat", conversationID: "chat", cancelled: {})
-  _ = try router.activate("chat", data: data("{\"subscriptionId\":\"sub\"}"))
-  _ = router.receive(
-    "conversation.subscriptionEnded",
-    payload: data("{\"subscriptionId\":\"sub\",\"reason\":\"refused\",\"code\":\"forbidden\"}"))
+@Test func aRefusalAndALostConnectionEndTheirFollows() async throws {
+  var follows = GatewayFollows()
+  let (stream, id) = try followingChat(&follows)
+  let refused = told(id, #""again":false,"refusal":{"code":"forbidden"}"#)
+  #expect(follows.receive("follows.ended", payload: refused) == .taken)
   var iterator = stream.makeAsyncIterator()
   do {
     _ = try await iterator.next()
-    Issue.record("Expected terminal refusal")
+    Issue.record("Expected a refusal")
   } catch let ended as ConversationFeedEnded {
-    #expect(ended.reason == .refused)
     #expect(ended.code == "forbidden")
   }
-  let pending = try router.prepare("pending", conversationID: nil, cancelled: {})
-  router.finishAll(NessaGatewayError.disconnected)
-  var waiting = pending.makeAsyncIterator()
+  let (list, _) = try followingList(&follows)
+  follows.finishAll(NessaGatewayError.disconnected)
+  var waiting = list.makeAsyncIterator()
   await #expect(throws: NessaGatewayError.self) { _ = try await waiting.next() }
-  #expect(router.count == 0)
+  #expect(follows.count == 0)
+}
+@Test func aFollowEndedForAWhileAsksAgainFromItsPlaceAfterAGrowingPause() throws {
+  var follows = GatewayFollows()
+  var (_, id) = try followingList(&follows)
+  _ = follows.receive("follows.changed", payload: told(id, #""whole":true,"place":"p1""#))
+  var pauses: [Duration] = []
+  for _ in 0..<8 {
+    guard
+      case .again(let token, let pause) = follows.receive(
+        "follows.ended", payload: told(id, #""again":true"#))
+    else {
+      Issue.record("Expected to follow again")
+      return
+    }
+    #expect(token == "list")
+    pauses.append(pause)
+    let next = try #require(follows.ask(token)).params
+    #expect(next.after == "p1" && next.followId != id)
+    id = next.followId
+  }
+  #expect(pauses.first == .milliseconds(250) && pauses[1] == .milliseconds(500))
+  #expect(pauses.last == .seconds(10))
+}
+@Test func anUnfinishedViewIsShownOnlyUntilAWholeOneWas() async throws {
+  var follows = GatewayFollows()
+  let (stream, id) = try followingChat(&follows)
+  var views = stream.makeAsyncIterator()
+  let unfinished = told(id, #""whole":true,"more":true,"change":\#(view(500))"#)
+  _ = follows.receive("follows.changed", payload: unfinished)
+  guard case .view(let first, _) = try await views.next() else { return }
+  #expect(first.isUnfinished)
+  _ = follows.receive("follows.changed", payload: told(id, #""change":\#(view(64))"#))
+  _ = follows.receive("follows.changed", payload: unfinished)
+  guard case .view(let whole, _) = try await views.next() else { return }
+  #expect(whole.offset == 64)
+  let (again, next) = try followingChat(&follows, token: "again", shown: whole)
+  _ = follows.receive("follows.changed", payload: told(next, #""more":true,"change":\#(view(500))"#))
+  _ = follows.receive("follows.changed", payload: told(next, #""change":\#(view(65))"#))
+  var later = again.makeAsyncIterator()
+  guard case .view(let newest, _) = try await later.next() else { return }
+  #expect(newest.offset == 65)
+  follows.finishAll(NessaGatewayError.disconnected)
 }
 @Test @MainActor func mockLiveFeedUpdatesTheVisibleThreadWithoutPolling() async throws {
   let repository = MockRepository()
@@ -128,12 +168,12 @@ private func frame(_ subscription: String, conversation: String = "chat", positi
 private actor ScriptedFeedRepository: MessagingRepository, ConversationFollowing {
   private let base = MockRepository()
   private let batches: [[ConversationUpdate]]
-  private let firstEnd: ConversationFeedEnded.Reason?
+  private let refusal: String?
   private var calls: [ConversationCursor?] = []
   var requested: [ConversationCursor?] { calls }
-  init(batches: [[ConversationUpdate]], firstEnd: ConversationFeedEnded.Reason? = nil) {
+  init(batches: [[ConversationUpdate]], refusal: String? = nil) {
     self.batches = batches
-    self.firstEnd = firstEnd
+    self.refusal = refusal
   }
   func follow(_ id: String?, after: ConversationCursor?) -> AsyncThrowingStream<
     ConversationUpdate, Error
@@ -142,8 +182,8 @@ private actor ScriptedFeedRepository: MessagingRepository, ConversationFollowing
     calls.append(after)
     return AsyncThrowingStream { continuation in
       for update in batches[min(index, batches.count - 1)] { continuation.yield(update) }
-      if index == 0, let firstEnd {
-        continuation.finish(throwing: ConversationFeedEnded(reason: firstEnd, code: nil))
+      if let refusal {
+        continuation.finish(throwing: ConversationFeedEnded(code: refusal))
       } else {
         continuation.finish()
       }
@@ -200,14 +240,8 @@ private func publication(_ position: String, incarnation: String = "history", id
   try await MessagingService(repository: source).watch("chat") { await applied.append($0) }
   #expect(await applied.values.map(\.position) == ["10", "11", "1"])
 }
-@Test func laggingFeedResumesFromAppliedCursorAndRefusalDoesNotRetry() async throws {
-  let retryable = try ScriptedFeedRepository(
-    batches: [[publication("10")], [publication("11")]], firstEnd: .lagging)
-  let applied = AppliedCursors()
-  try await MessagingService(repository: retryable).watch("chat") { await applied.append($0) }
-  #expect(await retryable.requested.map { $0?.position } == [nil, "10"])
-  #expect(await applied.values.map(\.position) == ["10", "11"])
-  let refused = ScriptedFeedRepository(batches: [[]], firstEnd: .refused)
+@Test func aRefusedFeedIsNotAskedForAgain() async throws {
+  let refused = ScriptedFeedRepository(batches: [[]], refusal: "forbidden")
   await #expect(throws: ConversationFeedEnded.self) {
     try await MessagingService(repository: refused).watch("chat") { _ in
       Issue.record("Refused feed delivered")
@@ -215,46 +249,52 @@ private func publication(_ position: String, incarnation: String = "history", id
   }
   #expect(await refused.requested.count == 1)
 }
-@Test func customFeedCannotApplyForeignConversationAndLateRetirementIsTyped() async throws {
+@Test func customFeedCannotApplyForeignConversation() async throws {
   let source = try ScriptedFeedRepository(batches: [[publication("1", id: "other")]])
   await #expect(throws: NessaGatewayError.self) {
     try await MessagingService(repository: source).watch("chat") { _ in
       Issue.record("Foreign publication applied")
     }
   }
-  if case .unknownSubscription = GatewayFailureDTO.failure(
-    code: "unknown_subscription", message: "arbitrary")
-  {
-  } else {
-    Issue.record("Expected typed retirement, independent of diagnostic text")
-  }
 }
-@Test func listChangesFoldIntoTheWholeListOnEachPassesLastFrame() async throws {
-  var router = GatewaySubscriptions()
-  let inbox = try router.prepare("inbox", conversationID: nil, cancelled: {})
-  _ = try router.activate("inbox", data: data("{\"subscriptionId\":\"inbox-sub\"}"))
+@Test func theListFoldsRowsWhatRunsAndWhatIsShared() async throws {
+  var follows = GatewayFollows()
+  let (list, id) = try followingList(&follows)
   func row(_ id: String, _ at: Int) -> String {
-    "{\"conversationId\":\"\(id)\",\"title\":null,\"preview\":null,\"createdAtMs\":1,\"updatedAtMs\":\(at),\"running\":false,\"archived\":false}"
+    #"{"conversationId":"\#(id)","title":null,"preview":null,"createdAtMs":1,"updatedAtMs":\#(at),"archived":false}"#
   }
-  func listed(_ replace: Bool, _ rows: [String], _ removed: [String], _ complete: Bool) -> Data {
-    let ids = removed.map { "\"\($0)\"" }.joined(separator: ",")
-    return data(
-      "{\"subscriptionId\":\"inbox-sub\",\"replace\":\(replace),\"conversations\":[\(rows.joined(separator: ","))],\"removed\":[\(ids)],\"complete\":\(complete),\"serverNowMs\":0}"
-    )
+  func shared(_ id: String, _ at: Int) -> String {
+    #"{"conversationId":"\#(id)","title":null,"preview":null,"createdAtMs":1,"updatedAtMs":\#(at),"running":false,"archived":false}"#
   }
-  var lists = inbox.makeAsyncIterator()
-  #expect(router.receive("conversation.listed", payload: listed(true, [row("a", 1)], [], false)) == nil)
-  #expect(router.receive("conversation.listed", payload: listed(false, [row("b", 2)], [], true)) == nil)
-  guard case .list(let whole) = try await lists.next() else {
-    Issue.record("A replay yields its whole list")
+  func tell(_ change: String, whole: Bool = false, more: Bool = false) {
+    let flags = (whole ? #""whole":true,"# : "") + (more ? #""more":true,"# : "")
+    #expect(
+      follows.receive("follows.changed", payload: told(id, #"\#(flags)"change":\#(change)"#))
+        == .taken)
+  }
+  var lists = list.makeAsyncIterator()
+  func ids(_ update: ConversationUpdate?) -> [String] {
+    guard case .list(let list) = update else { return [] }
+    return list.conversations.map(\.conversationId)
+  }
+  tell(#"{"rows":[\#(row("a", 1))]}"#, whole: true, more: true)
+  tell(#"{"rows":[\#(row("b", 2))]}"#, more: true)
+  tell(
+    #"{"live":{"part":0,"of":1,"serverNowMs":5,"conversations":[{"conversationId":"a","running":true}]}}"#)
+  guard case .list(let first) = try await lists.next() else {
+    Issue.record("A fresh start gives its whole list")
     return
   }
-  #expect(whole.conversations.map(\.conversationId) == ["b", "a"])
-  #expect(router.receive("conversation.listed", payload: listed(false, [], ["b"], true)) == nil)
-  guard case .list(let changed) = try await lists.next() else {
-    Issue.record("A change yields the list it leaves")
-    return
-  }
-  #expect(changed.conversations.map(\.conversationId) == ["a"])
-  router.finishAll(NessaGatewayError.disconnected)
+  #expect(first.conversations.map(\.conversationId) == ["b", "a"])
+  #expect(first.conversations.map(\.running) == [false, true])
+  tell(#"{"shared":{"part":0,"of":2,"complete":true,"conversations":[\#(shared("a", 9))]}}"#, more: true)
+  tell(#"{"shared":{"part":1,"of":2,"complete":true,"conversations":[\#(shared("c", 3))]}}"#)
+  #expect(try await ids(lists.next()) == ["c", "b", "a"])
+  tell(#"{"shared":{"part":0,"of":1,"complete":false,"conversations":[\#(shared("d", 4))]}}"#)
+  #expect(try await ids(lists.next()) == ["d", "c", "b", "a"])
+  tell(#"{"removed":"b"}"#)
+  #expect(try await ids(lists.next()) == ["d", "c", "a"])
+  tell(#"{"rows":[\#(row("e", 5))]}"#, whole: true)
+  #expect(try await ids(lists.next()) == ["a", "e", "d", "c"])
+  follows.finishAll(NessaGatewayError.disconnected)
 }

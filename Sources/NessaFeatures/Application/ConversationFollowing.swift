@@ -1,6 +1,7 @@
 import Foundation
 
 /// Replacement publications for the live UI. Retained physical replication is a separate port.
+/// `after` is the place of the last whole view shown: only whole views come after it.
 public protocol ConversationFollowing: Sendable {
   func follow(_ conversationID: String?, after: ConversationCursor?) async throws
     -> AsyncThrowingStream<ConversationUpdate, Error>
@@ -23,6 +24,13 @@ public struct ConversationCursor: Codable, Equatable, Sendable {
     self.incarnation = incarnation
     self.position = position
   }
+  private init(unfinishedIn incarnation: String) {
+    self.incarnation = incarnation
+    position = "0"
+  }
+  /// The place of a view the gateway has not finished reading: every whole view is ahead of it.
+  var unfinished: ConversationCursor { .init(unfinishedIn: incarnation) }
+  var isUnfinished: Bool { position == "0" }
   private enum CodingKeys: String, CodingKey { case incarnation, position }
   public init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -32,19 +40,13 @@ public struct ConversationCursor: Codable, Equatable, Sendable {
   }
 }
 
+/// The gateway refused to go on telling. What ends for a while is followed again below this.
 public struct ConversationFeedEnded: Error, LocalizedError, Sendable {
-  public enum Reason: String, Decodable, Sendable {
-    case lagging, refused
-    case sourceClosed = "source_closed"
-    case tooLarge = "too_large"
-  }
-  public let reason: Reason
-  public let code: String?
+  public let code: String
+  public init(code: String) { self.code = code }
   public var errorDescription: String? {
-    switch reason {
-    case .lagging, .sourceClosed: "Live updates stopped. Reconnect to catch up."
-    case .refused: "The gateway refused live updates for this chat."
-    case .tooLarge: "This chat is too large for a live update."
-    }
+    code == "response_too_large"
+      ? "This chat is too large for a live update."
+      : "The gateway refused live updates for this chat."
   }
 }

@@ -22,9 +22,10 @@ is not compatible with this gateway and is not used by the new app entry point.
 - Permission options use the exact gateway IDs and labels. The full reviewed
   JSON is shown before answering. Omitted history and interaction errors are surfaced.
 
-The initial implementation polls `conversation.read` every two seconds while the
-thread is visible. The backend also offers `conversation.subscribe` and
-`conversation.subscribeList` for a later event-driven implementation.
+The phone follows the list with `conversation.followList`, the visible thread with
+`conversation.followView`, and tasks with `issue.follow`. It names each follow
+itself; `follows.changed` tells it what changed, `follows.ended` that it ended, and
+`follows.stop` ends it. See [Follow live changes](state/services/connection/subscriptions.md).
 
 ## Credentials and conversation ownership
 
@@ -159,7 +160,7 @@ restores a still-present chat and shows the error. Stale reads and list snapshot
 cannot expose pending rows. This is a pending-command projection, not an
 implementation of the sync-engine receiver protocol. Direct replication/offline
 sync remains unwired in the phone. The live adapter now follows bounded product
-replacement-view/list subscriptions; durable retained progress is a separate
+replacement-view/list follows; durable retained progress is a separate
 integration described in [the sync plan](sync/PLAN.md).
 
 The agent prompt section now appears only for a nonempty prompt supplied by the

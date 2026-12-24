@@ -36,7 +36,7 @@ private func registrationHandoff(_ endpoint: String, rapid: Bool) async throws {
   }
   guard case .view(_, let view) = try await firstPublication(stream),
     view.conversationId == (rapid ? c : b)
-  else { throw Failure.assertion("Replacement failed before old registration settled") }
+  else { throw Failure.assertion("Replacement failed before the old follow was answered") }
   do {
     _ = try await old.value
     throw Failure.assertion("Canceled registration returned")
@@ -54,10 +54,10 @@ private func asynchronousActiveCleanup(_ endpoint: String) async throws {
   await consumer.value
   let next = try await client.follow(b)
   guard case .view(_, let view) = try await firstPublication(next), view.conversationId == b else {
-    throw Failure.assertion("New navigation overtook delayed asynchronous cleanup")
+    throw Failure.assertion("New navigation lost to delayed cleanup")
   }
   await client.disconnect()
-  say("PASS: asynchronous cancellation waits for delayed unsubscribe acknowledgement")
+  say("PASS: a new chat is followed while the old one is still being stopped")
 }
 private func rejectedForeignPublication(_ endpoint: String) async throws {
   let client = NessaGatewayClient()
@@ -77,17 +77,14 @@ private func lostRegistration(_ endpoint: String) async throws {
   _ = try await firstPublication(inbox)
   do {
     _ = try await client.follow(a)
-    throw Failure.assertion("Lost registration succeeded")
+    throw Failure.assertion("Lost follow succeeded")
   } catch NessaGatewayError.timeout {}
-  do {
-    _ = try await firstPublication(inbox)
-    throw Failure.assertion("Leaked inbox after lost registration")
-  } catch NessaGatewayError.disconnected {}
-  do {
-    _ = try await client.list()
-    throw Failure.assertion("Socket owner survived unknown subscription")
-  } catch NessaGatewayError.disconnected {}
-  say("PASS: lost registration closes unknown watcher owner and all feeds")
+  let next = try await client.follow(b)
+  guard case .view(_, let view) = try await firstPublication(next), view.conversationId == b else {
+    throw Failure.assertion("A lost answer took the connection with it")
+  }
+  await client.disconnect()
+  say("PASS: a follow whose answer is lost ends alone")
 }
 private func missingPublication(_ endpoint: String) async throws {
   let client = NessaGatewayClient()
@@ -98,7 +95,7 @@ private func missingPublication(_ endpoint: String) async throws {
     throw Failure.assertion("Missing publication was accepted")
   } catch NessaGatewayError.timeout {}
   await client.disconnect()
-  say("PASS: acknowledged subscription with missing publication hits its deadline")
+  say("PASS: a follow that is taken and told nothing hits its deadline")
 }
 private func connectionOwnership(_ endpoint: String) async throws {
   let client = NessaGatewayClient()

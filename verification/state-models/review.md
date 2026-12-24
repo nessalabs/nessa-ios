@@ -21,7 +21,7 @@ intended wrong revision, identity, publication order, reader cleanup or send cou
 | OutboxRecovery           | One persisted request, at most two sends                     | Dispatch before durable departure; recovery changing actual send count            |
 | JournalRefusal           | One command, attempts saturated at two                       | Later refusal removing uncertain command; foreign acknowledgment removing command |
 | LinkedRetirement         | At most two readers, one forgetting                          | Delete before readers drain; delete after unclean close                           |
-| SubscriptionCancellation | One pending server registration                              | Activate cancelled caller; lose returned late ID cleanup                          |
+| FollowNames              | One follow, asked at most twice, two frames in flight        | Show what an earlier ask is told; leave without telling the gateway to stop       |
 | HistoryCorrelation       | Two pages, two values per profile/receiver/generation        | Publishing each independent mismatch                                              |
 | ProfilePreparation       | One preparing registry, visible/unconfirmed or durable write | Credential before durable preparation; prepared before credential                 |
 | DictationGeneration      | One old callback, one replacement token                      | Stale transcript publication; stale cleanup resetting replacement                 |

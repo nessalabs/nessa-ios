@@ -3,92 +3,78 @@ id: "connection-subscriptions"
 title: "Follow live changes"
 kind: "statechart"
 status: "implemented"
-summary: "A cancelled pending subscription cannot become a live feed when its
-  reply arrives late."
+summary: "The phone names each follow, so what an earlier one is told late is
+  never shown."
 parent: "connection"
 sources:
   [
-    "Sources/NessaFeatures/Infrastructure/GatewaySubscriptions.swift",
+    "Sources/NessaFeatures/Infrastructure/GatewayFollows.swift",
     "Sources/NessaFeatures/Application/ConversationFollowing.swift",
     "Sources/NessaFeatures/Application/MessagingService.swift",
     "Tests/NessaFeaturesTests/LiveFeedTests.swift",
   ]
-sourceRevision: "8a027f07ecc1b27fb63502852648cb467e308720"
+sourceRevision: "SOURCE"
 diagramLinks: {}
-model:
-  {
-    "spec": "tla/SubscriptionCancellation.tla",
-    "config": "tla/SubscriptionCancellation.cfg",
-  }
-modelCheck:
-  sourceRevision: "8a027f07ecc1b27fb63502852648cb467e308720"
-  checker: tlc-1.7.4
-  date: 2026-11-03T08:47:59.870Z
-  config: tla/SubscriptionCancellation.cfg
-  modelDigest: cbad33008579a24c8dcf20fc68a9a0c8b837de3da47585050f31d1deb9551e08
-  states: 5
-  held:
-    - NoCancelledActivation
-    - LateIDRetainedForCleanup
-  broke: []
-  unchecked: []
+model: { "spec": "tla/FollowNames.tla", "config": "tla/FollowNames.cfg" }
 diagramDetails:
   [
     {
       "diagram": 0,
-      "node": "CancelledPending",
-      "section": "Keep the late registration cleanup path",
+      "node": "Again",
+      "section": "Going on after the gateway ends a follow",
     },
     {
       "diagram": 0,
       "node": "Ended",
-      "section": "An ended feed is not deleted history",
+      "section": "An ended follow is not deleted history",
     },
   ]
 ---
 
 # Follow the inbox and current thread
 
-While connected, the phone follows one inbox and one visible thread. The gateway
-sends replacement views rather than a durable replay log for the phone. A slow
-screen retains only the newest pending frame per feed, so a missed intermediate
-frame is not itself a lost persisted message.
-
-Before sending a subscription request, the socket owner records the caller. It
-registers the server's returned ID before resuming that caller. If the caller
-cancelled while registration was pending, the late ID is returned for cleanup
-instead of becoming a live feed.
+While connected, the phone follows the list of chats, one visible thread, and the
+tasks while they are open. All three use one loop, `GatewayFollows`. The phone
+makes the name of each follow and sends it with the request, so nothing the
+gateway tells can arrive before its name is known.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Pending
-  Pending --> Live: Server ID received while caller remains
-  Pending --> CancelledPending: Caller cancels
-  CancelledPending --> Cleanup: Late server ID arrives
-  Live --> Ended: Cancel or server termination
-  Live --> Ended: Malformed frame for this feed
+  [*] --> Following: The phone names it and asks
+  Following --> Following: follows.changed with this name
+  Following --> Again: follows.ended, again
+  Again --> Following: A pause, a new name, asked from the last place
+  Following --> Ended: The gateway refuses, or it could not be read
+  Following --> Left: The screen closes or shows another chat
+  Again --> Left: The screen closes
+  Left --> [*]: follows.stop
 ```
 
-Unknown or retired IDs are ignored. A thread frame must name that thread; a list
-frame belongs only to the inbox. A malformed publication closes its own feed,
-not every other subscription. An ended feed can be lagging, refused, source-closed
-or too-large. The application retries lag/source closure with its applied cursor;
-it does not retry a refusal as if access had been granted.
+A name no longer followed is ignored. A new thread replaces the one before it at
+once, without waiting for the gateway to confirm that the old one stopped. What
+cannot be read ends only its own follow.
 
-A cursor identifies the source incarnation and offset. Older offsets from the
-same incarnation are ignored. Applied view cursors are UI observation state,
-not the native retained engine's physical replication checkpoint.
+The list, and the tasks, start whole and then tell only what changed; the phone
+shows a start once all of it arrived. A thread is always told whole. While the
+gateway still reads a long history in, its views are marked as unfinished: the
+phone shows them only when it has nothing whole to show, and never goes on from
+one. A slow screen keeps only the newest list or view. Every change to a task is
+kept.
 
-`SubscriptionCancellation` models one pending registration, caller cancellation
-and late activation. It checks that a cancelled caller is never activated and
-that the late server ID is returned for cleanup. Controls remove the cancellation
-branch or its cleanup assignment. Capacity two, frame grammar, buffering and
-actual socket ordering remain implementation test scope.
+`FollowNames` models one follow asked at most twice, with stops and changes on the
+wire. It checks that only what the current ask is told is shown, and that once a
+follow is left and everything sent has arrived, the gateway follows nothing for it.
+Controls show frames of an earlier ask, or leave without a stop. A lost
+connection, the pauses and the reading of frames are left to tests.
 
-## Keep the late registration cleanup path
+## Going on after the gateway ends a follow
 
-Cancelling the caller removes its continuation but retains the pending registration. If the server ID arrives later, it is returned for cleanup rather than becoming a live feed.
+The gateway may end a follow and say that asking again helps, such as when it fell
+behind. The phone waits a quarter of a second, longer each time up to ten seconds,
+and asks again from the last place it was told.
 
-## An ended feed is not deleted history
+## An ended follow is not deleted history
 
-The feed can end because of cancellation, lag, source closure, refusal, or a malformed publication. The application retries lag/source closure; refusal is not retried as if authorized. Persisted conversation history is a different owner.
+A refusal is final: the phone shows it and does not ask again. Persisted
+conversation history is a different owner. After a lost connection, the
+application follows again once it is connected, from the thread's last whole view.

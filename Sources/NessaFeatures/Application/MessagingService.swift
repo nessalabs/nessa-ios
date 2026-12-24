@@ -121,49 +121,39 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
     guard let source = repository as? any ConversationFollowing else { return nil }
     return try await source.follow(id, after: after)
   }
-  /// Follow live replacements; only lag/source closure are retryable on this connection.
+  /// Follow live replacements until the caller leaves or the feed is refused.
   public func watch(
     _ id: String?, after: ConversationCursor? = nil,
     apply: @Sendable (ConversationUpdate) async throws -> Void
   ) async throws {
+    guard let stream = try await follow(id, after: after) else {
+      // Custom repositories without a feed can still provide bounded snapshots.
+      while !Task.isCancelled {
+        if let id {
+          let view = try await read(id)
+          try await apply(
+            .view(try ConversationCursor(incarnation: "snapshot", position: "0"), view))
+        } else {
+          try await apply(.list(try await list()))
+        }
+        try await Task.sleep(for: .seconds(2))
+      }
+      return
+    }
     var cursor = after
-    while !Task.isCancelled {
-      do {
-        guard let stream = try await follow(id, after: cursor) else {
-          // Custom repositories without a feed can still provide bounded snapshots.
-          if let id {
-            let view = try await read(id)
-            try await apply(
-              .view(try ConversationCursor(incarnation: "snapshot", position: "0"), view))
-          } else {
-            try await apply(.list(try await list()))
-          }
-          try await Task.sleep(for: .seconds(2))
+    for try await update in stream {
+      try Task.checkCancellation()
+      switch update {
+      case .list:
+        guard id == nil else { throw NessaGatewayError.invalidFrame }
+        try await apply(update)
+      case .view(let next, let view):
+        guard view.conversationId == id else { throw NessaGatewayError.invalidFrame }
+        if let old = cursor, old.incarnation == next.incarnation, next.offset < old.offset {
           continue
         }
-        for try await update in stream {
-          try Task.checkCancellation()
-          switch update {
-          case .list:
-            guard id == nil else { throw NessaGatewayError.invalidFrame }
-          case .view(let next, let view):
-            guard view.conversationId == id else { throw NessaGatewayError.invalidFrame }
-            if let old = cursor, old.incarnation == next.incarnation, next.offset < old.offset {
-              continue
-            }
-            cursor = next
-          }
-          if case .view(let next, let view) = update {
-            try await apply(.view(next, await withReviews(view)))
-            continue
-          }
-          try await apply(update)
-        }
-        return
-      } catch let ended as ConversationFeedEnded
-        where ended.reason == .lagging || ended.reason == .sourceClosed
-      {
-        try await Task.sleep(for: .milliseconds(200))
+        cursor = next
+        try await apply(.view(next, await withReviews(view)))
       }
     }
   }

@@ -45,7 +45,7 @@ private actor ProductExchangeFixture: GatewayProductExchange {
   func request(method: String, parameters: Data) async throws -> Data {
     calls.append((method, parameters))
     if stopped { throw ProductFixtureFailure.notDispatched }
-    if method == "conversation.subscribe" || method == "conversation.subscribeList" {
+    if method == "conversation.followView" || method == "conversation.followList" {
       return try await withCheckedThrowingContinuation { registrations.append($0) }
     }
     if method == "conversation.list" {
@@ -114,8 +114,7 @@ private actor ProductExchangeFixture: GatewayProductExchange {
 
 private func productReady(adding extra: [String] = []) -> Data {
   let methods = [
-    "conversation.list", "conversation.subscribeList", "conversation.subscribe",
-    "conversation.unsubscribe",
+    "conversation.list", "conversation.followList", "conversation.followView", "follows.stop",
   ] + extra
   let listed = methods.map { "\"\($0)\"" }.joined(separator: ",")
   return Data(
@@ -123,24 +122,22 @@ private func productReady(adding extra: [String] = []) -> Data {
       + listed + "]}").utf8)
 }
 private let issueMethods = [
-  "issue.subscribe", "issue.page", "issue.unsubscribe", "issue.read", "issue.setStatus",
-  "issue.handOff", "issue.update", "issue.comment", "issue.create",
+  "issue.follow", "issue.read", "issue.setStatus", "issue.handOff",
+  "issue.update", "issue.comment", "issue.create",
 ]
-private func registered(_ id: String) -> Data {
+private let taken = Data(#"{"type":"res","id":"18446744073709551614","ok":true,"payload":{}}"#.utf8)
+/// What one follow is told: the fields beside its name.
+private func changed(_ id: String, _ fields: String) -> Data {
   Data(
-    "{\"type\":\"res\",\"id\":\"18446744073709551614\",\"ok\":true,\"payload\":{\"subscriptionId\":\"\(id)\"}}"
-      .utf8)
+    #"{"type":"event","event":"follows.changed","payload":{"followId":"\#(id)",\#(fields)}}"#.utf8)
 }
-private func listed(_ id: String) -> Data {
-  Data(
-    "{\"type\":\"event\",\"event\":\"conversation.listed\",\"payload\":{\"subscriptionId\":\"\(id)\",\"replace\":true,\"conversations\":[],\"removed\":[],\"complete\":true,\"serverNowMs\":0}}"
-      .utf8)
-}
-private final class BatchObservation: @unchecked Sendable {
-  private let lock = NSLock()
-  private var value = false
-  func observe() { lock.withLock { value = true } }
-  func observed() -> Bool { lock.withLock { value } }
+private extension ProductExchangeFixture {
+  /// The names given to the follows asked with `method`, in order.
+  func followIDs(_ method: String) -> [String] {
+    allParameters(method).compactMap {
+      (try? JSONSerialization.jsonObject(with: $0) as? [String: Any])?["followId"] as? String
+    }
+  }
 }
 private func eventually(_ predicate: @Sendable () async -> Bool) async throws {
   for _ in 0..<500 {
@@ -196,63 +193,94 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   await client.disconnect()
 }
 
-@Test func productFirstBatchWaitsForRegistrationWithoutLosingFirstView() async throws {
+@Test func whatAFollowIsToldBeforeItsAnswerIsNotLost() async throws {
   let exchange = ProductExchangeFixture()
-  let observation = BatchObservation()
-  let client = NessaGatewayClient(productBatchWaiting: { observation.observe() })
+  let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
   let follow = Task { try await client.follow(nil) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  // Both native publications may be ready while Swift completion capture lags.
-  await exchange.emit(listed("inbox"))
-  try await eventually { observation.observed() }
-  #expect(try await client.list().complete)
-  await exchange.finishRegistration(.success(registered("inbox")))
+  let id = try #require(await exchange.followIDs("conversation.followList").first)
+  await exchange.emit(changed(id, #""whole":true"#))
+  await exchange.finishRegistration(.success(taken))
   let stream = try await follow.value
   var iterator = stream.makeAsyncIterator()
   if case .list(let list) = try await iterator.next() {
     #expect(list == .init(conversations: [], complete: true))
   } else {
-    Issue.record("Missing first inbox publication")
+    Issue.record("Missing first list")
   }
   await client.disconnect()
 }
 
-@Test func productPreAdmissionRegistrationFailureWakesHeldExistingFeed() async throws {
+@Test func aFollowThatFailsLeavesTheOthersOpen() async throws {
   let exchange = ProductExchangeFixture()
-  let observation = BatchObservation()
-  let client = NessaGatewayClient(productBatchWaiting: { observation.observe() })
+  let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
   let inbox = Task { try await client.follow(nil) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  await exchange.finishRegistration(.success(registered("inbox")))
+  await exchange.finishRegistration(.success(taken))
   let stream = try await inbox.value
   let thread = Task { try await client.follow("thread") }
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  // A real existing feed can publish while another registration has not dispatched.
-  await exchange.emit(listed("inbox"))
-  try await eventually { observation.observed() }
   await exchange.finishRegistration(.failure(ProductFixtureFailure.notDispatched))
   await #expect(throws: ProductFixtureFailure.notDispatched) { try await thread.value }
+  let id = try #require(await exchange.followIDs("conversation.followList").first)
+  await exchange.emit(changed(id, #""whole":true"#))
   var iterator = stream.makeAsyncIterator()
   if case .list(let list) = try await iterator.next() {
     #expect(list == .init(conversations: [], complete: true))
   } else {
-    Issue.record("Missing first inbox publication")
+    Issue.record("Missing first list")
   }
-  #expect(try await client.list().complete)
   await client.disconnect()
 }
 
-@Test func productDisconnectWakesHeldBatchAndCannotPublishRetiredLease() async throws {
+@Test func anotherChatReplacesTheOneFollowedAndTellsTheGatewayToStopIt() async throws {
   let exchange = ProductExchangeFixture()
-  let observation = BatchObservation()
-  let client = NessaGatewayClient(productBatchWaiting: { observation.observe() })
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  let first = Task { try await client.follow("one") }
+  try await eventually { await exchange.pendingRegistrations() == 1 }
+  let second = Task { try await client.follow("two") }
+  try await eventually { await exchange.pendingRegistrations() == 2 }
+  await exchange.finishRegistration(.success(taken))
+  await exchange.finishRegistration(.success(taken))
+  await #expect(throws: CancellationError.self) { try await first.value }
+  _ = try await second.value
+  let asked = await exchange.followIDs("conversation.followView")
+  try await eventually { await exchange.followIDs("follows.stop").contains(asked[0]) }
+  await client.disconnect()
+}
+
+@Test func aFollowEndedForAWhileIsAskedForAgain() async throws {
+  let exchange = ProductExchangeFixture()
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  let follow = Task { try await client.follow(nil) }
+  try await eventually { await exchange.pendingRegistrations() == 1 }
+  await exchange.finishRegistration(.success(taken))
+  let stream = try await follow.value
+  let id = try #require(await exchange.followIDs("conversation.followList").first)
+  await exchange.emit(changed(id, #""whole":true,"place":"p1""#))
+  await exchange.emit(
+    Data(
+      #"{"type":"event","event":"follows.ended","payload":{"followId":"\#(id)","again":true}}"#
+        .utf8))
+  try await eventually { await exchange.pendingRegistrations() == 1 }
+  let asked = await exchange.allParameters("conversation.followList")[1]
+  let again = try #require(JSONSerialization.jsonObject(with: asked) as? [String: Any])
+  #expect(again["after"] as? String == "p1" && again["followId"] as? String != id)
+  await exchange.finishRegistration(.success(taken))
+  withExtendedLifetime(stream) {}
+  await client.disconnect()
+}
+
+@Test func aLostConnectionEndsAFollowThatWaitsForItsAnswer() async throws {
+  let exchange = ProductExchangeFixture()
+  let client = NessaGatewayClient()
   let lease = try await connect(client, exchange)
   let follow = Task { try await client.follow(nil) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  await exchange.emit(listed("inbox"))
-  try await eventually { observation.observed() }
   await client.disconnect()
   await #expect(throws: (any Error).self) { try await follow.value }
   try await eventually { await exchange.closeCount() > 0 }
@@ -720,38 +748,47 @@ private func issueCard(_ number: Int, status: String, seq: Int) -> String {
   "{\"issueId\":\"iss_\(String(repeating: "0", count: 30))\(String(format: "%02d", number))\",\"number\":\(number),\"projectId\":\"default\",\"title\":\"Task \(number)\",\"descriptionBytes\":0,\"status\":\"\(status)\",\"priority\":\"none\",\"labels\":[],\"external\":[],\"createdBy\":{\"kind\":\"person\",\"id\":\"p\"},\"createdAt\":1,\"updatedAt\":2,\"version\":1,\"changeSeq\":\(seq),\"helpers\":[],\"childCount\":0,\"doneChildren\":0,\"helperCount\":0,\"entryCount\":0,\"lastEntryAt\":0}"
 }
 
-@Test func tasksFollowSubscribesPagesAndAppliesChangeFrames() async throws {
+/// Follows the tasks and tells them whole, each card as one part.
+private func followTasks(
+  _ client: NessaGatewayClient, _ exchange: ProductExchangeFixture, telling cards: [String]
+) async throws -> (NessaTaskFeed, String) {
+  let follow = Task { try await client.followTasks(in: nil) }
+  try await eventually { await exchange.callCount("issue.follow") == 1 }
+  let id = try #require(await exchange.followIDs("issue.follow").first)
+  for (index, card) in cards.enumerated() {
+    let start = index == 0 ? #""whole":true,"# : ""
+    let more = index < cards.count - 1 ? #""more":true,"# : ""
+    await exchange.emit(changed(id, #"\#(start)\#(more)"change":{"issue":\#(card)}"#))
+  }
+  return (try await follow.value, id)
+}
+
+@Test func tasksAreFollowedWholeAndThenAsTheyChange() async throws {
   let exchange = ProductExchangeFixture(ready: productReady(adding: issueMethods), scripted: [
-    "issue.subscribe": [
-      answered(
-        #"{"subscriptionId":"sub-t","head":{"incarnation":"a","changeSeq":1},"resumed":false}"#)
-    ],
-    "issue.page": [
-      answered("{\"issues\":[\(issueCard(1, status: "todo", seq: 1))],\"complete\":false,\"cursor\":{\"number\":1}}"),
-      answered("{\"issues\":[\(issueCard(2, status: "done", seq: 1))],\"complete\":true}"),
-    ],
     "issue.setStatus": [
       Data(
         #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"issue_stale","message":"stale"}}"#
           .utf8)
-    ],
+    ]
   ])
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
   #expect(await client.taskAbilities() == .all)
-  let feed = try await client.followTasks(in: nil)
+  let (feed, id) = try await followTasks(
+    client, exchange,
+    telling: [issueCard(1, status: "todo", seq: 1), issueCard(2, status: "done", seq: 1)])
   #expect(feed.snapshot.map(\.number) == [1, 2])
-  let pages = await exchange.allParameters("issue.page").compactMap {
-    try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
-  }
-  #expect(pages.count == 2 && pages[0]["subscriptionId"] as? String == "sub-t")
-  #expect(pages[0]["closedSince"] != nil && pages[1]["cursor"] != nil)
+  let params = try #require(await exchange.parameters("issue.follow"))
+  let asked = try #require(JSONSerialization.jsonObject(with: params) as? [String: Any])
+  #expect(asked["closedSince"] != nil && asked["after"] == nil && asked["projectId"] == nil)
   await exchange.emit(
-    Data(
-      "{\"type\":\"event\",\"event\":\"issue.changed\",\"payload\":{\"subscriptionId\":\"sub-t\",\"after\":{\"incarnation\":\"a\",\"changeSeq\":1},\"cursor\":{\"incarnation\":\"a\",\"changeSeq\":3},\"issues\":[\(issueCard(1, status: "working", seq: 3))]}}"
-        .utf8))
+    changed(id, #""change":{"issue":\#(issueCard(1, status: "working", seq: 3))}"#))
   var changes = feed.changes.makeAsyncIterator()
-  #expect(try await changes.next()?.first?.status == .working)
+  guard case .changed(let moved) = try await changes.next() else {
+    Issue.record("expected a change")
+    return
+  }
+  #expect(moved.map(\.status) == [.working])
   await #expect(throws: NessaTaskRefusal(code: "issue_stale")) {
     _ = try await client.moveTask(feed.snapshot[0], by: .setStatus(.close))
   }
@@ -773,16 +810,16 @@ private func issueCard(_ number: Int, status: String, seq: Int) -> String {
   } catch let refusal as NessaTaskRefusal {
     #expect(refusal.reason == .unsupported)
   }
-  #expect(await exchange.allParameters("issue.subscribe").isEmpty)
+  #expect(await exchange.allParameters("issue.follow").isEmpty)
   await client.disconnect()
   #expect(await client.taskAbilities().isEmpty)
 }
 
 @Test func aForbiddenTaskReadIsAnOlderMacNotARefusedChange() async throws {
   let exchange = ProductExchangeFixture(
-    ready: productReady(adding: ["issue.subscribe", "issue.page"]),
+    ready: productReady(adding: ["issue.follow"]),
     scripted: [
-      "issue.subscribe": [
+      "issue.follow": [
         Data(
           #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"forbidden","message":"denied"}}"#
             .utf8)
@@ -801,31 +838,25 @@ private func issueCard(_ number: Int, status: String, seq: Int) -> String {
   await client.disconnect()
 }
 
-@Test func oneUnreadableCardLeavesTheRestOfThePage() async throws {
+@Test func oneUnreadableCardLeavesTheRest() async throws {
   let unknown = issueCard(2, status: "todo", seq: 1).replacingOccurrences(
     of: #""status":"todo""#, with: #""status":"someday""#)
-  let exchange = ProductExchangeFixture(
-    ready: productReady(adding: issueMethods),
-    scripted: [
-      "issue.subscribe": [
-        answered(
-          #"{"subscriptionId":"sub-u","head":{"incarnation":"a","changeSeq":1},"resumed":false}"#)
-      ],
-      "issue.page": [
-        answered(
-          "{\"issues\":[\(issueCard(1, status: "todo", seq: 1)),\(unknown),{\"issueId\":7}],\"complete\":true}")
-      ],
-    ])
+  let exchange = ProductExchangeFixture(ready: productReady(adding: issueMethods))
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
-  let feed = try await client.followTasks(in: nil)
+  let (feed, id) = try await followTasks(
+    client, exchange,
+    telling: [issueCard(1, status: "todo", seq: 1), unknown, #"{"issueId":7}"#])
   #expect(feed.snapshot.map(\.number) == [1])
+  await exchange.emit(changed(id, #""more":true,"change":{"issue":\#(unknown)}"#))
   await exchange.emit(
-    Data(
-      "{\"type\":\"event\",\"event\":\"issue.changed\",\"payload\":{\"subscriptionId\":\"sub-u\",\"after\":{\"incarnation\":\"a\",\"changeSeq\":1},\"cursor\":{\"incarnation\":\"a\",\"changeSeq\":3},\"issues\":[\(unknown),\(issueCard(1, status: "done", seq: 3))]}}"
-        .utf8))
+    changed(id, #""change":{"issue":\#(issueCard(1, status: "done", seq: 3))}"#))
   var changes = feed.changes.makeAsyncIterator()
-  #expect(try await changes.next()?.map(\.status) == [.done])
+  guard case .changed(let tasks) = try await changes.next() else {
+    Issue.record("expected a change")
+    return
+  }
+  #expect(tasks.map(\.status) == [.done])
   await client.disconnect()
 }
 
