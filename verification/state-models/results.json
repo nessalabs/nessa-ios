@@ -72,17 +72,17 @@
     },
     {
       "owner": "connection-subscriptions",
-      "id": "065854f8-9b3a-43b9-a3d2-df3398782a88",
+      "id": "9e11e3f4-9ba5-4783-9275-8d26ede02745",
       "state": "passed",
       "message": "Every rule held. This checks the design, not the code.",
       "result": {
-        "sourceRevision": "8a027f07ecc1b27fb63502852648cb467e308720",
+        "sourceRevision": "924a4f3a940083894d87eb1091953166b4c77633",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T08:47:59.870Z",
-        "config": "tla/SubscriptionCancellation.cfg",
-        "modelDigest": "cbad33008579a24c8dcf20fc68a9a0c8b837de3da47585050f31d1deb9551e08",
-        "states": 5,
-        "held": ["NoCancelledActivation", "LateIDRetainedForCleanup"],
+        "date": "2026-12-24T04:09:17.504Z",
+        "config": "tla/FollowNames.cfg",
+        "modelDigest": "df927b0c492171b9d2cc86b9b50034854fa768e9f87737cc2bfc6e6af3b70bf8",
+        "states": 53,
+        "held": ["OnlyTheCurrentAskIsShown", "WhatIsLeftIsStopped"],
         "broke": [],
         "unchecked": []
       }
@@ -392,28 +392,30 @@
       }
     },
     {
-      "name": "subscription-activate-cancelled",
+      "name": "follow-show-an-earlier-ask",
       "owner": "connection-subscriptions",
-      "expected": "NoCancelledActivation",
+      "expected": "OnlyTheCurrentAskIsShown",
       "passed": true,
-      "id": "adb4c166-b8b5-41e3-a679-f8ad2e37ba40",
+      "id": "2fd0b2de-1727-4414-ae0b-25e42fa4788c",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
-        "sourceRevision": "8a027f07ecc1b27fb63502852648cb467e308720",
+        "sourceRevision": "924a4f3a940083894d87eb1091953166b4c77633",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T08:48:01.111Z",
-        "config": "tla/SubscriptionCancellation.cfg",
-        "modelDigest": "fab53d597174d977c191fc65eaefde7f70be7f805c3001ef6bf417451aff4eba",
-        "states": 6,
-        "held": ["LateIDRetainedForCleanup"],
+        "date": "2026-12-24T04:09:19.314Z",
+        "config": "tla/FollowNames.cfg",
+        "modelDigest": "47aad3e1004bff645c9b142eac32da4be3b9ad13f0a53b7b42b2e4c61b09fd0b",
+        "states": 73,
+        "held": ["WhatIsLeftIsStopped"],
         "broke": [
           {
-            "rule": "NoCancelledActivation",
+            "rule": "OnlyTheCurrentAskIsShown",
             "path": [
-              "Start with cancelled is FALSE, cleanupID is FALSE, activatedCancelled is FALSE, phase is Pending.",
-              "Cancel: cancelled is TRUE, cleanupID is FALSE, activatedCancelled is FALSE, phase is Pending.",
-              "Activate: cancelled is TRUE, cleanupID is TRUE, activatedCancelled is TRUE, phase is Live."
+              "Start with wire is <<[ask |-> TRUE, name |-> 1]>>, shown is <<TRUE, 1, 1>>, held is TRUE, told is <<>>, gateway is {}, turn is 1.",
+              "Take: wire is <<>>, shown is <<TRUE, 1, 1>>, held is TRUE, told is <<>>, gateway is {1}, turn is 1.",
+              "Leave: wire is <<[ask |-> FALSE, name |-> 1]>>, shown is <<TRUE, 1, 1>>, held is FALSE, told is <<>>, gateway is {1}, turn is 1.",
+              "Change: wire is <<[ask |-> FALSE, name |-> 1]>>, shown is <<TRUE, 1, 1>>, held is FALSE, told is <<[name |-> 1, ended |-> FALSE]>>, gateway is {1}, turn is 1.",
+              "Hear: wire is <<[ask |-> FALSE, name |-> 1]>>, shown is <<FALSE, 1, 1>>, held is FALSE, told is <<>>, gateway is {1}, turn is 1."
             ],
             "states": []
           }
@@ -422,28 +424,28 @@
       }
     },
     {
-      "name": "subscription-discard-late-server-id",
+      "name": "follow-leave-without-a-stop",
       "owner": "connection-subscriptions",
-      "expected": "LateIDRetainedForCleanup",
+      "expected": "WhatIsLeftIsStopped",
       "passed": true,
-      "id": "ada8e2bc-d9c8-464f-b66c-a0bfcd650c5f",
+      "id": "a9627131-c254-40ed-a0ef-3c8b5d63429c",
       "state": "broke",
       "message": "A rule broke. This checks the design, not the code.",
       "result": {
-        "sourceRevision": "8a027f07ecc1b27fb63502852648cb467e308720",
+        "sourceRevision": "924a4f3a940083894d87eb1091953166b4c77633",
         "checker": "tlc-1.7.4",
-        "date": "2026-11-03T08:48:02.349Z",
-        "config": "tla/SubscriptionCancellation.cfg",
-        "modelDigest": "d020ad3778399317cde4879a560980f46ae3e8f1cd6a0a8b063774020d8ad206",
-        "states": 5,
-        "held": ["NoCancelledActivation"],
+        "date": "2026-12-24T04:09:21.161Z",
+        "config": "tla/FollowNames.cfg",
+        "modelDigest": "ec2569969db3aaf60c01bab8c22c552abeb9dbbd4cc26f4e9a2e32f6b1955770",
+        "states": 38,
+        "held": ["OnlyTheCurrentAskIsShown"],
         "broke": [
           {
-            "rule": "LateIDRetainedForCleanup",
+            "rule": "WhatIsLeftIsStopped",
             "path": [
-              "Start with cancelled is FALSE, cleanupID is FALSE, activatedCancelled is FALSE, phase is Pending.",
-              "Cancel: cancelled is TRUE, cleanupID is FALSE, activatedCancelled is FALSE, phase is Pending.",
-              "Activate: cancelled is TRUE, cleanupID is FALSE, activatedCancelled is TRUE, phase is Cleanup."
+              "Start with wire is <<[ask |-> TRUE, name |-> 1]>>, shown is <<TRUE, 1, 1>>, held is TRUE, told is <<>>, gateway is {}, turn is 1.",
+              "Take: wire is <<>>, shown is <<TRUE, 1, 1>>, held is TRUE, told is <<>>, gateway is {1}, turn is 1.",
+              "Leave: wire is <<>>, shown is <<TRUE, 1, 1>>, held is FALSE, told is <<>>, gateway is {1}, turn is 1."
             ],
             "states": []
           }

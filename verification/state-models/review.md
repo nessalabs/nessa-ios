@@ -15,16 +15,16 @@ Every control changes a guard or actual transition while retaining the semantic
 invariant. All seventeen counterexample paths were inspected: each shows the
 intended wrong revision, identity, publication order, reader cleanup or send count.
 
-| Model                    | Bound                                                        | Claims exercised by controls                                                      |
-| ------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| DraftOwnership           | One captured attempt, one edit, one scope replacement        | Clearing later revision; clearing replacement scope                               |
-| OutboxRecovery           | One persisted request, at most two sends                     | Dispatch before durable departure; recovery changing actual send count            |
-| JournalRefusal           | One command, attempts saturated at two                       | Later refusal removing uncertain command; foreign acknowledgment removing command |
-| LinkedRetirement         | At most two readers, one forgetting                          | Delete before readers drain; delete after unclean close                           |
-| FollowNames              | One follow, asked at most twice, two frames in flight        | Show what an earlier ask is told; leave without telling the gateway to stop       |
-| HistoryCorrelation       | Two pages, two values per profile/receiver/generation        | Publishing each independent mismatch                                              |
-| ProfilePreparation       | One preparing registry, visible/unconfirmed or durable write | Credential before durable preparation; prepared before credential                 |
-| DictationGeneration      | One old callback, one replacement token                      | Stale transcript publication; stale cleanup resetting replacement                 |
+| Model               | Bound                                                        | Claims exercised by controls                                                      |
+| ------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| DraftOwnership      | One captured attempt, one edit, one scope replacement        | Clearing later revision; clearing replacement scope                               |
+| OutboxRecovery      | One persisted request, at most two sends                     | Dispatch before durable departure; recovery changing actual send count            |
+| JournalRefusal      | One command, attempts saturated at two                       | Later refusal removing uncertain command; foreign acknowledgment removing command |
+| LinkedRetirement    | At most two readers, one forgetting                          | Delete before readers drain; delete after unclean close                           |
+| FollowNames         | One follow, asked at most twice, two frames in flight        | Show what an earlier ask is told; leave without telling the gateway to stop       |
+| HistoryCorrelation  | Two pages, two values per profile/receiver/generation        | Publishing each independent mismatch                                              |
+| ProfilePreparation  | One preparing registry, visible/unconfirmed or durable write | Credential before durable preparation; prepared before credential                 |
+| DictationGeneration | One old callback, one replacement token                      | Stale transcript publication; stale cleanup resetting replacement                 |
 
 M1 (corrected): the initial recovery property used an injected violation flag,
 so a mutant changing only the send count could evade it. The final model records
@@ -33,7 +33,7 @@ changes only `sends'`, not a separate failure flag or invariant. Its counterexam
 shows one send before recovery and two afterward. The complete final corpus was
 rerun: eight baselines passed seventeen configured invariants; all seventeen
 controls broke their expected invariant, with no unchecked rule. Aggregate
-independent states: 90. See [results.json](results.json) for exact model digests,
+independent states: 138. See [results.json](results.json) for exact model digests,
 checker version, dates and paths.
 
 Finite models omit liveness, counter overflow, arbitrary concurrency, actual

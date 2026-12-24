@@ -13,7 +13,7 @@ sources:
     "Sources/NessaFeatures/Application/MessagingService.swift",
     "Tests/NessaFeaturesTests/LiveFeedTests.swift",
   ]
-sourceRevision: "SOURCE"
+sourceRevision: "924a4f3a940083894d87eb1091953166b4c77633"
 diagramLinks: {}
 model: { "spec": "tla/FollowNames.tla", "config": "tla/FollowNames.cfg" }
 diagramDetails:
@@ -29,6 +29,18 @@ diagramDetails:
       "section": "An ended follow is not deleted history",
     },
   ]
+modelCheck:
+  sourceRevision: "924a4f3a940083894d87eb1091953166b4c77633"
+  checker: tlc-1.7.4
+  date: 2026-12-24T04:09:17.504Z
+  config: tla/FollowNames.cfg
+  modelDigest: df927b0c492171b9d2cc86b9b50034854fa768e9f87737cc2bfc6e6af3b70bf8
+  states: 53
+  held:
+    - OnlyTheCurrentAskIsShown
+    - WhatIsLeftIsStopped
+  broke: []
+  unchecked: []
 ---
 
 # Follow the inbox and current thread

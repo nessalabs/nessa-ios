@@ -57,17 +57,17 @@
   },
   {
     "owner": "connection-subscriptions",
-    "name": "subscription-activate-cancelled",
-    "to": "\"Live\"",
-    "rule": "NoCancelledActivation",
-    "from": "IF cancelled THEN \"Cleanup\" ELSE \"Live\""
+    "name": "follow-show-an-earlier-ask",
+    "to": "IF TRUE THEN <<",
+    "rule": "OnlyTheCurrentAskIsShown",
+    "from": "IF Current(Head(told)) THEN <<"
   },
   {
     "owner": "connection-subscriptions",
-    "name": "subscription-discard-late-server-id",
-    "to": "cleanupID' = FALSE",
-    "rule": "LateIDRetainedForCleanup",
-    "from": "cleanupID' = cancelled"
+    "name": "follow-leave-without-a-stop",
+    "to": "wire' = wire",
+    "rule": "WhatIsLeftIsStopped",
+    "from": "wire' = Append(wire, [ask |-> FALSE, name |-> turn])"
   },
   {
     "owner": "history-retained",
