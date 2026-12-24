@@ -262,12 +262,14 @@ import Observation
       }
     }
     let read = detail.task
-    if let local = unanswered[read.id], local.changeSeq >= read.changeSeq {
+    let listed = board[read.id]
+    let known = max(read.changeSeq, listed?.changeSeq ?? 0)
+    if let local = unanswered[read.id], local.changeSeq >= known {
       detail.task = local
-    } else if let held = board[read.id], held.changeSeq > read.changeSeq {
-      detail.task = held
+    } else if let listed, listed.changeSeq > read.changeSeq {
+      detail.task = listed
     } else {
-      board.put(detail.task)
+      board.put(read)
     }
     details[detail.task.id] = detail
   }
