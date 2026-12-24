@@ -149,6 +149,20 @@ private func followingList(_ follows: inout GatewayFollows) throws -> (Updates, 
   #expect(newest.offset == 65)
   follows.finishAll(NessaGatewayError.disconnected)
 }
+@Test func anUnfinishedViewNeverReplacesARestoredChat() async throws {
+  let (stream, continuation) = AsyncThrowingStream<ConversationUpdate, Error>.makeStream()
+  var reader = ChatFollowReader(
+    conversationID: "chat", shown: .restored, continuation: continuation)
+  try reader.take(data(view(1)), starts: true, more: true)
+  try reader.take(data(view(2)), starts: true, more: false)
+  reader.finish(nil)
+  var positions: [String] = []
+  for try await update in stream {
+    if case .view(let cursor, _) = update { positions.append(cursor.position) }
+  }
+  #expect(positions == ["2"])
+}
+
 @Test @MainActor func mockLiveFeedUpdatesTheVisibleThreadWithoutPolling() async throws {
   let repository = MockRepository()
   let model = NessaDependencies.development(repository: repository).makeMessagesViewModel()

@@ -252,6 +252,57 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   await client.disconnect()
 }
 
+@Test func aRefusalToldBeforeTheAnswerIsNotLost() async throws {
+  let exchange = ProductExchangeFixture()
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  let follow = Task { try await client.follow("thread") }
+  try await eventually { await exchange.pendingRegistrations() == 1 }
+  let id = try #require(await exchange.followIDs("conversation.followView").first)
+  try await eventually { await exchange.waitingForEvents() }
+  await exchange.emit(
+    Data(
+      #"{"type":"event","event":"follows.ended","payload":{"followId":"\#(id)","again":false,"refusal":{"code":"conversation_not_found"}}}"#
+        .utf8))
+  try await eventually { await exchange.waitingForEvents() }
+  await exchange.finishRegistration(.success(taken))
+  do {
+    _ = try await follow.value
+    Issue.record("a refused follow was opened")
+  } catch let ended as ConversationFeedEnded {
+    #expect(ended.code == "conversation_not_found")
+  }
+  await client.disconnect()
+}
+
+@Test func aFollowThatIsNeverAnsweredClosesTheConnection() async throws {
+  let exchange = ProductExchangeFixture()
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  let inbox = Task { try await client.follow(nil) }
+  try await eventually { await exchange.pendingRegistrations() == 1 }
+  await exchange.finishRegistration(.success(taken))
+  let stream = try await inbox.value
+  let thread = Task { try await client.follow("thread") }
+  try await eventually { await exchange.pendingRegistrations() == 1 }
+  await exchange.finishRegistration(.failure(NessaGatewayError.timeout))
+  await #expect(throws: NessaGatewayError.self) { try await thread.value }
+  try await eventually { await exchange.closeCount() > 0 }
+  var iterator = stream.makeAsyncIterator()
+  await #expect(throws: NessaGatewayError.self) { _ = try await iterator.next() }
+}
+
+@Test func tasksThatNeverComeWholeEndTheirFollowAlone() async throws {
+  let exchange = ProductExchangeFixture(ready: productReady(adding: issueMethods))
+  let client = NessaGatewayClient(firstTasksWithin: .milliseconds(50))
+  _ = try await connect(client, exchange)
+  await #expect(throws: NessaGatewayError.self) { _ = try await client.followTasks(in: nil) }
+  let id = try #require(await exchange.followIDs("issue.follow").first)
+  try await eventually { await exchange.followIDs("follows.stop") == [id] }
+  #expect(await exchange.closeCount() == 0)
+  await client.disconnect()
+}
+
 @Test func aFollowEndedForAWhileIsAskedForAgain() async throws {
   let exchange = ProductExchangeFixture()
   let client = NessaGatewayClient()

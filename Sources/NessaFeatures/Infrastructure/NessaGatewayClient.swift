@@ -51,14 +51,22 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   private let commands: JournaledGatewayCommands?
   private var commandBinding: JournaledGatewayCommands.Binding?
   private var commandBindingError: (any Error)?
+  let firstTasksWithin: Duration
   public init(journal: PhoneCommandJournal? = nil) {
     commands = journal.map { JournaledGatewayCommands(journal: $0) }
     pairingAccepted = nil
+    firstTasksWithin = .seconds(30)
+  }
+  init(firstTasksWithin: Duration) {
+    commands = nil
+    pairingAccepted = nil
+    self.firstTasksWithin = firstTasksWithin
   }
   /// Internal ordering seam: the production initializer never installs this observer.
   init(pairingAccepted: @escaping @Sendable () async -> Void) {
     commands = nil
     self.pairingAccepted = pairingAccepted
+    firstTasksWithin = .seconds(30)
   }
   public func connect(address: String, credential: String, instance: String) async throws {
     _ = try await connectWithLease(address: address, credential: credential, instance: instance)
@@ -899,12 +907,14 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       try await askFollow(token)
       try Task.checkCancellation()
     } catch {
-      if generation == connectionGeneration { leaveFollow(token, throwing: error) }
+      if generation == connectionGeneration {
+        leaveFollow(token, throwing: error)
+        if let early = follows.earlyEnd(token) { throw early }
+      }
       throw error
     }
     guard generation == connectionGeneration else { throw NessaGatewayError.disconnected }
-    // Another took its place while the gateway answered.
-    guard follows.holds(token) else { throw CancellationError() }
+    try follows.admit(token)
   }
   /// What a stream does when its reader lets go of it.
   func leavingFollow<Reason>(_ token: String) -> @Sendable (Reason) -> Void {
@@ -912,19 +922,26 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   }
   private func askFollow(_ token: String) async throws {
     guard let ask = follows.ask(token) else { throw CancellationError() }
-    let _: Ignored = try await request(ask.method, params: ask.params, preserveRefusal: true)
+    try await askOnConnection(ask.method, params: ask.params)
   }
-  private func leaveFollow(_ token: String, throwing error: (any Error)? = nil) {
+  private func askOnConnection<P: Encodable>(_ method: String, params: P) async throws {
+    let generation = connectionGeneration
+    do {
+      let _: Ignored = try await request(method, params: params, preserveRefusal: true)
+    } catch NessaGatewayError.timeout {
+      if generation == connectionGeneration { close(NessaGatewayError.timeout) }
+      throw NessaGatewayError.timeout
+    }
+  }
+  func leaveFollow(_ token: String, throwing error: (any Error)? = nil) {
     if let followID = follows.leave(token, throwing: error) { stopFollow(followID) }
   }
-  /// Tells the gateway to stop. Without an answer nothing is lost: what it still tells of a
-  /// name no longer followed is ignored.
   private func stopFollow(_ followID: String) {
     let generation = connectionGeneration
     struct Stop: Encodable { let followId: String }
     Task {
       guard generation == self.connectionGeneration, self.authenticated else { return }
-      let _: Ignored? = try? await self.request("follows.stop", params: Stop(followId: followID))
+      try? await self.askOnConnection("follows.stop", params: Stop(followId: followID))
     }
   }
   private func hearFollow(_ name: String, payload: Data) {

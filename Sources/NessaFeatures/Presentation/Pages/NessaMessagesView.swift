@@ -63,36 +63,42 @@ public struct NessaMessagesView: View {
       wrappedValue: dependencies.makeOrganizationSignInViewModel())
     _homeDictation = State(initialValue: dependencies.makeDictationViewModel())
   }
+  private var activeTasks: (active: Int, action: () -> Void)? {
+    guard gateways.tasksAvailable else { return nil }
+    let counts = gateways.tasks.counts(projectID: nil, filter: gateways.shownFilter)
+    return (counts[.active] ?? 0, { show([.tasks(project: nil)]) })
+  }
+  private var sidebarPane: some View {
+    NessaSidebar(
+      gateways: gateways,
+      desktop: linkStore.current,
+      organization: organizationStore.organization,
+      onDecisions: { show([.decisions]) },
+      onAgents: { show([.agents]) },
+      tasks: activeTasks,
+      onChannel: showChannel,
+      onOpenChat: showChat,
+      canStartNewChat: homeComposer.canStart,
+      onNewChat: startChatFromSidebar,
+      onSettings: { show([.settings]) })
+  }
+  private func showChannel(_ channel: GatewayItem<NessaChannel>) {
+    homeTab = .projects
+    show([.channel(channel)])
+  }
+  private func showChat(_ id: GatewayItemID) {
+    homeTab = .chat
+    show([.chat(id: id, focusComposer: false)])
+  }
+  private func startChatFromSidebar() {
+    homeTab = .chat
+    newChatFromSidebar()
+  }
   public var body: some View {
     // The edge drag opens the sidebar only on the home screen; anywhere deeper it is the
     // system's swipe back.
     NessaSideDrawer(isOpen: $sidebar, edgeDragEnabled: activePath.isEmpty) {
-      NessaSidebar(
-        gateways: gateways,
-        desktop: linkStore.current,
-        organization: organizationStore.organization,
-        onDecisions: { show([.decisions]) },
-        onAgents: { show([.agents]) },
-        tasks: gateways.tasksAvailable
-          ? (
-            gateways.tasks.counts(projectID: nil, filter: gateways.shownFilter)[.active] ?? 0,
-            { show([.tasks(project: nil)]) }
-          )
-          : nil,
-        onChannel: {
-          homeTab = .projects
-          show([.channel($0)])
-        },
-        onOpenChat: { id in
-          homeTab = .chat
-          show([.chat(id: id, focusComposer: false)])
-        },
-        canStartNewChat: homeComposer.canStart,
-        onNewChat: {
-          homeTab = .chat
-          newChatFromSidebar()
-        },
-        onSettings: { show([.settings]) })
+      sidebarPane
     } content: {
       stack
     }

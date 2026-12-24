@@ -79,12 +79,11 @@ private func lostRegistration(_ endpoint: String) async throws {
     _ = try await client.follow(a)
     throw Failure.assertion("Lost follow succeeded")
   } catch NessaGatewayError.timeout {}
-  let next = try await client.follow(b)
-  guard case .view(_, let view) = try await firstPublication(next), view.conversationId == b else {
-    throw Failure.assertion("A lost answer took the connection with it")
-  }
-  await client.disconnect()
-  say("PASS: a follow whose answer is lost ends alone")
+  do {
+    _ = try await client.follow(b)
+    throw Failure.assertion("A connection that stopped answering was kept")
+  } catch NessaGatewayError.disconnected {}
+  say("PASS: a connection that never answers a follow is closed")
 }
 private func missingPublication(_ endpoint: String) async throws {
   let client = NessaGatewayClient()

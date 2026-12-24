@@ -64,14 +64,18 @@ stateDiagram-v2
 
 A name no longer followed is ignored. A new thread replaces the one before it at
 once, without waiting for the gateway to confirm that the old one stopped. What
-cannot be read ends only its own follow.
+cannot be read ends only its own follow. The gateway answers a follow, or a stop, as
+soon as it reads it, so one that stays unanswered for thirty seconds closes the
+connection and the application connects again. Tasks that are taken but never come
+whole end after thirty seconds too, and the connection stays.
 
 The list, and the tasks, start whole and then tell only what changed; the phone
 shows a start once all of it arrived. A thread is always told whole. While the
 gateway still reads a long history in, its views are marked as unfinished: the
 phone shows them only when it has nothing whole to show, and never goes on from
-one. A slow screen keeps only the newest list or view. Every change to a task is
-kept.
+one. A chat restored from the phone's own cache counts as something whole. A slow screen keeps only the newest list or view. Every change to a task is
+kept. What a person changed, and the gateway has not answered yet, stays shown when
+the tasks start whole again.
 
 `FollowNames` models one follow asked at most twice, with stops and changes on the
 wire. It checks that only what the current ask is told is shown, and that once a
@@ -87,6 +91,8 @@ and asks again from the last place it was told.
 
 ## An ended follow is not deleted history
 
-A refusal is final: the phone shows it and does not ask again. Persisted
+A refusal is final, also when it comes before the follow is answered: the phone
+shows it and does not ask again. Persisted
 conversation history is a different owner. After a lost connection, the
-application follows again once it is connected, from the thread's last whole view.
+application follows again once it is connected. The thread is told whole again, and
+its last whole view stays shown until then.

@@ -24,12 +24,13 @@ public struct ConversationCursor: Codable, Equatable, Sendable {
     self.incarnation = incarnation
     self.position = position
   }
-  private init(unfinishedIn incarnation: String) {
+  private init(_ incarnation: String, at position: String) {
     self.incarnation = incarnation
-    position = "0"
+    self.position = position
   }
+  static let restored = ConversationCursor("restored", at: "1")
   /// The place of a view the gateway has not finished reading: every whole view is ahead of it.
-  var unfinished: ConversationCursor { .init(unfinishedIn: incarnation) }
+  var unfinished: ConversationCursor { .init(incarnation, at: "0") }
   var isUnfinished: Bool { position == "0" }
   private enum CodingKeys: String, CodingKey { case incarnation, position }
   public init(from decoder: Decoder) throws {

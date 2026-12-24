@@ -31,12 +31,14 @@ struct GatewayFollows {
     var params: GatewayFollowParams
     var reader: any GatewayFollowReader
     var turn = 0
+    var admitted = false
     var openedAt = ContinuousClock.now
     var pause = GatewayFollows.firstPause
   }
   private static let firstPause = Duration.milliseconds(250)
   private static let longestPause = Duration.seconds(10)
   private var open: [String: Open] = [:]
+  private var endedEarly: [String: any Error] = [:]
   var count: Int { open.count }
 
   /// Tokens of the follows a new one in `slot` replaces.
@@ -44,6 +46,16 @@ struct GatewayFollows {
     open.filter { $0.value.slot == slot }.map(\.key)
   }
   func holds(_ token: String) -> Bool { open[token] != nil }
+
+  mutating func earlyEnd(_ token: String) -> (any Error)? {
+    endedEarly.removeValue(forKey: token)
+  }
+
+  mutating func admit(_ token: String) throws {
+    if let error = earlyEnd(token) { throw error }
+    guard open[token] != nil else { throw CancellationError() }
+    open[token]?.admitted = true
+  }
 
   mutating func begin(
     _ token: String, method: String, params: GatewayFollowParams, slot: String?,
@@ -72,6 +84,7 @@ struct GatewayFollows {
   mutating func finishAll(_ error: any Error) {
     let follows = open.values
     open.removeAll()
+    endedEarly.removeAll()
     for follow in follows { follow.reader.finish(error) }
   }
 
@@ -89,7 +102,7 @@ struct GatewayFollows {
         if again { return .again(token: token, after: rest(token)) }
         let code = (told["refusal"] as? [String: Any])?["code"] as? String
         guard let code else { throw NessaGatewayError.invalidFrame }
-        _ = leave(token, throwing: follow.reader.refusal(code))
+        end(token, throwing: follow.reader.refusal(code))
         return .taken
       }
       let change = try told["change"].map {
@@ -101,9 +114,14 @@ struct GatewayFollows {
       open[token] = follow
       return .taken
     } catch {
-      _ = leave(token, throwing: error)
+      end(token, throwing: error)
       return .stop(followID: followID)
     }
+  }
+
+  private mutating func end(_ token: String, throwing error: any Error) {
+    if open[token]?.admitted == false { endedEarly[token] = error }
+    _ = leave(token, throwing: error)
   }
 
   /// How long to wait before asking again. It grows while the follow keeps ending early.

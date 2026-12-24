@@ -45,6 +45,11 @@ extension NessaGatewayClient: NessaTaskGateway {
         token, method: "issue.follow", params: .init(projectId: projectID, closedSince: since),
         reader: TaskFollowReader(continuation: continuation))
     } catch { throw Self.taskFailure(error) }
+    let deadline = Task {
+      do { try await Task.sleep(for: firstTasksWithin) } catch { return }
+      leaveFollow(token, throwing: NessaGatewayError.timeout)
+    }
+    defer { deadline.cancel() }
     // The gateway tells everything it holds first; what changes after comes in the same stream.
     for try await update in updates {
       if case .whole(let tasks) = update { return NessaTaskFeed(snapshot: tasks, changes: updates) }

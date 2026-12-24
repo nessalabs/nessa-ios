@@ -281,6 +281,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   }
   var waitingCount: Int { waiting.count }
   func push(_ changed: [NessaTask]) { changes?.yield(.changed(changed)) }
+  func push(whole tasks: [NessaTask]) { changes?.yield(.whole(tasks)) }
   func end() { changes?.finish(throwing: NessaGatewayError.disconnected) }
 
   private func answer(_ call: String) async throws {
@@ -445,6 +446,43 @@ private actor FakeTaskGateway: NessaTaskGateway {
   #expect(store.board["pending-x"] == nil)
   #expect(store.board["iss_new"]?.priority == .high)
   #expect(await gateway.calls == ["follow", "create Tasks on the phone"])
+  watching.cancel()
+}
+
+@Test @MainActor func aFreshReadKeepsWhatTheGatewayHasNotAnswered() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1), task(2, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway), newID: { "x" })
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  await gateway.hold()
+  let creating = Task { await store.create(NessaTaskDraft(projectID: "default", title: "New")) }
+  await until { await gateway.waitingCount == 1 }
+  let first = task(1, .todo).id
+  let raising = Task { await store.setPriority(.urgent, of: first) }
+  await until { await gateway.waitingCount == 2 }
+  await gateway.push(whole: [task(1, .todo, seq: 1), task(3, .todo, seq: 2)])
+  await until { store.board[task(3, .todo).id] != nil }
+  #expect(store.board["pending-x"]?.title == "New")
+  #expect(store.board[first]?.priority == .urgent)
+  #expect(store.board[task(2, .todo).id] == nil)
+  await gateway.release()
+  _ = await creating.value
+  await raising.value
+  #expect(store.board["pending-x"] == nil)
+  watching.cancel()
+}
+
+@Test @MainActor func aFreshReadShowsOnAnOpenTaskEvenWhenItsPageCannotBeRead() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway))
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  let id = task(1, .todo).id
+  await store.loadDetail(id)
+  await gateway.set(refuse: NessaTaskRefusal(code: "unavailable"))
+  await gateway.push(whole: [task(1, .done, seq: 2)])
+  await until { store.detailErrors[id] != nil }
+  #expect(store.details[id]?.task.status == .done)
   watching.cancel()
 }
 

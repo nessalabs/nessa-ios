@@ -32,6 +32,7 @@ import Observation
 
   private let service: TasksService?
   @ObservationIgnored private var refreshing: Set<String> = []
+  @ObservationIgnored private var unanswered: [String: NessaTask] = [:]
   @ObservationIgnored private var newID: () -> String
   /// The connection scope (account, Mac, way in) what is held belongs to.
   @ObservationIgnored private var scope: Int?
@@ -89,7 +90,7 @@ import Observation
       // Ending the iteration stops the follow on the Mac.
       Task { for try await _ in feed.changes {} }.cancel()
       guard started == epoch, !Task.isCancelled else { return }
-      board.replace(with: feed.snapshot)
+      replaceBoard(with: feed.snapshot)
       // Read on a live connection: a "stopped" left from the last disconnect no longer holds.
       if case .offline = phase { phase = .idle }
     } catch {
@@ -117,6 +118,7 @@ import Observation
     detailErrors = [:]
     sendingComments = []
     refreshing = []
+    unanswered = [:]
     abilities = []
     error = nil
     phase = .idle
@@ -162,10 +164,21 @@ import Observation
     }
   }
 
+  private func replaceBoard(with tasks: [NessaTask]) {
+    board.replace(with: tasks)
+    for (id, local) in unanswered {
+      let isNew = id.hasPrefix(Self.standInPrefix)
+      if isNew || board[id].map({ $0.changeSeq <= local.changeSeq }) == true { board.put(local) }
+    }
+  }
+
   /// Holds a fresh read of every task, and reads the open ones again.
   private func hold(_ tasks: [NessaTask]) {
-    board.replace(with: tasks)
-    for task in tasks where details[task.id] != nil { refreshDetail(task) }
+    replaceBoard(with: tasks)
+    for task in tasks where details[task.id] != nil {
+      if let held = board[task.id] { details[task.id]?.task = held }
+      refreshDetail(task)
+    }
   }
 
   /// Applies one change frame, and reads again any open task whose timeline moved.
@@ -273,10 +286,11 @@ import Observation
     var expected = before
     expected.status = status
     if status == .todo { expected.leadThreadID = nil }
-    show(expected)
+    showUnanswered(expected)
     do {
       let moved = try await service.move(before, to: status)
       guard started == epoch else { return }
+      answered(expected)
       settle(moved)
     } catch {
       guard started == epoch else { return }
@@ -294,10 +308,11 @@ import Observation
     let started = epoch
     var expected = before
     expected.priority = priority
-    show(expected)
+    showUnanswered(expected)
     do {
       let changed = try await service.setPriority(priority, of: before)
       guard started == epoch else { return }
+      answered(expected)
       settle(changed)
     } catch {
       guard started == epoch else { return }
@@ -318,18 +333,20 @@ import Observation
     let started = epoch
     let now = Date().timeIntervalSince1970 * 1000
     let provisional = NessaTask(
-      id: "pending-\(newID())", number: 0, projectID: draft.projectID, title: draft.trimmedTitle,
+      id: "\(Self.standInPrefix)\(newID())", number: 0, projectID: draft.projectID, title: draft.trimmedTitle,
       status: draft.status, priority: draft.priority, labels: draft.labels,
       createdBy: NessaTaskActor(kind: .person, id: "you"), createdAtMs: now, updatedAtMs: now)
-    board.put(provisional)
+    showUnanswered(provisional)
     do {
       let made = try await service.create(draft)
       guard started == epoch else { return nil }
+      answered(provisional)
       board.remove(provisional.id)
       board.apply([made])
       return made
     } catch {
       guard started == epoch else { return nil }
+      answered(provisional)
       board.remove(provisional.id)
       self.error = "“\(draft.trimmedTitle)” wasn't created. \(Self.message(error))"
       return nil
@@ -348,7 +365,7 @@ import Observation
     }
     let started = epoch
     let entry = NessaTaskEntry(
-      id: "pending-\(newID())", atMs: Date().timeIntervalSince1970 * 1000, author: author,
+      id: "\(Self.standInPrefix)\(newID())", atMs: Date().timeIntervalSince1970 * 1000, author: author,
       content: .comment(body: text, cut: false))
     sendingComments.insert(entry.id)
     details[id]?.entries.append(entry)
@@ -374,6 +391,17 @@ import Observation
     }
   }
 
+  private static let standInPrefix = "pending-"
+
+  private func showUnanswered(_ task: NessaTask) {
+    unanswered[task.id] = task
+    show(task)
+  }
+
+  private func answered(_ task: NessaTask) {
+    if unanswered[task.id] == task { unanswered[task.id] = nil }
+  }
+
   private func show(_ task: NessaTask) {
     board.put(task)
     details[task.id]?.task = task
@@ -388,6 +416,7 @@ import Observation
 
   /// Puts `before` back, unless something newer than the stand-in arrived meanwhile.
   private func rollBack(to before: NessaTask, from expected: NessaTask) {
+    answered(expected)
     guard board[before.id] == expected else { return }
     show(before)
   }

@@ -35,19 +35,19 @@ async def peer(socket):
         await socket.send(json.dumps({"type": "event", "event": name, "payload": payload}))
     async def followed(request, conversation):
         name = request["params"]["followId"]
+        live[name] = conversation
         if conversation == A:
             if mode == "lost": return
             await asyncio.sleep(0.5)
-        live[name] = conversation
         await reply(request)
-        if mode == "missing": return
+        if mode == "missing" or name not in live: return
         target = B if mode == "foreign" else conversation
         await event("follows.changed", {"followId": name, "whole": True, "change": {
             "cursor": {"incarnation": "fixture", "position": "1"},
             "view": {"conversationId": target, "messages": [], "permissions": [], "truncated": False}}})
     async def stopped(request):
-        if mode == "active": await asyncio.sleep(0.2)
         live.pop(request["params"]["followId"], None)
+        if mode == "active": await asyncio.sleep(0.2)
         await reply(request)
     try:
         async for raw in socket:
@@ -148,6 +148,9 @@ async def peer(socket):
                 job.add_done_callback(jobs.discard)
             else: await reply(request, code="invalid_request")
     finally:
+        chats = [chat for chat in live.values() if chat is not None]
+        if len(chats) > 1:
+            Path(sys.argv[1]).parent.joinpath("left-" + mode).write_text(" ".join(chats))
         for job in jobs: job.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)
 

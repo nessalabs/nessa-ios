@@ -2450,11 +2450,15 @@ public final class MessagesViewModel {
     guard phoneChat == nil || connected else { return }
     await watch(id)
   }
+  private func shownPlace(_ id: String) -> ConversationCursor? {
+    if let cursor = viewCursors[id] { return cursor }
+    return views[id] == nil ? nil : ConversationCursor.restored
+  }
   private func watch(_ id: String?) async {
     let expectedGeneration = generation
     guard connected else { return }
     do {
-      try await service.watch(id, after: id.flatMap { viewCursors[$0] }) { [weak self] update in
+      try await service.watch(id, after: id.flatMap(shownPlace)) { [weak self] update in
         try await self?.receive(update, in: id, generation: expectedGeneration)
       }
     } catch is CancellationError {
