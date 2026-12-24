@@ -32,7 +32,7 @@ import Observation
 
   private let service: TasksService?
   @ObservationIgnored private var refreshing: Set<String> = []
-  @ObservationIgnored private var unanswered: [String: NessaTask] = [:]
+  @ObservationIgnored private var ledger = NessaTaskLedger()
   @ObservationIgnored private var newID: () -> String
   /// The connection scope (account, Mac, way in) what is held belongs to.
   @ObservationIgnored private var scope: Int?
@@ -90,7 +90,8 @@ import Observation
       // Ending the iteration stops the follow on the Mac.
       Task { for try await _ in feed.changes {} }.cancel()
       guard started == epoch, !Task.isCancelled else { return }
-      replaceBoard(with: feed.snapshot)
+      ledger.replace(with: feed.snapshot)
+      show()
       // Read on a live connection: a "stopped" left from the last disconnect no longer holds.
       if case .offline = phase { phase = .idle }
     } catch {
@@ -118,7 +119,7 @@ import Observation
     detailErrors = [:]
     sendingComments = []
     refreshing = []
-    unanswered = [:]
+    ledger = NessaTaskLedger()
     abilities = []
     error = nil
     phase = .idle
@@ -164,42 +165,33 @@ import Observation
     }
   }
 
-  private func replaceBoard(with tasks: [NessaTask]) {
-    board.replace(with: tasks)
-    for (id, local) in unanswered {
-      let isNew = id.hasPrefix(Self.standInPrefix)
-      if isNew || board[id].map({ $0.changeSeq <= local.changeSeq }) == true { board.put(local) }
+  private func show() {
+    board = ledger.board
+    for id in details.keys {
+      if let task = ledger.task(id), details[id]?.task != task { details[id]?.task = task }
     }
   }
 
   /// Holds a fresh read of every task, and reads the open ones again.
   private func hold(_ tasks: [NessaTask]) {
-    replaceBoard(with: tasks)
-    for task in tasks where details[task.id] != nil {
-      if let held = board[task.id] { details[task.id]?.task = held }
-      refreshDetail(task)
-    }
+    ledger.replace(with: tasks)
+    show()
+    for task in tasks where details[task.id] != nil { refreshDetail(task) }
   }
 
   /// Applies one change frame, and reads again any open task whose timeline moved.
   func apply(_ changed: [NessaTask]) {
-    board.apply(changed)
-    for task in changed {
-      guard let held = board[task.id], held.changeSeq == task.changeSeq else { continue }
-      sync(task)
-    }
+    let moved = ledger.apply(changed).filter { timelineMoved($0) }
+    show()
+    for task in moved { refreshDetail(task) }
   }
 
-  /// Holds `task` on its open page, reading the page again when its timeline grew past what
-  /// the page shows.
-  private func sync(_ task: NessaTask) {
-    guard let detail = details[task.id] else { return }
+  private func timelineMoved(_ task: NessaTask) -> Bool {
+    guard let detail = details[task.id] else { return false }
     let shown = detail.entries.filter { !sendingComments.contains($0.id) }.count
     // A page that holds only the newest entries can only tell that the count moved.
-    let moved =
-      detail.moreEntries ? detail.task.entryCount != task.entryCount : shown != task.entryCount
-    details[task.id]?.task = task
-    if moved { refreshDetail(task) }
+    return detail.moreEntries
+      ? detail.task.entryCount != task.entryCount : shown != task.entryCount
   }
 
   // MARK: Reading
@@ -261,17 +253,9 @@ import Observation
         detail.entries.append(entry)
       }
     }
-    let read = detail.task
-    let listed = board[read.id]
-    let known = max(read.changeSeq, listed?.changeSeq ?? 0)
-    if let local = unanswered[read.id], local.changeSeq >= known {
-      detail.task = local
-    } else if let listed, listed.changeSeq > read.changeSeq {
-      detail.task = listed
-    } else {
-      board.put(read)
-    }
+    ledger.read(detail.task)
     details[detail.task.id] = detail
+    show()
   }
 
   // MARK: Changing
@@ -288,18 +272,16 @@ import Observation
       return
     }
     let started = epoch
-    var expected = before
-    expected.status = status
-    if status == .todo { expected.leadThreadID = nil }
-    showUnanswered(expected)
+    let number = ledger.begin(.status(status), on: id)
+    show()
     do {
       let moved = try await service.move(before, to: status)
       guard started == epoch else { return }
-      answered(expected)
-      settle(moved)
+      settle(number, with: moved)
     } catch {
       guard started == epoch else { return }
-      rollBack(to: before, from: expected)
+      ledger.refuse(number)
+      show()
       self.error = Self.message(error)
     }
   }
@@ -311,17 +293,16 @@ import Observation
       return
     }
     let started = epoch
-    var expected = before
-    expected.priority = priority
-    showUnanswered(expected)
+    let number = ledger.begin(.priority(priority), on: id)
+    show()
     do {
       let changed = try await service.setPriority(priority, of: before)
       guard started == epoch else { return }
-      answered(expected)
-      settle(changed)
+      settle(number, with: changed)
     } catch {
       guard started == epoch else { return }
-      rollBack(to: before, from: expected)
+      ledger.refuse(number)
+      show()
       self.error = Self.message(error)
     }
   }
@@ -341,18 +322,19 @@ import Observation
       id: "\(Self.standInPrefix)\(newID())", number: 0, projectID: draft.projectID, title: draft.trimmedTitle,
       status: draft.status, priority: draft.priority, labels: draft.labels,
       createdBy: NessaTaskActor(kind: .person, id: "you"), createdAtMs: now, updatedAtMs: now)
-    showUnanswered(provisional)
+    ledger.draft(provisional)
+    show()
     do {
       let made = try await service.create(draft)
       guard started == epoch else { return nil }
-      answered(provisional)
-      board.remove(provisional.id)
-      board.apply([made])
+      ledger.dropDraft(provisional.id)
+      _ = ledger.apply([made])
+      show()
       return made
     } catch {
       guard started == epoch else { return nil }
-      answered(provisional)
-      board.remove(provisional.id)
+      ledger.dropDraft(provisional.id)
+      show()
       self.error = "“\(draft.trimmedTitle)” wasn't created. \(Self.message(error))"
       return nil
     }
@@ -398,35 +380,11 @@ import Observation
 
   private static let standInPrefix = "pending-"
 
-  private func showUnanswered(_ task: NessaTask) {
-    unanswered[task.id] = task
-    show(task)
-  }
-
-  private func answered(_ task: NessaTask) {
-    if unanswered[task.id] == task { unanswered[task.id] = nil }
-  }
-
-  private func show(_ task: NessaTask) {
-    board.put(task)
-    details[task.id]?.task = task
-  }
-
-  /// Holds the gateway's answer unless a newer change frame already passed it.
-  private func settle(_ task: NessaTask) {
-    if let held = board[task.id], held.changeSeq > task.changeSeq { return }
-    board.put(task)
-    sync(task)
-  }
-
-  /// Puts `before` back, unless something newer than the stand-in arrived meanwhile.
-  private func rollBack(to before: NessaTask, from expected: NessaTask) {
-    answered(expected)
-    if board[before.id] == nil, details[before.id]?.task == expected {
-      details[before.id]?.task = before
-    }
-    guard board[before.id] == expected else { return }
-    show(before)
+  private func settle(_ number: Int, with task: NessaTask) {
+    let moved = timelineMoved(task)
+    ledger.answer(number, with: task)
+    show()
+    if moved { refreshDetail(task) }
   }
 
   static func message(_ error: any Error) -> String { TaskCopy.message(error) }

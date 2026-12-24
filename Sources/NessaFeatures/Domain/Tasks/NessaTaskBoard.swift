@@ -53,7 +53,6 @@ public struct NessaTaskBoard: Hashable, Sendable {
 
   /// Holds `task` as the gateway answered a change to it, or as the phone expects it to be.
   public mutating func put(_ task: NessaTask) { tasks[task.id] = task }
-  public mutating func remove(_ id: String) { tasks.removeValue(forKey: id) }
 
   /// How many tasks each tab holds, before any search.
   public func counts(in projectID: String? = nil) -> [NessaTaskTab: Int] {

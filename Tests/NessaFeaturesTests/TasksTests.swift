@@ -510,12 +510,27 @@ private actor FakeTaskGateway: NessaTaskGateway {
   await until { store.board[id]?.status == .done }
   await store.loadDetail(id)
   #expect(store.details[id]?.task == store.board[id])
-  #expect(store.details[id]?.task.priority == task(1, .done).priority)
+  #expect(store.board[id]?.status == .done && store.board[id]?.priority == .urgent)
   await gateway.set(refuse: NessaTaskRefusal(code: "issue_stale"))
   await gateway.release()
   await raising.value
-  #expect(store.details[id]?.task.status == .done)
+  #expect(store.details[id]?.task == store.board[id])
+  #expect(store.board[id] == task(1, .done, seq: 2))
   watching.cancel()
+}
+
+@Test func eachWaitingChangeIsKeptUntilItsOwnAnswer() {
+  let id = task(1, .todo).id
+  var ledger = NessaTaskLedger()
+  ledger.replace(with: [task(1, .todo, seq: 1)])
+  let raising = ledger.begin(.priority(.urgent), on: id)
+  let moving = ledger.begin(.status(.backlog), on: id)
+  ledger.refuse(moving)
+  ledger.replace(with: [task(1, .todo, seq: 1)])
+  #expect(ledger.board[id]?.status == .todo && ledger.board[id]?.priority == .urgent)
+  ledger.answer(raising, with: task(1, .todo, priority: .urgent, seq: 3))
+  ledger.replace(with: [task(1, .todo, seq: 2)])
+  #expect(ledger.board[id] == task(1, .todo, priority: .urgent, seq: 3))
 }
 
 @Test @MainActor func aRefusedChangeGoesBackOnThePageOfATaskNoLongerListed() async {

@@ -928,10 +928,14 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     let generation = connectionGeneration
     do {
       let _: Ignored = try await request(method, params: params, preserveRefusal: true)
-    } catch NessaGatewayError.timeout {
+    } catch where Self.unanswered(error) {
       if generation == connectionGeneration { close(NessaGatewayError.timeout) }
       throw NessaGatewayError.timeout
     }
+  }
+  private static func unanswered(_ error: any Error) -> Bool {
+    if case NessaGatewayError.timeout = error { return true }
+    return NativeProductLinkFailure.kind(error) == .timedOut
   }
   func leaveFollow(_ token: String, throwing error: (any Error)? = nil) {
     if let followID = follows.leave(token, throwing: error) { stopFollow(followID) }
