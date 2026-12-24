@@ -1030,3 +1030,9 @@ private final class HeldChunks: Sendable {
   #expect(await exchange.callCount("artifact.read") == 1)
   await client.disconnect()
 }
+
+@Test func aConnectionThatAlsoFailedToCleanUpReadsAsWhatWentWrongFirst() {
+  let failure = GatewayProductConnectionFailure(
+    underlying: NessaGatewayError.disconnected, cleanup: NessaGatewayError.timeout)
+  #expect(failure.localizedDescription == NessaGatewayError.disconnected.localizedDescription)
+}
