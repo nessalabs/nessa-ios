@@ -43,6 +43,7 @@ import Testing
   let queue = gaugedQueue(gauge, width: 2)
   queue.enqueue(Array(0..<10))
   queue.pause()
+  for _ in 0..<400 where gauge.done.count < 2 { try? await Task.sleep(for: .milliseconds(5)) }
   try? await Task.sleep(for: .milliseconds(60))
   // What was in flight finished; nothing after it started.
   #expect(gauge.started.count == 2)
