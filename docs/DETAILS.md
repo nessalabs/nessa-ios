@@ -110,16 +110,23 @@ The independent basic agent MCP bridge (in a separate repository) implements fiv
 
 The `Phone file sending` macOS workflow builds this repository's production
 Swift verifier and checks out public gateway source at an exact reviewed commit.
-It runs the gateway's default conversation stress plan, then raised PDF/ZIP/text
-sending in Chromium and WebKit with background conversations and followers.
-The Swift model sends through both the prepared-command journal and durable
-outbox, including same-identity retries. The gateway driver checks placed bytes,
-original history references, one turn per identity and visible filenames.
+`scripts/verify-phone-files-stress.mjs` runs it inside that gateway's evaluation
+suite (`verification/eval`), once with a Chromium window and once with WebKit.
+Each run starts a real gateway with a scripted agent, opens the chat in the
+window, follows it on a second connection, and keeps two other chats busy while
+the Swift model sends PDF, ZIP and text files through both the prepared-command
+journal and the durable outbox, three times over, including same-identity retries.
+It then checks
+the placed bytes, the original history references, one turn per identity, and that
+the follower and the window saw every file. A missing browser, gateway or window
+build fails the run; nothing is skipped.
 
 To run it locally, build `swift build --product PhoneSyncVerification`, set
 `NESSA_PHONE_FILES_VERIFIER` to the absolute `.build/debug/PhoneSyncVerification`
 path, then run `node scripts/verify-phone-files-stress.mjs <gateway-root> <evidence-directory>`.
-The gateway must have its dependencies, browsers and `nessa`/`nessa-mcp` built.
+Name `chromium` or `webkit` after those to run one of them.
+The gateway must have its dependencies and browsers installed, `nessa` and
+`nessa-mcp` built, and its window built with `pnpm eval:web`.
 This fixture drives the phone model and persistence; it does not operate a physical
 phone's document picker.
 
