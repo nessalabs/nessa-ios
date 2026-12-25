@@ -1,7 +1,7 @@
 import Foundation
 
 /// A channel as the gateway lists it: a named place a conversation belongs to, whose agents
-/// work in its folder. The default channel's id is `default`.
+/// work in its folder.
 public struct NessaChannel: Codable, Identifiable, Sendable, Equatable, Hashable {
   public var id: String { channelId }
   public let channelId: String
@@ -40,8 +40,10 @@ public struct NessaChannel: Codable, Identifiable, Sendable, Equatable, Hashable
   }
   /// The coordinator chat the project opens at, or nil when its coordinator is off.
   public var coordinator: String? { coordinatorOn ? coordinatorConversationId : nil }
+  /// What a task in no project keeps as its project. The gateway lists no such channel.
   public static let defaultID = "default"
-  public var isDefault: Bool { channelId == Self.defaultID }
+  /// The choice "no project", offered where a task's project is picked.
+  static let noProject = NessaChannel(channelId: defaultID, name: "No project", folder: "")
 }
 
 /// One page of `projects.list`.

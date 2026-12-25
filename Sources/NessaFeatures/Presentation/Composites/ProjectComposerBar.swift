@@ -55,7 +55,7 @@ struct ProjectComposerBar: View {
   private func takeReturned() {
     guard draft.isEmpty, attachments.isEmpty,
       let first = outgoing.takeReturned(
-        channel: channel.isDefault ? nil : channel.channelId, entry: gatewayEntry)
+        channel: channel.channelId, entry: gatewayEntry)
     else { return }
     draft = first.text
     attachments = first.attachments

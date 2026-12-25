@@ -7,7 +7,7 @@ public enum PreparedConversationCommand: Codable, Sendable, Equatable {
     public let conversationID: String
     public let agent: String?
     public let model: String?
-    /// The channel the chat starts in; nil is the default channel.
+    /// The channel the chat starts in; nil is in none.
     public let channelID: String?
     public init(
       requestID: String, conversationID: String, agent: String?, model: String?,

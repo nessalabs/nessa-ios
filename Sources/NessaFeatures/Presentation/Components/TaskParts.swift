@@ -37,7 +37,7 @@ struct TaskNames {
     let channels = store.channels
     project = { id in
       channels.first { $0.channelId == id }?.name
-        ?? (id == NessaChannel.defaultID ? "Default" : "Project")
+        ?? (id == NessaChannel.defaultID ? NessaChannel.noProject.name : "Project")
     }
     thread = { id in
       // A project's coordinator chat leads under that name; any other thread by its agent.

@@ -492,7 +492,8 @@ private func artifactThread(_ id: String, file: String) -> NessaConversationView
 }
 private func artifactChat(_ id: String, at updatedAtMs: Double) -> NessaConversation {
   NessaConversation(
-    conversationId: id, title: id, preview: nil, updatedAtMs: updatedAtMs, running: false)
+    conversationId: id, title: id, preview: nil, updatedAtMs: updatedAtMs, running: false,
+    channelId: "ch_aaaaaaaaaa")
 }
 @MainActor private func settle(_ model: ProjectArtifactsModel) async {
   for _ in 0..<400 {
@@ -545,7 +546,7 @@ private func artifactChat(_ id: String, at updatedAtMs: Double) -> NessaConversa
   ])
   let page = ProjectArtifactsModel(
     store: store,
-    channel: NessaChannel(channelId: NessaChannel.defaultID, name: "Default", folder: ""))
+    channel: NessaChannel(channelId: "ch_aaaaaaaaaa", name: "home", folder: ""))
   await settle(page)
   #expect(artifactTitles(page) == ["first.txt"])
 

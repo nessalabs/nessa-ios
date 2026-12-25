@@ -5,7 +5,7 @@ import Testing
 
 @Test func aChannelOpensAtTheCoordinatorTheGatewayNames() throws {
   let json = Data(
-    #"{"projectId":"ch_aaaaaaaaaa","name":"Conversations","folder":"/f","agent":"claude","coordinatorSessionId":"0c2f8b7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f","coordinatorOn":true}"#
+    #"{"projectId":"ch_aaaaaaaaaa","name":"home","folder":"/f","agent":"claude","coordinatorSessionId":"0c2f8b7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f","coordinatorOn":true}"#
       .utf8)
   let channel = try JSONDecoder().decode(NessaChannel.self, from: json)
   #expect(channel.agent == "claude")
@@ -21,7 +21,7 @@ import Testing
 }
 
 @Test func anOlderChannelWithoutCoordinatorFieldsStillReads() throws {
-  let json = Data(#"{"projectId":"default","name":"Default","folder":"/f"}"#.utf8)
+  let json = Data(#"{"projectId":"ch_aaaaaaaaaa","name":"x","folder":"/f"}"#.utf8)
   let channel = try JSONDecoder().decode(NessaChannel.self, from: json)
-  #expect(channel.coordinator == nil && channel.isDefault)
+  #expect(channel.coordinator == nil && !channel.coordinatorOn)
 }
