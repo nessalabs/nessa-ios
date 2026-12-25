@@ -263,7 +263,7 @@ import Observation
   }
 
   /// Shows the devices Nessa Cloud lists for the account shown, unless
-  /// something newer is shown.
+  /// something newer is shown, and returns what is shown.
   private func readDevices(_ cloud: any NessaCloudAccountPort) async throws -> [CloudDevice] {
     deviceReads += 1
     let mine = deviceReads
@@ -272,7 +272,7 @@ import Observation
       if mine > devicesLanded, read.accountID == account?.id {
         show(read.devices, landing: mine)
       }
-      return read.devices
+      return devices
     } catch {
       await settle(error, cloud)
       if mine == deviceReads, mine > devicesLanded, signedIn { listingFailure = Self.failure(error) }

@@ -759,6 +759,23 @@ private func linking(
   #expect(model.devices == [thisPhone])
 }
 
+@MainActor @Test func aListReadBeforeARemovalDoesNotOfferTheMacToPairWith() async {
+  let cloud = Cloud(kept: ada)
+  await cloud.set(macs: .success([studio]))
+  let (model, _) = models(cloud)
+  await model.load()
+  await model.refresh()
+  let gate = Gate()
+  await cloud.hold(listing: gate)
+  model.findMacs()
+  while await gate.waiting == 0 { await Task.yield() }
+  await model.remove(listed(studio))
+  await gate.release()
+  await eventually { !model.busy }
+  #expect(model.phase == .macs([]))
+  #expect(await !cloud.journal.contains { $0.hasPrefix("introduce") })
+}
+
 @MainActor @Test func aListOfTheEarlierPersonIsNotShownAfterSigningOut() async {
   let cloud = Cloud(kept: ada)
   await cloud.set(devices: [thisPhone, browser])
