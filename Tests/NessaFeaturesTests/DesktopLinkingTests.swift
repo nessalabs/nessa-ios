@@ -541,7 +541,7 @@ private struct Products: LinkedProductOpening {
   }
 }
 
-/// A product exchange whose desktop answers `server.reach` with `tunnel` and `relay`.
+/// A product exchange whose desktop answers `gateway.getReach` with `tunnel` and `relay`.
 private final class Reaching: GatewayProductExchange, @unchecked Sendable {
   let tunnel: String?
   let relay: String?
@@ -610,7 +610,7 @@ private struct DialingProducts: LinkedProductOpening {
       try await Task.sleep(for: .milliseconds(1))
     }
     #expect(await store.desktops == [desktop.reaching(tunnel: origin, relay: relay)])
-    #expect(reaching.methods == ["server.reach"])
+    #expect(reaching.methods == ["gateway.getReach"])
     _ = await product.close()
   }
   #expect(await dialed.tunnels == [nil, origin])
@@ -828,8 +828,8 @@ private func productReadyJSON(gatewayID: String) throws -> Data {
     "audienceId": "audience",
     "buildVersion": "0.0.0",
     "complete": true,
-    "expiresAt": NSNull(),
-    "methods": ["conversation.read"],
+    "expiresAtSeconds": NSNull(),
+    "methods": ["sessions.get"],
     "grants": [["action": "record.read", "resource": ["organizationId": "org", "id": gatewayID]]],
   ]
   return try JSONSerialization.data(withJSONObject: payload)

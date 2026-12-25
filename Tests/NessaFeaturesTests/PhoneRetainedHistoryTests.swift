@@ -137,7 +137,7 @@ private func scopedHistory(
   let display = try JSONDecoder().decode(
     NessaConversationView.self,
     from: Data(
-      "{\"conversationId\":\"a\",\"messages\":[],\"permissions\":[],\"truncated\":false}".utf8))
+      "{\"sessionId\":\"a\",\"messages\":[],\"permissions\":[],\"truncated\":false}".utf8))
   let projection = RetainedConversationProjection(
     json: bytes, revision: epoch.uuidString.lowercased() + ":3",
     revisionEpoch: epoch, display: display)
@@ -297,7 +297,7 @@ private actor NoProfileSecrets: PhoneProfileCredentialStoring {
   let display = try JSONDecoder().decode(
     NessaConversationView.self,
     from: Data(
-      "{\"conversationId\":\"a\",\"messages\":[],\"permissions\":[],\"truncated\":false}".utf8))
+      "{\"sessionId\":\"a\",\"messages\":[],\"permissions\":[],\"truncated\":false}".utf8))
   let page = retainedHistoryPage(["a"])
   let transcript = RetainedTranscript(
     state: .retained, scope: page.scope, downloaded: 1,

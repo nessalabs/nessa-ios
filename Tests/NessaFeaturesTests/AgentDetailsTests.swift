@@ -19,7 +19,7 @@ import Testing
   let turn = try JSONDecoder().decode(
     NessaTurn.self,
     from: Data(
-      #"{"executionId":"live","userText":"Hi","status":"completed","parts":[]}"#.utf8))
+      #"{"turnId":"live","userText":"Hi","status":"completed","parts":[]}"#.utf8))
   #expect(turn.files == nil)
   #expect(ConversationArtifact.collect(from: [turn]).isEmpty)
   let profile = AgentProfile(id: "other", displayName: "Other agent")

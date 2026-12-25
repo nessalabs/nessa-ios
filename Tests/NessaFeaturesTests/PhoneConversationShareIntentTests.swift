@@ -122,23 +122,23 @@ private func sharingIntent(
   let conversation = UUID().uuidString.lowercased()
   func frame(_ conversation: String, _ request: String) throws -> Data {
     try JSONSerialization.data(withJSONObject: [
-      "conversationId": conversation, "requestId": request,
+      "sessionId": conversation, "requestId": request,
       "credentialId": "native-credential", "capabilities": ["read"],
     ])
   }
   try validateGatewayWire(
-    frame(conversation, String(repeating: "é", count: 128)), named: "ConversationShareParams")
+    frame(conversation, String(repeating: "é", count: 128)), named: "GrantsSetParams")
   #expect(throws: (any Error).self) {
     try validateGatewayWire(
-      frame(conversation, String(repeating: "é", count: 129)), named: "ConversationShareParams")
+      frame(conversation, String(repeating: "é", count: 129)), named: "GrantsSetParams")
   }
   #expect(throws: (any Error).self) {
     try validateGatewayWire(
-      frame(conversation.uppercased(), "request"), named: "ConversationShareParams")
+      frame(conversation.uppercased(), "request"), named: "GrantsSetParams")
   }
   #expect(throws: (any Error).self) {
     try validateGatewayWire(
-      frame("x" + conversation.dropFirst(), "request"), named: "ConversationShareParams")
+      frame("x" + conversation.dropFirst(), "request"), named: "GrantsSetParams")
   }
 }
 @Test func sharingIntentCASRejectsByteDistinctFrozenInstance() async throws {

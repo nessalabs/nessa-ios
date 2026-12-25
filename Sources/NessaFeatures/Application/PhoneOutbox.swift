@@ -1,7 +1,7 @@
 import Foundation
 
-/// Foreground `conversation.send` calls one live attempt may make, the first included.
-/// A restart does not continue the count. It reads `conversation.receipt`.
+/// Foreground `sessions.send` calls one live attempt may make, the first included.
+/// A restart does not continue the count. It reads `sessions.getReceipt`.
 public let phoneForegroundSends = 3
 
 /// Why a saved phone send is still unknown. The effect may have happened.
@@ -228,12 +228,12 @@ protocol PhoneOutboxAsking: Sendable {
   func lookup(_ intent: PhoneSendIntent) async -> PhoneLookupAnswer
 }
 
-/// Saves a typed send before `conversation.send`, then renders the contract's outcome.
+/// Saves a typed send before `sessions.send`, then renders the contract's outcome.
 ///
 /// This is the phone's caller of `docs/design/phone-outbox.md`. The vendored Apple
 /// package does not export `nessa-client-core`'s outbox. Ordering matches that
 /// contract: a draft is not a submission, departure is durable before the gateway
-/// is asked, and a restart reads `conversation.receipt` instead of sending again.
+/// is asked, and a restart reads `sessions.getReceipt` instead of sending again.
 public actor PhoneOutbox {
   private let store: any PhoneOutboxStoring
   private let gateway: any PhoneOutboxAsking
@@ -494,7 +494,7 @@ private func afterLookup(
     if allowSend && record.sends < phoneForegroundSends { return .send(record) }
     return .done(record)
   case .conflict:
-    return .done(record.with(outcome: .failed("submission_conflict")))
+    return .done(record.with(outcome: .failed("request_reused")))
   case .refused("submission_unresolved"):
     return .done(record.with(outcome: .unknown(.unresolved)))
   case .refused("turn_running"):

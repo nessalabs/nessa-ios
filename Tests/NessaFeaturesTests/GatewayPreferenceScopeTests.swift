@@ -488,7 +488,7 @@ func learnIdentityEndToEndWithViewModelPersistsAndReusesGatewayScope() async thr
       "membershipId": "m",
       "credentialId": "c",
       "audienceId": "a",
-      "expiresAt": null,
+      "expiresAtSeconds": null,
       "grants": [],
       "methods": []
     }

@@ -8,7 +8,7 @@ func pairingWireStatus() -> [String: Any] {
     "invitationId": Array(0..<16), "consentId": Array(16..<32), "generation": UInt64.max,
     "class": "a-future-published-class",
     "grant": [
-      "action": "conversation.read", "resource": ["organizationId": "org", "id": "gateway"],
+      "action": "sessions.history", "resource": ["organizationId": "org", "id": "gateway"],
     ],
     "createdAtMs": UInt64(9_007_199_254_740_993), "expiresAtMs": UInt64.max, "phase": "terminal",
     "claimedDeviceKey": Array(0..<32), "credentialId": "credential",
@@ -29,7 +29,7 @@ private func decodePairing<T: Decodable>(_ type: T.Type, _ wire: [String: Any]) 
   #expect(v.consentClass == "a-future-published-class")
   #expect(
     v.grant
-      == .init(action: "conversation.read", resource: .init(organizationID: "org", id: "gateway")))
+      == .init(action: "sessions.history", resource: .init(organizationID: "org", id: "gateway")))
   #expect(v.createdAtMs == 9_007_199_254_740_993)
   #expect(v.expiresAtMs == UInt64.max)
   #expect(v.phase == .terminal)
@@ -186,22 +186,22 @@ private func decodePairing<T: Decodable>(_ type: T.Type, _ wire: [String: Any]) 
     ["type": "res", "id": "1", "ok": true],
     [
       "type": "res", "id": "1", "ok": true, "payload": [:],
-      "error": ["applied": "no", "code": "forbidden", "message": ""],
+      "error": ["applied": "no", "code": "not_allowed", "message": ""],
     ],
-    ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "message": "forbidden"]],
-    ["type": "res", "id": "1", "ok": false, "error": ["code": "forbidden", "message": ""]],
+    ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "message": "not_allowed"]],
+    ["type": "res", "id": "1", "ok": false, "error": ["code": "not_allowed", "message": ""]],
     [
       "type": "res", "id": "1", "ok": false,
-      "error": ["applied": "perhaps", "code": "forbidden", "message": ""],
+      "error": ["applied": "perhaps", "code": "not_allowed", "message": ""],
     ],
     ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "", "message": ""]],
-    ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "forbidden", "message": NSNull()]],
+    ["type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "not_allowed", "message": NSNull()]],
     [
       "type": "res", "id": "1", "ok": false,
-      "error": ["applied": "no", "code": "forbidden", "message": "", "extra": true],
+      "error": ["applied": "no", "code": "not_allowed", "message": "", "extra": true],
     ],
     [
-      "type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "forbidden", "message": ""],
+      "type": "res", "id": "1", "ok": false, "error": ["applied": "no", "code": "not_allowed", "message": ""],
       "payload": [:],
     ],
     ["type": "res", "id": "1", "ok": true, "payload": [:], "extra": true],
@@ -212,7 +212,7 @@ private func decodePairing<T: Decodable>(_ type: T.Type, _ wire: [String: Any]) 
     GatewayPairingEnvelope.self,
     [
       "type": "res", "id": "1", "ok": false,
-      "error": ["applied": "no", "code": "forbidden", "message": "", "details": NSNull()],
+      "error": ["applied": "no", "code": "not_allowed", "message": "", "details": NSNull()],
     ])
 }
 @Test func pairingOpaqueEqualityPreservesUtf8() {
@@ -223,18 +223,18 @@ private func decodePairing<T: Decodable>(_ type: T.Type, _ wire: [String: Any]) 
 
 @Test func pairingRefusalBehaviorUsesOnlyWireCode() {
   for diagnostic in ["", "active", "credential_revoked", "retryable", "cancelled"] {
-    let rejection = GatewayPairingRejection(code: "forbidden", diagnostic: diagnostic, details: nil)
-    guard case .forbidden = rejection.kind else {
+    let rejection = GatewayPairingRejection(code: "not_allowed", diagnostic: diagnostic, details: nil)
+    guard case .notAllowed = rejection.kind else {
       Issue.record("Diagnostic changed refusal behavior")
       continue
     }
     #expect(rejection.diagnostic == diagnostic)
   }
-  for (code, tag) in [("invalid_request", 1), ("unknown_method", 2), ("future_error", 3)] {
+  for (code, tag) in [("invalid_request", 1), ("not_supported", 2), ("future_error", 3)] {
     let rejection = GatewayPairingRejection(
       code: code, diagnostic: "pairing_not_found", details: Data("null".utf8))
     switch (rejection.kind, tag) {
-    case (.invalidRequest, 1), (.unknownMethod, 2): break
+    case (.invalidRequest, 1), (.known(.notSupported), 2): break
     case (.unknown(let original), 3): #expect(original == code)
     default: Issue.record("Wire error code lost")
     }

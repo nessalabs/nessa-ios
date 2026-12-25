@@ -63,7 +63,7 @@ private actor AddressGateway: MessagingRepository {
     try JSONDecoder().decode(
       NessaConversationView.self,
       from: Data(
-        "{\"conversationId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}"
+        "{\"sessionId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}"
           .utf8))
   }
   func create(agent: String?, model: String?) -> String { "new" }
@@ -77,7 +77,7 @@ private actor AddressGateway: MessagingRepository {
   func disconnect() {}
   private func empty() throws -> NessaConversationList {
     try JSONDecoder().decode(
-      NessaConversationList.self, from: Data("{\"conversations\":[],\"complete\":true}".utf8))
+      NessaConversationList.self, from: Data("{\"items\":[],\"complete\":true}".utf8))
   }
 }
 

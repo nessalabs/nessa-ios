@@ -18,14 +18,14 @@ To check full identity decoding and retirement against a real gateway without
 creating chats or sending messages:
 
 ```sh
-.build/debug/PhoneSyncVerification --identity-live ws://127.0.0.1:18743/session /absolute/path/to/test-panel.token
+.build/debug/PhoneSyncVerification --identity-live ws://127.0.0.1:18743/connection /absolute/path/to/test-panel.token
 ```
 
 Run real transport/model latency experiments against an isolated gateway using a credential file:
 
 ```sh
 swift build --product PhoneSyncVerification
-.build/debug/PhoneSyncVerification --live ws://127.0.0.1:18743/session /absolute/path/to/test-panel.token
+.build/debug/PhoneSyncVerification --live ws://127.0.0.1:18743/connection /absolute/path/to/test-panel.token
 ```
 
 The live check injects a temporary disk journal, creates one disposable Codex/Terra conversation, follows the inbox and conversation, sends twenty tool-free timing probes, measures authentication, provider session creation, send acknowledgment, first visible view and completed model reply separately, reports nearest-rank p50/p95/max, verifies following again immediately and an empty pending journal, and deletes the conversation. It fails if delivery fails; it does not print the credential. Use a non-production test namespace. These are native-client transport measurements, not render-frame or physical-device timing.
@@ -35,7 +35,7 @@ See [the sync plan](../../docs/sync/PLAN.md) for the remaining command-recovery 
 To verify phone photo input against the same isolated gateway:
 
 ```sh
-.build/debug/PhoneSyncVerification --image ws://127.0.0.1:18743/session /absolute/path/to/test-panel.token
+.build/debug/PhoneSyncVerification --image ws://127.0.0.1:18743/connection /absolute/path/to/test-panel.token
 ```
 
 This generates a blue PNG with a red circle and yellow square, applies the phone's model-selection logic, uploads and sends it, checks the history reference and exact locally cached bytes, waits for a completed model response, and deletes the test chat. It does not open or send photos from the user's library. The gateway must advertise and implement image input for its selected agent/model. Recognition quality is reported through the response rather than asserted against an exact sentence. Photo preparation/downsampling is covered by the app tests; picker and rendering verification still requires the app.
@@ -43,7 +43,7 @@ This generates a blue PNG with a red circle and yellow square, applies the phone
 To check exact command identities and durable receipts against the isolated real gateway:
 
 ```sh
-.build/debug/PhoneSyncVerification --command-live ws://127.0.0.1:18743/session /absolute/path/to/test-panel.token
+.build/debug/PhoneSyncVerification --command-live ws://127.0.0.1:18743/connection /absolute/path/to/test-panel.token
 ```
 
 This uses the application journal and production typed socket port. It creates a disposable chat, repeats the same creation ID, submits one frozen message, recreates the disk journal before observing the submission confirmation, looks up its receipt, retries the same request/execution IDs, verifies one turn and resolves the record durably. It then deletes its test chat. Product composition now also injects the journal; the scripted product cases and image runner cover the view-model create/send path.
@@ -97,7 +97,7 @@ skip; it never guesses a sibling checkout. To observe the currently configured
 real gateway's pairing capability without creating or approving an invitation:
 
 ```sh
-.build/debug/PhoneSyncVerification --pairing-live ws://127.0.0.1:18743/session /absolute/path/to/test-panel.token
+.build/debug/PhoneSyncVerification --pairing-live ws://127.0.0.1:18743/connection /absolute/path/to/test-panel.token
 ```
 
 A typed capability/configuration refusal is reported as observed evidence. This
@@ -108,8 +108,8 @@ Read-only diagnostics for an explicitly selected isolated gateway and native
 profile:
 
 ```sh
-.build/debug/PhoneSyncVerification --owner-list ws://127.0.0.1:19743/session /absolute/path/to/test-panel.token original-instance
-.build/debug/PhoneSyncVerification --pairing-inspect ws://127.0.0.1:19743/session /absolute/path/to/test-panel.token
+.build/debug/PhoneSyncVerification --owner-list ws://127.0.0.1:19743/connection /absolute/path/to/test-panel.token original-instance
+.build/debug/PhoneSyncVerification --pairing-inspect ws://127.0.0.1:19743/connection /absolute/path/to/test-panel.token
 .build/debug/PhoneSyncVerification --retained-inspect /absolute/sandbox/root NativeProfiles/profile-uuid 127.0.0.1:19744 conversation-uuid
 ```
 

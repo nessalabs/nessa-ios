@@ -6,12 +6,12 @@ struct ConversationHistoryNoticeTests {
   private func fixture(earlier: Bool?, truncated: Bool = false) throws -> Data {
     // The gateway supplies only the latest 24 turns of a 200-turn conversation.
     let messages: [[String: Any]] = (177...200).map { index in
-      var turn: [String: Any] = ["executionId": "turn-\(index)", "userText": "Question \(index)",
+      var turn: [String: Any] = ["turnId": "turn-\(index)", "userText": "Question \(index)",
         "status": "completed", "parts": [["offset": 0, "kind": "text", "text": "Answer \(index)"]]]
       if index == 177 { turn["startsAt"] = ["part": 0, "byte": 12] }
       return turn
     }
-    var view: [String: Any] = ["conversationId": "long-chat", "messages": messages,
+    var view: [String: Any] = ["sessionId": "long-chat", "messages": messages,
       "permissions": [], "truncated": truncated]
     if let earlier { view["earlier"] = earlier }
     return try JSONSerialization.data(withJSONObject: view)

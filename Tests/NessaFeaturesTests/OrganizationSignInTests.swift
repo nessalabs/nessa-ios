@@ -117,7 +117,7 @@ private actor Sleeps {
   await FreshHostedExchange.keepFresh(
     exchange: exchange, tokens: tokens, sleep: { await sleeps.note($0) })
   #expect(await sleeps.slept == [.milliseconds(120_000), .milliseconds(0)])
-  #expect(exchange.sent.map(\.0) == ["session.refresh", "session.refresh"])
+  #expect(exchange.sent.map(\.0) == ["connection.refresh", "connection.refresh"])
   #expect(exchange.sent.map { String(decoding: $0.1, as: UTF8.self) }
     == [#"{"identityToken":"t1"}"#, #"{"identityToken":"t2"}"#])
 }
@@ -135,7 +135,7 @@ private actor Sleeps {
 
 @Test func aRefreshTheGatewayRefusedEndsRefreshing() async {
   let exchange = Exchange()
-  exchange.answer = Data(#"{"ok":false,"error":{"code":"unauthorized"}}"#.utf8)
+  exchange.answer = Data(#"{"ok":false,"error":{"code":"not_signed_in"}}"#.utf8)
   let tokens = Tokens(dues: [0, 0], params: [.success(Data("{}".utf8)), .success(Data("{}".utf8))])
   await FreshHostedExchange.keepFresh(exchange: exchange, tokens: tokens, sleep: { _ in })
   #expect(exchange.sent.count == 1)

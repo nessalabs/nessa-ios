@@ -19,7 +19,7 @@ func verifyIdentitySubstitution() async throws {
   let grant = GatewaySessionSnapshot.Grant(
     action: "record.read", resource: .init(organizationID: "org", id: "gateway"))
   let snapshot = GatewaySessionSnapshot(
-    identity: identity, expiresAt: nil, grants: [grant], methods: ["conversation.read"])
+    identity: identity, expiresAt: nil, grants: [grant], methods: ["sessions.history"])
   let publication = AuthenticatedGatewaySession(connection: lease, snapshot: snapshot)
   let substitute: any AuthenticatedGatewaySessionProviding = IdentitySubstitute(
     publication: publication)

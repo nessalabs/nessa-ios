@@ -116,8 +116,7 @@ public enum RetainedReadFailure: String, Codable, Equatable, Sendable {
   case cacheUncertain
   case quota
   case stopped
-  case cursorAhead
-  case subscriptionCapacity
+  case followLimit
 }
 
 public enum RetainedSessionFailureKind: String, Codable, Equatable, Sendable {

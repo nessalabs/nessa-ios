@@ -518,7 +518,7 @@ private actor Chunks {
 @Test func aTurnPointingAtALinkedFileDecodesAndShowsItsNameOnly() throws {
   // The gateway sends a linked file as its path alone; before, the whole chat failed to read.
   let json = Data(
-    #"{"executionId":"t","userText":"look","status":"completed","parts":[],"attachments":[],"files":[{"path":"/Users/me/Projects/plan.md"},{"name":"own.txt","mimeType":"text/plain"}]}"#
+    #"{"turnId":"t","userText":"look","status":"completed","parts":[],"attachments":[],"files":[{"path":"/Users/me/Projects/plan.md"},{"name":"own.txt","mimeType":"text/plain"}]}"#
       .utf8)
   let turn = try JSONDecoder().decode(NessaTurn.self, from: json)
   #expect(turn.files?.map(\.name) == ["plan.md", "own.txt"])

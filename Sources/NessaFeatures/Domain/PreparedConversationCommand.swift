@@ -118,6 +118,9 @@ public struct ConversationCommandReceipt: Codable, Sendable, Equatable {
   public let requestId: String
   public let stage: Stage?
   public let outcome: Outcome?
+  private enum CodingKeys: String, CodingKey {
+    case found, requestId = "ofRequestId", stage, outcome
+  }
   public init(found: Bool, requestId: String, stage: Stage? = nil, outcome: Outcome? = nil) {
     self.found = found
     self.requestId = requestId

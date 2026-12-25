@@ -8,13 +8,13 @@ private func displayDecode<Value: Decodable>(_ type: Value.Type, _ json: String)
 private func displayList(_ id: String) throws -> NessaConversationList {
   try displayDecode(
     NessaConversationList.self,
-    "{\"conversations\":[{\"conversationId\":\"\(id)\",\"updatedAtMs\":1,\"running\":false}],\"complete\":true}"
+    "{\"items\":[{\"sessionId\":\"\(id)\",\"updatedAtMs\":1,\"running\":false}],\"complete\":true}"
   )
 }
 private func displayView(_ id: String) throws -> NessaConversationView {
   try displayDecode(
     NessaConversationView.self,
-    "{\"conversationId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}")
+    "{\"sessionId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}")
 }
 private func displaySnapshot() throws -> PhoneProfileSnapshot {
   let profile = exampleProfile(phase: .prepared).recording(
@@ -85,7 +85,7 @@ private actor DisplayGateway: MessagingRepository, ConnectionLeasing, AgentDirec
   func delete(_ conversationID: String) {}
   func listArchived() throws -> NessaConversationList {
     try JSONDecoder().decode(
-      NessaConversationList.self, from: Data("{\"conversations\":[],\"complete\":true}".utf8))
+      NessaConversationList.self, from: Data("{\"items\":[],\"complete\":true}".utf8))
   }
   func setArchived(_ archived: Bool, conversationID: String) {}
   func follow(_ id: String?, after: ConversationCursor?) -> AsyncThrowingStream<
@@ -210,7 +210,7 @@ private actor DisplaySync: PhoneSyncRunning {
         list: (withdrawing || tombstone)
           ? try displayDecode(
             NessaConversationList.self,
-            "{\"conversations\":[],\"complete\":true}") : try displayList("native")),
+            "{\"items\":[],\"complete\":true}") : try displayList("native")),
       transcripts: transcripts, refreshFailure: nil)
   }
   func suspend() { suspends += 1 }

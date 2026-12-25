@@ -8,7 +8,7 @@ private func ready() -> [String: Any] {
     "version": 1, "gatewayId": "gateway", "principalId": "owner", "organizationId": "org",
     "membershipId": "membership", "credentialId": "credential", "audienceId": "audience",
     "buildVersion": "0.0.0", "complete": true,
-    "expiresAt": NSNull(), "methods": ["conversation.read", "", "conversation.read"],
+    "expiresAtSeconds": NSNull(), "methods": ["sessions.get", "", "sessions.get"],
     "grants": [["action": "record.read", "resource": ["organizationId": "org", "id": "gateway"]]],
   ]
 }
@@ -19,7 +19,7 @@ private func decode(_ value: [String: Any]) throws -> GatewaySessionSnapshot {
 }
 @Test func readyPreservesIdentityRestrictionsAndExactSafeExpiry() throws {
   var wire = ready()
-  wire["expiresAt"] = UInt64(9_007_199_254_740_991)
+  wire["expiresAtSeconds"] = UInt64(9_007_199_254_740_991)
   let value = try decode(wire)
   #expect(value.identity.gatewayID == "gateway")
   #expect(value.identity.principalID == "owner")
@@ -28,7 +28,7 @@ private func decode(_ value: [String: Any]) throws -> GatewaySessionSnapshot {
   #expect(value.identity.credentialID == "credential")
   #expect(value.identity.audienceID == "audience")
   #expect(value.expiresAt == 9_007_199_254_740_991)
-  #expect(value.methods == ["conversation.read", "", "conversation.read"])
+  #expect(value.methods == ["sessions.get", "", "sessions.get"])
   #expect(value.grants[0].action == "record.read")
   #expect(value.grants[0].resource.organizationID == "org")
   #expect(value.grants[0].resource.id == "gateway")
@@ -60,14 +60,14 @@ private func decode(_ value: [String: Any]) throws -> GatewaySessionSnapshot {
 /// The most methods a ready frame may list, as the vendored contract says: it
 /// grows with the gateway, so the test reads it rather than keeping a copy.
 private func mostMethods() throws -> Int {
-  guard case .object(let fields, _)? = GatewayWireContract.rules["ProductSessionReady"],
+  guard case .object(let fields, _)? = GatewayWireContract.rules["ConnectionReady"],
     case .array(_, let maximum?, _)? = fields["methods"]
   else { throw NessaGatewayError.invalidFrame }
   return maximum
 }
 /// The most grants a ready frame may carry, read from the same contract.
 private func mostGrants() throws -> Int {
-  guard case .object(let fields, _)? = GatewayWireContract.rules["ProductSessionReady"],
+  guard case .object(let fields, _)? = GatewayWireContract.rules["ConnectionReady"],
     case .array(_, let maximum?, _)? = fields["grants"]
   else { throw NessaGatewayError.invalidFrame }
   return maximum
@@ -79,7 +79,7 @@ private func mostGrants() throws -> Int {
     ("version", 2), ("version", true), ("principalId", ""),
     ("principalId", String(repeating: "a", count: 257)),
     ("principalId", String(repeating: "e\u{301}", count: 129)),
-    ("expiresAt", -1), ("expiresAt", 1.5), ("expiresAt", UInt64(9_007_199_254_740_992)),
+    ("expiresAtSeconds", -1), ("expiresAtSeconds", 1.5), ("expiresAtSeconds", UInt64(9_007_199_254_740_992)),
     ("grants", Array(repeating: (ready()["grants"] as! [[String: Any]])[0], count: try mostGrants() + 1)),
     ("methods", Array(repeating: "", count: most + 1)),
   ] {

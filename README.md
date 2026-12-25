@@ -17,7 +17,7 @@ environment. Release builds always use the real gateway.
 ## Connect to a gateway
 
 In the app, open Settings (the disc at the bottom of the sidebar), then
-Connection. Enter the gateway's `/session` WebSocket address and your
+Connection. Enter the gateway's `/connection` WebSocket address and your
 credential, then tap Connect. A real phone needs a gateway address it can
 reach. The credential is kept in the phone's Keychain. More in
 [backend connection details](docs/NESSA_BACKEND.md).

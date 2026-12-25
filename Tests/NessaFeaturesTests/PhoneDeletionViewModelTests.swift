@@ -7,17 +7,17 @@ private let vmDeletionID = "00000000-0000-4000-8000-000000000001"
 private let vmDeletionOtherID = "00000000-0000-4000-8000-000000000002"
 private let vmDeletionAddress = "mock://deletion"
 private func vmDeletionList(_ ids: [String]) throws -> NessaConversationList {
-  let rows = ids.map { "{\"conversationId\":\"\($0)\",\"updatedAtMs\":1,\"running\":false}" }
+  let rows = ids.map { "{\"sessionId\":\"\($0)\",\"updatedAtMs\":1,\"running\":false}" }
     .joined(separator: ",")
   return try JSONDecoder().decode(
     NessaConversationList.self,
-    from: Data("{\"conversations\":[\(rows)],\"complete\":true}".utf8))
+    from: Data("{\"items\":[\(rows)],\"complete\":true}".utf8))
 }
 private func vmDeletionView(_ id: String) throws -> NessaConversationView {
   try JSONDecoder().decode(
     NessaConversationView.self,
     from: Data(
-      "{\"conversationId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false,\"runtime\":{\"agent\":\"fixture-agent\"}}"
+      "{\"sessionId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false,\"runtime\":{\"agent\":\"fixture-agent\"}}"
         .utf8))
 }
 private func vmDeletionSnapshot() throws -> PhoneProfileSnapshot {
@@ -147,7 +147,7 @@ private actor VMDeletionGateway: MessagingRepository, ConnectionLeasing, Gateway
   func delete(_ conversationID: String) { legacyDeletes += 1 }
   func listArchived() throws -> NessaConversationList {
     try JSONDecoder().decode(
-      NessaConversationList.self, from: Data("{\"conversations\":[],\"complete\":true}".utf8))
+      NessaConversationList.self, from: Data("{\"items\":[],\"complete\":true}".utf8))
   }
   func setArchived(_ archived: Bool, conversationID: String) {}
   func answer(_ permission: NessaPermission, option: NessaPermission.Option, conversationID: String)

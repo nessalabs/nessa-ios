@@ -13,6 +13,9 @@ public struct WaitingReviews: Decodable, Sendable, Equatable {
     public let tool: String
     /// The chat's name when the gateway announced it, if it has one.
     public let title: String?
+    private enum CodingKeys: String, CodingKey {
+      case conversationId = "sessionId", executionId = "turnId", permissionId, tool, title
+    }
     /// Whether this is the review a chat's view holds as `permission`.
     public func matches(_ permission: NessaPermission) -> Bool {
       permission.permissionId == permissionId && permission.executionId == executionId

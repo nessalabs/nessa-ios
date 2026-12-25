@@ -39,6 +39,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   private var reviewsUnreadable = false
   /// Everything this connection follows; it ends with it.
   private var follows = GatewayFollows()
+  /// The ids of the actions not known to be done; they outlive the connection.
+  private var requestIDs = UnfinishedRequestIDs()
   private var challenge: Data?
   private var challengeWaiter: CheckedContinuation<Data, Error>?
   private var authenticated = false
@@ -168,7 +170,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   {
     let (source, value): (AuthenticatedGatewaySession, GatewayPairingCreatedDTO) =
       try await pairing(
-        "pairing.create", params: PairingCreate(enrollee: .device), schema: "PairingCreateParams",
+        "pairings.create", params: PairingCreate(enrollee: .device), schema: "PairingsCreateParams",
         on: lease)
     return .init(source: source, value: value.value)
   }
@@ -176,7 +178,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     -> GatewayPairingReceipt<GatewayPairingStatus>
   {
     let (source, value): (AuthenticatedGatewaySession, GatewayPairingStatusDTO) = try await pairing(
-      "pairing.status", params: PairingInvitation(invitationId: Array(invitation)),
+      "pairings.get", params: PairingInvitation(invitationId: Array(invitation)),
       schema: "PairingInvitationParams", on: lease)
     return .init(source: source, value: value.value)
   }
@@ -186,16 +188,16 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   {
     let (source, value): (AuthenticatedGatewaySession, GatewayPairingApprovalDTO) =
       try await pairing(
-        "pairing.approve",
+        "pairings.approve",
         params: PairingApprove(invitationId: Array(invitation), deviceKey: Array(deviceKey)),
-        schema: "PairingApproveParams", on: lease)
+        schema: "PairingsApproveParams", on: lease)
     return .init(source: source, value: value.value)
   }
   public func cancelPairing(_ invitation: Data, on lease: GatewayConnectionLease) async throws
     -> GatewayPairingReceipt<GatewayPairingStatus>
   {
     let (source, value): (AuthenticatedGatewaySession, GatewayPairingStatusDTO) = try await pairing(
-      "pairing.cancel", params: PairingInvitation(invitationId: Array(invitation)),
+      "pairings.cancel", params: PairingInvitation(invitationId: Array(invitation)),
       schema: "PairingInvitationParams", on: lease)
     return .init(source: source, value: value.value)
   }
@@ -204,7 +206,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   {
     let (source, value): (AuthenticatedGatewaySession, GatewayPairingPendingDTO) =
       try await pairing(
-        "pairing.pending", params: Empty(), schema: nil, on: lease)
+        "pairings.list", params: Empty(), schema: nil, on: lease)
     return .init(source: source, value: value.values)
   }
   func pairing<P: Encodable, R: Decodable>(
@@ -227,14 +229,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   private func openConnection(
     address: String, credential: String, instance: String, generation: Int
   ) async throws {
-    guard let url = URL(string: address), ["ws", "wss"].contains(url.scheme), url.host != nil,
-      url.path == "/session", url.user == nil, url.password == nil, url.query == nil
-    else {
-      throw NessaGatewayError.invalidAddress
-    }
-    guard url.scheme == "wss" || ["127.0.0.1", "[::1]", "::1"].contains(url.host ?? "") else {
-      throw NessaGatewayError.invalidAddress
-    }
+    let url = try Self.gatewayURL(address)
     try configureUploadEndpoint(address)
     imageCache = AttachmentImageCache(scope: address + "|" + instance + "|" + credential)
     let task = URLSession.shared.webSocketTask(with: url)
@@ -255,14 +250,14 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     }
     let challenge = try JSONDecoder().decode(Challenge.self, from: challengeData)
     guard challenge.minVersion <= 1, challenge.maxVersion >= 1,
-      challenge.expiresAt > Date().timeIntervalSince1970
+      challenge.expiresAtSeconds > Date().timeIntervalSince1970
     else { throw NessaGatewayError.incompatibleProtocol }
     let params = Authenticate(
       minVersion: 1, maxVersion: 1, nonce: challenge.nonce,
       credential: credential, client: .init(id: "nessa-ios"),
       surface: .init(kind: "panel", instance: instance))
     let result: GatewayReadyDTO = try await request(
-      "session.authenticate", params: params, expectedSocket: task)
+      "connection.authenticate", params: params, expectedSocket: task)
     guard generation == connectionGeneration else { throw NessaGatewayError.disconnected }
     guard let lease = connectionLease else { throw NessaGatewayError.disconnected }
     authenticatedPublication = AuthenticatedGatewaySession(
@@ -271,15 +266,26 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     connectionScope = PhoneCacheScope(address: address, credential: credential, instance: instance)
   }
   private func configureUploadEndpoint(_ address: String) throws {
+    let url = try Self.gatewayURL(address)
+    var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    components?.scheme = url.scheme == "wss" ? "https" : "http"
+    components?.path = "/attachments"
+    uploadURL = components?.url
+  }
+  /// Where a gateway at `address` is dialed. An address saved before the gateway's rename ends
+  /// in `/session`; it stays the key of what the phone keeps for it, and is dialed at
+  /// `/connection`.
+  static func gatewayURL(_ address: String) throws -> URL {
     guard let url = URL(string: address), let scheme = url.scheme,
-      ["ws", "wss"].contains(scheme), url.host != nil, url.path == "/session",
+      ["ws", "wss"].contains(scheme), url.host != nil,
+      ["/connection", "/session"].contains(url.path),
       url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
       scheme == "wss" || ["127.0.0.1", "[::1]", "::1"].contains(url.host ?? ""),
       var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
     else { throw NessaGatewayError.invalidAddress }
-    components.scheme = scheme == "wss" ? "https" : "http"
-    components.path = "/attachments"
-    uploadURL = components.url
+    components.path = "/connection"
+    guard let dialed = components.url else { throw NessaGatewayError.invalidAddress }
+    return dialed
   }
 
   /// A request on the live connection for a feature adapter in this module, its refusal kept
@@ -287,6 +293,20 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   func productRequest<P: Encodable, R: Decodable>(_ method: String, params: P) async throws -> R {
     try requireConnection()
     return try await request(method, params: params, preserveRefusal: true)
+  }
+  /// A request that makes something, under an id the gateway carries out only once. Asked again
+  /// with the same `words` after no answer or a refusal, it carries the same id, so what was made
+  /// the first time is answered instead of made twice.
+  func productAction<P: Encodable, R: Decodable>(
+    _ method: String, words: some Encodable, params: (String) -> P
+  ) async throws -> R {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    let key = method + String(decoding: try encoder.encode(words), as: UTF8.self)
+    let id = requestIDs.id(for: key, now: .now)
+    let answer: R = try await productRequest(method, params: params(id))
+    requestIDs.succeeded(key)
+    return answer
   }
   /// Throws while there is no live connection.
   func requireLiveConnection() throws { try requireConnection() }
@@ -300,23 +320,23 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   var currentConnectionGeneration: Int { connectionGeneration }
   public func list() async throws -> NessaConversationList {
     try requireConnection()
-    return try await request("conversation.list", params: Empty())
+    return try await request("sessions.list", params: Empty())
   }
   public func listArchived() async throws -> NessaConversationList {
     try requireConnection()
     struct Archived: Encodable { let archived = true }
-    return try await request("conversation.list", params: Archived())
+    return try await request("sessions.list", params: Archived())
   }
   public func setArchived(_ archived: Bool, conversationID: String) async throws {
     try requireConnection()
     struct Archive: Encodable {
-      let conversationId: String
+      let sessionId: String
       let requestId: String
     }
     let _: Ignored = try await request(
-      archived ? "conversation.archive" : "conversation.unarchive",
+      archived ? "sessions.archive" : "sessions.unarchive",
       params: Archive(
-        conversationId: conversationID, requestId: UUID().uuidString.lowercased()))
+        sessionId: conversationID, requestId: UUID().uuidString.lowercased()))
   }
   public func waitingReviews() -> AsyncStream<WaitingReviews> {
     let (stream, continuation) = AsyncStream<WaitingReviews>.makeStream(
@@ -334,14 +354,14 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     return stream
   }
   private func stopListening(_ id: UUID) { reviewListeners.removeValue(forKey: id) }
-  /// Takes a `permission.reviewWaiting` announcement, checked against the gateway's
+  /// Takes a `reviews.waitingChanged` announcement, checked against the gateway's
   /// PermissionReviewWaiting, as the new latest. False for any other event.
   ///
   /// A notice off that shape (a newer gateway, say) ends only the review feed: the
   /// connection and its chats are still sound, and each chat still shows its reviews once
   /// read.
   private func receiveReviews(_ name: String, payload: Data) -> Bool {
-    guard name == "permission.reviewWaiting" else { return false }
+    guard name == "reviews.waitingChanged" else { return false }
     guard !reviewsUnreadable else { return true }
     guard (try? validateGatewayWire(payload, named: "PermissionReviewWaiting")) != nil,
       let reviews = try? JSONDecoder().decode(WaitingReviews.self, from: payload)
@@ -371,8 +391,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     // are a broken answer, not a short list.
     while true {
       let params = After(after: after)
-      try validateGatewayWire(JSONEncoder().encode(params), named: "ChannelListParams")
-      let dto: GatewayChannelPageDTO = try await request("channel.list", params: params)
+      try validateGatewayWire(JSONEncoder().encode(params), named: "ProjectsListParams")
+      let dto: GatewayChannelPageDTO = try await request("projects.list", params: params)
       let page = dto.page
       channels += page.channels
       if page.complete { return channels }
@@ -385,25 +405,25 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   public func agents() async throws -> [AgentProfile] {
     try requireConnection()
     let result: GatewayAgentListDTO = try await request("agents.list", params: Empty())
-    return result.agents.map(\.profile)
+    return result.items.map(\.profile)
   }
   public func read(_ id: String) async throws -> NessaConversationView {
     try requireConnection()
-    return try await request("conversation.read", params: ConversationID(conversationId: id))
+    return try await request("sessions.get", params: ConversationID(sessionId: id))
   }
   public func readEarlier(
     _ id: String, before: NessaConversationPoint, after: NessaConversationPoint?
   ) async throws -> NessaEarlierPage? {
     try requireConnection()
     struct Params: Encodable {
-      let conversationId: String
+      let sessionId: String
       let before: NessaConversationPoint
       let after: NessaConversationPoint?
     }
     do {
       let page: NessaEarlierPage = try await request(
-        "conversation.readEarlier",
-        params: Params(conversationId: id, before: before, after: after), preserveRefusal: true)
+        "sessions.getEarlier",
+        params: Params(sessionId: id, before: before, after: after), preserveRefusal: true)
       guard page.conversationId == id else { throw NessaGatewayError.invalidFrame }
       return page
     } catch let refusal as GatewayProductRejection where refusal.code == "invalid_request" {
@@ -417,8 +437,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   {
     try requireConnection()
     struct Range: Encodable {
-      let conversationId: String
-      let review: String
+      let sessionId: String
+      let reviewId: String
       let offset: Int
       let maxBytes: Int
     }
@@ -431,9 +451,9 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     var total: Int?
     repeat {
       let piece: Piece = try await request(
-        "conversation.permissionReview",
+        "reviews.read",
         params: Range(
-          conversationId: conversationID, review: review, offset: whole.count,
+          sessionId: conversationID, reviewId: review, offset: whole.count,
           maxBytes: Self.reviewPieceBytes))
       guard piece.offset == whole.count, total == nil || total == piece.totalBytes,
         piece.totalBytes <= Self.reviewMaxBytes, let bytes = Data(base64Encoded: piece.data),
@@ -447,7 +467,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     guard permission.review == review else { throw NessaGatewayError.invalidFrame }
     return permission
   }
-  /// Reads a held file range by range (`artifact.read`), handing each range to `sink` as it
+  /// Reads a held file range by range (`artifacts.read`), handing each range to `sink` as it
   /// arrives and hashing as it goes, so the whole file is never held; once every range is in,
   /// its size and SHA-256 must be the ones named. A range the gateway is too busy to read is
   /// asked again after each of `heldFileBusyDelays`; past them the read fails.
@@ -460,9 +480,9 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       AttachmentReferences.digest(file.digest)
     else { throw HeldFileError.unavailable }
     struct Range: Encodable {
-      let conversationId: String
+      let sessionId: String
       let digest: String
-      let mimeType: String
+      let mediaType: String
       let size: Int
       let offset: Int
       let maxBytes: Int
@@ -479,14 +499,15 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let piece: Piece
       do {
         piece = try await request(
-          "artifact.read",
+          "artifacts.read",
           params: Range(
-            conversationId: conversationID, digest: file.digest, mimeType: file.mimeType,
+            sessionId: conversationID, digest: file.digest, mediaType: file.mimeType,
             size: file.size, offset: received, maxBytes: Self.heldFilePieceBytes),
           preserveRefusal: true)
       } catch let refusal as GatewayProductRejection {
         switch refusal.code {
-        case "temporarily_unavailable" where busy < Self.heldFileBusyDelays.count:
+        case "busy" where busy < Self.heldFileBusyDelays.count,
+          "unavailable" where busy < Self.heldFileBusyDelays.count:
           try await Task.sleep(for: Self.heldFileBusyDelays[busy])
           busy += 1
           continue
@@ -533,10 +554,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       return intent.conversationID
     }
     let _: Created = try await request(
-      "conversation.create",
+      "sessions.create",
       params: Create(
-        conversationId: intent.conversationID, requestId: intent.requestID,
-        agent: intent.agent, model: intent.model, channelId: intent.channelID))
+        sessionId: intent.conversationID, requestId: intent.requestID,
+        agent: intent.agent, model: intent.model, projectId: intent.channelID))
     return intent.conversationID
   }
   public func pendingCommands() async throws -> [PreparedConversationCommand] {
@@ -573,24 +594,24 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       switch command {
       case .create(let value):
         let result: Created = try await request(
-          "conversation.create",
+          "sessions.create",
           params: Create(
-            conversationId: value.conversationID, requestId: value.requestID,
-            agent: value.agent, model: value.model, channelId: value.channelID))
-        acknowledgment = .created(result.conversationId)
+            sessionId: value.conversationID, requestId: value.requestID,
+            agent: value.agent, model: value.model, projectId: value.channelID))
+        acknowledgment = .created(result.sessionId)
       case .submit(let value):
         struct Submission: Decodable {
           enum Disposition: String, Decodable { case queued, injected, settled }
-          let executionId: String
+          let turnId: String
           let disposition: Disposition
         }
         let result: Submission = try await request(
-          "conversation.send",
+          "sessions.send",
           params: Send(
-            conversationId: value.conversationID, requestId: value.requestID,
-            executionId: value.executionID, text: value.text, attachments: value.images,
+            sessionId: value.conversationID, requestId: value.requestID,
+            turnId: value.executionID, text: value.text, attachments: value.images,
             uploads: value.uploads, files: []))
-        acknowledgment = .submitted(result.executionId)
+        acknowledgment = .submitted(result.turnId)
       }
     } catch {
       let original = error
@@ -620,33 +641,36 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     try requireCommandConnection(connection, scope: scope)
     try command.validate()
     struct Lookup: Encodable {
-      let conversationId: String
-      let requestId: String
+      let sessionId: String
+      let ofRequestId: String
       let operation: String
-      let executionId: String?
+      let turnId: String?
       let text: String?
       let attachments: [NessaStoredAttachment]?
       let uploads: [NessaUploadedFile]?
       let files: [String]?
       let agent: String?
       let model: String?
+      /// A lookup repeats what the creation named, its project too.
+      let projectId: String?
     }
     let lookup: Lookup
     switch command {
     case .create(let value):
       lookup = Lookup(
-        conversationId: value.conversationID, requestId: value.requestID,
-        operation: "create", executionId: nil, text: nil, attachments: nil, uploads: nil,
+        sessionId: value.conversationID, ofRequestId: value.requestID,
+        operation: "create", turnId: nil, text: nil, attachments: nil, uploads: nil,
         files: nil,
-        agent: value.agent, model: value.model)
+        agent: value.agent, model: value.model, projectId: value.channelID)
     case .submit(let value):
       lookup = Lookup(
-        conversationId: value.conversationID, requestId: value.requestID,
-        operation: "submit", executionId: value.executionID, text: value.text,
-        attachments: value.images, uploads: value.uploads, files: [], agent: nil, model: nil)
+        sessionId: value.conversationID, ofRequestId: value.requestID,
+        operation: "submit", turnId: value.executionID, text: value.text,
+        attachments: value.images, uploads: value.uploads, files: [], agent: nil, model: nil,
+        projectId: nil)
     }
     let result: ConversationCommandReceipt = try await request(
-      "conversation.receipt", params: lookup)
+      "sessions.getReceipt", params: lookup)
     try requireCommandConnection(connection, scope: scope)
     do { _ = try result.acknowledgment(for: command) } catch {
       throw NessaGatewayError.invalidFrame
@@ -664,12 +688,12 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   public func delete(_ conversationID: String) async throws {
     try requireConnection()
     struct Delete: Encodable {
-      let conversationId: String
+      let sessionId: String
       let requestId: String
     }
     let _: Ignored = try await request(
-      "conversation.delete",
-      params: Delete(conversationId: conversationID, requestId: UUID().uuidString))
+      "sessions.delete",
+      params: Delete(sessionId: conversationID, requestId: UUID().uuidString))
   }
   @discardableResult
   public func send(_ text: String, attachments: [DraftAttachment], conversationID: String)
@@ -731,10 +755,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       return identity.executionID
     }
     let _: Ignored = try await request(
-      "conversation.send",
+      "sessions.send",
       params: Send(
-        conversationId: conversationID,
-        requestId: identity.requestID, executionId: identity.executionID, text: text,
+        sessionId: conversationID,
+        requestId: identity.requestID, turnId: identity.executionID, text: text,
         attachments: images, uploads: uploads, files: []))
     return identity.executionID
   }
@@ -744,10 +768,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     -> NessaStoredAttachment
   {
     struct Begin: Encodable {
-      let conversationId: String
+      let sessionId: String
       let requestId: String
       let digest: String
-      let mimeType: String
+      let mediaType: String
       let size: Int
     }
     struct Ticket: Decodable {
@@ -755,7 +779,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let ticket: String?
       let expiresAtMs: Double?
       let digest: String?
-      let mimeType: String?
+      let mediaType: String?
       let size: Int?
     }
     let currentGeneration = connectionGeneration
@@ -766,17 +790,17 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     let digest =
       "sha256:" + SHA256.hash(data: attachment.data).map { String(format: "%02x", $0) }.joined()
     let result: Ticket = try await request(
-      "attachment.begin",
+      "attachments.beginUpload",
       params: Begin(
-        conversationId: conversationID, requestId: UUID().uuidString.lowercased(), digest: digest,
-        mimeType: attachment.mimeType, size: attachment.data.count), expectedScope: scope,
+        sessionId: conversationID, requestId: UUID().uuidString.lowercased(), digest: digest,
+        mediaType: attachment.mimeType, size: attachment.data.count), expectedScope: scope,
       expectedGeneration: currentGeneration)
     guard currentGeneration == connectionGeneration else { throw NessaGatewayError.disconnected }
     let image: NessaStoredAttachment
-    if result.state == "stored", let digest = result.digest, let mimeType = result.mimeType,
+    if result.state == "stored", let digest = result.digest, let mediaType = result.mediaType,
       let size = result.size
     {
-      image = NessaStoredAttachment(digest: digest, mimeType: mimeType, size: size)
+      image = NessaStoredAttachment(digest: digest, mimeType: mediaType, size: size)
     } else if result.state == "upload_required", let ticket = result.ticket,
       let expiry = result.expiresAtMs, expiry > Date().timeIntervalSince1970 * 1000
     {
@@ -814,7 +838,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     }
     return image
   }
-  /// `attachment.write`: the bytes in order, one piece at a time, each at most
+  /// `attachments.writeUpload`: the bytes in order, one piece at a time, each at most
   /// the gateway's piece size. The last piece answers with the stored file.
   private func writePieces(_ attachment: DraftAttachment, ticket: String, generation: Int)
     async throws -> NessaStoredAttachment
@@ -828,7 +852,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     struct Written: Decodable {
       let received: Int
       let digest: String?
-      let mimeType: String?
+      let mediaType: String?
       let size: Int?
     }
     let bytes = attachment.data
@@ -839,7 +863,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let written: Written
       do {
         written = try await request(
-          "attachment.write",
+          "attachments.writeUpload",
           params: Piece(
             ticket: ticket, offset: offset,
             data: bytes.subdata(in: offset..<end).base64EncodedString(), last: last),
@@ -852,10 +876,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       }
       guard written.received == end else { throw NessaGatewayError.invalidFrame }
       if last {
-        guard let digest = written.digest, let mimeType = written.mimeType,
+        guard let digest = written.digest, let mediaType = written.mediaType,
           let size = written.size
         else { throw NessaGatewayError.invalidFrame }
-        return NessaStoredAttachment(digest: digest, mimeType: mimeType, size: size)
+        return NessaStoredAttachment(digest: digest, mimeType: mediaType, size: size)
       }
       offset = end
     }
@@ -865,11 +889,11 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   ) async throws {
     try requireConnection()
     let _: Ignored = try await request(
-      "conversation.answer",
+      "reviews.answer",
       params: Answer(
-        conversationId: conversationID,
-        requestId: UUID().uuidString, executionId: permission.executionId,
-        review: permission.review, permissionId: permission.permissionId, optionId: option.id))
+        sessionId: conversationID,
+        requestId: UUID().uuidString, turnId: permission.executionId,
+        reviewId: permission.review, permissionId: permission.permissionId, optionId: option.id))
   }
   public func follow(_ conversationID: String?, after: ConversationCursor? = nil) async throws
     -> AsyncThrowingStream<ConversationUpdate, Error>
@@ -880,13 +904,13 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     continuation.onTermination = leavingFollow(token)
     if let conversationID {
       try await openFollow(
-        token, method: "conversation.followView", params: .init(conversationId: conversationID),
+        token, method: "sessions.followView", params: .init(sessionId: conversationID),
         slot: "chat",
         reader: ChatFollowReader(
           conversationID: conversationID, shown: after, continuation: continuation))
     } else {
       try await openFollow(
-        token, method: "conversation.followList", params: .init(), slot: "list",
+        token, method: "sessions.followList", params: .init(), slot: "list",
         reader: ChatListFollowReader(continuation: continuation))
     }
     return stream
@@ -1157,7 +1181,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       } else {
         strict = nil
       }
-      if frame["type"] as? String == "event", frame["event"] as? String == "session.challenge",
+      if frame["type"] as? String == "event", frame["event"] as? String == "connection.challenged",
         let payload = frame["payload"]
       {
         let bytes = try JSONSerialization.data(withJSONObject: payload)
@@ -1214,19 +1238,19 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   fileprivate func send(_ intent: PhoneSendIntent, scope: PhoneCacheScope?) async -> PhoneSendAnswer
   {
     struct Body: Encodable {
-      let conversationId: String
+      let sessionId: String
       let requestId: String
-      let executionId: String
+      let turnId: String
       let text: String
       let attachments: [NessaStoredAttachment]
       let uploads: [NessaUploadedFile]
       let files: [String]
     }
     let payload = await phoneDecode(
-      "conversation.send",
+      "sessions.send",
       params: Body(
-        conversationId: intent.conversationID, requestId: intent.commandID,
-        executionId: intent.turnID, text: intent.text, attachments: intent.images,
+        sessionId: intent.conversationID, requestId: intent.commandID,
+        turnId: intent.turnID, text: intent.text, attachments: intent.images,
         uploads: intent.uploads, files: []),
       as: PhoneWireReceipt.self, scope: scope)
     return phoneSendAnswer(payload, turnID: intent.turnID)
@@ -1238,20 +1262,20 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     -> PhoneLookupAnswer
   {
     struct Body: Encodable {
-      let conversationId: String
-      let requestId: String
+      let sessionId: String
+      let ofRequestId: String
       let operation: String
-      let executionId: String
+      let turnId: String
       let text: String
       let attachments: [NessaStoredAttachment]
       let uploads: [NessaUploadedFile]
       let files: [String]
     }
     let payload = await phoneDecode(
-      "conversation.receipt",
+      "sessions.getReceipt",
       params: Body(
-        conversationId: intent.conversationID, requestId: intent.commandID, operation: "submit",
-        executionId: intent.turnID, text: intent.text, attachments: intent.images,
+        sessionId: intent.conversationID, ofRequestId: intent.commandID, operation: "submit",
+        turnId: intent.turnID, text: intent.text, attachments: intent.images,
         uploads: intent.uploads, files: []),
       as: PhoneWireLookup.self, scope: scope)
     return phoneLookupAnswer(payload, requestID: intent.commandID)
@@ -1277,14 +1301,14 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     conversationID: String, requestID: String, executionID: String, scope: PhoneCacheScope?
   ) async -> PhoneSendAnswer {
     struct Body: Encodable {
-      let conversationId: String
+      let sessionId: String
       let requestId: String
-      let executionId: String
+      let turnId: String
     }
     let payload = await phoneDecode(
-      "conversation.stop",
+      "turns.stop",
       params: Body(
-        conversationId: conversationID, requestId: requestID, executionId: executionID),
+        sessionId: conversationID, requestId: requestID, turnId: executionID),
       as: PhoneWireReceipt.self, scope: scope)
     return phoneSendAnswer(payload, turnID: executionID)
   }
@@ -1298,26 +1322,26 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     conversationID: String, requestID: String, executionID: String, scope: PhoneCacheScope?
   ) async -> PhoneLookupAnswer {
     struct Body: Encodable {
-      let conversationId: String
-      let requestId: String
+      let sessionId: String
+      let ofRequestId: String
       let operation: String
-      let executionId: String
+      let turnId: String
     }
     let payload = await phoneDecode(
-      "conversation.receipt",
+      "sessions.getReceipt",
       params: Body(
-        conversationId: conversationID, requestId: requestID, operation: "stop",
-        executionId: executionID),
+        sessionId: conversationID, ofRequestId: requestID, operation: "stop",
+        turnId: executionID),
       as: PhoneWireLookup.self, scope: scope)
     return phoneLookupAnswer(payload, requestID: requestID)
   }
   private struct PhoneWireReceipt: Decodable {
-    let executionId: String
+    let turnId: String
     let disposition: String
   }
   private struct PhoneWireLookup: Decodable {
     let found: Bool
-    let requestId: String
+    let ofRequestId: String
     let stage: String?
     let outcome: String?
   }
@@ -1356,7 +1380,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     case .broken: return .broken
     case .refused(let code): return .refused(code)
     case .value(let receipt):
-      guard receipt.executionId == turnID else { return .broken }
+      guard receipt.turnId == turnID else { return .broken }
       switch receipt.disposition {
       case "queued": return .receipt(.queued)
       case "injected": return .receipt(.injected)
@@ -1373,7 +1397,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     case .broken: return .broken
     case .refused(let code): return .refused(code)
     case .value(let result):
-      guard result.requestId == requestID else { return .broken }
+      guard result.ofRequestId == requestID else { return .broken }
       if !result.found {
         return result.stage == nil && result.outcome == nil ? .notFound : .broken
       }
@@ -1387,7 +1411,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     let minVersion: Int
     let maxVersion: Int
     let nonce: String
-    let expiresAt: Double
+    let expiresAtSeconds: Double
   }
   private struct Authenticate: Encodable {
     let minVersion: Int
@@ -1408,30 +1432,30 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     let method: String
     let params: P
   }
-  private struct ConversationID: Encodable { let conversationId: String }
+  private struct ConversationID: Encodable { let sessionId: String }
   private struct Create: Encodable {
-    let conversationId: String
+    let sessionId: String
     let requestId: String
     let agent: String?
     let model: String?
     /// Left out for the default channel.
-    let channelId: String?
+    let projectId: String?
   }
-  private struct Created: Decodable { let conversationId: String }
+  private struct Created: Decodable { let sessionId: String }
   private struct Send: Encodable {
-    let conversationId: String
+    let sessionId: String
     let requestId: String
-    let executionId: String
+    let turnId: String
     let text: String
     let attachments: [NessaStoredAttachment]
     let uploads: [NessaUploadedFile]
     let files: [String]
   }
   private struct Answer: Encodable {
-    let conversationId: String
+    let sessionId: String
     let requestId: String
-    let executionId: String
-    let review: String
+    let turnId: String
+    let reviewId: String
     let permissionId: String
     let optionId: String
   }
@@ -1472,7 +1496,7 @@ private struct ScopedPhoneProductTransport: PhoneProductTransport {
 
 extension NessaGatewayClient: LinkedProductConnecting {
   /// The paired Mac's product session, over its native link. The link carries
-  /// no HTTP, so attachments go up in pieces over the session (`attachment.write`).
+  /// no HTTP, so attachments go up in pieces over the session (`attachments.writeUpload`).
   func connectLinked(_ exchange: any GatewayProductExchange, scope: PhoneCacheScope)
     async throws -> GatewayConnectionLease
   {

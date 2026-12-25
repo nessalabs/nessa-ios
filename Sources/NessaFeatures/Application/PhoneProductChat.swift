@@ -28,7 +28,10 @@ protocol PhoneStopStoring: Sendable {
 }
 
 enum PhoneAccess {
-  static let revocationCodes: Set<String> = ["forbidden", "unauthorized", "credential_revoked"]
+  /// The last two are the gateway's former words, which sends saved on this phone still hold.
+  static let revocationCodes: Set<String> = [
+    "not_allowed", "not_signed_in", "credential_revoked", "forbidden", "unauthorized",
+  ]
   static func revoked(_ code: String) -> Bool { revocationCodes.contains(code) }
   static func revoked(_ error: any Error) -> Bool {
     if case .revoked = error as? NessaGatewayError { return true }
@@ -232,7 +235,7 @@ private func outcome(of answer: PhoneLookupAnswer) -> PhoneSendOutcome {
   switch answer {
   case .notFound: .unknown(.notAdmitted)
   case .lost, .broken: .unknown(.lookupFailed)
-  case .conflict: .failed("submission_conflict")
+  case .conflict: .failed("request_reused")
   case .refused("submission_unresolved"): .unknown(.unresolved)
   case .refused(let code): .failed(code)
   case .found(let stage, let effect):

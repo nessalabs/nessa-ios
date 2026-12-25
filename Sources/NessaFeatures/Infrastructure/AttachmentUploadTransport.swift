@@ -38,14 +38,14 @@ enum AttachmentUploadTransport {
 
 /// Uploads over the session, for a connection with no upload address.
 enum AttachmentPieces {
-  /// The gateway's `attachment.write` piece size: base64 of it fits one frame.
+  /// The gateway's `attachments.writeUpload` piece size: base64 of it fits one frame.
   static let maxBytes = 32 * 1024
 
   /// A refused piece in plain words. Every refusal ends the upload, so the
   /// draft stays and sending again begins a new one.
   static func failure(_ rejection: GatewayProductRejection) -> any Error {
     switch rejection.code {
-    case "unknown_method":
+    case "not_supported":
       NessaGatewayError.rejected(
         "Update Nessa on your Mac to send attachments from your phone. Your draft has been kept.")
     case "upload_ticket_invalid", "upload_failed":

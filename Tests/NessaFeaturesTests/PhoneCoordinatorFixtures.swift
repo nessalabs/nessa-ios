@@ -249,7 +249,7 @@ func coordinatorOwner(
     invitationID: coordinatorIntent().invitation, consentID: coordinatorIntent().consent,
     generation: 7, consentClass: className,
     grant: .init(
-      action: "conversation.read", resource: .init(organizationID: "owner", id: "owner")),
+      action: "sessions.history", resource: .init(organizationID: "owner", id: "owner")),
     createdAtMs: 100, expiresAtMs: 900,
     phase: phase,
     claimedDeviceKey: phase == .available ? nil : coordinatorLocal(issued: false).deviceKey,

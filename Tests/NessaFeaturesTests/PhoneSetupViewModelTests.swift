@@ -6,14 +6,14 @@ private func vmSetupList(_ id: String) throws -> NessaConversationList {
   try JSONDecoder().decode(
     NessaConversationList.self,
     from: Data(
-      "{\"conversations\":[{\"conversationId\":\"\(id)\",\"updatedAtMs\":1,\"running\":false}],\"complete\":true}"
+      "{\"items\":[{\"sessionId\":\"\(id)\",\"updatedAtMs\":1,\"running\":false}],\"complete\":true}"
         .utf8))
 }
 private func vmSetupView(_ id: String) throws -> NessaConversationView {
   try JSONDecoder().decode(
     NessaConversationView.self,
     from: Data(
-      "{\"conversationId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}".utf8))
+      "{\"sessionId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}".utf8))
 }
 private func vmSetupSnapshot(claimed: Bool = false) throws -> PhoneProfileSnapshot {
   let profile = exampleProfile(phase: .prepared).recording(
@@ -112,7 +112,7 @@ private actor VMSetupGateway: MessagingRepository, ConnectionLeasing,
   func delete(_ conversationID: String) {}
   func listArchived() throws -> NessaConversationList {
     try JSONDecoder().decode(
-      NessaConversationList.self, from: Data("{\"conversations\":[],\"complete\":true}".utf8))
+      NessaConversationList.self, from: Data("{\"items\":[],\"complete\":true}".utf8))
   }
   func setArchived(_ archived: Bool, conversationID: String) {}
   func answer(_ permission: NessaPermission, option: NessaPermission.Option, conversationID: String)

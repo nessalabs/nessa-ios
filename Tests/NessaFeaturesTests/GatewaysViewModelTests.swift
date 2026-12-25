@@ -268,7 +268,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   func createTask(_ draft: NessaTaskDraft) async throws -> NessaTask {
     createdTaskDrafts.append(draft)
     if failTaskCreates {
-      throw NessaTaskRefusal(code: "issues_unavailable")
+      throw NessaTaskRefusal(code: "unavailable")
     }
     let number = nextCreatedTaskNumber
     nextCreatedTaskNumber += 1

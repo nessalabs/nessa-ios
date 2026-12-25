@@ -1,6 +1,6 @@
 import Foundation
 
-/// The gateway's `issue.*` methods, which the phone shows as tasks. The vendored wire contract
+/// The gateway's `issues.*` methods, which the phone shows as tasks. The vendored wire contract
 /// predates them, so these shapes are checked here as they decode rather than by a schema.
 extension NessaGatewayClient: NessaTaskGateway {
   /// Done and canceled tasks changed this recently are read with the open ones.
@@ -8,13 +8,13 @@ extension NessaGatewayClient: NessaTaskGateway {
 
   /// The methods each ability needs; it is there only when the session advertises them all.
   static let taskMethods: [(NessaTaskAbilities, [String])] = [
-    (.follow, ["issue.follow"]),
-    (.read, ["issue.read"]),
-    (.create, ["issue.create"]),
-    (.setStatus, ["issue.setStatus"]),
-    (.releaseLead, ["issue.handOff"]),
-    (.setPriority, ["issue.update"]),
-    (.comment, ["issue.comment"]),
+    (.follow, ["issues.follow"]),
+    (.read, ["issues.get"]),
+    (.create, ["issues.create"]),
+    (.setStatus, ["issues.setStatus"]),
+    (.releaseLead, ["issues.setLead"]),
+    (.setPriority, ["issues.update"]),
+    (.comment, ["issues.addComment"]),
   ]
 
   static func taskAbilities(advertised methods: Set<String>) -> NessaTaskAbilities {
@@ -30,7 +30,7 @@ extension NessaGatewayClient: NessaTaskGateway {
   }
 
   public func followTasks(in projectID: String?) async throws -> NessaTaskFeed {
-    guard advertisedMethods.contains("issue.follow") else {
+    guard advertisedMethods.contains("issues.follow") else {
       try requireLiveConnection()
       throw NessaTaskRefusal(code: "unadvertised_method")
     }
@@ -42,7 +42,7 @@ extension NessaGatewayClient: NessaTaskGateway {
     let since = now > Self.closedTaskWindowMs ? now - Self.closedTaskWindowMs : 0
     do {
       try await openFollow(
-        token, method: "issue.follow", params: .init(projectId: projectID, closedSince: since),
+        token, method: "issues.follow", params: .init(projectId: projectID, closedSince: since),
         reader: TaskFollowReader(continuation: continuation))
     } catch { throw Self.taskFailure(error) }
     let deadline = Task {
@@ -58,13 +58,13 @@ extension NessaGatewayClient: NessaTaskGateway {
   }
 
   public func readTask(_ id: String) async throws -> NessaTaskDetail {
-    struct Read: Encodable { let issue: String }
+    struct Read: Encodable { let issueId: String }
     struct Answer: Decodable {
       let issue: IssueDTO
       let entries: [Lossy<IssueEntryDTO>]
       let moreEntries: Bool
     }
-    let answer: Answer = try await taskRequest("issue.read", params: Read(issue: id))
+    let answer: Answer = try await taskRequest("issues.get", params: Read(issueId: id))
     guard answer.issue.card.issueId == id else { throw NessaGatewayError.invalidFrame }
     return NessaTaskDetail(
       task: try answer.issue.card.known(), description: answer.issue.description ?? "",
@@ -75,19 +75,21 @@ extension NessaGatewayClient: NessaTaskGateway {
 
   public func createTask(_ draft: NessaTaskDraft) async throws -> NessaTask {
     struct Create: Encodable {
+      var requestId: String?
       let projectId: String
       let title: String
       let description: String?
       let priority: String?
       let labels: [String]?
     }
-    let answer: IssueAnswer = try await taskRequest(
-      "issue.create",
-      params: Create(
+    let answer: IssueAnswer = try await taskAction(
+      "issues.create",
+      Create(
         projectId: draft.projectID, title: draft.trimmedTitle,
         description: draft.description.isEmpty ? nil : draft.description,
         priority: draft.priority == .none ? nil : draft.priority.rawValue,
-        labels: draft.labels.isEmpty ? nil : draft.labels))
+        labels: draft.labels.isEmpty ? nil : draft.labels)
+    ) { $0.requestId = $1 }
     return try answer.issue.card.known()
   }
 
@@ -95,29 +97,29 @@ extension NessaGatewayClient: NessaTaskGateway {
     switch move {
     case .setStatus(let action):
       struct SetStatus: Encodable {
-        let issue: String
-        let version: UInt64
+        let issueId: String
+        let ifRevision: UInt64
         let action: String
       }
       let answer: IssueAnswer = try await taskRequest(
-        "issue.setStatus",
-        params: SetStatus(issue: task.id, version: task.version, action: action.rawValue))
+        "issues.setStatus",
+        params: SetStatus(issueId: task.id, ifRevision: task.version, action: action.rawValue))
       return try answer.issue.card.known()
     case .releaseLead:
-      // `threadId: null` releases the lead; it has to be on the wire, not left out.
+      // `sessionId: null` releases the lead; it has to be on the wire, not left out.
       struct Release: Encodable {
-        let issue: String
-        let version: UInt64
-        enum CodingKeys: String, CodingKey { case issue, version, threadId }
+        let issueId: String
+        let ifRevision: UInt64
+        enum CodingKeys: String, CodingKey { case issueId, ifRevision, sessionId }
         func encode(to encoder: Encoder) throws {
           var values = encoder.container(keyedBy: CodingKeys.self)
-          try values.encode(issue, forKey: .issue)
-          try values.encode(version, forKey: .version)
-          try values.encodeNil(forKey: .threadId)
+          try values.encode(issueId, forKey: .issueId)
+          try values.encode(ifRevision, forKey: .ifRevision)
+          try values.encodeNil(forKey: .sessionId)
         }
       }
       let answer: IssueAnswer = try await taskRequest(
-        "issue.handOff", params: Release(issue: task.id, version: task.version))
+        "issues.setLead", params: Release(issueId: task.id, ifRevision: task.version))
       return try answer.issue.card.known()
     }
   }
@@ -126,29 +128,32 @@ extension NessaGatewayClient: NessaTaskGateway {
     -> NessaTask
   {
     struct Update: Encodable {
-      let issue: String
-      let version: UInt64
+      let issueId: String
+      let ifRevision: UInt64
       let priority: String
     }
     let answer: IssueAnswer = try await taskRequest(
-      "issue.update",
-      params: Update(issue: task.id, version: task.version, priority: priority.rawValue))
+      "issues.update",
+      params: Update(issueId: task.id, ifRevision: task.version, priority: priority.rawValue))
     return try answer.issue.card.known()
   }
 
   public func comment(_ body: String, on taskID: String) async throws -> NessaTaskCommentReceipt {
     struct Comment: Encodable {
-      let issue: String
+      var requestId: String?
+      let issueId: String
       let body: String
     }
     struct Ack: Decodable {
       let entryId: String
       let issueId: String
-      let at: Double
+      let atMs: Double
     }
-    let ack: Ack = try await taskRequest("issue.comment", params: Comment(issue: taskID, body: body))
+    let ack: Ack = try await taskAction(
+      "issues.addComment", Comment(issueId: taskID, body: body)
+    ) { $0.requestId = $1 }
     guard ack.issueId == taskID else { throw NessaGatewayError.invalidFrame }
-    return NessaTaskCommentReceipt(entryID: ack.entryId, taskID: ack.issueId, atMs: ack.at)
+    return NessaTaskCommentReceipt(entryID: ack.entryId, taskID: ack.issueId, atMs: ack.atMs)
   }
 
   /// A task request on the live connection, its refusal kept as the domain's.
@@ -164,6 +169,22 @@ extension NessaGatewayClient: NessaTaskGateway {
     do { return try await productRequest(method, params: params) } catch {
       throw Self.taskFailure(error)
     }
+  }
+  /// The same for a request that makes something: `name` puts the request's id in it.
+  private func taskAction<P: Encodable, R: Decodable>(
+    _ method: String, _ words: P, name: (inout P, String) -> Void
+  ) async throws -> R {
+    guard advertisedMethods.contains(method) else {
+      try requireLiveConnection()
+      throw NessaTaskRefusal(code: "unadvertised_method")
+    }
+    do {
+      return try await productAction(method, words: words) { id in
+        var params = words
+        name(&params, id)
+        return params
+      }
+    } catch { throw Self.taskFailure(error) }
   }
   private static func taskFailure(_ error: any Error) -> any Error {
     if let refusal = error as? GatewayProductRejection { return NessaTaskRefusal(code: refusal.code) }
@@ -189,12 +210,12 @@ struct IssueCardDTO: Decodable {
   let labels: [String]
   let lead: Assignment?
   let createdBy: ActorDTO
-  let createdAt: Double
-  let updatedAt: Double
-  let version: UInt64
+  let createdAtMs: Double
+  let updatedAtMs: Double
+  let revision: UInt64
   let changeSeq: UInt64
   let entryCount: Int
-  struct Assignment: Decodable { let threadId: String }
+  struct Assignment: Decodable { let sessionId: String }
 
   /// The card as a task; nil when its status is one this build does not know. An unknown
   /// priority reads as none.
@@ -203,8 +224,8 @@ struct IssueCardDTO: Decodable {
     return NessaTask(
       id: issueId, number: number, projectID: projectId, title: title, status: status,
       priority: NessaTaskPriority(rawValue: priority) ?? .none, labels: labels,
-      leadThreadID: lead?.threadId, createdBy: createdBy.actor, createdAtMs: createdAt,
-      updatedAtMs: updatedAt, version: version, changeSeq: changeSeq, entryCount: entryCount)
+      leadThreadID: lead?.sessionId, createdBy: createdBy.actor, createdAtMs: createdAtMs,
+      updatedAtMs: updatedAtMs, version: revision, changeSeq: changeSeq, entryCount: entryCount)
   }
 
   /// The task one answer is about, which has to be one this build can show.
@@ -250,7 +271,7 @@ struct ActorDTO: Decodable {
 /// One `IssueEntry`. An event of a kind this build does not know is left out, not refused.
 struct IssueEntryDTO: Decodable {
   let entryId: String
-  let at: Double
+  let atMs: Double
   let author: ActorDTO
   let kind: String
   let body: String?
@@ -262,7 +283,7 @@ struct IssueEntryDTO: Decodable {
     let from: String?
     let to: String?
     let toLabels: [String]?
-    let threadId: String?
+    let sessionId: String?
     let reference: String?
     let childNumber: Int?
     let opened: Opened?
@@ -283,10 +304,10 @@ struct IssueEntryDTO: Decodable {
           change: change,
           from: change == .unlinked ? event.reference : event.from,
           to: change == .opened ? event.opened?.status : linked ? event.reference : event.to,
-          toLabels: event.toLabels ?? [], threadID: event.threadId,
+          toLabels: event.toLabels ?? [], threadID: event.sessionId,
           childNumber: event.childNumber))
     default: return nil
     }
-    return NessaTaskEntry(id: entryId, atMs: at, author: author.actor, content: content)
+    return NessaTaskEntry(id: entryId, atMs: atMs, author: author.actor, content: content)
   }
 }

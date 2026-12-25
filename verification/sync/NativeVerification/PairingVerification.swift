@@ -27,7 +27,7 @@ private func checkFullPairingStatus(_ value: GatewayPairingStatus) throws {
     value.generation == UInt64.max && value.createdAtMs == 9_007_199_254_740_993
       && value.expiresAtMs == UInt64.max, "Exact large integers")
   try pairingCheck(
-    value.consentClass == "gateway-conversation-read" && value.grant.action == "conversation.read"
+    value.consentClass == "gateway-conversation-read" && value.grant.action == "sessions.history"
       && value.grant.resource == .init(organizationID: "org", id: "gateway"), "Consent and grant")
   try pairingCheck(
     value.phase == .terminal && value.cleanupPending && value.claimedDeviceKey == Data(0..<32)
@@ -114,7 +114,7 @@ enum PairingVerification {
     }
     let codes =
       GatewayPairingKnownError.allCasesForVerification + [
-        "forbidden", "invalid_request", "unknown_method", "future_error",
+        "not_allowed", "invalid_request", "not_supported", "future_error",
       ]
     for code in codes {
       let current = try await connectPairing(client, endpoint: endpoint, mode: "error-" + code)
@@ -179,8 +179,8 @@ enum PairingVerification {
 }
 extension GatewayPairingKnownError {
   fileprivate static let allCasesForVerification = [
-    "pairing_not_configured", "pairing_not_found", "pairing_slot_occupied", "pairing_capacity",
-    "pairing_conflict", "pairing_ineligible", "pairing_busy", "pairing_unavailable",
+    "not_supported", "pairing_not_found", "pairing_slot_occupied", "pairing_limit_reached",
+    "pairing_conflict", "pairing_ineligible", "busy", "unavailable",
   ]
 }
 
@@ -260,7 +260,7 @@ extension PairingVerification {
       guard failure.source == source, let rejection = failure.underlying as? GatewayPairingRejection
       else { throw failure }
       print(
-        "OBSERVED: real gateway pairing.pending refusal code=\(rejection.code); no capability or credential changes"
+        "OBSERVED: real gateway pairings.list refusal code=\(rejection.code); no capability or credential changes"
       )
     }
     await client.disconnect()

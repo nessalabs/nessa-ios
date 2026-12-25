@@ -20,6 +20,32 @@ public struct NessaStoredAttachment: Codable, Sendable, Equatable {
   public let mimeType: String
   public let size: Int
 }
+extension NessaStoredAttachment {
+  public init(from decoder: any Decoder) throws {
+    self.init(
+      digest: try decoder.container(keyedBy: StoredFileKeys.self).decode(
+        String.self, forKey: .digest),
+      mimeType: try StoredFileKeys.mediaType(from: decoder),
+      size: try decoder.container(keyedBy: StoredFileKeys.self).decode(Int.self, forKey: .size))
+  }
+  public func encode(to encoder: any Encoder) throws {
+    var values = encoder.container(keyedBy: StoredFileKeys.self)
+    try values.encode(digest, forKey: .digest)
+    try values.encode(mimeType, forKey: .mediaType)
+    try values.encode(size, forKey: .size)
+  }
+}
+/// How a stored file is written, on the wire and in what the phone keeps. Messages kept on the
+/// phone before the gateway said `mediaType` hold `mimeType`; they are still read, so one that
+/// was waiting to be sent is not lost.
+enum StoredFileKeys: String, CodingKey {
+  case digest, mediaType, mimeType, size, name
+  static func mediaType(from decoder: any Decoder) throws -> String {
+    let values = try decoder.container(keyedBy: Self.self)
+    if let former = try values.decodeIfPresent(String.self, forKey: .mimeType) { return former }
+    return try values.decode(String.self, forKey: .mediaType)
+  }
+}
 
 /// A stored non-image input retains its original name across send recovery.
 public struct NessaUploadedFile: Codable, Sendable, Equatable {
@@ -36,6 +62,21 @@ public struct NessaUploadedFile: Codable, Sendable, Equatable {
     self.mimeType = mimeType
     self.size = size
     self.name = name
+  }
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: StoredFileKeys.self)
+    self.init(
+      digest: try values.decode(String.self, forKey: .digest),
+      mimeType: try StoredFileKeys.mediaType(from: decoder),
+      size: try values.decode(Int.self, forKey: .size),
+      name: try values.decode(String.self, forKey: .name))
+  }
+  public func encode(to encoder: any Encoder) throws {
+    var values = encoder.container(keyedBy: StoredFileKeys.self)
+    try values.encode(digest, forKey: .digest)
+    try values.encode(mimeType, forKey: .mediaType)
+    try values.encode(size, forKey: .size)
+    try values.encode(name, forKey: .name)
   }
   init(_ stored: NessaStoredAttachment, name: String) {
     self.init(digest: stored.digest, mimeType: stored.mimeType, size: stored.size, name: name)

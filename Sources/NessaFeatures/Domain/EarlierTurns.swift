@@ -15,6 +15,7 @@ public struct NessaPartPosition: Codable, Sendable, Equatable, Hashable {
 public struct NessaConversationPoint: Codable, Sendable, Equatable, Hashable {
   public let executionId: String
   public let at: NessaPartPosition?
+  private enum CodingKeys: String, CodingKey { case executionId = "turnId", at }
   public init(executionId: String, at: NessaPartPosition? = nil) {
     self.executionId = executionId
     self.at = at
@@ -27,12 +28,15 @@ public struct NessaConversationPoint: Codable, Sendable, Equatable, Hashable {
   fileprivate var place: Int { at.map { $0.part << 32 | $0.byte } ?? -1 }
 }
 
-/// One page of `conversation.readEarlier`: what came before a point, oldest first.
+/// One page of `sessions.getEarlier`: what came before a point, oldest first.
 public struct NessaEarlierPage: Codable, Sendable, Equatable {
   public let conversationId: String
   public let messages: [NessaTurn]
   public let more: Bool
   public let truncated: Bool
+  private enum CodingKeys: String, CodingKey {
+    case conversationId = "sessionId", messages, more, truncated
+  }
   public init(conversationId: String, messages: [NessaTurn], more: Bool, truncated: Bool) {
     self.conversationId = conversationId
     self.messages = messages

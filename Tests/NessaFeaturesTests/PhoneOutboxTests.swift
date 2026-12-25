@@ -226,11 +226,11 @@ private func intent(
 
 @Test func aRefusalIsFailedAndNotSentAgain() async throws {
   let store = MemoryOutboxStore()
-  let gateway = ScriptedGateway(store: store, sendAnswers: [.refused("forbidden")])
+  let gateway = ScriptedGateway(store: store, sendAnswers: [.refused("not_allowed")])
   let outbox = PhoneOutbox(store: store, gateway: gateway)
   _ = try await outbox.hold(intent())
   let view = try await outbox.send("11111111-1111-4111-8111-111111111111")
-  #expect(view.outcome == .failed("forbidden"))
+  #expect(view.outcome == .failed("not_allowed"))
   _ = try await outbox.send(view.commandID)
   #expect(gateway.sends == 1)
 }
@@ -325,7 +325,7 @@ private func intent(
   #expect(PhoneSendOutcome.unknown(.notAdmitted).admitsRetry)
   #expect(!PhoneSendOutcome.unknown(.attempted).admitsRetry)
   #expect(!PhoneSendOutcome.unknown(.unresolved).admitsRetry)
-  #expect(!PhoneSendOutcome.failed("forbidden").admitsRetry)
+  #expect(!PhoneSendOutcome.failed("not_allowed").admitsRetry)
 }
 
 @Test func aConversationRefusalKeepsItsCode() {
@@ -338,8 +338,8 @@ private func intent(
 }
 
 @Test func revocationIsNotRetried() {
-  #expect(GatewayFailureDTO.failure(code: "forbidden", message: "no") == .revoked("forbidden"))
-  #expect(!ConnectionRecovery.retryable(NessaGatewayError.revoked("forbidden")))
+  #expect(GatewayFailureDTO.failure(code: "not_allowed", message: "no") == .revoked("not_allowed"))
+  #expect(!ConnectionRecovery.retryable(NessaGatewayError.revoked("not_allowed")))
   #expect(!ConnectionRecovery.retryable(NessaGatewayError.revoked("credential_revoked")))
   #expect(ConnectionRecovery.retryable(NessaGatewayError.disconnected))
 }

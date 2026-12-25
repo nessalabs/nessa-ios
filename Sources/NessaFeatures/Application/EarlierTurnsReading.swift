@@ -1,7 +1,7 @@
 import Foundation
 
 /// A repository that reads a chat's turns before a point, a page at a time
-/// (`conversation.readEarlier`).
+/// (`sessions.getEarlier`).
 public protocol EarlierTurnsReading: Sendable {
   /// The turns just before `before` (after `after`, when given), oldest first. Nil when the
   /// gateway will not read before that point: its history is not the one the point came from.

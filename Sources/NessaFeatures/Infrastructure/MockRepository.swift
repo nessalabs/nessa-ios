@@ -64,7 +64,7 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
     if let id {
       guard let view = threads[id] else {
         continuation.finish(
-          throwing: ConversationFeedEnded(code: "conversation_not_found"))
+          throwing: ConversationFeedEnded(code: "session_not_found"))
         feeds.removeValue(forKey: token)
         return
       }

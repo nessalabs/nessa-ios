@@ -49,7 +49,7 @@ public struct ConversationFeedEnded: Error, LocalizedError, Sendable {
   public let code: String
   public init(code: String) { self.code = code }
   public var errorDescription: String? {
-    code == "response_too_large"
+    code == "too_large"
       ? "This chat is too large for a live update."
       : "The gateway refused live updates for this chat."
   }
