@@ -12,13 +12,6 @@ private enum ProductFixtureFailure: Error, Equatable { case notDispatched, uncer
 /// Fails the test when `method` is called with what the gateway would refuse as invalid.
 private func expectAsTheGatewayTakesIt(_ method: String, _ parameters: Data) throws {
   guard let shape = GatewayWireContract.params[method] else { return }
-  var parameters = parameters
-  if ["issues.create", "issues.addComment"].contains(method) {
-    // These two need a request id in the gateway revision after the one the contract is from.
-    var sent = try #require(JSONSerialization.jsonObject(with: parameters) as? [String: Any])
-    #expect(sent.removeValue(forKey: "requestId") is String)
-    parameters = try JSONSerialization.data(withJSONObject: sent)
-  }
   #expect(throws: Never.self, "\(method) \(String(decoding: parameters, as: UTF8.self))") {
     try validateGatewayWire(parameters, named: shape)
   }
