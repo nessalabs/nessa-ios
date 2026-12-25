@@ -115,7 +115,8 @@ suite (`verification/eval`), once with a Chromium window and once with WebKit.
 Each run starts a real gateway with a scripted agent, opens the chat in the
 window, follows it on a second connection, and keeps two other chats busy while
 the Swift model sends PDF, ZIP and text files through both the prepared-command
-journal and the durable outbox, including same-identity retries. It then checks
+journal and the durable outbox, three times over, including same-identity retries.
+It then checks
 the placed bytes, the original history references, one turn per identity, and that
 the follower and the window saw every file. A missing browser, gateway or window
 build fails the run; nothing is skipped.

@@ -6,10 +6,12 @@ import {
   constants,
   mkdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const [gatewayRoot = ".", evidenceRoot = "verification/phone-file-stress"] =
   process.argv.slice(2);
@@ -44,6 +46,7 @@ const { settled } = await evaluation("desktop/conversations.ts");
 
 const SEED = "1149";
 const MINUTES = 8;
+const PHONE_ROUNDS = 3;
 const BACKGROUND_CHATS = 2;
 const BACKGROUND_TURNS = 3;
 const FILES = [
@@ -60,8 +63,17 @@ const WAYS = [
   ["outbox", true],
 ];
 
-/** Runs the phone's real sending code and returns what it says it sent. */
-async function sendFromPhone(world, sessionId, abort) {
+const FILE_TURNS = PHONE_ROUNDS * WAYS.length * FILES.length;
+
+/** Runs the phone's real sending code, a new phone each round, and returns what it says it sent. */
+async function sendFromPhones(world, sessionId, abort) {
+  const rounds = [];
+  for (let round = 1; round <= PHONE_ROUNDS; round += 1)
+    rounds.push(await sendFromPhone(world, sessionId, `Round ${round}`, abort));
+  return rounds;
+}
+
+async function sendFromPhone(world, sessionId, prefix, abort) {
   const configuration = join(world.controlDir, "phone-files.json");
   writeFileSync(
     configuration,
@@ -69,7 +81,7 @@ async function sendFromPhone(world, sessionId, abort) {
       endpoint: `${world.gateway.url.replace(/^http/, "ws")}/connection`,
       credential: readFileSync(world.gateway.appTokenFile, "utf8").trim(),
       conversationID: sessionId,
-      prefix: "Phone",
+      prefix,
     }),
     { mode: 0o600 },
   );
@@ -102,16 +114,40 @@ async function keepBusy(client, sessionId, phoneIsDone, abort) {
   return turns;
 }
 
-/** Follows the chat on a connection of its own until every turn it must see has ended. */
-async function followTurns(client, sessionId, wanted, signal) {
+/** Follows the chat on a connection of its own; hands over its ended turns once there are enough. */
+async function followTurns(client, sessionId, wanted, follows, signal) {
   for await (const { changes } of client.sessions.followView(sessionId, {
     signal,
   })) {
     const messages = changes.at(-1)?.view.messages ?? [];
+    if (messages.length > 0) follows();
     const ended = messages.filter(({ status }) => status === "completed");
-    if (ended.length >= wanted) return ended.map(({ turnId }) => turnId);
+    if (ended.length >= wanted) return ended;
   }
   throw new Error("The follower stopped before it saw every phone turn");
+}
+
+/** Notes the files each turn shows as it is drawn: a long chat keeps only the rows in view. */
+async function watchFiles(transcript) {
+  const shown = await transcript.evaluateHandle((element) => {
+    const files = {};
+    const look = () => {
+      for (const row of element.querySelectorAll("[data-key]")) {
+        const names = [...row.querySelectorAll('[data-role="user"] li')].map(
+          (file) => file.textContent.trim(),
+        );
+        if (names.length > 0) files[row.dataset.key] = names;
+      }
+    };
+    new MutationObserver(look).observe(element, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    look();
+    return files;
+  });
+  return () => shown.jsonValue();
 }
 
 const phoneFiles = (engine) =>
@@ -132,6 +168,12 @@ const phoneFiles = (engine) =>
       );
       const window = await people.owner.window(engine);
       await chatRow(window.page, sessionId).first().click({ timeout: 15_000 });
+      const transcript = window.page.locator(".workspace-transcript");
+      await transcript
+        .getByRole("paragraph")
+        .getByText("Opening turn", { exact: true })
+        .waitFor({ timeout: 15_000 });
+      const shownFiles = await watchFiles(transcript);
 
       const stopped = new AbortController();
       const signal = AbortSignal.any([abort, stopped.signal]);
@@ -141,16 +183,19 @@ const phoneFiles = (engine) =>
           newChat(owner, { agent: "codex" }),
         ),
       );
+      const following = Promise.withResolvers();
       const follower = followTurns(
         await people.owner.connect({ app: true }),
         sessionId,
-        1 + WAYS.length * FILES.length,
+        1 + FILE_TURNS,
+        following.resolve,
         signal,
       );
-      let sent, followed, turns;
+      let rounds, followed, turns;
       try {
-        [sent, followed, ...turns] = await Promise.all([
-          sendFromPhone(world, sessionId, signal).finally(() => {
+        await Promise.race([following.promise, follower]);
+        [rounds, followed, ...turns] = await Promise.all([
+          sendFromPhones(world, sessionId, signal).finally(() => {
             phoneIsDone = true;
           }),
           follower,
@@ -163,58 +208,61 @@ const phoneFiles = (engine) =>
       }
 
       const view = await owner.sessions.get({ sessionId });
-      assert.equal(sent.length, WAYS.length * FILES.length);
-      assert.equal(
-        view.messages.length,
-        1 + sent.length,
-        "one turn for each file, retries included",
-      );
-      for (const [way, usesOutbox] of WAYS) {
-        for (const { bytes, reference } of FILES) {
-          const what = `${reference.name} by the ${way}`;
-          const file = sent.find(
-            (each) =>
-              each.name === reference.name && each.usesOutbox === usesOutbox,
-          );
-          assert.ok(file, `The phone did not send ${what}`);
-          const stored = view.messages.filter(
-            ({ turnId }) => turnId === file.executionID,
-          );
-          assert.equal(stored.length, 1, `one turn for ${what}`);
-          assert.equal(stored[0].userText, file.text);
-          assert.equal(stored[0].status, "completed");
-          assert.deepEqual(stored[0].uploads, [reference]);
-          assert.ok(
-            followed.includes(file.executionID),
-            `The follower saw ${what}`,
-          );
-          const placed = `nessa-${reference.digest.slice("sha256:".length)}-${reference.name}`;
-          assert.deepEqual(
-            readFileSync(join(view.runtime.workspace, placed)),
-            bytes,
-          );
+      for (const messages of [view.messages, followed])
+        assert.equal(
+          messages.length,
+          1 + FILE_TURNS,
+          "one turn for each file, retries included",
+        );
+      for (const sent of rounds) {
+        assert.equal(sent.length, WAYS.length * FILES.length);
+        for (const [way, usesOutbox] of WAYS) {
+          for (const { reference } of FILES) {
+            const what = `${reference.name} by the ${way}`;
+            const file = sent.find(
+              (each) =>
+                each.name === reference.name && each.usesOutbox === usesOutbox,
+            );
+            assert.ok(file, `The phone did not send ${what}`);
+            for (const messages of [view.messages, followed]) {
+              const seen = messages.filter(
+                ({ turnId }) => turnId === file.executionID,
+              );
+              assert.equal(seen.length, 1, `one turn for ${what}`);
+              assert.equal(seen[0].userText, file.text);
+              assert.equal(seen[0].status, "completed");
+              assert.deepEqual(seen[0].uploads, [reference]);
+            }
+          }
         }
       }
-      for (const { reference } of FILES)
-        await waitFor(
-          () =>
-            window.page
-              .locator(".workspace-transcript")
-              .getByText(reference.name, { exact: true })
-              .count(),
-          (count) => count === WAYS.length,
-          abort,
-          `the window to show ${reference.name} once for each way of sending`,
+      for (const { bytes, reference } of FILES) {
+        const placed = `nessa-${reference.digest.slice("sha256:".length)}-${reference.name}`;
+        assert.deepEqual(
+          readFileSync(join(view.runtime.workspace, placed)),
+          bytes,
         );
+      }
+      const wanted = Object.fromEntries(
+        rounds.flat().map(({ executionID, name }) => [executionID, [name]]),
+      );
+      await waitFor(
+        shownFiles,
+        (shown) => isDeepStrictEqual(shown, wanted),
+        AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+        "the window to show every file with its own turn",
+      );
       assert.deepEqual(window.errors(), []);
       writeFileSync(
         join(evidence, `${engine}.json`),
-        `${JSON.stringify({ sent, backgroundTurns: turns }, null, 2)}\n`,
+        `${JSON.stringify({ rounds, backgroundTurns: turns }, null, 2)}\n`,
       );
     },
   );
 
 mkdirSync(evidence, { recursive: true });
+for (const engine of engines)
+  rmSync(join(evidence, `${engine}.json`), { force: true });
 const options = parseRunArgs(["--seed", SEED, "--out", evidence]);
 const timer = realTimer();
 const capabilities = systemCapabilityEnv();
@@ -251,9 +299,7 @@ for (const { title, result } of cases) {
     result.status === "notReached"
       ? result.missing.map((need) => `${need}: ${absence(need)}`)
       : [result.message, result.detail];
-  console.log(
-    [`${result.status} ${title}`, ...why.filter(Boolean)].join("\n"),
-  );
+  console.log([`${result.status} ${title}`, ...why.filter(Boolean)].join("\n"));
 }
 console.log(summary(cases));
 process.exit(cases.every(({ result }) => result.status === "passed") ? 0 : 1);
