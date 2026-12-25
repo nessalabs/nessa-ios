@@ -15,8 +15,8 @@ creation_counts = {}
 refused_once = set()
 
 def frozen(params, operation):
-    fields = ["conversationId", "requestId", "agent", "model"] if operation == "create" else [
-        "conversationId", "requestId", "executionId", "text", "attachments", "files"]
+    fields = ["sessionId", "requestId", "agent", "model"] if operation == "create" else [
+        "sessionId", "requestId", "turnId", "text", "attachments", "files"]
     return {"operation": operation, **{field: params.get(field) for field in fields}}
 
 async def peer(socket):
@@ -24,8 +24,8 @@ async def peer(socket):
     live = {}
     jobs = set()
     nonce = "fixture-" + uuid.uuid4().hex
-    await socket.send(json.dumps({"type": "event", "event": "session.challenge", "payload": {
-        "minVersion": 1, "maxVersion": 1, "nonce": nonce, "expiresAt": time.time() + 60}}))
+    await socket.send(json.dumps({"type": "event", "event": "connection.challenged", "payload": {
+        "minVersion": 1, "maxVersion": 1, "nonce": nonce, "expiresAtSeconds": time.time() + 60}}))
     async def reply(request, payload=None, code=None):
         frame = {"type": "res", "id": request["id"], "ok": code is None}
         if code: frame["error"] = {"code": code, "message": code, "applied": "no"}
@@ -44,7 +44,7 @@ async def peer(socket):
         target = B if mode == "foreign" else conversation
         await event("follows.changed", {"followId": name, "whole": True, "change": {
             "cursor": {"incarnation": "fixture", "position": "1"},
-            "view": {"conversationId": target, "messages": [], "permissions": [], "truncated": False}}})
+            "view": {"sessionId": target, "messages": [], "permissions": [], "truncated": False}}})
     async def stopped(request):
         live.pop(request["params"]["followId"], None)
         if mode == "active": await asyncio.sleep(0.2)
@@ -53,24 +53,24 @@ async def peer(socket):
         async for raw in socket:
             request = json.loads(raw)
             method, params = request["method"], request["params"]
-            if method == "session.authenticate":
+            if method == "connection.authenticate":
                 if params["nonce"] != nonce:
                     Path(sys.argv[1]).parent.joinpath("foreign-challenge").touch()
-                    await reply(request, code="unauthorized")
+                    await reply(request, code="not_signed_in")
                     return
                 if params["credential"] != "fixture-only":
-                    await reply(request, code="unauthorized")
+                    await reply(request, code="not_signed_in")
                     return
                 mode = params["surface"]["instance"]
                 ready = {"version": 1, "gatewayId": "fixture-gateway", "principalId": "owner-" + mode,
                     "organizationId": "fixture-org", "membershipId": "fixture-membership",
                     "credentialId": "fixture-credential", "audienceId": "fixture-audience",
-                    "expiresAt": None, "grants": [], "methods": [], "buildVersion": "fixture", "complete": True}
+                    "expiresAtSeconds": None, "grants": [], "methods": [], "buildVersion": "fixture", "complete": True}
                 if mode.startswith("auth-delay-"):
                     Path(sys.argv[1]).parent.joinpath(mode).touch()
                     await asyncio.sleep(0.3)
                     if "refusal" in mode:
-                        await reply(request, code="unauthorized")
+                        await reply(request, code="not_signed_in")
                         continue
                 if mode == "identity-incomplete": ready.pop("principalId")
                 await reply(request, ready)
@@ -78,8 +78,8 @@ async def peer(socket):
                     await asyncio.sleep(0.05)
                     await socket.close()
                     return
-            elif mode.startswith("journal") and method in ("conversation.create", "conversation.send"):
-                operation = "create" if method == "conversation.create" else "submit"
+            elif mode.startswith("journal") and method in ("sessions.create", "sessions.send"):
+                operation = "create" if method == "sessions.create" else "submit"
                 value = frozen(params, operation)
                 key = (mode, params["requestId"])
                 existing = commands.get(key)
@@ -91,55 +91,56 @@ async def peer(socket):
                     await reply(request, code="model_unavailable")
                     continue
                 if existing is not None and existing != value:
-                    await reply(request, code="conversation_request_conflict")
+                    await reply(request, code="request_reused")
                     continue
                 if existing is None:
                     commands[key] = value
                     if operation == "create":
-                        count_key = (mode, params["conversationId"])
+                        count_key = (mode, params["sessionId"])
                         creation_counts[count_key] = creation_counts.get(count_key, 0) + 1
                     if mode == "journal-lost-" + operation or mode.startswith("journal-product-lost-" + operation):
                         await socket.close()
                         return
                 if operation == "create":
-                    target = B if mode == "journal-wrong" else params["conversationId"]
-                    await reply(request, {"conversationId": target})
+                    target = B if mode == "journal-wrong" else params["sessionId"]
+                    await reply(request, {"sessionId": target})
                 else:
-                    await reply(request, {"executionId": params["executionId"], "disposition": "queued"})
-            elif mode.startswith("journal") and method == "conversation.receipt":
+                    await reply(request, {"turnId": params["turnId"], "disposition": "queued"})
+            elif mode.startswith("journal") and method == "sessions.getReceipt":
+                params["requestId"] = params.pop("ofRequestId")
                 value = frozen(params, params["operation"])
                 existing = commands.get((mode, params["requestId"]))
                 if existing is not None and existing != value:
-                    await reply(request, code="conversation_request_conflict")
+                    await reply(request, code="request_reused")
                     continue
                 found = existing is not None and not mode.endswith(("-unknown", "-later-refusal"))
-                result = {"found": found, "requestId": B if mode == "journal-wrong" else params["requestId"]}
+                result = {"found": found, "ofRequestId": B if mode == "journal-wrong" else params["requestId"]}
                 if found:
                     result["stage"] = "ready" if params["operation"] == "create" else "settled"
                     if params["operation"] == "submit": result["outcome"] = "dispatched"
                 await reply(request, result)
-            elif mode.startswith("journal") and method == "conversation.read":
-                target = params["conversationId"]
-                messages = [{"executionId": value["executionId"], "userText": value["text"], "parts": [], "status": "completed"}
+            elif mode.startswith("journal") and method == "sessions.get":
+                target = params["sessionId"]
+                messages = [{"turnId": value["turnId"], "userText": value["text"], "parts": [], "status": "completed"}
                     for (instance, _), value in commands.items()
-                    if instance == mode and value["operation"] == "submit" and value["conversationId"] == target]
-                await reply(request, {"conversationId": target, "messages": messages, "permissions": [], "truncated": False,
+                    if instance == mode and value["operation"] == "submit" and value["sessionId"] == target]
+                await reply(request, {"sessionId": target, "messages": messages, "permissions": [], "truncated": False,
                     "runtime": {"agent": "creates-" + str(creation_counts.get((mode, target), 0))}})
-            elif mode.startswith("journal") and method == "conversation.list":
-                await reply(request, {"conversations": [], "complete": True})
+            elif mode.startswith("journal") and method == "sessions.list":
+                await reply(request, {"items": [], "complete": True})
             elif mode.startswith("journal") and method == "agents.list":
-                await reply(request, {"agents": [{"agent": "fixture", "defaultModel": "text", "models": [
+                await reply(request, {"items": [{"agent": "fixture", "defaultModel": "text", "models": [
                     {"modelId": "text", "displayName": "Text", "imageInput": False}]}]})
-            elif mode.startswith("journal") and method == "attachment.begin":
+            elif mode.startswith("journal") and method == "attachments.beginUpload":
                 # Simulate an already-stored, content-addressed image without an HTTP upload.
                 await reply(request, {"state": "stored", "digest": params["digest"],
-                    "mimeType": params["mimeType"], "size": params["size"]})
-            elif method == "conversation.followList":
+                    "mediaType": params["mediaType"], "size": params["size"]})
+            elif method == "sessions.followList":
                 live[params["followId"]] = None
                 await reply(request)
                 await event("follows.changed", {"followId": params["followId"], "whole": True})
-            elif method == "conversation.followView":
-                job = asyncio.create_task(followed(request, params["conversationId"]))
+            elif method == "sessions.followView":
+                job = asyncio.create_task(followed(request, params["sessionId"]))
                 jobs.add(job)
                 job.add_done_callback(jobs.discard)
             elif method == "follows.stop":

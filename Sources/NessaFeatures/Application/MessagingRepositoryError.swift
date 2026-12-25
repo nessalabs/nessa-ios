@@ -10,7 +10,7 @@ public enum NessaGatewayError: LocalizedError, Equatable {
   public var errorDescription: String? {
     switch self {
     case .invalidAddress:
-      "Enter a wss:// gateway address ending in /session (ws:// is allowed only for numeric localhost)."
+      "Enter a wss:// gateway address ending in /connection (ws:// is allowed only for numeric localhost)."
     case .invalidFrame: "The gateway returned an invalid response."
     case .incompatibleProtocol: "This gateway does not support product protocol v1."
     case .disconnected: "Lost the connection to your Mac."

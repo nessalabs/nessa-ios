@@ -25,7 +25,8 @@ public struct NessaChannel: Codable, Identifiable, Sendable, Equatable, Hashable
     self.coordinatorOn = coordinatorOn
   }
   private enum CodingKeys: String, CodingKey {
-    case channelId, name, folder, agent, coordinatorConversationId, coordinatorOn
+    case channelId = "projectId", name, folder, agent
+    case coordinatorConversationId = "coordinatorSessionId", coordinatorOn
   }
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -43,9 +44,10 @@ public struct NessaChannel: Codable, Identifiable, Sendable, Equatable, Hashable
   public var isDefault: Bool { channelId == Self.defaultID }
 }
 
-/// One page of `channel.list`.
+/// One page of `projects.list`.
 public struct NessaChannelPage: Codable, Sendable, Equatable {
   public let channels: [NessaChannel]
   public let complete: Bool
   public let cursor: String?
+  private enum CodingKeys: String, CodingKey { case channels = "items", complete, cursor = "next" }
 }

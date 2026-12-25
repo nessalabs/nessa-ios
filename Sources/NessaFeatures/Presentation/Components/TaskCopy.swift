@@ -115,7 +115,7 @@ enum TaskCopy {
     case .statusMove: "That move isn't possible from where it is."
     case .closed: "It's closed."
     case .mirrored: "GitHub owns that."
-    case .notPermitted: "You no longer have this project."
+    case .notPermitted: "You don't have access to these tasks."
     case .notFound: "That task is gone."
     case .unavailable: "Your Mac couldn't read its tasks."
     case .unsupported: unsupported

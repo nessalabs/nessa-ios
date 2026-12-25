@@ -21,5 +21,5 @@ struct GatewayAgentModelDTO: Decodable {
   let imageInput: Bool
 }
 struct GatewayAgentListDTO: Decodable {
-  let agents: [GatewayAgentDTO]
+  let items: [GatewayAgentDTO]
 }

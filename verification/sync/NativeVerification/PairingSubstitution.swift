@@ -40,12 +40,12 @@ private struct PairingSubstitute: GatewayPairingManaging {
 func verifyPairingSubstitution() async throws {
   let lease = GatewayConnectionLease()
   let grant = GatewaySessionSnapshot.Grant(
-    action: "conversation.read", resource: .init(organizationID: "org", id: "gateway"))
+    action: "sessions.history", resource: .init(organizationID: "org", id: "gateway"))
   let snapshot = GatewaySessionSnapshot(
     identity: .init(
       gatewayID: "gateway", principalID: "owner", organizationID: "org", membershipID: "membership",
       credentialID: "credential", audienceID: "audience"), expiresAt: nil, grants: [grant],
-    methods: ["pairing.status"])
+    methods: ["pairings.get"])
   let source = AuthenticatedGatewaySession(connection: lease, snapshot: snapshot)
   let status = GatewayPairingStatus(
     invitationID: Data(0..<16), consentID: Data(16..<32), generation: UInt64.max,
@@ -62,7 +62,7 @@ func verifyPairingSubstitution() async throws {
     try await substitute.pendingPairings(on: lease).value == [status]
   else { throw NessaGatewayError.invalidFrame }
   let rejection = GatewayPairingRejection(
-    code: "forbidden", diagnostic: "fixture", details: Data("null".utf8))
+    code: "not_allowed", diagnostic: "fixture", details: Data("null".utf8))
   let failure = GatewayPairingOperationFailure(source: source, underlying: rejection)
   guard failure.source == source, failure.underlying is GatewayPairingRejection else {
     throw NessaGatewayError.invalidFrame

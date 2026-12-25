@@ -181,7 +181,7 @@ private final class CatalogueSpy: PhoneSyncRunning, @unchecked Sendable {
 
 @Test func aFailedSendStaysListedAfterRecovery() async throws {
   let store = MemoryOutboxStore()
-  let gateway = ScriptedGateway(store: store, sendAnswers: [.refused("forbidden")])
+  let gateway = ScriptedGateway(store: store, sendAnswers: [.refused("not_allowed")])
   let chat = PhoneProductChat(
     outbox: PhoneOutbox(store: store, gateway: gateway), transport: gateway,
     stops: MemoryStopStore())
@@ -191,7 +191,7 @@ private final class CatalogueSpy: PhoneSyncRunning, @unchecked Sendable {
       requestID: "11111111-1111-4111-8111-111111111111",
       executionID: "22222222-2222-4222-8222-222222222222"), scope: nil)
   #expect(try await chat.recover(scope: nil).isEmpty)
-  #expect(try await chat.list(scope: nil).map(\.outcome) == [.failed("forbidden")])
+  #expect(try await chat.list(scope: nil).map(\.outcome) == [.failed("not_allowed")])
 }
 
 @Test @MainActor func aNewCredentialClearsRevocationAndThePreviousOutbox() async throws {
@@ -202,7 +202,7 @@ private final class CatalogueSpy: PhoneSyncRunning, @unchecked Sendable {
     registry: exampleProfiles(profile), local: nil, nativeStatus: nil, source: nil)
   let gateway = ProductListGateway()
   let transport = ScriptedGateway(
-    store: MemoryOutboxStore(), sendAnswers: [.refused("forbidden")])
+    store: MemoryOutboxStore(), sendAnswers: [.refused("not_allowed")])
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   let model = MessagesViewModel(
     service: MessagingService(repository: gateway), credentials: InMemoryCredentialStore(),
@@ -215,7 +215,7 @@ private final class CatalogueSpy: PhoneSyncRunning, @unchecked Sendable {
     executionID: "22222222-2222-4222-8222-222222222222")
   #expect(await model.send("Hello", to: emptyChat, identity: identity) == false)
   #expect(model.accessRevoked)
-  #expect(model.phoneDeliveries(in: emptyChat).map(\.outcome) == [.failed("forbidden")])
+  #expect(model.phoneDeliveries(in: emptyChat).map(\.outcome) == [.failed("not_allowed")])
   await model.connect(
     address: "ws://127.0.0.1:18744/session", credential: "replacement", instance: "other-phone")
   #expect(!model.accessRevoked)
@@ -230,7 +230,7 @@ private final class CatalogueSpy: PhoneSyncRunning, @unchecked Sendable {
   let snapshot = try PhoneProfileSnapshot(
     registry: exampleProfiles(profile), local: nil, nativeStatus: nil, source: nil)
   let transport = ScriptedGateway(
-    store: MemoryOutboxStore(), sendAnswers: [.refused("forbidden")])
+    store: MemoryOutboxStore(), sendAnswers: [.refused("not_allowed")])
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   let model = MessagesViewModel(
     service: MessagingService(repository: ProductListGateway()),
@@ -249,7 +249,7 @@ private final class CatalogueSpy: PhoneSyncRunning, @unchecked Sendable {
   await model.connect(
     address: profile.productAddress, credential: "fixture", instance: profile.instance)
   #expect(!model.accessRevoked)
-  #expect(model.phoneDeliveries(in: emptyChat).map(\.outcome) == [.failed("forbidden")])
+  #expect(model.phoneDeliveries(in: emptyChat).map(\.outcome) == [.failed("not_allowed")])
   #expect(model.canSubmit(in: emptyChat))
 }
 

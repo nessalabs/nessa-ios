@@ -5,7 +5,7 @@ import Testing
 
 private func data(_ string: String) -> Data { Data(string.utf8) }
 private func view(_ position: Int, of chat: String = "chat", incarnation: String = "history") -> String {
-  #"{"cursor":{"incarnation":"\#(incarnation)","position":"\#(position)"},"view":{"conversationId":"\#(chat)","messages":[],"permissions":[],"truncated":false}}"#
+  #"{"cursor":{"incarnation":"\#(incarnation)","position":"\#(position)"},"view":{"sessionId":"\#(chat)","messages":[],"permissions":[],"truncated":false}}"#
 }
 private func told(_ id: String, _ fields: String = "") -> Data {
   data(#"{"followId":"\#(id)"\#(fields.isEmpty ? "" : ",")\#(fields)}"#)
@@ -17,7 +17,7 @@ private func followingChat(
 ) throws -> (Updates, String) {
   let (stream, continuation) = Updates.makeStream(bufferingPolicy: .bufferingNewest(1))
   follows.begin(
-    token, method: "conversation.followView", params: .init(conversationId: "chat"), slot: "chat",
+    token, method: "sessions.followView", params: .init(sessionId: "chat"), slot: "chat",
     reader: ChatFollowReader(conversationID: "chat", shown: shown, continuation: continuation))
   let asked = follows.ask(token)
   return (stream, try #require(asked).params.followId)
@@ -25,7 +25,7 @@ private func followingChat(
 private func followingList(_ follows: inout GatewayFollows) throws -> (Updates, String) {
   let (stream, continuation) = Updates.makeStream(bufferingPolicy: .bufferingNewest(1))
   follows.begin(
-    "list", method: "conversation.followList", params: .init(), slot: "list",
+    "list", method: "sessions.followList", params: .init(), slot: "list",
     reader: ChatListFollowReader(continuation: continuation))
   let asked = follows.ask("list")
   return (stream, try #require(asked).params.followId)
@@ -94,14 +94,14 @@ private func followingList(_ follows: inout GatewayFollows) throws -> (Updates, 
 @Test func aRefusalAndALostConnectionEndTheirFollows() async throws {
   var follows = GatewayFollows()
   let (stream, id) = try followingChat(&follows)
-  let refused = told(id, #""again":false,"refusal":{"code":"forbidden"}"#)
+  let refused = told(id, #""again":false,"refusal":{"code":"not_allowed"}"#)
   #expect(follows.receive("follows.ended", payload: refused) == .taken)
   var iterator = stream.makeAsyncIterator()
   do {
     _ = try await iterator.next()
     Issue.record("Expected a refusal")
   } catch let ended as ConversationFeedEnded {
-    #expect(ended.code == "forbidden")
+    #expect(ended.code == "not_allowed")
   }
   let (list, _) = try followingList(&follows)
   follows.finishAll(NessaGatewayError.disconnected)
@@ -258,7 +258,7 @@ private func publication(_ position: String, incarnation: String = "history", id
   #expect(await applied.values.map(\.position) == ["10", "11", "1"])
 }
 @Test func aRefusedFeedIsNotAskedForAgain() async throws {
-  let refused = ScriptedFeedRepository(batches: [[]], refusal: "forbidden")
+  let refused = ScriptedFeedRepository(batches: [[]], refusal: "not_allowed")
   await #expect(throws: ConversationFeedEnded.self) {
     try await MessagingService(repository: refused).watch("chat") { _ in
       Issue.record("Refused feed delivered")
@@ -278,10 +278,10 @@ private func publication(_ position: String, incarnation: String = "history", id
   var follows = GatewayFollows()
   let (list, id) = try followingList(&follows)
   func row(_ id: String, _ at: Int) -> String {
-    #"{"conversationId":"\#(id)","title":null,"preview":null,"createdAtMs":1,"updatedAtMs":\#(at),"archived":false}"#
+    #"{"sessionId":"\#(id)","title":null,"preview":null,"createdAtMs":1,"updatedAtMs":\#(at),"archived":false}"#
   }
   func shared(_ id: String, _ at: Int) -> String {
-    #"{"conversationId":"\#(id)","title":null,"preview":null,"createdAtMs":1,"updatedAtMs":\#(at),"running":false,"archived":false}"#
+    #"{"sessionId":"\#(id)","title":null,"preview":null,"createdAtMs":1,"updatedAtMs":\#(at),"running":false,"archived":false}"#
   }
   func tell(_ change: String, whole: Bool = false, more: Bool = false) {
     let flags = (whole ? #""whole":true,"# : "") + (more ? #""more":true,"# : "")
@@ -297,17 +297,17 @@ private func publication(_ position: String, incarnation: String = "history", id
   tell(#"{"rows":[\#(row("a", 1))]}"#, whole: true, more: true)
   tell(#"{"rows":[\#(row("b", 2))]}"#, more: true)
   tell(
-    #"{"live":{"part":0,"of":1,"serverNowMs":5,"conversations":[{"conversationId":"a","running":true}]}}"#)
+    #"{"live":{"part":0,"of":1,"serverNowMs":5,"sessions":[{"sessionId":"a","running":true}]}}"#)
   guard case .list(let first) = try await lists.next() else {
     Issue.record("A fresh start gives its whole list")
     return
   }
   #expect(first.conversations.map(\.conversationId) == ["b", "a"])
   #expect(first.conversations.map(\.running) == [false, true])
-  tell(#"{"shared":{"part":0,"of":2,"complete":true,"conversations":[\#(shared("a", 9))]}}"#, more: true)
-  tell(#"{"shared":{"part":1,"of":2,"complete":true,"conversations":[\#(shared("c", 3))]}}"#)
+  tell(#"{"shared":{"part":0,"of":2,"complete":true,"sessions":[\#(shared("a", 9))]}}"#, more: true)
+  tell(#"{"shared":{"part":1,"of":2,"complete":true,"sessions":[\#(shared("c", 3))]}}"#)
   #expect(try await ids(lists.next()) == ["c", "b", "a"])
-  tell(#"{"shared":{"part":0,"of":1,"complete":false,"conversations":[\#(shared("d", 4))]}}"#)
+  tell(#"{"shared":{"part":0,"of":1,"complete":false,"sessions":[\#(shared("d", 4))]}}"#)
   #expect(try await ids(lists.next()) == ["d", "c", "b", "a"])
   tell(#"{"removed":"b"}"#)
   #expect(try await ids(lists.next()) == ["d", "c", "a"])

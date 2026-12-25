@@ -212,22 +212,22 @@ private func deletionContext() -> (PhoneDeletionContext, AuthenticatedGatewaySes
     scope: context.scope, requestID: UUID(), conversationID: UUID().uuidString.lowercased())
   try await store.save(intent)
   let action = PhoneConversationDeletion(product: product, store: store)
-  for code in ["conversation_not_found", "conversation_deleted", "readable"] {
+  for code in ["session_not_found", "session_deleted", "readable"] {
     let details = Data("{\"retained\":true}".utf8)
     let rejection = GatewayPairingRejection(
       code: code, diagnostic: "owner evidence", details: details)
     await product.setObservation(
       code == "readable"
         ? .readable
-        : code == "conversation_deleted" ? .deletionFence(rejection) : .absence(rejection))
+        : code == "session_deleted" ? .deletionFence(rejection) : .absence(rejection))
     let result = try await action.perform(.check(intent), context: context, current: {})
     #expect(result.acknowledgment == nil)
     switch result.observation {
     case .absence(let evidence):
-      #expect(code == "conversation_not_found")
+      #expect(code == "session_not_found")
       #expect(evidence.details == details)
     case .deletionFence(let evidence):
-      #expect(code == "conversation_deleted")
+      #expect(code == "session_deleted")
       #expect(evidence.diagnostic == "owner evidence")
     case .readable: #expect(code == "readable")
     default: Issue.record("Missing observation")

@@ -8,13 +8,13 @@ private func simpleDecode<Value: Decodable>(_ type: Value.Type, _ json: String) 
 private func simpleList(_ id: String) throws -> NessaConversationList {
   try simpleDecode(
     NessaConversationList.self,
-    "{\"conversations\":[{\"conversationId\":\"\(id)\",\"updatedAtMs\":1,\"running\":false}],\"complete\":true}"
+    "{\"items\":[{\"sessionId\":\"\(id)\",\"updatedAtMs\":1,\"running\":false}],\"complete\":true}"
   )
 }
 private func simpleView(_ id: String) throws -> NessaConversationView {
   try simpleDecode(
     NessaConversationView.self,
-    "{\"conversationId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}")
+    "{\"sessionId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}")
 }
 
 @Test @MainActor func simpleSavedEndpointMatchesActualReconnectAfterFailedReplacement() async {
@@ -115,7 +115,7 @@ private actor SimpleGateway: MessagingRepository, ConnectionLeasing, AgentDirect
   func delete(_ conversationID: String) { deletions += 1 }
   func listArchived() throws -> NessaConversationList {
     try JSONDecoder().decode(
-      NessaConversationList.self, from: Data("{\"conversations\":[],\"complete\":true}".utf8))
+      NessaConversationList.self, from: Data("{\"items\":[],\"complete\":true}".utf8))
   }
   func setArchived(_ archived: Bool, conversationID: String) {}
   func follow(_ id: String?, after: ConversationCursor?) -> AsyncThrowingStream<
@@ -270,7 +270,7 @@ private actor SimpleSync: PhoneSyncRunning {
         list: (withdrawing || tombstone)
           ? try simpleDecode(
             NessaConversationList.self,
-            "{\"conversations\":[],\"complete\":true}") : try simpleList("native")),
+            "{\"items\":[],\"complete\":true}") : try simpleList("native")),
       transcripts: transcripts, refreshFailure: nil)
   }
   func suspend() { suspends += 1 }

@@ -5,10 +5,10 @@ struct GatewayVerification {
     static func main() async throws {
         let client = NessaGatewayClient()
         do {
-            try await client.connect(address: "ws://192.0.2.1/session", credential: "fixture", instance: "test")
+            try await client.connect(address: "ws://192.0.2.1/connection", credential: "fixture", instance: "test")
             fatalError("Remote plaintext credentials must be refused")
         } catch NessaGatewayError.invalidAddress {}
-        try await client.connect(address: "ws://127.0.0.1:18742/session", credential: "fixture", instance: "test")
+        try await client.connect(address: "ws://127.0.0.1:18742/connection", credential: "fixture", instance: "test")
         let list = try await client.list()
         precondition(list.conversations.count == 1 && list.complete)
         let id = try await client.create()

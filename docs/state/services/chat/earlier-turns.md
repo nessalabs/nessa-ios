@@ -31,7 +31,7 @@ model:
 A chat's view lists only its newest turns. When turns came before them, the view
 says `earlier`, and its first turn may start partway (`startsAt`). As you scroll
 near the top, the phone reads the turns before it with
-`conversation.readEarlier`, one page at a time, and puts them above what you are
+`sessions.getEarlier`, one page at a time, and puts them above what you are
 reading without moving it.
 
 ## Who owns what

@@ -67,7 +67,7 @@ extension NativeRetainedCapture {
   }
 
   private struct Identity: Decodable {
-    let conversationId: String
+    let sessionId: String
     let revision: String
   }
 
@@ -78,7 +78,7 @@ extension NativeRetainedCapture {
       let identity = try JSONDecoder().decode(Identity.self, from: json)
       // Projection owns the full "epoch:counter[:suffix]" display revision.
       // Only correlate its injected epoch; do not reinterpret it as saved progress.
-      guard identity.conversationId.utf8.elementsEqual(conversation.utf8),
+      guard identity.sessionId.utf8.elementsEqual(conversation.utf8),
         identity.revision.hasPrefix(revision.uuidString.lowercased() + ":")
       else {
         return .failed(.init(failure: .targetMismatch, json: json))

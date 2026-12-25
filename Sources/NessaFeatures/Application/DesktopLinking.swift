@@ -313,7 +313,7 @@ public actor DesktopLinking {
       })
   }
 
-  /// Learn the gateway's stable identity (`ProductSessionReady.gatewayId`) from
+  /// Learn the gateway's stable identity (`ConnectionReady.gatewayId`) from
   /// the product session's ready payload and bind it onto the stored record.
   private func learnIdentity(_ id: UUID, from ready: Data) async {
     guard let dto = try? JSONDecoder().decode(GatewayReadyDTO.self, from: ready),
@@ -333,13 +333,13 @@ public actor DesktopLinking {
   /// one. A desktop that does not answer, one forgotten or paired over since,
   /// or an answer that failed changes nothing.
   private func learnReach(_ id: UUID, from exchange: any GatewayProductExchange) async {
-    guard let answer = try? await exchange.request(method: "server.reach", parameters: Data("{}".utf8)),
+    guard let answer = try? await exchange.request(method: "gateway.getReach", parameters: Data("{}".utf8)),
       let reach = Self.reach(answering: answer), !forgotten.contains(id)
     else { return }
     try? await store.remember(reach, for: id)
   }
 
-  /// What a `server.reach` answer that succeeded says: its tunnel when it is
+  /// What a `gateway.getReach` answer that succeeded says: its tunnel when it is
   /// an `https` origin worth keeping, and the relay it names. Nil for an
   /// answer that failed or cannot be read.
   static func reach(answering answer: Data) -> DesktopReach? {
@@ -509,7 +509,7 @@ public actor DesktopLinking {
   }
 }
 
-/// `server.reach`'s answer frame: where else the desktop can be reached.
+/// `gateway.getReach`'s answer frame: where else the desktop can be reached.
 private struct ReachFrame: Decodable {
   struct Reach: Decodable {
     let tunnel: String?

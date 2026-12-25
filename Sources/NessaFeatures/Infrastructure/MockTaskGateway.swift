@@ -131,7 +131,7 @@ public actor MockTaskGateway: NessaTaskGateway {
   /// The held task, refusing a change made against an older version of it.
   private func current(_ task: NessaTask) throws -> NessaTask {
     guard let held = tasks[task.id] else { throw NessaTaskRefusal(code: "issue_not_found") }
-    guard held.version == task.version else { throw NessaTaskRefusal(code: "issue_stale") }
+    guard held.version == task.version else { throw NessaTaskRefusal(code: "revision_moved") }
     return held
   }
 

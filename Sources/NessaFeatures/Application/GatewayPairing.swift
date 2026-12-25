@@ -116,7 +116,7 @@ public struct GatewayPairingReceipt<Value: Sendable>: Sendable {
 public struct GatewayPairingRejection: Error, Sendable {
   public enum Kind: Sendable {
     case known(GatewayPairingKnownError)
-    case forbidden, invalidRequest, unknownMethod
+    case notAllowed, invalidRequest
     case unknown(String)
   }
   public let code: String
@@ -125,9 +125,8 @@ public struct GatewayPairingRejection: Error, Sendable {
   public var kind: Kind {
     if let known = GatewayPairingKnownError(rawValue: code) { return .known(known) }
     switch code {
-    case "forbidden": return .forbidden
+    case "not_allowed": return .notAllowed
     case "invalid_request": return .invalidRequest
-    case "unknown_method": return .unknownMethod
     default: return .unknown(code)
     }
   }

@@ -10,25 +10,30 @@ public struct NessaConversation: Codable, Identifiable, Sendable, Equatable {
   /// The channel the conversation belongs to; none for one in the default channel or from a
   /// gateway that lists no channels.
   public var channelId: String? = nil
+  private enum CodingKeys: String, CodingKey {
+    case conversationId = "sessionId", title, preview, updatedAtMs, running
+    case channelId = "projectId"
+  }
 }
 
 public struct NessaConversationList: Codable, Sendable, Equatable {
   public let conversations: [NessaConversation]
   public let complete: Bool
+  private enum CodingKeys: String, CodingKey { case conversations = "items", complete }
 }
 
 public struct NessaConversationView: Codable, Sendable, Equatable {
   public let conversationId: String
   public var messages: [NessaTurn]
   /// Every review waiting in the chat, oldest first, as the gateway's view lists it: by key
-  /// alone. What one asks is read on its own (`conversation.permissionReview`).
+  /// alone. What one asks is read on its own (`reviews.read`).
   public let reviews: [NessaReviewEntry]
   /// The listed reviews this phone has read in full, in the order `reviews` lists them. A
   /// review not read yet, or answered between the two reads, is not here.
   public var permissions: [NessaPermission]
   public var truncated: Bool
   /// Older turns, or the start of the first turn listed, came before this view. They are read
-  /// a page at a time with `conversation.readEarlier` as the reader scrolls back.
+  /// a page at a time with `sessions.getEarlier` as the reader scrolls back.
   public var earlier: Bool
   public var hasUndisplayedContent: Bool { truncated || earlier }
   public let interactionViewError: String?
@@ -55,7 +60,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
 
   /// The gateway's `permissions` are the review entries; nothing it sends is a full review.
   private enum CodingKeys: String, CodingKey {
-    case conversationId, messages, reviews = "permissions", truncated, earlier, interactionViewError,
+    case conversationId = "sessionId", messages, reviews = "permissions", truncated, earlier, interactionViewError,
       runtime, serverNowMs
   }
   public init(from decoder: any Decoder) throws {
@@ -90,9 +95,10 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
 /// review opened), who asked, and the start of the tool's name.
 public struct NessaReviewEntry: Codable, Sendable, Equatable {
   public let review: String
-  /// `harness` for the agent, `app` for an MCP App.
+  /// `harness` for the agent, `mcpApp` for an MCP App.
   public let origin: String
   public let toolName: String
+  private enum CodingKeys: String, CodingKey { case review = "reviewId", origin, toolName }
   public init(review: String, origin: String, toolName: String) {
     self.review = review
     self.origin = origin
@@ -125,6 +131,10 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   public var retryOwed: Bool? = nil
   /// When the gateway's next retry is due, on the gateway's clock (`serverNowMs`).
   public var retryAtMs: Double? = nil
+  private enum CodingKeys: String, CodingKey {
+    case executionId = "turnId", userText, status, error, parts, attachments, files, uploads
+    case startsAt, resumedFrom, resumeAttempt, retryOwed, retryAtMs, tries
+  }
   /// Join only adjacent fragments carrying the same provider message identity.
   public var bubbles: [String] { displayBubbles.map(\.text) }
   /// Whether the agent's reply is still to come: the turn runs, or waits for the agent to
@@ -194,6 +204,10 @@ public struct NessaPermission: Codable, Identifiable, Sendable, Equatable, Hasha
   public let toolName: String
   public let argumentsJson: String
   public let options: [Option]
+  private enum CodingKeys: String, CodingKey {
+    case review = "reviewId", executionId = "turnId", permissionId, title, toolName
+    case argumentsJson, options
+  }
   public struct Option: Codable, Identifiable, Sendable, Equatable, Hashable {
     public let id: String
     public let label: String

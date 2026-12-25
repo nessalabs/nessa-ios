@@ -106,7 +106,7 @@ public struct NessaTaskBoard: Hashable, Sendable {
 /// How a task moves from one status to another, by the gateway's rules.
 public enum NessaTaskMove: Hashable, Sendable {
   public enum Action: String, Sendable { case close, cancel, reopen, park, unpark }
-  /// `issue.setStatus` with this action.
+  /// `issues.setStatus` with this action.
   case setStatus(Action)
   /// Release the lead, which sends work in progress back to To do.
   case releaseLead

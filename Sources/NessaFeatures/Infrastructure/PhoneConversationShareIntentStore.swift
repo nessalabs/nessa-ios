@@ -29,9 +29,9 @@ public actor PhoneConversationShareIntentStore: PhoneConversationShareIntentStor
       try validateGatewayWire(
         JSONEncoder().encode(
           SharingRead(
-            conversationId: i.conversationID,
+            sessionId: i.conversationID,
             requestId: i.requestID.uuidString.lowercased(), credentialId: credential)),
-        named: "ConversationShareParams")
+        named: "GrantsSetParams")
     }
   }
   private func read(_ id: UUID) throws -> [PhoneConversationShareRecord] {

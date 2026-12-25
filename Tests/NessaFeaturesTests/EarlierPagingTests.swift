@@ -86,7 +86,7 @@ private struct History {
     return view
   }
 
-  /// `conversation.readEarlier`: at most `size` cut points' worth before `before`.
+  /// `sessions.getEarlier`: at most `size` cut points' worth before `before`.
   func page(before: NessaConversationPoint, after: NessaConversationPoint?, size: Int)
     -> NessaEarlierPage
   {

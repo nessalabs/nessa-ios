@@ -10,11 +10,21 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # The native package and this contract come from one gateway revision; SOURCE.json names it.
 PIN = json.loads((ROOT / 'Vendor/NessaNative/SOURCE.json').read_text())['commit']
 SOURCES = ['protocol/product/v1.json', 'protocol/product/pairing-values.generated.json',
-           'protocol/schemas/v1/frames.json', 'protocol/schemas/v1/common.json']
+           'protocol/schemas/v1/frames.json', 'protocol/schemas/v1/common.json',
+           'protocol/product/manifest.json']
+# The methods the phone calls. The tests check what it sends against the shape each one takes.
+CALLED = ['sessions.create', 'sessions.get', 'sessions.getEarlier', 'sessions.getReceipt', 'sessions.send',
+          'sessions.list', 'sessions.delete', 'sessions.archive', 'sessions.unarchive', 'sessions.followList',
+          'sessions.followView', 'turns.stop', 'reviews.answer', 'reviews.read', 'grants.list', 'grants.set',
+          'projects.list', 'artifacts.read', 'attachments.beginUpload', 'attachments.writeUpload',
+          'issues.create', 'issues.get', 'issues.update', 'issues.setStatus', 'issues.setLead',
+          'issues.addComment', 'issues.follow', 'follows.stop', 'connection.refresh',
+          'pairings.create', 'pairings.get', 'pairings.approve', 'pairings.cancel']
 ENUMS = {'PairingOwnerPhase': 'GatewayPairingPhase', 'PairingTerminalCause': 'GatewayPairingTerminalCause',
          'PairingInitiatorKind': 'GatewayPairingInitiatorKind', 'PairingActivationStop': 'GatewayPairingActivationStop',
          'PairingErrorCode': 'GatewayPairingKnownError', 'PairingEnrollee': 'GatewayPairingEnrollee'}
-META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants', 'x-whole', 'x-continues'}
+META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants', 'x-whole', 'x-continues',
+        'contentEncoding', 'x-refuses-null', 'x-keeps-null', 'x-maxTotalBytes'}
 
 def literal(value):
     return json.dumps(value, ensure_ascii=False)
@@ -80,10 +90,13 @@ def generate(checkout):
     data = {p: (checkout / p).read_bytes() for p in SOURCES}
     schemas = {p: json.loads(v) for p,v in data.items()}
     defs = schemas[SOURCES[0]]['$defs']
-    selected = {k:v for k,v in defs.items() if k.startswith('Pairing') or k in ('ProductSessionReady','ProductGrant','ProductResource')}
-    roots = ['ConversationDeleteParams', 'ConversationReadParams', 'ConversationShareParams', 'ConversationSharesParams', 'ConversationSharesResult',
-             'ConversationListParams', 'ConversationListResult', 'ConversationMutationResult',
-             'ChannelListParams', 'ChannelListResult', 'PermissionReviewWaiting']
+    selected = {k:v for k,v in defs.items() if k.startswith('Pairing') or k in ('ConnectionReady','ProductGrant','ProductResource')}
+    roots = ['SessionsDeleteParams', 'SessionsGetParams', 'GrantsSetParams', 'GrantsSetResult', 'GrantsListParams', 'GrantsListResult',
+             'SessionsListParams', 'SessionsListResult', 'SessionMutationResult',
+             'ProjectsListParams', 'ProjectsListResult', 'PermissionReviewWaiting']
+    methods = schemas[SOURCES[4]]['methods']
+    params = {name: methods[name]['params'] for name in CALLED}
+    roots += params.values()
     def references(value):
         if isinstance(value, dict):
             if '$ref' in value:
@@ -134,6 +147,9 @@ def generate(checkout):
     contracts = header + '\nimport Foundation\n\nenum GatewayWireContract {\n  static let rules: [String: GatewayWireRule] = [\n'
     for k,v in sorted(selected.items()):
         contracts += '    ' + literal(k) + ': ' + rule(v) + ',\n'
+    contracts += '  ]\n  /// The shape of what each method the phone calls takes.\n  static let params: [String: String] = [\n'
+    for k,v in sorted(params.items()):
+        contracts += '    ' + literal(k) + ': ' + literal(v) + ',\n'
     contracts += '  ]\n}\n'
     enums = header + '\nimport Foundation\n'
     for key,name in ENUMS.items():

@@ -1,19 +1,19 @@
 import Foundation
 
-/// Exact current ProductSessionReady wire boundary, separate from application values.
+/// Exact current ConnectionReady wire boundary, separate from application values.
 struct GatewayReadyDTO: Decodable {
   let snapshot: GatewaySessionSnapshot
 
   private enum Keys: String, CodingKey {
     case version, gatewayId, principalId, organizationId, membershipId, credentialId, audienceId
-    case expiresAt, grants, methods
+    case expiresAtSeconds, grants, methods
   }
   init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: Keys.self)
     guard try values.decode(UInt64.self, forKey: .version) == 1 else {
       throw NessaGatewayError.incompatibleProtocol
     }
-    try validateGatewayWire(decoder, named: "ProductSessionReady")
+    try validateGatewayWire(decoder, named: "ConnectionReady")
     let identity = try GatewaySessionSnapshot.Identity(
       gatewayID: values.decode(String.self, forKey: .gatewayId),
       principalID: values.decode(String.self, forKey: .principalId),
@@ -21,7 +21,7 @@ struct GatewayReadyDTO: Decodable {
       membershipID: values.decode(String.self, forKey: .membershipId),
       credentialID: values.decode(String.self, forKey: .credentialId),
       audienceID: values.decode(String.self, forKey: .audienceId))
-    let expiry = try values.decodeIfPresent(UInt64.self, forKey: .expiresAt)
+    let expiry = try values.decodeIfPresent(UInt64.self, forKey: .expiresAtSeconds)
     let grants = try values.decode([GatewayGrantDTO].self, forKey: .grants)
     let methods = try values.decode([String].self, forKey: .methods)
     snapshot = GatewaySessionSnapshot(

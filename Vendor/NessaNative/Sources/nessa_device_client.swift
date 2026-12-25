@@ -2263,15 +2263,13 @@ public protocol NativeDeviceSessionProtocol: AnyObject, Sendable {
     func fetchArtifact(stamp: NativePhoneStamp, request: NativeArtifactRequest, stop: NativeReadStop) throws  -> NativeArtifactAdmission
     
     /**
-     * Run status, binding, one `conversation.subscribe`, and an authority recheck.
-     * `after_incarnation` and `after_position` are both absent, or both a
-     * published `ConversationViewCursor`: incarnation within its character
-     * bound, position a decimal `u64`. Anything else is
-     * [`NativeCallError::InvalidArgument`] before a follow starts. The first
-     * view is returned and the subscription is closed. Checkpoints stay on
+     * Run status, binding, one `sessions.followView`, and an authority
+     * recheck. `shown` says that the caller already shows a whole view of
+     * this conversation, so an unfinished one is not returned. One view is
+     * returned and the follow is stopped. Checkpoints stay on
      * [`Self::refresh`].
      */
-    func follow(conversation: String, afterIncarnation: String?, afterPosition: String?, stop: NativeReadStop) throws  -> NativeFollow
+    func follow(conversation: String, shown: ViewPlace?, stop: NativeReadStop) throws  -> NativeFollow
     
     /**
      * Introduce this phone, signed in to `cloud`, to `computer` as
@@ -2332,10 +2330,10 @@ public protocol NativeDeviceSessionProtocol: AnyObject, Sendable {
     func refresh(stop: NativeReadStop) throws  -> NativeRefresh
     
     /**
-     * Remember the relay the paired gateway's `server.reach` last named, or
+     * Remember the relay the paired gateway's `gateway.getReach` last named, or
      * forget it when `relay` is empty because the answer named none. The
      * session opens with none and dials no relay until one is remembered;
-     * the host calls this after each `server.reach`, as it keeps `tunnel`.
+     * the host calls this after each `gateway.getReach`, as it keeps `tunnel`.
      * A relay this build cannot read is an invalid argument and changes
      * nothing.
      */
@@ -2420,11 +2418,11 @@ open class NativeDeviceSession: NativeDeviceSessionProtocol, @unchecked Sendable
     /**
      * Compose numeric address and an existing private directory. No port offset,
      * hostname-derived origin, socket connect or enrollment is performed.
-     * `tunnel` is the origin `server.reach` last named (`https://host`), which
+     * `tunnel` is the origin `gateway.getReach` last named (`https://host`), which
      * status and product dials fall back on when the direct one does not
      * connect. One this build cannot read is left out rather than refused:
-     * the local network still works, and the next `server.reach` replaces it.
-     * The relay `server.reach` names is given separately, by `remember_relay`.
+     * the local network still works, and the next `gateway.getReach` replaces it.
+     * The relay `gateway.getReach` names is given separately, by `remember_relay`.
      */
 public static func `open`(root: String, directory: String, address: String?, tunnel: String?)throws  -> NativeDeviceSession  {
     return try  FfiConverterTypeNativeDeviceSession_lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
@@ -2534,22 +2532,19 @@ open func fetchArtifact(stamp: NativePhoneStamp, request: NativeArtifactRequest,
 }
     
     /**
-     * Run status, binding, one `conversation.subscribe`, and an authority recheck.
-     * `after_incarnation` and `after_position` are both absent, or both a
-     * published `ConversationViewCursor`: incarnation within its character
-     * bound, position a decimal `u64`. Anything else is
-     * [`NativeCallError::InvalidArgument`] before a follow starts. The first
-     * view is returned and the subscription is closed. Checkpoints stay on
+     * Run status, binding, one `sessions.followView`, and an authority
+     * recheck. `shown` says that the caller already shows a whole view of
+     * this conversation, so an unfinished one is not returned. One view is
+     * returned and the follow is stopped. Checkpoints stay on
      * [`Self::refresh`].
      */
-open func follow(conversation: String, afterIncarnation: String?, afterPosition: String?, stop: NativeReadStop)throws  -> NativeFollow  {
+open func follow(conversation: String, shown: ViewPlace?, stop: NativeReadStop)throws  -> NativeFollow  {
     return try  FfiConverterTypeNativeFollow_lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
         uniffiCallStatus in
     uniffi_nessa_device_client_fn_method_nativedevicesession_follow(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(conversation),
-        FfiConverterOptionString.lower(afterIncarnation),
-        FfiConverterOptionString.lower(afterPosition),
+        FfiConverterOptionTypeViewPlace.lower(shown),
         FfiConverterTypeNativeReadStop_lower(stop),uniffiCallStatus
     )
 })
@@ -2699,10 +2694,10 @@ open func refresh(stop: NativeReadStop)throws  -> NativeRefresh  {
 }
     
     /**
-     * Remember the relay the paired gateway's `server.reach` last named, or
+     * Remember the relay the paired gateway's `gateway.getReach` last named, or
      * forget it when `relay` is empty because the answer named none. The
      * session opens with none and dials no relay until one is remembered;
-     * the host calls this after each `server.reach`, as it keeps `tunnel`.
+     * the host calls this after each `gateway.getReach`, as it keeps `tunnel`.
      * A relay this build cannot read is an invalid argument and changes
      * nothing.
      */
@@ -3526,25 +3521,18 @@ public func FfiConverterTypeNativeEntryKey_lower(_ value: NativeEntryKey) -> UIn
 
 
 /**
- * One admitted `conversation.subscribe` read. The view replaces what the
+ * One admitted `sessions.followView` read. The view replaces what the
  * device shows; it does not advance a physical checkpoint.
  */
 public protocol NativeFollowProtocol: AnyObject, Sendable {
     
     /**
      * Why no view was delivered, when a reader was selected.
-     * [`NativeReadFailure::CursorAhead`] means `after` is past the gateway
-     * head: follow again with no cursor.
-     * [`NativeReadFailure::SubscriptionCapacity`] means this connection's
-     * subscription limit is full: stop following something first. Neither is an ungranted conversation,
-     * and neither asks pinned status.
+     * [`NativeReadFailure::FollowLimit`] means this connection follows as many
+     * things as it may: stop following something first. It is not an
+     * ungranted conversation, and it does not ask pinned status.
      */
     func failure()  -> NativeReadFailure?
-    
-    /**
-     * Cursor incarnation on that view.
-     */
-    func incarnation()  -> String?
     
     /**
      * Original initial status and purge.
@@ -3552,9 +3540,9 @@ public protocol NativeFollowProtocol: AnyObject, Sendable {
     func initial()  -> NativeStatus
     
     /**
-     * Cursor position on that view. A later follow passes it back as `after`.
+     * How far that view goes. Give it as `shown` when following again.
      */
-    func position()  -> String?
+    func place()  -> ViewPlace?
     
     /**
      * Authority-refusal recheck. A conversation this device was not granted does not ask.
@@ -3567,13 +3555,13 @@ public protocol NativeFollowProtocol: AnyObject, Sendable {
     func selectionFailure()  -> NativeEnrollmentFailure?
     
     /**
-     * Product view JSON when the first frame was a view.
+     * Product view JSON when a view arrived.
      */
     func viewJson()  -> String?
     
 }
 /**
- * One admitted `conversation.subscribe` read. The view replaces what the
+ * One admitted `sessions.followView` read. The view replaces what the
  * device shows; it does not advance a physical checkpoint.
  */
 open class NativeFollow: NativeFollowProtocol, @unchecked Sendable {
@@ -3631,28 +3619,14 @@ open class NativeFollow: NativeFollowProtocol, @unchecked Sendable {
     
     /**
      * Why no view was delivered, when a reader was selected.
-     * [`NativeReadFailure::CursorAhead`] means `after` is past the gateway
-     * head: follow again with no cursor.
-     * [`NativeReadFailure::SubscriptionCapacity`] means this connection's
-     * subscription limit is full: stop following something first. Neither is an ungranted conversation,
-     * and neither asks pinned status.
+     * [`NativeReadFailure::FollowLimit`] means this connection follows as many
+     * things as it may: stop following something first. It is not an
+     * ungranted conversation, and it does not ask pinned status.
      */
 open func failure() -> NativeReadFailure?  {
     return try!  FfiConverterOptionTypeNativeReadFailure.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_nessa_device_client_fn_method_nativefollow_failure(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Cursor incarnation on that view.
-     */
-open func incarnation() -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativefollow_incarnation(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -3671,12 +3645,12 @@ open func initial() -> NativeStatus  {
 }
     
     /**
-     * Cursor position on that view. A later follow passes it back as `after`.
+     * How far that view goes. Give it as `shown` when following again.
      */
-open func position() -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
+open func place() -> ViewPlace?  {
+    return try!  FfiConverterOptionTypeViewPlace.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativefollow_position(
+    uniffi_nessa_device_client_fn_method_nativefollow_place(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -3707,7 +3681,7 @@ open func selectionFailure() -> NativeEnrollmentFailure?  {
 }
     
     /**
-     * Product view JSON when the first frame was a view.
+     * Product view JSON when a view arrived.
      */
 open func viewJson() -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -4053,7 +4027,7 @@ public protocol NativeHostedGatewayProtocol: AnyObject, Sendable {
     func refreshDueInMs() throws  -> UInt64
     
     /**
-     * The parameters of a `session.refresh` that moves a session's end to
+     * The parameters of a `connection.refresh` that moves a session's end to
      * a current token's, renewed first when it is near its end. The app
      * sends them on its own product session, so every request still goes
      * through that session's one submission path. Blocks for the renewal.
@@ -4212,7 +4186,7 @@ open func refreshDueInMs()throws  -> UInt64  {
 }
     
     /**
-     * The parameters of a `session.refresh` that moves a session's end to
+     * The parameters of a `connection.refresh` that moves a session's end to
      * a current token's, renewed first when it is near its end. The app
      * sends them on its own product session, so every request still goes
      * through that session's one submission path. Blocks for the renewal.
@@ -10261,7 +10235,7 @@ public protocol NativeTranscriptProtocol: AnyObject, Sendable {
     func state()  -> NativeTranscriptState
     
     /**
-     * Existing passive ConversationView JSON; no partial bytes escape on failure.
+     * Existing passive SessionView JSON; no partial bytes escape on failure.
      * The `serialization_bound_does_not_return_partial_view` test exercises the bound.
      */
     func viewJson() throws  -> String?
@@ -10396,7 +10370,7 @@ open func state() -> NativeTranscriptState  {
 }
     
     /**
-     * Existing passive ConversationView JSON; no partial bytes escape on failure.
+     * Existing passive SessionView JSON; no partial bytes escape on failure.
      * The `serialization_bound_does_not_return_partial_view` test exercises the bound.
      */
 open func viewJson()throws  -> String?  {
@@ -10897,6 +10871,75 @@ public func FfiConverterTypeNativeCloudPerson_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeNativeCloudPerson_lower(_ value: NativeCloudPerson) -> RustBuffer {
     return FfiConverterTypeNativeCloudPerson.lower(value)
+}
+
+
+/**
+ * How far a followed view goes in the chat's saved history.
+ */
+public struct ViewPlace: Equatable, Hashable {
+    /**
+     * Which history the position counts in.
+     */
+    public var incarnation: String
+    /**
+     * The last saved position the view holds, as a decimal number.
+     */
+    public var position: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Which history the position counts in.
+         */incarnation: String, 
+        /**
+         * The last saved position the view holds, as a decimal number.
+         */position: String) {
+        self.incarnation = incarnation
+        self.position = position
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ViewPlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeViewPlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ViewPlace {
+        return
+            try ViewPlace(
+                incarnation: FfiConverterString.read(from: &buf), 
+                position: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ViewPlace, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.incarnation, into: &buf)
+        FfiConverterString.write(value.position, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeViewPlace_lift(_ buf: RustBuffer) throws -> ViewPlace {
+    return try FfiConverterTypeViewPlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeViewPlace_lower(_ value: ViewPlace) -> RustBuffer {
+    return FfiConverterTypeViewPlace.lower(value)
 }
 
 
@@ -15037,13 +15080,9 @@ public enum NativeReadFailure: Equatable, Hashable {
     /**
      * Existing same-named core variant.
      */
-    case cursorAhead
+    case followLimit
     /**
-     * Existing same-named core variant.
-     */
-    case subscriptionCapacity
-    /**
-     * The gateway's conversation product code, as `ConversationErrorCode::as_str`.
+     * The gateway's conversation product code, as `SessionErrorCode::as_str`.
      */
     case product(
         /**
@@ -15091,11 +15130,9 @@ public struct FfiConverterTypeNativeReadFailure: FfiConverterRustBuffer {
         
         case 10: return .stopped
         
-        case 11: return .cursorAhead
+        case 11: return .followLimit
         
-        case 12: return .subscriptionCapacity
-        
-        case 13: return .product(code: try FfiConverterString.read(from: &buf)
+        case 12: return .product(code: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -15146,16 +15183,12 @@ public struct FfiConverterTypeNativeReadFailure: FfiConverterRustBuffer {
             writeInt(&buf, Int32(10))
         
         
-        case .cursorAhead:
+        case .followLimit:
             writeInt(&buf, Int32(11))
         
         
-        case .subscriptionCapacity:
-            writeInt(&buf, Int32(12))
-        
-        
         case let .product(code):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(12))
             FfiConverterString.write(code, into: &buf)
             
         }
@@ -16683,6 +16716,30 @@ fileprivate struct FfiConverterOptionTypeNativeWireFailure: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeViewPlace: FfiConverterRustBuffer {
+    typealias SwiftType = ViewPlace?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeViewPlace.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeViewPlace.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeNativeArtifactFaultKind: FfiConverterRustBuffer {
     typealias SwiftType = NativeArtifactFaultKind?
 
@@ -17271,7 +17328,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_refresh_due_in_ms() != 64250) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_session_refresh_params() != 28590) {
+    if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_session_refresh_params() != 4804) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativehostedgateway_sign_in() != 35201) {
@@ -17616,7 +17673,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_fetch_artifact() != 40665) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_follow() != 49578) {
+    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_follow() != 36811) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_introduce() != 15402) {
@@ -17649,7 +17706,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_refresh() != 11534) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_remember_relay() != 10202) {
+    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_remember_relay() != 17514) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_request_close() != 27981) {
@@ -17706,16 +17763,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativeentrykey_id() != 47163) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativefollow_failure() != 12886) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nessa_device_client_checksum_method_nativefollow_incarnation() != 19998) {
+    if (uniffi_nessa_device_client_checksum_method_nativefollow_failure() != 9872) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativefollow_initial() != 53652) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativefollow_position() != 20832) {
+    if (uniffi_nessa_device_client_checksum_method_nativefollow_place() != 52472) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativefollow_recheck() != 20068) {
@@ -17724,7 +17778,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativefollow_selection_failure() != 21177) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativefollow_view_json() != 17148) {
+    if (uniffi_nessa_device_client_checksum_method_nativefollow_view_json() != 20526) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativelocalenrollment_device_key() != 55450) {
@@ -17892,7 +17946,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativetranscript_state() != 36841) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativetranscript_view_json() != 768) {
+    if (uniffi_nessa_device_client_checksum_method_nativetranscript_view_json() != 19384) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_constructor_nativehostedgateway_new() != 57578) {
@@ -17901,7 +17955,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_constructor_nativenessacloud_new() != 26502) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 56216) {
+    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 11643) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_constructor_nativeentrykey_new() != 53828) {

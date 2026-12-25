@@ -6,14 +6,14 @@ is not compatible with this gateway and is not used by the new app entry point.
 
 ## Wire contract
 
-- Connect to `/session`, not `/health` or `/browser/session`.
-- Await `session.challenge`: `minVersion`, `maxVersion`, `nonce`, `expiresAt`.
-- Send `session.authenticate` with protocol range 1–1, nonce, opaque credential,
+- Connect to `/connection`, not `/health` or `/browser/session`.
+- Await `connection.challenged`: `minVersion`, `maxVersion`, `nonce`, `expiresAtSeconds`.
+- Send `connection.authenticate` with protocol range 1–1, nonce, opaque credential,
   `client: {id: "nessa-ios"}`, and `surface: {kind: "panel", instance: UUID}`.
   The protocol currently has panel/web/desktop/cli kinds; it has no mobile kind.
   Surface metadata does not grant authorization.
 - Requests are `{type:"req", id, method, params}`; responses use `ok` and `payload`.
-- Use `conversation.list`, `.create`, `.read`, `.send`, and `.answer`.
+- Use `sessions.list`, `.create`, `.get`, `.send`, and `reviews.answer`.
 - Send includes stable request/execution IDs, image references in `attachments`,
   and original general-file references in `uploads` (digest, media type, size, name).
   Text is bounded to 8192 UTF-8 bytes. Sent commands are never automatically replayed.
@@ -22,8 +22,8 @@ is not compatible with this gateway and is not used by the new app entry point.
 - Permission options use the exact gateway IDs and labels. The full reviewed
   JSON is shown before answering. Omitted history and interaction errors are surfaced.
 
-The phone follows the list with `conversation.followList`, the visible thread with
-`conversation.followView`, and tasks with `issue.follow`. It names each follow
+The phone follows the list with `sessions.followList`, the visible thread with
+`sessions.followView`, and tasks with `issues.follow`. It names each follow
 itself; `follows.changed` tells it what changed, `follows.ended` that it ended, and
 `follows.stop` ends it. See [Follow live changes](state/services/connection/subscriptions.md).
 
@@ -46,7 +46,7 @@ Keychain with `WhenUnlockedThisDeviceOnly` accessibility.
 ## Reachability
 
 The simulator can reach a Mac gateway at numeric loopback. A physical phone needs
-a reachable trusted `wss://HOST/session` endpoint forwarding to the gateway.
+a reachable trusted `wss://HOST/connection` endpoint forwarding to the gateway.
 Nessa's TypeScript client requires TLS for every non-loopback endpoint, and the
 Swift client follows that policy. The default production/development ports are
 7420/7421, but configured ports and published endpoints take precedence. Avoid
@@ -79,7 +79,7 @@ still required for an authenticated test.
 
 Later on October 11, the same upstream revision was built locally with an
 isolated Rust installation and private test namespace. The actual gateway now
-listens on `ws://127.0.0.1:18743/session`. Its configured Codex ACP harness is the
+listens on `ws://127.0.0.1:18743/connection`. Its configured Codex ACP harness is the
 repository-pinned version. Using the iOS app's `NessaGatewayClient` compiled into
 a native Swift executable, the non-admin panel credential successfully completed
 authentication, conversation listing, agent discovery, conversation creation,
@@ -146,7 +146,7 @@ Project-board updates were unavailable because the CLI token lacked project scop
 
 A disposable live Codex conversation was created, sent one tool-free text turn,
 and deleted after the turn completed. The native Swift client's measured
-`conversation.delete` round trip was **4,288 ms** on localhost. This is one
+`sessions.delete` round trip was **4,288 ms** on localhost. This is one
 sample, not a latency distribution. The gateway's deletion service replies only
 after shutdown, provider-session erasure, audit recording, and local-history/upload
 cleanup; per-step timings were not collected.
@@ -189,7 +189,7 @@ tails, glass controls, the avatar header, and the floating composer. Personal
 contacts and SMS content in the screenshots are not copied into the app.
 
 Pinned agents come from `agents.list`, persist per gateway/surface, and pass the
-exact agent ID to `conversation.create`. Existing agent/thread associations are
+exact agent ID to `sessions.create`. Existing agent/thread associations are
 reused; reading a conversation also learns its agent from `runtime.agent` when
 available. Long-press exposes Unpin. The circular thread-header avatar opens a
 Nessa agent details sheet with an intentionally empty Info section and a pin control.
@@ -200,11 +200,11 @@ and their messages are synthetic test-gateway data.
 
 ### Replies and new-chat readiness
 
-Reply context still travels as quoted text through the current `conversation.send` contract. The application saves only the source message ID for each acknowledged execution, scoped by gateway and device instance; the UI separates that context from the displayed reply body. These links are local until the gateway exposes structured reply metadata. Unambiguous replies sent by the older UI can also be reconstructed from loaded history. Text, photos, and files share the same reply-thread model.
+Reply context still travels as quoted text through the current `sessions.send` contract. The application saves only the source message ID for each acknowledged execution, scoped by gateway and device instance; the UI separates that context from the displayed reply body. These links are local until the gateway exposes structured reply metadata. Unambiguous replies sent by the older UI can also be reconstructed from loaded history. Text, photos, and files share the same reply-thread model.
 
 The native send adapter now returns its lowercase execution ID, matching the gateway's UUID serialization. A live adapter/view-model check confirmed the receipt identity, exact reply parent, clean body, and reply count. Its disposable conversation was deleted after verification.
 
-`conversation.create` waits for the configured provider session to attach and reach readiness. One local measurement was 1,390 ms for creation, 2 ms for the empty read, and under 1 ms for the list request. The app now seeds an empty view after acknowledgement and navigates without waiting for that read or list; the inbox refresh runs separately. The compose button shows progress while creation is pending. New Chat creates a separate conversation/session but does not send a prompt.
+`sessions.create` waits for the configured provider session to attach and reach readiness. One local measurement was 1,390 ms for creation, 2 ms for the empty read, and under 1 ms for the list request. The app now seeds an empty view after acknowledgement and navigates without waiting for that read or list; the inbox refresh runs separately. The compose button shows progress while creation is pending. New Chat creates a separate conversation/session but does not send a prompt.
 
 
 ## Dictation and phone image input

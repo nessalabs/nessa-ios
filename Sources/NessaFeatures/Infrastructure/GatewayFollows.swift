@@ -4,7 +4,7 @@ import Foundation
 struct GatewayFollowParams: Encodable, Sendable {
   var followId = ""
   var after: String?
-  var conversationId: String?
+  var sessionId: String?
   var projectId: String?
   var closedSince: UInt64?
 }
@@ -176,26 +176,26 @@ struct ChatFollowReader: GatewayFollowReader {
 /// start is shown once it is whole.
 struct ChatListFollowReader: GatewayFollowReader {
   private struct Row: Decodable {
-    let conversationId: String
+    let sessionId: String
     let title: String?
     let preview: String?
     let updatedAtMs: Double
-    let channelId: String?
+    let projectId: String?
   }
   private struct Live: Decodable {
-    let conversationId: String
+    let sessionId: String
     let running: Bool
   }
   private struct LivePart: Decodable, FollowPart {
     let part: Int
     let of: Int
-    let conversations: [Live]
+    let sessions: [Live]
   }
   private struct SharedPart: Decodable, FollowPart {
     let part: Int
     let of: Int
     let complete: Bool
-    let conversations: [NessaConversation]
+    let sessions: [NessaConversation]
   }
   private struct Change: Decodable {
     let rows: [Row]?
@@ -222,14 +222,14 @@ struct ChatListFollowReader: GatewayFollowReader {
     }
     if let change {
       let told = try JSONDecoder().decode(Change.self, from: change)
-      for row in told.rows ?? [] { rows[row.conversationId] = row }
+      for row in told.rows ?? [] { rows[row.sessionId] = row }
       if let removed = told.removed { rows[removed] = nil }
       if let live = told.live, let parts = liveParts.take(live) {
-        running = Set(parts.flatMap(\.conversations).filter(\.running).map(\.conversationId))
+        running = Set(parts.flatMap(\.sessions).filter(\.running).map(\.sessionId))
       }
       if let part = told.shared, let parts = sharedParts.take(part) {
         if parts.allSatisfy(\.complete) { shared = [:] }
-        for chat in parts.flatMap(\.conversations) { shared[chat.conversationId] = chat }
+        for chat in parts.flatMap(\.sessions) { shared[chat.conversationId] = chat }
       }
     }
     if !more { continuation.yield(.list(whole)) }
@@ -240,9 +240,9 @@ struct ChatListFollowReader: GatewayFollowReader {
   private var whole: NessaConversationList {
     let own = rows.values.map {
       NessaConversation(
-        conversationId: $0.conversationId, title: $0.title, preview: $0.preview,
-        updatedAtMs: $0.updatedAtMs, running: running.contains($0.conversationId),
-        channelId: $0.channelId)
+        conversationId: $0.sessionId, title: $0.title, preview: $0.preview,
+        updatedAtMs: $0.updatedAtMs, running: running.contains($0.sessionId),
+        channelId: $0.projectId)
     }
     let others = shared.values.filter { rows[$0.conversationId] == nil }
     let sorted = (own + others).sorted {

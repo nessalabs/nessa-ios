@@ -141,8 +141,7 @@ enum NativeRetainedCapture {
     case .cacheUncertain: return .cacheUncertain
     case .quota: return .quota
     case .stopped: return .stopped
-    case .cursorAhead: return .cursorAhead
-    case .subscriptionCapacity: return .subscriptionCapacity
+    case .followLimit: return .followLimit
     // The gateway refused with a conversation product code; the phone treats it as a refusal.
     case .product: return .refused
     }

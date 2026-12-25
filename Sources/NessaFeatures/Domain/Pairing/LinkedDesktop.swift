@@ -35,11 +35,11 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   public let receiver: String
   public let linkedAtMs: UInt64
   /// The desktop's web tunnel (`https://host`) as it last named it
-  /// (`server.reach`), or nil. When `address` does not answer, as away from
+  /// (`gateway.getReach`), or nil. When `address` does not answer, as away from
   /// the desktop's network, the phone dials this instead; the pinned key
   /// still decides it is the same desktop.
   public let tunnel: String?
-  /// The relay (`host:port`) the desktop last said it serves (`server.reach`),
+  /// The relay (`host:port`) the desktop last said it serves (`gateway.getReach`),
   /// or nil when it named none. When `address` does not answer, product
   /// sessions and reads go through it; the pinned key still decides it is
   /// the same desktop. The phone dials no relay the desktop did not name.
@@ -47,7 +47,7 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   /// The short fingerprint of this phone's key the Mac's owner compared when
   /// approving it, when pairing heard one. Shown only, never checked.
   public let fingerprint: String?
-  /// The gateway's stable identity (`ProductSessionReady.gatewayId`), learned
+  /// The gateway's stable identity (`ConnectionReady.gatewayId`), learned
   /// at the product session handshake.
   public let gatewayID: String?
   /// The Mac's native key hex (`CloudMac.id`), set when introduced through
@@ -109,7 +109,7 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
       linkedAtMs: linkedAtMs, tunnel: tunnel, relay: relay ?? self.relay, fingerprint: fingerprint,
       gatewayID: gatewayID, nativeKey: nativeKey, audience: audience)
   }
-  /// This desktop as a `server.reach` answer leaves it: an answer with no
+  /// This desktop as a `gateway.getReach` answer leaves it: an answer with no
   /// tunnel keeps the last one, since the desktop names none while its tunnel
   /// is starting; the relay is the one the answer names, except that a desktop
   /// with no address (one the Nessa account introduced) keeps its last relay,
@@ -126,7 +126,7 @@ public struct LinkedDesktop: Codable, Equatable, Sendable, Identifiable {
   }
 }
 
-/// What a desktop's `server.reach` answer says about reaching it away from
+/// What a desktop's `gateway.getReach` answer says about reaching it away from
 /// its network: its web tunnel, when it named an `https` origin, and the
 /// relay it serves, when it named one.
 public struct DesktopReach: Equatable, Sendable {

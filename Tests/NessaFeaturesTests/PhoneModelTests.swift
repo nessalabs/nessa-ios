@@ -42,13 +42,13 @@ import Testing
 @Test func gatewayDirectoryMapsPublishedImageCapability() throws {
   let bytes = Data(
     """
-    {"agents":[{"agent":"codex","defaultModel":"vision","models":[
+    {"items":[{"agent":"codex","defaultModel":"vision","models":[
       {"modelId":"vision","displayName":"Vision","imageInput":true},
       {"modelId":"text","displayName":"Text","imageInput":false}]}]}
     """.utf8)
   let result = try JSONDecoder().decode(GatewayAgentListDTO.self, from: bytes)
-  #expect(result.agents[0].profile.phoneModel == "vision")
-  #expect(result.agents[0].profile.models[1].supportsImages == false)
+  #expect(result.items[0].profile.phoneModel == "vision")
+  #expect(result.items[0].profile.models[1].supportsImages == false)
 }
 
 @Test func photoRefusalUsesWireCodeAndDoesNotParseDiagnosticText() {

@@ -23,7 +23,7 @@ public struct NessaTaskActor: Hashable, Sendable {
     /// Someone in the task's owner, or someone it is shared with.
     case person
     /// A conversation working on it: an agent.
-    case thread
+    case thread = "session"
     /// The outside tracker the project takes its tasks from (GitHub).
     case tracker
     /// A kind a newer gateway names that this build does not know.
@@ -246,20 +246,20 @@ public struct NessaTaskRefusal: Error, Equatable, Sendable {
   public init(code: String?) { self.code = code }
 
   public static let unsupportedCodes: Set<String> = [
-    "forbidden", "unadvertised_method", "method_not_found", "unknown_method",
+    "unadvertised_method", "not_supported",
   ]
 
   public var reason: Reason {
     switch code {
-    case "issue_stale": .stale
+    case "revision_moved": .stale
     case "issue_status_move": .statusMove
     case "issue_closed": .closed
     case "issue_mirror_field": .mirrored
-    case "issue_not_permitted": .notPermitted
+    case "not_allowed", "issue_not_permitted": .notPermitted
     case "issue_not_found": .notFound
-    case "issues_unavailable": .unavailable
+    case "unavailable", "busy": .unavailable
     case "issue_unknown_status": .phoneOutdated
-    case "invalid_request", "issue_invalid": .invalid
+    case "invalid_request": .invalid
     case let code? where Self.unsupportedCodes.contains(code): .unsupported
     case nil: .unanswered
     default: .other

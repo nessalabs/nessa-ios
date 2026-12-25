@@ -110,9 +110,9 @@ private func task(
 private let cardJSON = #"""
   {"issueId":"iss_0000000000000000000000000000000d","number":13,"projectId":"ch_aaaaaaaaaa",
    "title":"Book flights","descriptionBytes":0,"status":"review","priority":"high",
-   "labels":["trip"],"external":[],"createdBy":{"kind":"person","id":"p1"},"createdAt":1000,
-   "updatedAt":2000,"version":4,"changeSeq":9,"lead":{"threadId":"conv-1","startedAt":1500},
-   "helpers":[],"childCount":0,"doneChildren":0,"helperCount":0,"entryCount":3,"lastEntryAt":2000}
+   "labels":["trip"],"external":[],"createdBy":{"kind":"person","id":"p1"},"createdAtMs":1000,
+   "updatedAtMs":2000,"revision":4,"changeSeq":9,"lead":{"sessionId":"conv-1","startedAtMs":1500},
+   "helpers":[],"childCount":0,"doneChildren":0,"helperCount":0,"entryCount":3,"lastEntryAtMs":2000}
   """#
 
 @Test func cardsMapToTasks() throws {
@@ -156,7 +156,7 @@ private func followingTasks(_ follows: inout GatewayFollows) throws
 {
   let (stream, continuation) = AsyncThrowingStream<NessaTaskUpdate, Error>.makeStream()
   follows.begin(
-    "tasks", method: "issue.follow", params: .init(), slot: nil,
+    "tasks", method: "issues.follow", params: .init(), slot: nil,
     reader: TaskFollowReader(continuation: continuation))
   let asked = follows.ask("tasks")
   return (stream, try #require(asked).params.followId)
@@ -197,19 +197,20 @@ private func numbers(_ update: NessaTaskUpdate?) -> [Int] {
 }
 
 @Test func refusalsNameWhyInTheirOwnWords() {
-  #expect(NessaTaskRefusal(code: "forbidden").reason == .unsupported)
+  #expect(NessaTaskRefusal(code: "not_allowed").reason == .notPermitted)
+  #expect(NessaTaskRefusal(code: "not_supported").reason == .unsupported)
   #expect(NessaTaskRefusal(code: "unadvertised_method").reason == .unsupported)
-  #expect(NessaTaskRefusal(code: "issue_stale").reason == .stale)
+  #expect(NessaTaskRefusal(code: "revision_moved").reason == .stale)
   #expect(NessaTaskRefusal(code: nil).reason == .unanswered)
-  #expect(TaskCopy.message(NessaTaskRefusal(code: "forbidden")) == TaskCopy.unsupported)
+  #expect(TaskCopy.message(NessaTaskRefusal(code: "not_supported")) == TaskCopy.unsupported)
   #expect(TaskCopy.message(NessaTaskRefusal(code: "whatever")) == "Your Mac refused the change.")
 }
 
 @Test func advertisedMethodsDecideEachAbility() {
   #expect(NessaGatewayClient.taskAbilities(advertised: []).isEmpty)
-  #expect(NessaGatewayClient.taskAbilities(advertised: ["issue.subscribe", "issue.page"]).isEmpty)
+  #expect(NessaGatewayClient.taskAbilities(advertised: ["issues.subscribe", "issues.page"]).isEmpty)
   let reading = NessaGatewayClient.taskAbilities(
-    advertised: ["issue.follow", "issue.read", "issue.comment"])
+    advertised: ["issues.follow", "issues.get", "issues.addComment"])
   #expect(reading == [.follow, .read, .comment])
   #expect(!reading.allows(.setStatus(.close)) && !reading.allows(.releaseLead))
 }
@@ -223,16 +224,16 @@ private func numbers(_ update: NessaTaskUpdate?) -> [Int] {
 
 @Test func entriesMapCommentsAndEvents() throws {
   let json = #"""
-    [{"entryId":"ent_1","at":10,"author":{"kind":"thread","id":"conv-1"},"kind":"comment",
+    [{"entryId":"ent_1","atMs":10,"author":{"kind":"session","id":"conv-1"},"kind":"comment",
       "body":"Review passed.","bodyCut":true},
-     {"entryId":"ent_2","at":20,"author":{"kind":"person","id":"p1"},"kind":"event",
+     {"entryId":"ent_2","atMs":20,"author":{"kind":"person","id":"p1"},"kind":"event",
       "event":{"change":"statusChanged","from":"working","to":"review"}},
-     {"entryId":"ent_3","at":5,"author":{"kind":"person","id":"p1"},"kind":"event",
+     {"entryId":"ent_3","atMs":5,"author":{"kind":"person","id":"p1"},"kind":"event",
       "event":{"change":"opened","opened":{"title":"T","description":"","descriptionBytes":0,
        "status":"backlog","priority":"none","labels":[],"external":[]}}},
-     {"entryId":"ent_4","at":30,"author":{"kind":"tracker","id":"github"},"kind":"event",
+     {"entryId":"ent_4","atMs":30,"author":{"kind":"tracker","id":"github"},"kind":"event",
       "event":{"change":"somethingNew"}},
-     {"entryId":"ent_5","at":40,"author":{"kind":"tracker","id":"github"},"kind":"event",
+     {"entryId":"ent_5","atMs":40,"author":{"kind":"tracker","id":"github"},"kind":"event",
       "event":{"change":"linked","source":"github","reference":"nessalabs/nessa#12"}}]
     """#
   let entries = try JSONDecoder().decode([IssueEntryDTO].self, from: Data(json.utf8))
@@ -391,7 +392,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   let watching = Task { await store.watch() }
   await until { store.phase == .live }
   let id = task(1, .todo).id
-  await gateway.set(refuse: NessaTaskRefusal(code: "issue_stale"))
+  await gateway.set(refuse: NessaTaskRefusal(code: "revision_moved"))
   await gateway.hold()
   let moving = Task { await store.setStatus(.backlog, of: id) }
   await until { await gateway.waitingCount == 1 }
@@ -511,7 +512,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   await store.loadDetail(id)
   #expect(store.details[id]?.task == store.board[id])
   #expect(store.board[id]?.status == .done && store.board[id]?.priority == .urgent)
-  await gateway.set(refuse: NessaTaskRefusal(code: "issue_stale"))
+  await gateway.set(refuse: NessaTaskRefusal(code: "revision_moved"))
   await gateway.release()
   await raising.value
   #expect(store.details[id]?.task == store.board[id])
@@ -546,7 +547,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   #expect(store.details[id]?.task.priority == .urgent)
   await gateway.push(whole: [])
   await until { store.board.isEmpty }
-  await gateway.set(refuse: NessaTaskRefusal(code: "issue_stale"))
+  await gateway.set(refuse: NessaTaskRefusal(code: "revision_moved"))
   await gateway.release()
   await raising.value
   #expect(store.details[id]?.task.priority == task(1, .todo).priority)
@@ -644,9 +645,9 @@ private actor FakeTaskGateway: NessaTaskGateway {
   #expect(await gateway.calls.isEmpty)
 }
 
-@Test @MainActor func aForbiddenFollowIsAnOlderMacNotAnOutage() async {
+@Test @MainActor func aFollowTheMacDoesNotKnowIsAnOlderMacNotAnOutage() async {
   let gateway = FakeTaskGateway([task(1, .todo)])
-  await gateway.set(followRefusal: NessaTaskRefusal(code: "forbidden"))
+  await gateway.set(followRefusal: NessaTaskRefusal(code: "not_supported"))
   let store = TasksViewModel(service: TasksService(gateway: gateway))
   await store.follow(scope: 0, connected: true)
   #expect(store.phase == .unsupported)
@@ -743,7 +744,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   #expect(moved.status == .todo && moved.leadThreadID == nil)
   var changes = feed.changes.makeAsyncIterator()
   #expect(try await changes.next() == .changed([moved]))
-  await #expect(throws: NessaTaskRefusal(code: "issue_stale")) {
+  await #expect(throws: NessaTaskRefusal(code: "revision_moved")) {
     _ = try await mock.setPriority(.low, of: led)
   }
 }

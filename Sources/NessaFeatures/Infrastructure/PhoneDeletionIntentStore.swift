@@ -48,8 +48,8 @@ public actor PhoneDeletionIntentStore: PhoneDeletionIntentStoring {
       try validateGatewayWire(
         encode(
           DeletionParams(
-            conversationId: intent.conversationID,
-            requestId: intent.requestID.uuidString.lowercased())), named: "ConversationDeleteParams"
+            sessionId: intent.conversationID,
+            requestId: intent.requestID.uuidString.lowercased())), named: "SessionsDeleteParams"
       )
     }
   }

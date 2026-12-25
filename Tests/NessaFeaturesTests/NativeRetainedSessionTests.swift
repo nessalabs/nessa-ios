@@ -6,7 +6,7 @@ import Testing
 
 private let revision = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
 private let completeJSON = """
-  {"conversationId":"conversation", "revision":"00000000-0000-4000-8000-000000000001:18446744073709551615:ui:ff",
+  {"sessionId":"conversation", "revision":"00000000-0000-4000-8000-000000000001:18446744073709551615:ui:ff",
    "messages":[],"permissions":[],"truncated":false,"pending":[{"opaque":18446744073709551615}],
    "questions":[],"tools":[],"capabilities":{"opaque":null},"lifecycle":{"phase":"attached"},
    "queueComplete":true,"transcriptState":"complete_empty","title":null,"lease":{"opaque":"lease"},
@@ -34,7 +34,7 @@ private let completeJSON = """
     for (json, failure) in [
       (
         completeJSON.replacingOccurrences(
-          of: "conversationId\":\"conversation", with: "conversationId\":\"foreign"),
+          of: "sessionId\":\"conversation", with: "sessionId\":\"foreign"),
         RetainedProjectionFailure.targetMismatch
       ),
       (completeJSON.replacingOccurrences(of: "4000", with: "4001"), .targetMismatch),

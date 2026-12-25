@@ -1,6 +1,6 @@
 import Foundation
 
-/// A repository that reads back the bytes of a file a conversation holds (`artifact.read`),
+/// A repository that reads back the bytes of a file a conversation holds (`artifacts.read`),
 /// range by range, handing each range on as it arrives and never the whole file at once.
 public protocol HeldFileReading: Sendable {
   /// Hands `file`'s bytes to `sink` in order, a range at a time, then checks the whole

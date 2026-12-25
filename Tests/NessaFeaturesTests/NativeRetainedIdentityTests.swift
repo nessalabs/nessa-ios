@@ -40,7 +40,7 @@ private let decomposed = "e\u{301}"
   await Task.detached {
     let revision = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     let json = """
-      {"conversationId":"é","revision":"00000000-0000-4000-8000-000000000001:1",
+      {"sessionId":"é","revision":"00000000-0000-4000-8000-000000000001:1",
        "messages":[],"permissions":[],"truncated":false}
       """
     let value = NativeRetainedCapture.transcript(

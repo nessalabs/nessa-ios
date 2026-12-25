@@ -51,7 +51,7 @@ the ready gateway/audience and the disclosed grant resource identify the gateway
 not the human principal. Comparing only organization and host would mix accounts.
 
 Setup must capture an invitation created/read by the authenticated product owner
-through existing `pairing.create/status/approve` operations, correlate the native
+through existing `pairings.create/get/approve` operations, correlate the native
 attempt with that exact invitation and claimed key, and persist its binding to
 the original authenticated principal/membership. Owner status includes exact
 invitation/consent/generation/class, claimed key, credential and receiver. The
@@ -384,7 +384,7 @@ malformed frames become the application's invalid-frame failure while owner wire
 codes, diagnostics/details and actual transport errors stay distinct. One mapped
 error settles waiter/subscriber owners; no second retry/timeout lifecycle exists.
 
-The actual current gateway's read-only pairing.pending check returns
+The actual current gateway's read-only pairings.list check returns
 `pairing_not_configured`. This is not real enrollment success. Production profile
 coordination, explicit approval, retained-history composition and native-enabled
 live gateway experiments remain necessary; existing chats still use the previous
@@ -672,15 +672,15 @@ Default Nessa agent management/per-agent prompts remain separate product work.
 
 ## Product socket chat
 
-Live mode reads the chat list from `conversation.followList` and a thread from
-`conversation.followView`, including a conversation with no title and no preview.
+Live mode reads the chat list from `sessions.followList` and a thread from
+`sessions.followView`, including a conversation with no title and no preview.
 Sends of text and already-uploaded images go through the phone outbox ordering in
-`PhoneOutbox`: the typed send is saved before `conversation.send`, a restart reads
-`conversation.receipt` and does not send again, and an explicit retry is the only
-later send. Stop is saved before `conversation.stop` and is not repeated after a
-restart. Offline reconnect resumes the thread cursor. `forbidden`, `unauthorized`,
-and `credential_revoked` stop automatic reconnect. This path does not call
-`conversation.watchRecords` or `conversation.watchCatalogue`.
+`PhoneOutbox`: the typed send is saved before `sessions.send`, a restart reads
+`sessions.getReceipt` and does not send again, and an explicit retry is the only
+later send. Stop is saved before `turns.stop` and is not repeated after a
+restart. Offline reconnect resumes the thread cursor. `not_allowed`, `not_signed_in`,
+and `credential_revoked` stop automatic reconnect. This path does not read
+the record or catalog follows.
 
 The vendored Apple package still identifies gateway `b4d9e908`. This environment
 has no macOS, Xcode, or Apple SDK, so the package was not rebuilt from

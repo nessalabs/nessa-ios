@@ -7,6 +7,9 @@ public struct PhoneConversationShare: Codable, Sendable, Equatable {
   public let policy: PhoneConversationToolPolicy?
   public let policyRevision: UInt64
   public let grantedAtMs: UInt64
+  private enum CodingKeys: String, CodingKey {
+    case credentialId, capabilities, policy, policyRevision = "revision", grantedAtMs
+  }
   public init(
     credentialId: String, capabilities: [String], policy: PhoneConversationToolPolicy? = nil,
     policyRevision: UInt64, grantedAtMs: UInt64

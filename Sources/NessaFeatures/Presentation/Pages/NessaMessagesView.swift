@@ -19,7 +19,7 @@ public struct NessaMessagesView: View {
   }
   /// The tab each project page in the stack has chosen; a page not here shows Threads.
   @State private var projectTabs: [GatewayItemID: ProjectPageTab] = [:]
-  @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/session"
+  @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/connection"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
   @State private var pairing = false
   /// A Mac picked in Devices, which the pairing sheet connects to at once.

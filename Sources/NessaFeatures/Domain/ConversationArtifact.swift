@@ -6,7 +6,7 @@ public struct NessaFileAttachment: Codable, Sendable, Equatable {
   public let mimeType: String
   public let data: Data?
   /// The stored file the conversation holds, for a file sent as an upload: what names its
-  /// bytes to the gateway (`artifact.read`). Nil for a file whose bytes it never held.
+  /// bytes to the gateway (`artifacts.read`). Nil for a file whose bytes it never held.
   public let held: NessaUploadedFile?
   public init(name: String, mimeType: String, data: Data? = nil, held: NessaUploadedFile? = nil) {
     self.name = name

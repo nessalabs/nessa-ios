@@ -1,12 +1,12 @@
 import Foundation
 
 /// The sign-in's tokens as the session needs them: when the kept sign-in is
-/// due a refresh, and the parameters of a `session.refresh` with a current
+/// due a refresh, and the parameters of a `connection.refresh` with a current
 /// token. The native core owns both; the app only waits and sends.
 public protocol HostedTokenSource: Sendable {
   /// Milliseconds until a refresh is due; zero once it is.
   func refreshDueInMs() async throws -> UInt64
-  /// `session.refresh` parameters with a current token, renewed first when due.
+  /// `connection.refresh` parameters with a current token, renewed first when due.
   func sessionRefreshParams() async throws -> Data
 }
 
@@ -18,7 +18,7 @@ public enum HostedRefreshFailure: Error, Equatable, Sendable {
   case unavailable
 }
 
-/// A product exchange with a hosted gateway that sends `session.refresh`
+/// A product exchange with a hosted gateway that sends `connection.refresh`
 /// before each token ends, through the exchange itself, until it closes.
 /// Refreshing starts once the session is ready. A signed-out answer stops
 /// it; the gateway then ends the session when the last token does.
@@ -84,7 +84,7 @@ final class FreshHostedExchange: GatewayProductExchange, @unchecked Sendable {
       do { try await sleep(.milliseconds(Int64(clamping: due))) } catch { return }
       do {
         let parameters = try await tokens.sessionRefreshParams()
-        let answer = try await exchange.request(method: "session.refresh", parameters: parameters)
+        let answer = try await exchange.request(method: "connection.refresh", parameters: parameters)
         guard Self.accepted(answer) else { return }
       } catch HostedRefreshFailure.signedOut {
         return

@@ -62,7 +62,7 @@ private actor SetupGatewayProbe: MessagingRepository, AuthenticatedGatewaySessio
   func disconnect() {}
   func list() throws -> NessaConversationList {
     try JSONDecoder().decode(
-      NessaConversationList.self, from: Data("{\"conversations\":[],\"complete\":true}".utf8))
+      NessaConversationList.self, from: Data("{\"items\":[],\"complete\":true}".utf8))
   }
   func read(_ id: String) throws -> NessaConversationView { throw SetupProbeFailure.stale }
   func create(agent: String?, model: String?) -> String { "unused" }
@@ -72,7 +72,7 @@ private actor SetupGatewayProbe: MessagingRepository, AuthenticatedGatewaySessio
   func delete(_ conversationID: String) {}
   func listArchived() throws -> NessaConversationList {
     try JSONDecoder().decode(
-      NessaConversationList.self, from: Data("{\"conversations\":[],\"complete\":true}".utf8))
+      NessaConversationList.self, from: Data("{\"items\":[],\"complete\":true}".utf8))
   }
   func setArchived(_ archived: Bool, conversationID: String) {}
   func answer(_ permission: NessaPermission, option: NessaPermission.Option, conversationID: String)

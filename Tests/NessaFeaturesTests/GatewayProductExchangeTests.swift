@@ -9,6 +9,21 @@ private enum ProductFixtureFailure: Error, Equatable { case notDispatched, uncer
 
 /// Application port fixture. These tests verify repository scheduling; actual
 /// native ticket, TLS and physical-release tests belong to the native package.
+/// Fails the test when `method` is called with what the gateway would refuse as invalid.
+private func expectAsTheGatewayTakesIt(_ method: String, _ parameters: Data) throws {
+  guard let shape = GatewayWireContract.params[method] else { return }
+  var parameters = parameters
+  if ["issues.create", "issues.addComment"].contains(method) {
+    // These two need a request id in the gateway revision after the one the contract is from.
+    var sent = try #require(JSONSerialization.jsonObject(with: parameters) as? [String: Any])
+    #expect(sent.removeValue(forKey: "requestId") is String)
+    parameters = try JSONSerialization.data(withJSONObject: sent)
+  }
+  #expect(throws: Never.self, "\(method) \(String(decoding: parameters, as: UTF8.self))") {
+    try validateGatewayWire(parameters, named: shape)
+  }
+}
+
 private actor ProductExchangeFixture: GatewayProductExchange {
   private var calls: [(String, Data)] = []
   private var registrations: [CheckedContinuation<Data, Error>] = []
@@ -19,7 +34,7 @@ private actor ProductExchangeFixture: GatewayProductExchange {
   private var creation: CheckedContinuation<Data, Error>?
   private let readyBytes: Data
   private let listResponse: Data?
-  /// `channel.list` answers, one per call, in order.
+  /// `projects.list` answers, one per call, in order.
   private var channelPages: [Data]
   private var releaseConfirmed: Bool
   private let closeFailure: (any Error)?
@@ -44,23 +59,24 @@ private actor ProductExchangeFixture: GatewayProductExchange {
   }
   func request(method: String, parameters: Data) async throws -> Data {
     calls.append((method, parameters))
+    try expectAsTheGatewayTakesIt(method, parameters)
     if stopped { throw ProductFixtureFailure.notDispatched }
-    if method == "conversation.followView" || method == "conversation.followList" {
+    if method == "sessions.followView" || method == "sessions.followList" {
       return try await withCheckedThrowingContinuation { registrations.append($0) }
     }
-    if method == "conversation.list" {
+    if method == "sessions.list" {
       if let listResponse { return listResponse }
       return Data(
-        #"{"type":"res","id":"9007199254740993","ok":true,"payload":{"conversations":[],"complete":true}}"#
+        #"{"type":"res","id":"9007199254740993","ok":true,"payload":{"items":[],"complete":true}}"#
           .utf8)
     }
-    if method == "channel.list", !channelPages.isEmpty { return channelPages.removeFirst() }
+    if method == "projects.list", !channelPages.isEmpty { return channelPages.removeFirst() }
     if var answers = scripted[method], !answers.isEmpty {
       let answer = answers.removeFirst()
       scripted[method] = answers
       return answer
     }
-    if method == "conversation.create" {
+    if method == "sessions.create" {
       return try await withCheckedThrowingContinuation { creation = $0 }
     }
     return Data(#"{"type":"res","id":"18446744073709551614","ok":true,"payload":{}}"#.utf8)
@@ -95,7 +111,7 @@ private actor ProductExchangeFixture: GatewayProductExchange {
   func finishCreation(_ id: String) {
     creation?.resume(
       returning: Data(
-        "{\"type\":\"res\",\"id\":\"18446744073709551614\",\"ok\":true,\"payload\":{\"conversationId\":\"\(id)\"}}"
+        "{\"type\":\"res\",\"id\":\"18446744073709551614\",\"ok\":true,\"payload\":{\"sessionId\":\"\(id)\"}}"
           .utf8))
     creation = nil
   }
@@ -114,16 +130,16 @@ private actor ProductExchangeFixture: GatewayProductExchange {
 
 private func productReady(adding extra: [String] = []) -> Data {
   let methods = [
-    "conversation.list", "conversation.followList", "conversation.followView", "follows.stop",
+    "sessions.list", "sessions.followList", "sessions.followView", "follows.stop",
   ] + extra
   let listed = methods.map { "\"\($0)\"" }.joined(separator: ",")
   return Data(
-    (#"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","buildVersion":"0.0.0","complete":true,"expiresAt":null,"grants":[],"methods":["#
+    (#"{"version":1,"gatewayId":"gateway","principalId":"device","organizationId":"org","membershipId":"member","credentialId":"issued","audienceId":"phone","buildVersion":"0.0.0","complete":true,"expiresAtSeconds":null,"grants":[],"methods":["#
       + listed + "]}").utf8)
 }
 private let issueMethods = [
-  "issue.follow", "issue.read", "issue.setStatus", "issue.handOff",
-  "issue.update", "issue.comment", "issue.create",
+  "issues.follow", "issues.get", "issues.setStatus", "issues.setLead",
+  "issues.update", "issues.addComment", "issues.create",
 ]
 private let taken = Data(#"{"type":"res","id":"18446744073709551614","ok":true,"payload":{}}"#.utf8)
 /// What one follow is told: the fields beside its name.
@@ -162,8 +178,8 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
     try await client.authenticatedSession(for: lease).snapshot.identity.credentialID == "issued")
   try await eventually { await exchange.waitingForEvents() }
   #expect(try await client.list().complete)
-  #expect(await exchange.callCount("conversation.list") == 1)
-  let params = try #require(await exchange.parameters("conversation.list"))
+  #expect(await exchange.callCount("sessions.list") == 1)
+  let params = try #require(await exchange.parameters("sessions.list"))
   let object = try #require(JSONSerialization.jsonObject(with: params) as? [String: Any])
   #expect(object["id"] == nil && object["type"] == nil)
   await client.disconnect()
@@ -199,7 +215,7 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   _ = try await connect(client, exchange)
   let follow = Task { try await client.follow(nil) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  let id = try #require(await exchange.followIDs("conversation.followList").first)
+  let id = try #require(await exchange.followIDs("sessions.followList").first)
   await exchange.emit(changed(id, #""whole":true"#))
   await exchange.finishRegistration(.success(taken))
   let stream = try await follow.value
@@ -220,11 +236,11 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   try await eventually { await exchange.pendingRegistrations() == 1 }
   await exchange.finishRegistration(.success(taken))
   let stream = try await inbox.value
-  let thread = Task { try await client.follow("thread") }
+  let thread = Task { try await client.follow(waitingChat) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
   await exchange.finishRegistration(.failure(ProductFixtureFailure.notDispatched))
   await #expect(throws: ProductFixtureFailure.notDispatched) { try await thread.value }
-  let id = try #require(await exchange.followIDs("conversation.followList").first)
+  let id = try #require(await exchange.followIDs("sessions.followList").first)
   await exchange.emit(changed(id, #""whole":true"#))
   var iterator = stream.makeAsyncIterator()
   if case .list(let list) = try await iterator.next() {
@@ -239,15 +255,15 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   let exchange = ProductExchangeFixture()
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
-  let first = Task { try await client.follow("one") }
+  let first = Task { try await client.follow(waitingChat) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  let second = Task { try await client.follow("two") }
+  let second = Task { try await client.follow(heldChat) }
   try await eventually { await exchange.pendingRegistrations() == 2 }
   await exchange.finishRegistration(.success(taken))
   await exchange.finishRegistration(.success(taken))
   await #expect(throws: CancellationError.self) { try await first.value }
   _ = try await second.value
-  let asked = await exchange.followIDs("conversation.followView")
+  let asked = await exchange.followIDs("sessions.followView")
   try await eventually { await exchange.followIDs("follows.stop").contains(asked[0]) }
   await client.disconnect()
 }
@@ -256,13 +272,13 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   let exchange = ProductExchangeFixture()
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
-  let follow = Task { try await client.follow("thread") }
+  let follow = Task { try await client.follow(waitingChat) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  let id = try #require(await exchange.followIDs("conversation.followView").first)
+  let id = try #require(await exchange.followIDs("sessions.followView").first)
   try await eventually { await exchange.waitingForEvents() }
   await exchange.emit(
     Data(
-      #"{"type":"event","event":"follows.ended","payload":{"followId":"\#(id)","again":false,"refusal":{"code":"conversation_not_found"}}}"#
+      #"{"type":"event","event":"follows.ended","payload":{"followId":"\#(id)","again":false,"refusal":{"code":"session_not_found"}}}"#
         .utf8))
   try await eventually { await exchange.waitingForEvents() }
   await exchange.finishRegistration(.success(taken))
@@ -270,7 +286,7 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
     _ = try await follow.value
     Issue.record("a refused follow was opened")
   } catch let ended as ConversationFeedEnded {
-    #expect(ended.code == "conversation_not_found")
+    #expect(ended.code == "session_not_found")
   }
   await client.disconnect()
 }
@@ -283,7 +299,7 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   try await eventually { await exchange.pendingRegistrations() == 1 }
   await exchange.finishRegistration(.success(taken))
   let stream = try await inbox.value
-  let thread = Task { try await client.follow("thread") }
+  let thread = Task { try await client.follow(waitingChat) }
   try await eventually { await exchange.pendingRegistrations() == 1 }
   await exchange.finishRegistration(.failure(NessaGatewayError.timeout))
   await #expect(throws: NessaGatewayError.self) { try await thread.value }
@@ -297,7 +313,7 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   let client = NessaGatewayClient(firstTasksWithin: .milliseconds(50))
   _ = try await connect(client, exchange)
   await #expect(throws: NessaGatewayError.self) { _ = try await client.followTasks(in: nil) }
-  let id = try #require(await exchange.followIDs("issue.follow").first)
+  let id = try #require(await exchange.followIDs("issues.follow").first)
   try await eventually { await exchange.followIDs("follows.stop") == [id] }
   #expect(await exchange.closeCount() == 0)
   await client.disconnect()
@@ -311,14 +327,14 @@ private func connect(_ client: NessaGatewayClient, _ exchange: ProductExchangeFi
   try await eventually { await exchange.pendingRegistrations() == 1 }
   await exchange.finishRegistration(.success(taken))
   let stream = try await follow.value
-  let id = try #require(await exchange.followIDs("conversation.followList").first)
+  let id = try #require(await exchange.followIDs("sessions.followList").first)
   await exchange.emit(changed(id, #""whole":true,"place":"p1""#))
   await exchange.emit(
     Data(
       #"{"type":"event","event":"follows.ended","payload":{"followId":"\#(id)","again":true}}"#
         .utf8))
   try await eventually { await exchange.pendingRegistrations() == 1 }
-  let asked = await exchange.allParameters("conversation.followList")[1]
+  let asked = await exchange.allParameters("sessions.followList")[1]
   let again = try #require(JSONSerialization.jsonObject(with: asked) as? [String: Any])
   #expect(again["after"] as? String == "p1" && again["followId"] as? String != id)
   await exchange.finishRegistration(.success(taken))
@@ -422,18 +438,18 @@ private func channelPage(
   homeBox: String? = nil, twinOf: String? = nil
 ) -> Data {
   let box = homeBox.map { "\"\($0)\"" } ?? "null"
-  let twins = homeBox.map { "[{\"box\":\"\($0)\",\"channel\":\"ch_cccccccccc\"}]" } ?? "[]"
+  let twins = homeBox.map { "[{\"box\":\"\($0)\",\"project\":\"ch_cccccccccc\"}]" } ?? "[]"
   let root = twinOf ?? "null"
   let list = channels.map {
-    "{\"channelId\":\"\($0)\",\"name\":\"\($0)\",\"folder\":\"/tmp/\($0)\","
+    "{\"projectId\":\"\($0)\",\"name\":\"\($0)\",\"folder\":\"/tmp/\($0)\","
       + "\"agent\":null,\"model\":null,\"approvalMode\":\"ask\",\"notes\":\"\",\"createdAtMs\":1,"
-      + "\"folderMade\":false,\"coordinatorConversationId\":null,\"coordinatorOn\":true,"
+      + "\"folderMade\":false,\"coordinatorSessionId\":null,\"coordinatorOn\":true,"
       + "\"owner\":{\"kind\":\"person\",\"id\":\"owner\"},"
-      + "\"place\":{\"version\":0,\"homeBox\":\(box),\"twins\":\(twins)},\"twinOf\":\(root)}"
+      + "\"place\":{\"revision\":0,\"homeBox\":\(box),\"twins\":\(twins)},\"twinOf\":\(root)}"
   }.joined(separator: ",")
-  let next = cursor.map { ",\"cursor\":\"\($0)\"" } ?? ""
+  let next = cursor.map { ",\"next\":\"\($0)\"" } ?? ""
   return Data(
-    "{\"type\":\"res\",\"id\":\"18446744073709551614\",\"ok\":true,\"payload\":{\"channels\":[\(list)],\"complete\":\(complete)\(next)}}"
+    "{\"type\":\"res\",\"id\":\"18446744073709551614\",\"ok\":true,\"payload\":{\"items\":[\(list)],\"complete\":\(complete)\(next)}}"
       .utf8)
 }
 
@@ -445,7 +461,7 @@ private func channelPage(
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
   #expect(try await client.channels().map(\.channelId) == ["ch_aaaaaaaaaa", "ch_bbbbbbbbbb"])
-  #expect(await exchange.callCount("channel.list") == 2)
+  #expect(await exchange.callCount("projects.list") == 2)
   await client.disconnect()
 }
 
@@ -455,7 +471,7 @@ private func channelPage(
 @Test func aChannelOnACloudBoxOrTwinOfAnotherGatewayIsListed() async throws {
   let box = "0123abcd-0123-4abc-8def-0123456789ab"
   let root =
-    "{\"gateway\":\"home\",\"channel\":\"default\",\"coordinator\":\"\(box)\"}"
+    "{\"gateway\":\"home\",\"project\":\"default\",\"coordinator\":\"\(box)\"}"
   let exchange = ProductExchangeFixture(channelPages: [
     channelPage(["ch_aaaaaaaaaa"], complete: true, cursor: nil, homeBox: box, twinOf: root)
   ])
@@ -484,16 +500,16 @@ private func channelPage(
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
   await #expect(throws: NessaGatewayError.invalidFrame) { try await client.channels() }
-  #expect(await exchange.callCount("channel.list") == 3)
+  #expect(await exchange.callCount("projects.list") == 3)
   await client.disconnect()
 }
 
 private func reviewsWaiting(_ conversations: [String]) -> Data {
   let reviews = conversations.map {
-    "{\"conversationId\":\"\($0)\",\"executionId\":\"run\",\"permissionId\":\"p\",\"tool\":\"shell\"}"
+    "{\"sessionId\":\"\($0)\",\"turnId\":\"run\",\"permissionId\":\"p\",\"tool\":\"shell\"}"
   }.joined(separator: ",")
   return Data(
-    "{\"type\":\"event\",\"event\":\"permission.reviewWaiting\",\"payload\":{\"reviews\":[\(reviews)]}}"
+    "{\"type\":\"event\",\"event\":\"reviews.waitingChanged\",\"payload\":{\"reviews\":[\(reviews)]}}"
       .utf8)
 }
 
@@ -549,7 +565,7 @@ private func refusedWith(_ code: String) -> Data {
 private let uploadTicket = String(repeating: "ab", count: 32)
 private func ticketAnswer() -> Data {
   answered(
-    "{\"requestId\":\"r\",\"state\":\"upload_required\",\"ticket\":\"\(uploadTicket)\",\"expiresAtMs\":\(Int(Date().timeIntervalSince1970 * 1000) + 60_000),\"digest\":null,\"mimeType\":null,\"size\":null}"
+    "{\"requestId\":\"r\",\"state\":\"upload_required\",\"ticket\":\"\(uploadTicket)\",\"expiresAtMs\":\(Int(Date().timeIntervalSince1970 * 1000) + 60_000),\"digest\":null,\"mediaType\":null,\"size\":null}"
   )
 }
 private func connectLinked(_ client: NessaGatewayClient, _ exchange: ProductExchangeFixture)
@@ -570,12 +586,12 @@ private struct WrittenPiece: Decodable {
   let bytes = Data((0..<(70 * 1024)).map { UInt8($0 % 251) })
   let digest = "sha256:" + SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
   let exchange = ProductExchangeFixture(scripted: [
-    "attachment.begin": [ticketAnswer()],
-    "attachment.write": [
-      answered(#"{"received":32768,"digest":null,"mimeType":null,"size":null}"#),
-      answered(#"{"received":65536,"digest":null,"mimeType":null,"size":null}"#),
+    "attachments.beginUpload": [ticketAnswer()],
+    "attachments.writeUpload": [
+      answered(#"{"received":32768,"digest":null,"mediaType":null,"size":null}"#),
+      answered(#"{"received":65536,"digest":null,"mediaType":null,"size":null}"#),
       answered(
-        "{\"received\":\(bytes.count),\"digest\":\"\(digest)\",\"mimeType\":\"image/png\",\"size\":\(bytes.count)}"
+        "{\"received\":\(bytes.count),\"digest\":\"\(digest)\",\"mediaType\":\"image/png\",\"size\":\(bytes.count)}"
       ),
     ],
   ])
@@ -585,7 +601,7 @@ private struct WrittenPiece: Decodable {
     DraftAttachment(name: "photo.png", mimeType: "image/png", data: bytes),
     conversationID: "00000000-0000-4000-8000-000000000001")
   #expect(image == NessaStoredAttachment(digest: digest, mimeType: "image/png", size: bytes.count))
-  let pieces = try await exchange.allParameters("attachment.write").map {
+  let pieces = try await exchange.allParameters("attachments.writeUpload").map {
     try JSONDecoder().decode(WrittenPiece.self, from: $0)
   }
   #expect(pieces.map(\.offset) == [0, 32768, 65536])
@@ -597,7 +613,7 @@ private struct WrittenPiece: Decodable {
 
 @Test(arguments: [
   (
-    "unknown_method",
+    "not_supported",
     "Update Nessa on your Mac to send attachments from your phone. Your draft has been kept."
   ),
   ("upload_failed", "The attachment didn’t finish sending. Your draft has been kept."),
@@ -605,7 +621,7 @@ private struct WrittenPiece: Decodable {
 ])
 func aRefusedPieceIsToldInPlainWords(code: String, words: String) async throws {
   let exchange = ProductExchangeFixture(scripted: [
-    "attachment.begin": [ticketAnswer()], "attachment.write": [refusedWith(code)],
+    "attachments.beginUpload": [ticketAnswer()], "attachments.writeUpload": [refusedWith(code)],
   ])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
@@ -617,7 +633,7 @@ func aRefusedPieceIsToldInPlainWords(code: String, words: String) async throws {
   } catch {
     #expect(error.localizedDescription == words)
   }
-  #expect(await exchange.callCount("attachment.write") == 1)
+  #expect(await exchange.callCount("attachments.writeUpload") == 1)
   await client.disconnect()
 }
 
@@ -630,14 +646,14 @@ func aFileCrossesTheNativeLinkAndBothSendLookupsKeepItsOriginalReference(media: 
   let scope = PhoneCacheScope(
     address: "native-original", credential: "public-device-key", instance: "phone")
   let exchange = ProductExchangeFixture(scripted: [
-    "attachment.begin": [ticketAnswer()],
-    "attachment.write": [
+    "attachments.beginUpload": [ticketAnswer()],
+    "attachments.writeUpload": [
       answered(#"{"received":32768}"#), answered(#"{"received":65536}"#),
       answered(
-        "{\"received\":\(bytes.count),\"digest\":\"\(digest)\",\"mimeType\":\"\(media)\",\"size\":\(bytes.count)}"
+        "{\"received\":\(bytes.count),\"digest\":\"\(digest)\",\"mediaType\":\"\(media)\",\"size\":\(bytes.count)}"
       ),
     ],
-    "conversation.receipt": [answered("{\"found\":false,\"requestId\":\"\(identity.requestID)\"}")],
+    "sessions.getReceipt": [answered("{\"found\":false,\"ofRequestId\":\"\(identity.requestID)\"}")],
   ])
   let client = NessaGatewayClient()
   let lease = try await client.connectLinked(exchange, scope: scope)
@@ -652,19 +668,19 @@ func aFileCrossesTheNativeLinkAndBothSendLookupsKeepItsOriginalReference(media: 
       requestID: identity.requestID, conversationID: "00000000-0000-4000-8000-000000000001",
       executionID: identity.executionID, text: "", uploads: [original]))
   _ = try await client.receipt(command, connection: lease, scope: scope)
-  for method in ["conversation.send", "conversation.receipt"] {
+  for method in ["sessions.send", "sessions.getReceipt"] {
     let parameters = try #require(await exchange.allParameters(method).last)
     let object = try #require(JSONSerialization.jsonObject(with: parameters) as? [String: Any])
     let uploads = try #require(object["uploads"] as? [[String: Any]])
     #expect(uploads.count == 1)
     #expect(uploads[0]["digest"] as? String == digest)
-    #expect(uploads[0]["mimeType"] as? String == media)
+    #expect(uploads[0]["mediaType"] as? String == media)
     #expect(uploads[0]["name"] as? String == file.name)
     #expect(uploads[0]["size"] as? Int == bytes.count)
     #expect((object["attachments"] as? [Any])?.isEmpty == true)
     #expect((object["files"] as? [Any])?.isEmpty == true)
   }
-  let pieces = try await exchange.allParameters("attachment.write").map {
+  let pieces = try await exchange.allParameters("attachments.writeUpload").map {
     try JSONDecoder().decode(WrittenPiece.self, from: $0)
   }
   #expect(Data(pieces.compactMap { Data(base64Encoded: $0.data) }.joined()) == bytes)
@@ -704,11 +720,11 @@ func aFileCrossesTheNativeLinkAndBothSendLookupsKeepItsOriginalReference(media: 
     ) == .lost)
   #expect(await original.send(intent) == .lost)
   #expect(await original.lookup(intent) == .lost)
-  #expect(await replacement.callCount("attachment.begin") == 0)
-  #expect(await replacement.callCount("attachment.write") == 0)
-  #expect(await replacement.callCount("conversation.stop") == 0)
-  #expect(await replacement.callCount("conversation.send") == 0)
-  #expect(await replacement.callCount("conversation.receipt") == 0)
+  #expect(await replacement.callCount("attachments.beginUpload") == 0)
+  #expect(await replacement.callCount("attachments.writeUpload") == 0)
+  #expect(await replacement.callCount("turns.stop") == 0)
+  #expect(await replacement.callCount("sessions.send") == 0)
+  #expect(await replacement.callCount("sessions.getReceipt") == 0)
   await client.disconnect()
 }
 
@@ -717,13 +733,13 @@ private let waitingKey = String(repeating: "c", count: 32)
 /// A view as the gateway sends it while a review waits: the review by its key alone.
 private func waitingView() -> Data {
   answered(
-    "{\"conversationId\":\"\(waitingChat)\",\"revision\":\"r:1\",\"serverNowMs\":1,\"messages\":[],\"pending\":[],\"permissions\":[{\"review\":\"\(waitingKey)\",\"origin\":\"harness\",\"toolName\":\"Bash\"}],\"tools\":[],\"truncated\":false,\"queueComplete\":true,\"transcriptState\":\"complete\",\"title\":null,\"questions\":[],\"artifacts\":[],\"notes\":[],\"handoffs\":[],\"unreadable\":[],\"unreadableTruncated\":false,\"approvalModes\":[],\"model\":\"m\"}"
+    "{\"sessionId\":\"\(waitingChat)\",\"revision\":\"r:1\",\"serverNowMs\":1,\"messages\":[],\"pending\":[],\"permissions\":[{\"reviewId\":\"\(waitingKey)\",\"origin\":\"harness\",\"toolName\":\"Bash\"}],\"tools\":[],\"truncated\":false,\"queueComplete\":true,\"transcriptState\":\"complete\",\"title\":null,\"questions\":[],\"artifacts\":[],\"notes\":[],\"handoffs\":[],\"unreadable\":[],\"unreadableTruncated\":false,\"approvalModes\":[],\"model\":\"m\"}"
   )
 }
-/// What `conversation.permissionReview` hands out for that review, in two ranges.
+/// What `reviews.read` hands out for that review, in two ranges.
 private func reviewPieces() throws -> (answers: [Data], split: Int) {
   let review = try JSONSerialization.data(withJSONObject: [
-    "review": waitingKey, "executionId": "run-1", "permissionId": "p-1", "toolId": "Bash",
+    "reviewId": waitingKey, "turnId": "run-1", "permissionId": "p-1", "toolId": "Bash",
     "title": "Run ls", "toolName": "Bash", "argumentsJson": "{\"command\":\"ls\"}",
     "origin": ["kind": "harness"], "ask": "tool",
     "options": [
@@ -747,8 +763,8 @@ private func reviewPieces() throws -> (answers: [Data], split: Int) {
   // no card, so the review was denied for want of an answer.
   let pieces = try reviewPieces()
   let exchange = ProductExchangeFixture(scripted: [
-    "conversation.read": [waitingView(), waitingView()],
-    "conversation.permissionReview": pieces.answers,
+    "sessions.get": [waitingView(), waitingView()],
+    "reviews.read": pieces.answers,
   ])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
@@ -760,22 +776,22 @@ private func reviewPieces() throws -> (answers: [Data], split: Int) {
   #expect(permission.title == "Run ls")
   #expect(permission.argumentsJson == "{\"command\":\"ls\"}")
   #expect(permission.options.map(\.id) == ["allow_once", "reject"])
-  let ranges = try await exchange.allParameters("conversation.permissionReview").map {
+  let ranges = try await exchange.allParameters("reviews.read").map {
     try JSONSerialization.jsonObject(with: $0) as? [String: Any]
   }
   #expect(ranges.map { $0?["offset"] as? Int } == [0, pieces.split])
-  #expect(ranges.allSatisfy { $0?["review"] as? String == waitingKey })
+  #expect(ranges.allSatisfy { $0?["reviewId"] as? String == waitingKey })
   // The chat's next view reuses the review already read.
   #expect(try await service.read(waitingChat).permissions == [permission])
-  #expect(await exchange.callCount("conversation.permissionReview") == 2)
+  #expect(await exchange.callCount("reviews.read") == 2)
   // The answer names the review it answers, which the gateway requires.
   try await service.answer(permission, option: permission.options[0], conversationID: waitingChat)
   let answer = try #require(
-    try await exchange.parameters("conversation.answer").flatMap {
+    try await exchange.parameters("reviews.answer").flatMap {
       try JSONSerialization.jsonObject(with: $0) as? [String: Any]
     })
-  #expect(answer["review"] as? String == waitingKey)
-  #expect(answer["executionId"] as? String == "run-1")
+  #expect(answer["reviewId"] as? String == waitingKey)
+  #expect(answer["turnId"] as? String == "run-1")
   #expect(answer["permissionId"] as? String == "p-1")
   #expect(answer["optionId"] as? String == "allow_once")
   await client.disconnect()
@@ -784,8 +800,8 @@ private func reviewPieces() throws -> (answers: [Data], split: Int) {
 @Test func aReviewThatCanNoLongerBeReadLeavesTheChatReadable() async throws {
   // Answered on the Mac between the two reads: the chat still shows, without the card.
   let exchange = ProductExchangeFixture(scripted: [
-    "conversation.read": [waitingView()],
-    "conversation.permissionReview": [refusedWith("stale_permission")],
+    "sessions.get": [waitingView()],
+    "reviews.read": [refusedWith("stale_permission")],
   ])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
@@ -796,7 +812,7 @@ private func reviewPieces() throws -> (answers: [Data], split: Int) {
 }
 
 private func issueCard(_ number: Int, status: String, seq: Int) -> String {
-  "{\"issueId\":\"iss_\(String(repeating: "0", count: 30))\(String(format: "%02d", number))\",\"number\":\(number),\"projectId\":\"default\",\"title\":\"Task \(number)\",\"descriptionBytes\":0,\"status\":\"\(status)\",\"priority\":\"none\",\"labels\":[],\"external\":[],\"createdBy\":{\"kind\":\"person\",\"id\":\"p\"},\"createdAt\":1,\"updatedAt\":2,\"version\":1,\"changeSeq\":\(seq),\"helpers\":[],\"childCount\":0,\"doneChildren\":0,\"helperCount\":0,\"entryCount\":0,\"lastEntryAt\":0}"
+  "{\"issueId\":\"iss_\(String(repeating: "0", count: 30))\(String(format: "%02d", number))\",\"number\":\(number),\"projectId\":\"default\",\"title\":\"Task \(number)\",\"descriptionBytes\":0,\"status\":\"\(status)\",\"priority\":\"none\",\"labels\":[],\"external\":[],\"createdBy\":{\"kind\":\"person\",\"id\":\"p\"},\"createdAtMs\":1,\"updatedAtMs\":2,\"revision\":1,\"changeSeq\":\(seq),\"helpers\":[],\"childCount\":0,\"doneChildren\":0,\"helperCount\":0,\"entryCount\":0,\"lastEntryAtMs\":0}"
 }
 
 /// Follows the tasks and tells them whole, each card as one part.
@@ -804,8 +820,8 @@ private func followTasks(
   _ client: NessaGatewayClient, _ exchange: ProductExchangeFixture, telling cards: [String]
 ) async throws -> (NessaTaskFeed, String) {
   let follow = Task { try await client.followTasks(in: nil) }
-  try await eventually { await exchange.callCount("issue.follow") == 1 }
-  let id = try #require(await exchange.followIDs("issue.follow").first)
+  try await eventually { await exchange.callCount("issues.follow") == 1 }
+  let id = try #require(await exchange.followIDs("issues.follow").first)
   for (index, card) in cards.enumerated() {
     let start = index == 0 ? #""whole":true,"# : ""
     let more = index < cards.count - 1 ? #""more":true,"# : ""
@@ -816,9 +832,9 @@ private func followTasks(
 
 @Test func tasksAreFollowedWholeAndThenAsTheyChange() async throws {
   let exchange = ProductExchangeFixture(ready: productReady(adding: issueMethods), scripted: [
-    "issue.setStatus": [
+    "issues.setStatus": [
       Data(
-        #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"issue_stale","message":"stale"}}"#
+        #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"revision_moved","message":"stale"}}"#
           .utf8)
     ]
   ])
@@ -829,7 +845,7 @@ private func followTasks(
     client, exchange,
     telling: [issueCard(1, status: "todo", seq: 1), issueCard(2, status: "done", seq: 1)])
   #expect(feed.snapshot.map(\.number) == [1, 2])
-  let params = try #require(await exchange.parameters("issue.follow"))
+  let params = try #require(await exchange.parameters("issues.follow"))
   let asked = try #require(JSONSerialization.jsonObject(with: params) as? [String: Any])
   #expect(asked["closedSince"] != nil && asked["after"] == nil && asked["projectId"] == nil)
   await exchange.emit(
@@ -840,14 +856,84 @@ private func followTasks(
     return
   }
   #expect(moved.map(\.status) == [.working])
-  await #expect(throws: NessaTaskRefusal(code: "issue_stale")) {
+  await #expect(throws: NessaTaskRefusal(code: "revision_moved")) {
     _ = try await client.moveTask(feed.snapshot[0], by: .setStatus(.close))
   }
-  let release = try #require(await exchange.parameters("issue.setStatus"))
+  let release = try #require(await exchange.parameters("issues.setStatus"))
   let sent = try #require(JSONSerialization.jsonObject(with: release) as? [String: Any])
-  #expect(sent["action"] as? String == "close" && sent["version"] as? Int == 1)
+  #expect(sent["action"] as? String == "close" && sent["ifRevision"] as? Int == 1)
   await client.disconnect()
   await #expect(throws: (any Error).self) { _ = try await changes.next() }
+}
+
+@Test func aTaskOrCommentAskedAgainKeepsItsRequestIDUntilItIsMade() async throws {
+  func answer(_ payload: String) -> Data {
+    Data(#"{"type":"res","id":"18446744073709551614","ok":true,"payload":\#(payload)}"#.utf8)
+  }
+  func refusal(_ code: String) -> Data {
+    Data(
+      #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"\#(code)","message":"","applied":"unknown"}}"#
+        .utf8)
+  }
+  let made = answer(#"{"issue":\#(issueCard(1, status: "todo", seq: 1))}"#)
+  let task = "iss_\(String(repeating: "0", count: 30))01"
+  let said = answer(#"{"issueId":"\#(task)","entryId":"ent_1","atMs":5}"#)
+  let exchange = ProductExchangeFixture(
+    ready: productReady(adding: issueMethods),
+    scripted: [
+      "issues.create": [refusal("busy"), made, made],
+      "issues.addComment": [refusal("unavailable"), said, said],
+    ])
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  let draft = NessaTaskDraft(projectID: "default", title: "Task 1")
+  await #expect(throws: NessaTaskRefusal(code: "busy")) { _ = try await client.createTask(draft) }
+  for _ in 0..<2 { #expect(try await client.createTask(draft).number == 1) }
+  await #expect(throws: NessaTaskRefusal(code: "unavailable")) {
+    _ = try await client.comment("Ship it", on: task)
+  }
+  for _ in 0..<2 { #expect(try await client.comment("Ship it", on: task).atMs == 5) }
+  for method in ["issues.create", "issues.addComment"] {
+    let sent = try await exchange.allParameters(method).map {
+      try #require(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+    }
+    let ids = sent.compactMap { $0["requestId"] as? String }
+    #expect(ids.count == 3 && ids[0] == ids[1] && ids[1] != ids[2])
+  }
+  await client.disconnect()
+}
+
+@Test func aRequestIDIsForgottenOnceTheSameWordsMeanANewAction() {
+  var ids = UnfinishedRequestIDs()
+  let start = ContinuousClock.now
+  let first = ids.id(for: "a", now: start)
+  #expect(ids.id(for: "b", now: start) != first)
+  #expect(ids.id(for: "a", now: start + .seconds(599)) == first)
+  #expect(ids.id(for: "a", now: start + .seconds(600)) != first)
+}
+
+@Test func anAddressSavedBeforeTheRenameIsDialedAtTheNewPath() throws {
+  for path in ["session", "connection"] {
+    #expect(
+      try NessaGatewayClient.gatewayURL("wss://mac.example/\(path)").absoluteString
+        == "wss://mac.example/connection")
+  }
+  for bad in ["wss://mac.example/health", "ws://mac.example/connection", "wss://mac.example"] {
+    #expect(throws: NessaGatewayError.invalidAddress) { try NessaGatewayClient.gatewayURL(bad) }
+  }
+}
+
+@Test func filesKeptUnderTheFormerNameOfTheirTypeAreStillRead() throws {
+  let stored = NessaStoredAttachment(digest: "sha256:a", mimeType: "image/png", size: 3)
+  let file = NessaUploadedFile(stored, name: "a.png")
+  for key in ["mimeType", "mediaType"] {
+    let kept = Data(#"{"digest":"sha256:a","\#(key)":"image/png","size":3,"name":"a.png"}"#.utf8)
+    #expect(try JSONDecoder().decode(NessaStoredAttachment.self, from: kept) == stored)
+    #expect(try JSONDecoder().decode(NessaUploadedFile.self, from: kept) == file)
+  }
+  let sent = try #require(
+    JSONSerialization.jsonObject(with: JSONEncoder().encode(file)) as? [String: Any])
+  #expect(Set(sent.keys) == ["digest", "mediaType", "size", "name"])
 }
 
 @Test func tasksAreNotAskedOfAMacThatDoesNotAdvertiseThem() async throws {
@@ -861,18 +947,18 @@ private func followTasks(
   } catch let refusal as NessaTaskRefusal {
     #expect(refusal.reason == .unsupported)
   }
-  #expect(await exchange.allParameters("issue.follow").isEmpty)
+  #expect(await exchange.allParameters("issues.follow").isEmpty)
   await client.disconnect()
   #expect(await client.taskAbilities().isEmpty)
 }
 
-@Test func aForbiddenTaskReadIsAnOlderMacNotARefusedChange() async throws {
+@Test func aTaskFollowTheMacDoesNotKnowIsAnOlderMac() async throws {
   let exchange = ProductExchangeFixture(
-    ready: productReady(adding: ["issue.follow"]),
+    ready: productReady(adding: ["issues.follow"]),
     scripted: [
-      "issue.follow": [
+      "issues.follow": [
         Data(
-          #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"forbidden","message":"denied"}}"#
+          #"{"type":"res","id":"18446744073709551614","ok":false,"error":{"code":"not_supported","message":"denied"}}"#
             .utf8)
       ]
     ])
@@ -881,7 +967,7 @@ private func followTasks(
   #expect(await client.taskAbilities() == .follow)
   do {
     _ = try await client.followTasks(in: nil)
-    Issue.record("a forbidden follow succeeded")
+    Issue.record("an unknown follow succeeded")
   } catch let refusal as NessaTaskRefusal {
     #expect(refusal.reason == .unsupported)
     #expect(TaskCopy.message(refusal) == "Tasks need a newer Nessa on your Mac.")
@@ -932,8 +1018,8 @@ private final class HeldChunks: Sendable {
   let split = NessaGatewayClient.heldFilePieceBytes
   let bytes = Data((0..<(split + 10)).map { UInt8($0 % 251) })
   let exchange = ProductExchangeFixture(scripted: [
-    "artifact.read": [
-      heldRange(bytes.prefix(split), at: 0), refusedWith("temporarily_unavailable"),
+    "artifacts.read": [
+      heldRange(bytes.prefix(split), at: 0), refusedWith("busy"),
       heldRange(bytes.suffix(from: split), at: split),
     ]
   ])
@@ -947,22 +1033,22 @@ private final class HeldChunks: Sendable {
   // Each range is handed on as it arrives, never the whole file at once.
   #expect(chunks.values.map(\.count) == [split, 10])
   #expect(chunks.values.reduce(Data(), +) == bytes)
-  let ranges = try await exchange.allParameters("artifact.read").map {
+  let ranges = try await exchange.allParameters("artifacts.read").map {
     try #require(try JSONSerialization.jsonObject(with: $0) as? [String: Any])
   }
   #expect(ranges.map { $0["offset"] as? Int } == [0, split, split])
   #expect(ranges.allSatisfy { $0["maxBytes"] as? Int == split })
   #expect(ranges.allSatisfy { $0["digest"] as? String == file.digest })
-  #expect(ranges.allSatisfy { $0["mimeType"] as? String == "application/pdf" })
+  #expect(ranges.allSatisfy { $0["mediaType"] as? String == "application/pdf" })
   #expect(ranges.allSatisfy { $0["size"] as? Int == bytes.count })
-  #expect(ranges.allSatisfy { $0["conversationId"] as? String == heldChat })
+  #expect(ranges.allSatisfy { $0["sessionId"] as? String == heldChat })
   await client.disconnect()
 }
 
 @Test func aHeldFileThatIsGoneOrNotTheOneNamedIsNeverHandedOut() async throws {
   let bytes = Data("contents".utf8)
   let exchange = ProductExchangeFixture(scripted: [
-    "artifact.read": [refusedWith("attachment_not_found"), heldRange(bytes, at: 0)]
+    "artifacts.read": [refusedWith("attachment_not_found"), heldRange(bytes, at: 0)]
   ])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
@@ -981,15 +1067,15 @@ private final class HeldChunks: Sendable {
 
 @Test func aGatewayBusyThroughEveryRetryFailsTheRead() async throws {
   let bytes = Data("contents".utf8)
-  let busy = refusedWith("temporarily_unavailable")
-  let exchange = ProductExchangeFixture(scripted: ["artifact.read": [busy, busy, busy, busy]])
+  let busy = refusedWith("busy")
+  let exchange = ProductExchangeFixture(scripted: ["artifacts.read": [busy, busy, busy, busy]])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
   await #expect(throws: (any Error).self) {
     try await client.readHeldFile(heldFile(bytes), conversationID: heldChat) { _ in }
   }
   #expect(
-    await exchange.callCount("artifact.read") == NessaGatewayClient.heldFileBusyDelays.count + 1)
+    await exchange.callCount("artifacts.read") == NessaGatewayClient.heldFileBusyDelays.count + 1)
   await client.disconnect()
 }
 
@@ -997,7 +1083,7 @@ private final class HeldChunks: Sendable {
   let split = NessaGatewayClient.heldFilePieceBytes
   let bytes = Data(repeating: 1, count: split + 1)
   let exchange = ProductExchangeFixture(scripted: [
-    "artifact.read": [heldRange(bytes.prefix(4), at: 4), heldRange(bytes, at: 0)]
+    "artifacts.read": [heldRange(bytes.prefix(4), at: 4), heldRange(bytes, at: 0)]
   ])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
@@ -1016,7 +1102,7 @@ private final class HeldChunks: Sendable {
   let split = NessaGatewayClient.heldFilePieceBytes
   let bytes = Data(repeating: 2, count: split * 2)
   let exchange = ProductExchangeFixture(scripted: [
-    "artifact.read": [heldRange(bytes.prefix(split), at: 0), heldRange(bytes.suffix(split), at: split)]
+    "artifacts.read": [heldRange(bytes.prefix(split), at: 0), heldRange(bytes.suffix(split), at: split)]
   ])
   let client = NessaGatewayClient()
   try await connectLinked(client, exchange)
@@ -1027,7 +1113,7 @@ private final class HeldChunks: Sendable {
     }
   }
   await #expect(throws: CancellationError.self) { try await task.value }
-  #expect(await exchange.callCount("artifact.read") == 1)
+  #expect(await exchange.callCount("artifacts.read") == 1)
   await client.disconnect()
 }
 

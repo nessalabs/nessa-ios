@@ -7,12 +7,12 @@ private actor FixtureGateway: MessagingRepository, AgentDirectory {
   var creations = 0
   func connect(address: String, credential: String, instance: String) {}
   func list() throws -> NessaConversationList {
-    try decode(#"{"conversations":[],"complete":true}"#)
+    try decode(#"{"items":[],"complete":true}"#)
   }
   func agents() throws -> [AgentProfile] { [AgentProfile(id: "codex", displayName: "Codex")] }
   func read(_ id: String) throws -> NessaConversationView {
     try decode(
-      "{\"conversationId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}")
+      "{\"sessionId\":\"\(id)\",\"messages\":[],\"permissions\":[],\"truncated\":false}")
   }
   func create(agent: String?, model: String?) -> String {
     creations += 1

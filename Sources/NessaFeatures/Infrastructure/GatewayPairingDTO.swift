@@ -56,7 +56,7 @@ struct GatewayPairingCreatedDTO: Decodable {
   let value: GatewayPairingCreated
   private enum Keys: String, CodingKey { case code, status }
   init(from decoder: Decoder) throws {
-    try validateGatewayWire(decoder, named: "PairingCreateResult")
+    try validateGatewayWire(decoder, named: "PairingsCreateResult")
     let v = try decoder.container(keyedBy: Keys.self)
     value = try .init(
       code: v.decode(String.self, forKey: .code),
@@ -67,7 +67,7 @@ struct GatewayPairingApprovalDTO: Decodable {
   let value: GatewayPairingApproval
   private enum Keys: String, CodingKey { case status, activationStopped }
   init(from decoder: Decoder) throws {
-    try validateGatewayWire(decoder, named: "PairingApproveResult")
+    try validateGatewayWire(decoder, named: "PairingsApproveResult")
     let v = try decoder.container(keyedBy: Keys.self)
     value = try .init(
       status: v.decode(GatewayPairingStatusDTO.self, forKey: .status).value,
@@ -79,7 +79,7 @@ struct GatewayPairingPendingDTO: Decodable {
   let values: [GatewayPairingStatus]
   private enum Keys: String, CodingKey { case items }
   init(from decoder: Decoder) throws {
-    try validateGatewayWire(decoder, named: "PairingPendingResult")
+    try validateGatewayWire(decoder, named: "PairingsListResult")
     let v = try decoder.container(keyedBy: Keys.self)
     values = try v.decode([GatewayPairingStatusDTO].self, forKey: .items).map(\.value)
   }
