@@ -151,19 +151,49 @@ private let cardJSON = #"""
   #expect(TaskNames(project: { $0 }, thread: { $0 }).actor(card.createdBy) == "Someone")
 }
 
-@Test func aFrameWithAnUnreadableCardKeepsTheFeed() async throws {
-  var feeds = GatewayTaskFeeds()
-  let (stream, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream()
-  feeds.register("sub-1", continuation: continuation)
+private func followingTasks(_ follows: inout GatewayFollows) throws
+  -> (AsyncThrowingStream<NessaTaskUpdate, Error>, String)
+{
+  let (stream, continuation) = AsyncThrowingStream<NessaTaskUpdate, Error>.makeStream()
+  follows.begin(
+    "tasks", method: "issue.follow", params: .init(), slot: nil,
+    reader: TaskFollowReader(continuation: continuation))
+  let asked = follows.ask("tasks")
+  return (stream, try #require(asked).params.followId)
+}
+private func numbers(_ update: NessaTaskUpdate?) -> [Int] {
+  switch update {
+  case .whole(let tasks), .changed(let tasks): tasks.map(\.number)
+  case nil: []
+  }
+}
+
+@Test func tasksComeWholeThenAsTheyChangeWithoutACardThatCannotBeRead() async throws {
+  var follows = GatewayFollows()
+  let (stream, id) = try followingTasks(&follows)
   let unknown = cardJSON.replacingOccurrences(of: #""review""#, with: #""someday""#)
-  let frame = #"{"subscriptionId":"sub-1","after":{"incarnation":"a","changeSeq":1},"cursor":{"incarnation":"a","changeSeq":2},"issues":[\#(unknown)]}"#
-  let good = #"{"subscriptionId":"sub-1","after":{"incarnation":"a","changeSeq":2},"cursor":{"incarnation":"a","changeSeq":3},"issues":[\#(unknown),\#(cardJSON)]}"#
-  _ = feeds.receive("issue.changed", payload: Data(frame.utf8))
-  _ = feeds.receive("issue.changed", payload: Data(good.utf8))
-  continuation.finish()
-  var frames: [[Int]] = []
-  for try await tasks in stream { frames.append(tasks.map(\.number)) }
-  #expect(frames == [[13]])
+  func tell(_ fields: String) {
+    let payload = Data(#"{"followId":"\#(id)",\#(fields)}"#.utf8)
+    #expect(follows.receive("follows.changed", payload: payload) == .taken)
+  }
+  tell(#""whole":true,"more":true,"change":{"issue":\#(unknown)}"#)
+  tell(#""change":{"issue":\#(cardJSON)}"#)
+  tell(#""change":{"issue":\#(unknown)}"#)
+  tell(#""change":{"counts":{"projects":[]}}"#)
+  tell(#""change":{"issue":\#(cardJSON)}"#)
+  tell(#""whole":true"#)
+  let refused = #"{"followId":"\#(id)","again":false,"refusal":{"code":"issue_not_permitted"}}"#
+  #expect(follows.receive("follows.ended", payload: Data(refused.utf8)) == .taken)
+  var updates = stream.makeAsyncIterator()
+  let first = try await updates.next()
+  let second = try await updates.next()
+  #expect(numbers(first) == [13] && numbers(second) == [13])
+  if case .whole = first {} else { Issue.record("the first is everything held") }
+  if case .changed = second {} else { Issue.record("the second is a change") }
+  #expect(try await updates.next() == .whole([]))
+  await #expect(throws: NessaTaskRefusal(code: "issue_not_permitted")) {
+    _ = try await updates.next()
+  }
 }
 
 @Test func refusalsNameWhyInTheirOwnWords() {
@@ -177,9 +207,9 @@ private let cardJSON = #"""
 
 @Test func advertisedMethodsDecideEachAbility() {
   #expect(NessaGatewayClient.taskAbilities(advertised: []).isEmpty)
-  #expect(NessaGatewayClient.taskAbilities(advertised: ["issue.subscribe"]).isEmpty)
+  #expect(NessaGatewayClient.taskAbilities(advertised: ["issue.subscribe", "issue.page"]).isEmpty)
   let reading = NessaGatewayClient.taskAbilities(
-    advertised: ["issue.subscribe", "issue.page", "issue.read", "issue.comment"])
+    advertised: ["issue.follow", "issue.read", "issue.comment"])
   #expect(reading == [.follow, .read, .comment])
   #expect(!reading.allows(.setStatus(.close)) && !reading.allows(.releaseLead))
 }
@@ -219,24 +249,6 @@ private let cardJSON = #"""
   #expect(linked.summary(name: { $0 }) == "linked nessalabs/nessa#12")
 }
 
-@Test func earlyFramesWaitForTheirFeed() async throws {
-  var feeds = GatewayTaskFeeds()
-  let frame = #"{"subscriptionId":"sub-1","after":{"incarnation":"a","changeSeq":1},"cursor":{"incarnation":"a","changeSeq":2},"issues":[\#(cardJSON)]}"#
-  let early = feeds.receive("issue.changed", payload: Data(frame.utf8))
-  let foreign = feeds.receive("conversation.view", payload: Data(frame.utf8))
-  #expect(early && !foreign)
-  let (stream, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream()
-  feeds.register("sub-1", continuation: continuation)
-  let ended = #"{"subscriptionId":"sub-1","reason":"refused","code":"issue_not_permitted"}"#
-  let handled = feeds.receive("issue.subscriptionEnded", payload: Data(ended.utf8))
-  #expect(handled)
-  var iterator = stream.makeAsyncIterator()
-  #expect(try await iterator.next()?.map(\.number) == [13])
-  await #expect(throws: NessaTaskRefusal(code: "issue_not_permitted")) {
-    _ = try await iterator.next()
-  }
-}
-
 // MARK: The view model
 
 private actor FakeTaskGateway: NessaTaskGateway {
@@ -249,7 +261,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   var held = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
   private(set) var calls: [String] = []
-  private(set) var changes: AsyncThrowingStream<[NessaTask], Error>.Continuation?
+  private(set) var changes: AsyncThrowingStream<NessaTaskUpdate, Error>.Continuation?
   init(_ tasks: [NessaTask]) { self.tasks = tasks }
 
   func set(refuse: NessaTaskRefusal?) { self.refuse = refuse }
@@ -269,7 +281,8 @@ private actor FakeTaskGateway: NessaTaskGateway {
     waiting.removeAll()
   }
   var waitingCount: Int { waiting.count }
-  func push(_ changed: [NessaTask]) { changes?.yield(changed) }
+  func push(_ changed: [NessaTask]) { changes?.yield(.changed(changed)) }
+  func push(whole tasks: [NessaTask]) { changes?.yield(.whole(tasks)) }
   func end() { changes?.finish(throwing: NessaGatewayError.disconnected) }
 
   private func answer(_ call: String) async throws {
@@ -281,7 +294,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   func followTasks(in projectID: String?) throws -> NessaTaskFeed {
     calls.append("follow")
     if let followRefusal { throw followRefusal }
-    let (stream, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream()
+    let (stream, continuation) = AsyncThrowingStream<NessaTaskUpdate, Error>.makeStream()
     changes = continuation
     return NessaTaskFeed(snapshot: tasks, changes: stream)
   }
@@ -434,6 +447,123 @@ private actor FakeTaskGateway: NessaTaskGateway {
   #expect(store.board["pending-x"] == nil)
   #expect(store.board["iss_new"]?.priority == .high)
   #expect(await gateway.calls == ["follow", "create Tasks on the phone"])
+  watching.cancel()
+}
+
+@Test @MainActor func aFreshReadKeepsWhatTheGatewayHasNotAnswered() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1), task(2, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway), newID: { "x" })
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  await gateway.hold()
+  let creating = Task { await store.create(NessaTaskDraft(projectID: "default", title: "New")) }
+  await until { await gateway.waitingCount == 1 }
+  let first = task(1, .todo).id
+  let raising = Task { await store.setPriority(.urgent, of: first) }
+  await until { await gateway.waitingCount == 2 }
+  await gateway.push(whole: [task(1, .todo, seq: 1), task(3, .todo, seq: 2)])
+  await until { store.board[task(3, .todo).id] != nil }
+  #expect(store.board["pending-x"]?.title == "New")
+  #expect(store.board[first]?.priority == .urgent)
+  #expect(store.board[task(2, .todo).id] == nil)
+  await gateway.release()
+  _ = await creating.value
+  await raising.value
+  #expect(store.board["pending-x"] == nil)
+  watching.cancel()
+}
+
+@Test func aWholeReadDoesNotPutBackAnOlderTask() {
+  var board = NessaTaskBoard([task(1, .done, seq: 5), task(2, .todo, seq: 1)])
+  board.replace(with: [task(1, .todo, seq: 4), task(3, .todo, seq: 4)])
+  #expect(board[task(1, .todo).id]?.status == .done)
+  #expect(board[task(2, .todo).id] == nil && board[task(3, .todo).id] != nil)
+}
+
+@Test @MainActor func readingAPageKeepsAChangeStillWaitingForItsAnswer() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway))
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  let id = task(1, .todo).id
+  await gateway.hold(only: "priority")
+  let raising = Task { await store.setPriority(.urgent, of: id) }
+  await until { await gateway.waitingCount == 1 }
+  await store.loadDetail(id)
+  #expect(store.details[id]?.task.priority == .urgent)
+  #expect(store.board[id]?.priority == .urgent)
+  await gateway.release()
+  await raising.value
+  watching.cancel()
+}
+
+@Test @MainActor func anOlderPageReadKeepsWhatTheBoardAlreadyKnows() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway))
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  let id = task(1, .todo).id
+  await gateway.hold(only: "priority")
+  let raising = Task { await store.setPriority(.urgent, of: id) }
+  await until { await gateway.waitingCount == 1 }
+  await gateway.push([task(1, .done, seq: 2)])
+  await until { store.board[id]?.status == .done }
+  await store.loadDetail(id)
+  #expect(store.details[id]?.task == store.board[id])
+  #expect(store.board[id]?.status == .done && store.board[id]?.priority == .urgent)
+  await gateway.set(refuse: NessaTaskRefusal(code: "issue_stale"))
+  await gateway.release()
+  await raising.value
+  #expect(store.details[id]?.task == store.board[id])
+  #expect(store.board[id] == task(1, .done, seq: 2))
+  watching.cancel()
+}
+
+@Test func eachWaitingChangeIsKeptUntilItsOwnAnswer() {
+  let id = task(1, .todo).id
+  var ledger = NessaTaskLedger()
+  ledger.replace(with: [task(1, .todo, seq: 1)])
+  let raising = ledger.begin(.priority(.urgent), on: id)
+  let moving = ledger.begin(.status(.backlog), on: id)
+  ledger.refuse(moving)
+  ledger.replace(with: [task(1, .todo, seq: 1)])
+  #expect(ledger.board[id]?.status == .todo && ledger.board[id]?.priority == .urgent)
+  ledger.answer(raising, with: task(1, .todo, priority: .urgent, seq: 3))
+  ledger.replace(with: [task(1, .todo, seq: 2)])
+  #expect(ledger.board[id] == task(1, .todo, priority: .urgent, seq: 3))
+}
+
+@Test @MainActor func aRefusedChangeGoesBackOnThePageOfATaskNoLongerListed() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway))
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  let id = task(1, .todo).id
+  await store.loadDetail(id)
+  await gateway.hold()
+  let raising = Task { await store.setPriority(.urgent, of: id) }
+  await until { await gateway.waitingCount == 1 }
+  #expect(store.details[id]?.task.priority == .urgent)
+  await gateway.push(whole: [])
+  await until { store.board.isEmpty }
+  await gateway.set(refuse: NessaTaskRefusal(code: "issue_stale"))
+  await gateway.release()
+  await raising.value
+  #expect(store.details[id]?.task.priority == task(1, .todo).priority)
+  watching.cancel()
+}
+
+@Test @MainActor func aFreshReadShowsOnAnOpenTaskEvenWhenItsPageCannotBeRead() async {
+  let gateway = FakeTaskGateway([task(1, .todo, seq: 1)])
+  let store = TasksViewModel(service: TasksService(gateway: gateway))
+  let watching = Task { await store.watch() }
+  await until { store.phase == .live }
+  let id = task(1, .todo).id
+  await store.loadDetail(id)
+  await gateway.set(refuse: NessaTaskRefusal(code: "unavailable"))
+  await gateway.push(whole: [task(1, .done, seq: 2)])
+  await until { store.detailErrors[id] != nil }
+  #expect(store.details[id]?.task.status == .done)
   watching.cancel()
 }
 
@@ -612,7 +742,7 @@ private actor FakeTaskGateway: NessaTaskGateway {
   let moved = try await mock.moveTask(led, by: .releaseLead)
   #expect(moved.status == .todo && moved.leadThreadID == nil)
   var changes = feed.changes.makeAsyncIterator()
-  #expect(try await changes.next()?.first?.id == led.id)
+  #expect(try await changes.next() == .changed([moved]))
   await #expect(throws: NessaTaskRefusal(code: "issue_stale")) {
     _ = try await mock.setPriority(.low, of: led)
   }

@@ -1807,47 +1807,25 @@ public func FfiConverterTypeNativeCloseObservation_lower(_ value: NativeCloseObs
 
 
 /**
- * One gateway the directory lists for the account, verified: its
- * attestation, account, keys and both signatures hold together.
+ * Where a computer of the account is reached, checked with its signature.
  */
-public protocol NativeCloudGatewayProtocol: AnyObject, Sendable {
+public protocol NativeCloudComputerProtocol: AnyObject, Sendable {
     
     /**
-     * The gateway's account key, 32 bytes.
-     */
-    func accountKey()  -> Data
-    
-    /**
-     * The name the gateway shows for itself.
-     */
-    func name()  -> String
-    
-    /**
-     * The gateway's native key, 32 bytes: the key its TLS is pinned to.
+     * The computer's native key, 32 bytes: the key its TLS is pinned to.
      */
     func nativeKey()  -> Data
     
     /**
-     * The gateway's platform.
+     * The relay it is reached through, `host:port`.
      */
-    func platform()  -> String
-    
-    /**
-     * The relay the gateway is reachable through, `host:port`.
-     */
-    func relay()  -> String?
-    
-    /**
-     * When the directory last stored the record, in Unix seconds.
-     */
-    func updatedAtS()  -> UInt64
+    func relay()  -> String
     
 }
 /**
- * One gateway the directory lists for the account, verified: its
- * attestation, account, keys and both signatures hold together.
+ * Where a computer of the account is reached, checked with its signature.
  */
-open class NativeCloudGateway: NativeCloudGatewayProtocol, @unchecked Sendable {
+open class NativeCloudComputer: NativeCloudComputerProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
     /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
@@ -1884,7 +1862,7 @@ open class NativeCloudGateway: NativeCloudGatewayProtocol, @unchecked Sendable {
     @_documentation(visibility: private)
 #endif
     public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativecloudgateway(self.handle, $0) }
+        return try! rustCall { uniffi_nessa_device_client_fn_clone_nativecloudcomputer(self.handle, $0) }
     }
     // No primary constructor declared for this class.
 
@@ -1894,79 +1872,31 @@ open class NativeCloudGateway: NativeCloudGatewayProtocol, @unchecked Sendable {
             return
         }
 
-        try! rustCall { uniffi_nessa_device_client_fn_free_nativecloudgateway(handle, $0) }
+        try! rustCall { uniffi_nessa_device_client_fn_free_nativecloudcomputer(handle, $0) }
     }
 
     
 
     
     /**
-     * The gateway's account key, 32 bytes.
-     */
-open func accountKey() -> Data  {
-    return try!  FfiConverterData.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativecloudgateway_account_key(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * The name the gateway shows for itself.
-     */
-open func name() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativecloudgateway_name(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * The gateway's native key, 32 bytes: the key its TLS is pinned to.
+     * The computer's native key, 32 bytes: the key its TLS is pinned to.
      */
 open func nativeKey() -> Data  {
     return try!  FfiConverterData.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativecloudgateway_native_key(
+    uniffi_nessa_device_client_fn_method_nativecloudcomputer_native_key(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
     /**
-     * The gateway's platform.
+     * The relay it is reached through, `host:port`.
      */
-open func platform() -> String  {
+open func relay() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativecloudgateway_platform(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * The relay the gateway is reachable through, `host:port`.
-     */
-open func relay() -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativecloudgateway_relay(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * When the directory last stored the record, in Unix seconds.
-     */
-open func updatedAtS() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativecloudgateway_updated_at_s(
+    uniffi_nessa_device_client_fn_method_nativecloudcomputer_relay(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1980,24 +1910,24 @@ open func updatedAtS() -> UInt64  {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeNativeCloudGateway: FfiConverter {
+public struct FfiConverterTypeNativeCloudComputer: FfiConverter {
     typealias FfiType = UInt64
-    typealias SwiftType = NativeCloudGateway
+    typealias SwiftType = NativeCloudComputer
 
-    public static func lift(_ handle: UInt64) throws -> NativeCloudGateway {
-        return NativeCloudGateway(unsafeFromHandle: handle)
+    public static func lift(_ handle: UInt64) throws -> NativeCloudComputer {
+        return NativeCloudComputer(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: NativeCloudGateway) -> UInt64 {
+    public static func lower(_ value: NativeCloudComputer) -> UInt64 {
         return value.uniffiCloneHandle()
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudGateway {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudComputer {
         let handle: UInt64 = try readInt(&buf)
         return try lift(handle)
     }
 
-    public static func write(_ value: NativeCloudGateway, into buf: inout [UInt8]) {
+    public static func write(_ value: NativeCloudComputer, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -2006,15 +1936,15 @@ public struct FfiConverterTypeNativeCloudGateway: FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNativeCloudGateway_lift(_ handle: UInt64) throws -> NativeCloudGateway {
-    return try FfiConverterTypeNativeCloudGateway.lift(handle)
+public func FfiConverterTypeNativeCloudComputer_lift(_ handle: UInt64) throws -> NativeCloudComputer {
+    return try FfiConverterTypeNativeCloudComputer.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNativeCloudGateway_lower(_ value: NativeCloudGateway) -> UInt64 {
-    return FfiConverterTypeNativeCloudGateway.lower(value)
+public func FfiConverterTypeNativeCloudComputer_lower(_ value: NativeCloudComputer) -> UInt64 {
+    return FfiConverterTypeNativeCloudComputer.lower(value)
 }
 
 
@@ -2023,8 +1953,8 @@ public func FfiConverterTypeNativeCloudGateway_lower(_ value: NativeCloudGateway
 
 
 /**
- * Where the phone keeps its Nessa Cloud account: one Keychain item,
- * readable only on this device while unlocked.
+ * Where the phone keeps its Nessa Cloud id, keys and sign-in: one Keychain
+ * item, readable only on this device while unlocked.
  */
 public protocol NativeCloudKeychain: AnyObject, Sendable {
     
@@ -2044,18 +1974,10 @@ public protocol NativeCloudKeychain: AnyObject, Sendable {
      */
     func save(bytes: Data) throws 
     
-    /**
-     * Remove the item; removing an absent item succeeds.
-     *
-     * # Errors
-     * The Keychain could not be written.
-     */
-    func remove() throws 
-    
 }
 /**
- * Where the phone keeps its Nessa Cloud account: one Keychain item,
- * readable only on this device while unlocked.
+ * Where the phone keeps its Nessa Cloud id, keys and sign-in: one Keychain
+ * item, readable only on this device while unlocked.
  */
 open class NativeCloudKeychainImpl: NativeCloudKeychain, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -2140,20 +2062,6 @@ open func save(bytes: Data)throws   {try rustCallWithError(FfiConverterTypeNativ
 }
 }
     
-    /**
-     * Remove the item; removing an absent item succeeds.
-     *
-     * # Errors
-     * The Keychain could not be written.
-     */
-open func remove()throws   {try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
-        uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativecloudkeychain_remove(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-}
-}
-    
 
     
 }
@@ -2218,29 +2126,6 @@ fileprivate struct UniffiCallbackInterfaceNativeCloudKeychain {
                 }
                 return try uniffiObj.save(
                      bytes: try FfiConverterData.lift(bytes)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeNativeCloudError_lower
-            )
-        },
-        remove: { (
-            uniffiHandle: UInt64,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeNativeCloudKeychain.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.remove(
                 )
             }
 
@@ -2389,14 +2274,14 @@ public protocol NativeDeviceSessionProtocol: AnyObject, Sendable {
     func follow(conversation: String, afterIncarnation: String?, afterPosition: String?, stop: NativeReadStop) throws  -> NativeFollow
     
     /**
-     * Introduce this phone, signed in to `cloud`, to `gateway` as
-     * `device_name` (`iPhone` when empty or not a valid name): over TLS
-     * pinned to the gateway's native key, directly at the session's address
-     * when it has one, or through the gateway's relay, which the session
-     * then remembers. The receipt is `Claimed` for a new device key, saved
-     * pending; the owner approves it at the gateway and `status` follows it.
+     * Introduce this phone, signed in to `cloud`, to `computer` as
+     * `device_name` (`iPhone` when it shows nothing): over TLS pinned to the
+     * computer's native key, directly at the session's address when it has
+     * one, or through the computer's relay, which the session then remembers.
+     * The receipt is `Claimed` for a new device key, saved pending; the owner
+     * approves it at the computer and `status` follows it.
      */
-    func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String) throws  -> NativeEnrollmentReceipt
+    func introduce(cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String) throws  -> NativeEnrollmentReceipt
     
     /**
      * Capture current local public correlation under the same physical admission.
@@ -2671,20 +2556,20 @@ open func follow(conversation: String, afterIncarnation: String?, afterPosition:
 }
     
     /**
-     * Introduce this phone, signed in to `cloud`, to `gateway` as
-     * `device_name` (`iPhone` when empty or not a valid name): over TLS
-     * pinned to the gateway's native key, directly at the session's address
-     * when it has one, or through the gateway's relay, which the session
-     * then remembers. The receipt is `Claimed` for a new device key, saved
-     * pending; the owner approves it at the gateway and `status` follows it.
+     * Introduce this phone, signed in to `cloud`, to `computer` as
+     * `device_name` (`iPhone` when it shows nothing): over TLS pinned to the
+     * computer's native key, directly at the session's address when it has
+     * one, or through the computer's relay, which the session then remembers.
+     * The receipt is `Claimed` for a new device key, saved pending; the owner
+     * approves it at the computer and `status` follows it.
      */
-open func introduce(cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String)throws  -> NativeEnrollmentReceipt  {
+open func introduce(cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String)throws  -> NativeEnrollmentReceipt  {
     return try  FfiConverterTypeNativeEnrollmentReceipt_lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
         uniffiCallStatus in
     uniffi_nessa_device_client_fn_method_nativedevicesession_introduce(
             self.uniffiCloneHandle(),
         FfiConverterTypeNativeNessaCloud_lower(cloud),
-        FfiConverterTypeNativeCloudGateway_lower(gateway),
+        FfiConverterTypeNativeCloudComputer_lower(computer),
         FfiConverterString.lower(deviceName),uniffiCallStatus
     )
 })
@@ -5044,39 +4929,54 @@ public func FfiConverterTypeNativeLocalIssuedEnrollment_lower(_ value: NativeLoc
 public protocol NativeNessaCloudProtocol: AnyObject, Sendable {
     
     /**
-     * The kept account, or none. Reads only the Keychain.
+     * Who the phone is signed in as. Reads only the Keychain.
      *
      * # Errors
-     * The Keychain could not be read, or holds an item this build cannot read.
+     * The Keychain could not be read.
      */
-    func account() throws  -> NativeCloudAccount?
+    func account() throws  -> NativeCloudAccount
     
     /**
-     * The account's gateways the directory lists, each verified; a record
-     * that does not hold together is left out. Blocks.
+     * The devices the person is signed in on, this phone among them. Blocks.
      *
      * # Errors
-     * Signed out or expired (nothing is sent), or the directory refused.
+     * Nobody is signed in here, or Nessa Cloud did not answer.
      */
-    func gateways() throws  -> [NativeCloudGateway]
+    func devices() throws  -> [NativeCloudDevice]
     
     /**
-     * Sign in through `browser`, then list this phone as `device_name`
-     * (`iPhone` when empty or not a valid name). Blocks; call it off the
-     * main thread.
+     * Whose account the phone is signed in to. Blocks.
      *
      * # Errors
-     * The person closed or declined the sheet, the answer did not hold
-     * together, or the Keychain could not keep the account.
+     * As [`Self::devices`].
      */
-    func signIn(browser: NativeHostedBrowser, deviceName: String, provider: String?) throws  -> NativeCloudAccount
+    func person() throws  -> NativeCloudPerson
     
     /**
-     * Remove this phone's record from the directory, as far as it answers,
-     * then forget the account.
+     * Remove the device with this sign-in from the account. Removing this
+     * phone signs it out. Blocks.
      *
      * # Errors
-     * The Keychain could not remove the item.
+     * As [`Self::devices`].
+     */
+    func removeDevice(signIn: String) throws 
+    
+    /**
+     * Sign in through `browser` as `device_name` (`iPhone` when it shows
+     * nothing). Blocks; call it off the main thread.
+     *
+     * # Errors
+     * The person closed the sheet or said no, Nessa Cloud did not finish
+     * it, or the Keychain could not keep it.
+     */
+    func signIn(browser: NativeHostedBrowser, deviceName: String) throws  -> NativeCloudAccount
+    
+    /**
+     * Sign out on this phone at once. Nessa Cloud hears it in the
+     * background, and again later when it could not be reached.
+     *
+     * # Errors
+     * The Keychain could not keep that; the phone is still signed in.
      */
     func signOut() throws 
     
@@ -5155,13 +5055,13 @@ public convenience init(keychain: NativeCloudKeychain, configJson: String?)throw
 
     
     /**
-     * The kept account, or none. Reads only the Keychain.
+     * Who the phone is signed in as. Reads only the Keychain.
      *
      * # Errors
-     * The Keychain could not be read, or holds an item this build cannot read.
+     * The Keychain could not be read.
      */
-open func account()throws  -> NativeCloudAccount?  {
-    return try  FfiConverterOptionTypeNativeCloudAccount.lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+open func account()throws  -> NativeCloudAccount  {
+    return try  FfiConverterTypeNativeCloudAccount_lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
         uniffiCallStatus in
     uniffi_nessa_device_client_fn_method_nativenessacloud_account(
             self.uniffiCloneHandle(),uniffiCallStatus
@@ -5170,48 +5070,76 @@ open func account()throws  -> NativeCloudAccount?  {
 }
     
     /**
-     * The account's gateways the directory lists, each verified; a record
-     * that does not hold together is left out. Blocks.
+     * The devices the person is signed in on, this phone among them. Blocks.
      *
      * # Errors
-     * Signed out or expired (nothing is sent), or the directory refused.
+     * Nobody is signed in here, or Nessa Cloud did not answer.
      */
-open func gateways()throws  -> [NativeCloudGateway]  {
-    return try  FfiConverterSequenceTypeNativeCloudGateway.lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+open func devices()throws  -> [NativeCloudDevice]  {
+    return try  FfiConverterSequenceTypeNativeCloudDevice.lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
         uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativenessacloud_gateways(
+    uniffi_nessa_device_client_fn_method_nativenessacloud_devices(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Sign in through `browser`, then list this phone as `device_name`
-     * (`iPhone` when empty or not a valid name). Blocks; call it off the
-     * main thread.
+     * Whose account the phone is signed in to. Blocks.
      *
      * # Errors
-     * The person closed or declined the sheet, the answer did not hold
-     * together, or the Keychain could not keep the account.
+     * As [`Self::devices`].
      */
-open func signIn(browser: NativeHostedBrowser, deviceName: String, provider: String?)throws  -> NativeCloudAccount  {
-    return try  FfiConverterTypeNativeCloudAccount_lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+open func person()throws  -> NativeCloudPerson  {
+    return try  FfiConverterTypeNativeCloudPerson_lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
         uniffiCallStatus in
-    uniffi_nessa_device_client_fn_method_nativenessacloud_sign_in(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeNativeHostedBrowser_lower(browser),
-        FfiConverterString.lower(deviceName),
-        FfiConverterOptionString.lower(provider),uniffiCallStatus
+    uniffi_nessa_device_client_fn_method_nativenessacloud_person(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Remove this phone's record from the directory, as far as it answers,
-     * then forget the account.
+     * Remove the device with this sign-in from the account. Removing this
+     * phone signs it out. Blocks.
      *
      * # Errors
-     * The Keychain could not remove the item.
+     * As [`Self::devices`].
+     */
+open func removeDevice(signIn: String)throws   {try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativenessacloud_remove_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(signIn),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sign in through `browser` as `device_name` (`iPhone` when it shows
+     * nothing). Blocks; call it off the main thread.
+     *
+     * # Errors
+     * The person closed the sheet or said no, Nessa Cloud did not finish
+     * it, or the Keychain could not keep it.
+     */
+open func signIn(browser: NativeHostedBrowser, deviceName: String)throws  -> NativeCloudAccount  {
+    return try  FfiConverterTypeNativeCloudAccount_lift(try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativenessacloud_sign_in(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNativeHostedBrowser_lower(browser),
+        FfiConverterString.lower(deviceName),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sign out on this phone at once. Nessa Cloud hears it in the
+     * background, and again later when it could not be reached.
+     *
+     * # Errors
+     * The Keychain could not keep that; the phone is still signed in.
      */
 open func signOut()throws   {try rustCallWithError(FfiConverterTypeNativeCloudError_lift) {
         uniffiCallStatus in
@@ -10775,53 +10703,77 @@ public func FfiConverterTypeNativeArtifactRequest_lower(_ value: NativeArtifactR
 
 
 /**
- * The kept Nessa Cloud account, as Swift shows it.
+ * One device the person is signed in on.
  */
-public struct NativeCloudAccount: Equatable, Hashable {
+public struct NativeCloudDevice {
     /**
-     * The account's user id.
+     * The device's own id.
      */
-    public var userId: String
+    public var device: String
     /**
-     * The account's email, when it has one.
+     * Its sign-in, which removing it names.
      */
-    public var email: String?
+    public var signIn: String
     /**
-     * The account's username, when it has one.
+     * What it is.
      */
-    public var username: String?
+    public var kind: NativeCloudDeviceKind
     /**
-     * When the phone token expires, in Unix seconds.
+     * The name it shows for itself.
      */
-    public var expiresAtS: UInt64
+    public var name: String
     /**
-     * Whether it has expired now.
+     * Whether it is this phone.
      */
-    public var expired: Bool
+    public var isThisPhone: Bool
+    /**
+     * When it signed in, in Unix milliseconds.
+     */
+    public var signedInAtMs: UInt64
+    /**
+     * When it last asked Nessa Cloud for something, in Unix milliseconds.
+     */
+    public var seenAtMs: UInt64
+    /**
+     * Where it is reached, for a computer that signed that.
+     */
+    public var computer: NativeCloudComputer?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
         /**
-         * The account's user id.
-         */userId: String, 
+         * The device's own id.
+         */device: String, 
         /**
-         * The account's email, when it has one.
-         */email: String?, 
+         * Its sign-in, which removing it names.
+         */signIn: String, 
         /**
-         * The account's username, when it has one.
-         */username: String?, 
+         * What it is.
+         */kind: NativeCloudDeviceKind, 
         /**
-         * When the phone token expires, in Unix seconds.
-         */expiresAtS: UInt64, 
+         * The name it shows for itself.
+         */name: String, 
         /**
-         * Whether it has expired now.
-         */expired: Bool) {
-        self.userId = userId
-        self.email = email
-        self.username = username
-        self.expiresAtS = expiresAtS
-        self.expired = expired
+         * Whether it is this phone.
+         */isThisPhone: Bool, 
+        /**
+         * When it signed in, in Unix milliseconds.
+         */signedInAtMs: UInt64, 
+        /**
+         * When it last asked Nessa Cloud for something, in Unix milliseconds.
+         */seenAtMs: UInt64, 
+        /**
+         * Where it is reached, for a computer that signed that.
+         */computer: NativeCloudComputer?) {
+        self.device = device
+        self.signIn = signIn
+        self.kind = kind
+        self.name = name
+        self.isThisPhone = isThisPhone
+        self.signedInAtMs = signedInAtMs
+        self.seenAtMs = seenAtMs
+        self.computer = computer
     }
 
     
@@ -10830,30 +10782,36 @@ public struct NativeCloudAccount: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension NativeCloudAccount: Sendable {}
+extension NativeCloudDevice: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeNativeCloudAccount: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudAccount {
+public struct FfiConverterTypeNativeCloudDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudDevice {
         return
-            try NativeCloudAccount(
-                userId: FfiConverterString.read(from: &buf), 
-                email: FfiConverterOptionString.read(from: &buf), 
-                username: FfiConverterOptionString.read(from: &buf), 
-                expiresAtS: FfiConverterUInt64.read(from: &buf), 
-                expired: FfiConverterBool.read(from: &buf)
+            try NativeCloudDevice(
+                device: FfiConverterString.read(from: &buf), 
+                signIn: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeNativeCloudDeviceKind.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                isThisPhone: FfiConverterBool.read(from: &buf), 
+                signedInAtMs: FfiConverterUInt64.read(from: &buf), 
+                seenAtMs: FfiConverterUInt64.read(from: &buf), 
+                computer: FfiConverterOptionTypeNativeCloudComputer.read(from: &buf)
         )
     }
 
-    public static func write(_ value: NativeCloudAccount, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.userId, into: &buf)
-        FfiConverterOptionString.write(value.email, into: &buf)
-        FfiConverterOptionString.write(value.username, into: &buf)
-        FfiConverterUInt64.write(value.expiresAtS, into: &buf)
-        FfiConverterBool.write(value.expired, into: &buf)
+    public static func write(_ value: NativeCloudDevice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.signIn, into: &buf)
+        FfiConverterTypeNativeCloudDeviceKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.isThisPhone, into: &buf)
+        FfiConverterUInt64.write(value.signedInAtMs, into: &buf)
+        FfiConverterUInt64.write(value.seenAtMs, into: &buf)
+        FfiConverterOptionTypeNativeCloudComputer.write(value.computer, into: &buf)
     }
 }
 
@@ -10861,15 +10819,84 @@ public struct FfiConverterTypeNativeCloudAccount: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNativeCloudAccount_lift(_ buf: RustBuffer) throws -> NativeCloudAccount {
-    return try FfiConverterTypeNativeCloudAccount.lift(buf)
+public func FfiConverterTypeNativeCloudDevice_lift(_ buf: RustBuffer) throws -> NativeCloudDevice {
+    return try FfiConverterTypeNativeCloudDevice.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNativeCloudAccount_lower(_ value: NativeCloudAccount) -> RustBuffer {
-    return FfiConverterTypeNativeCloudAccount.lower(value)
+public func FfiConverterTypeNativeCloudDevice_lower(_ value: NativeCloudDevice) -> RustBuffer {
+    return FfiConverterTypeNativeCloudDevice.lower(value)
+}
+
+
+/**
+ * Whose account the phone is signed in to, to show on screen.
+ */
+public struct NativeCloudPerson: Equatable, Hashable {
+    /**
+     * The name they gave, if any.
+     */
+    public var name: String?
+    /**
+     * An address they proved is theirs, if any.
+     */
+    public var email: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The name they gave, if any.
+         */name: String?, 
+        /**
+         * An address they proved is theirs, if any.
+         */email: String?) {
+        self.name = name
+        self.email = email
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NativeCloudPerson: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeCloudPerson: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudPerson {
+        return
+            try NativeCloudPerson(
+                name: FfiConverterOptionString.read(from: &buf), 
+                email: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NativeCloudPerson, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.email, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudPerson_lift(_ buf: RustBuffer) throws -> NativeCloudPerson {
+    return try FfiConverterTypeNativeCloudPerson.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudPerson_lower(_ value: NativeCloudPerson) -> RustBuffer {
+    return FfiConverterTypeNativeCloudPerson.lower(value)
 }
 
 
@@ -11623,6 +11650,189 @@ public func FfiConverterTypeNativeCataloguePresence_lower(_ value: NativeCatalog
 
 
 /**
+ * Who the phone is signed in as.
+ */
+
+public enum NativeCloudAccount: Equatable, Hashable {
+    
+    /**
+     * Nobody.
+     */
+    case signedOut
+    /**
+     * The account with this id.
+     */
+    case signedIn(
+        /**
+         * The account's id.
+         */account: String
+    )
+    /**
+     * Nobody any more: this phone was signed out from elsewhere, and the
+     * person has not read that yet. Signing out or in clears it.
+     */
+    case endedElsewhere(
+        /**
+         * The id of the account it was for.
+         */account: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NativeCloudAccount: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeCloudAccount: FfiConverterRustBuffer {
+    typealias SwiftType = NativeCloudAccount
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudAccount {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .signedOut
+        
+        case 2: return .signedIn(account: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .endedElsewhere(account: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NativeCloudAccount, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .signedOut:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .signedIn(account):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(account, into: &buf)
+            
+        
+        case let .endedElsewhere(account):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(account, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudAccount_lift(_ buf: RustBuffer) throws -> NativeCloudAccount {
+    return try FfiConverterTypeNativeCloudAccount.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudAccount_lower(_ value: NativeCloudAccount) -> RustBuffer {
+    return FfiConverterTypeNativeCloudAccount.lower(value)
+}
+
+
+
+/**
+ * What a device is.
+ */
+
+public enum NativeCloudDeviceKind: Equatable, Hashable {
+    
+    /**
+     * A computer, also a server of the person's own.
+     */
+    case computer
+    /**
+     * A phone.
+     */
+    case phone
+    /**
+     * A browser.
+     */
+    case browser
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NativeCloudDeviceKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeCloudDeviceKind: FfiConverterRustBuffer {
+    typealias SwiftType = NativeCloudDeviceKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeCloudDeviceKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .computer
+        
+        case 2: return .phone
+        
+        case 3: return .browser
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NativeCloudDeviceKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .computer:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .phone:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .browser:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudDeviceKind_lift(_ buf: RustBuffer) throws -> NativeCloudDeviceKind {
+    return try FfiConverterTypeNativeCloudDeviceKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeCloudDeviceKind_lower(_ value: NativeCloudDeviceKind) -> RustBuffer {
+    return FfiConverterTypeNativeCloudDeviceKind.lower(value)
+}
+
+
+
+/**
  * Why a Nessa Cloud call did not happen. Holds no token and no key.
  */
 public 
@@ -11631,29 +11841,38 @@ enum NativeCloudError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
     
     
     /**
-     * The sheet's answer, a token or a directory answer did not hold together.
+     * An answer did not hold together, or was for another sign-in.
      */
     case InvalidAnswer
     /**
-     * The person declined, or the directory refused this phone.
+     * The person said no, or Nessa Cloud refused the request.
      */
     case Refused
     /**
-     * No account is kept, or the directory no longer takes its token.
+     * Nobody is signed in on this phone, or its sign-in no longer counts
+     * because a newer one of the same person took its place.
      */
     case SignedOut
     /**
-     * The kept account's token has expired; sign in again.
+     * This phone was removed from another device, or not used for 90 days.
      */
-    case Expired
+    case EndedElsewhere
     /**
-     * The directory did not answer.
+     * The sign-in page's answer came too late; sign in again.
+     */
+    case TooLate
+    /**
+     * Nessa Cloud could not be reached.
      */
     case Unreachable
     /**
-     * The directory asked this phone to slow down.
+     * Nessa Cloud asked this phone to slow down.
      */
     case RateLimited
+    /**
+     * This phone's clock is wrong.
+     */
+    case ClockOff
     /**
      * The Keychain could not keep or read the account.
      */
@@ -11663,11 +11882,11 @@ enum NativeCloudError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
      */
     case NotFinished
     /**
-     * A sign-out replaced this sign-in while it waited.
+     * A sign-out or a later sign-in took over meanwhile.
      */
     case Superseded
     /**
-     * The directory cannot answer now.
+     * Nessa Cloud cannot answer now.
      */
     case Unavailable
 
@@ -11702,13 +11921,15 @@ public struct FfiConverterTypeNativeCloudError: FfiConverterRustBuffer {
         case 1: return .InvalidAnswer
         case 2: return .Refused
         case 3: return .SignedOut
-        case 4: return .Expired
-        case 5: return .Unreachable
-        case 6: return .RateLimited
-        case 7: return .Store
-        case 8: return .NotFinished
-        case 9: return .Superseded
-        case 10: return .Unavailable
+        case 4: return .EndedElsewhere
+        case 5: return .TooLate
+        case 6: return .Unreachable
+        case 7: return .RateLimited
+        case 8: return .ClockOff
+        case 9: return .Store
+        case 10: return .NotFinished
+        case 11: return .Superseded
+        case 12: return .Unavailable
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -11733,32 +11954,40 @@ public struct FfiConverterTypeNativeCloudError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case .Expired:
+        case .EndedElsewhere:
             writeInt(&buf, Int32(4))
         
         
-        case .Unreachable:
+        case .TooLate:
             writeInt(&buf, Int32(5))
         
         
-        case .RateLimited:
+        case .Unreachable:
             writeInt(&buf, Int32(6))
         
         
-        case .Store:
+        case .RateLimited:
             writeInt(&buf, Int32(7))
         
         
-        case .NotFinished:
+        case .ClockOff:
             writeInt(&buf, Int32(8))
         
         
-        case .Superseded:
+        case .Store:
             writeInt(&buf, Int32(9))
         
         
-        case .Unavailable:
+        case .NotFinished:
             writeInt(&buf, Int32(10))
+        
+        
+        case .Superseded:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .Unavailable:
+            writeInt(&buf, Int32(12))
         
         }
     }
@@ -15854,6 +16083,30 @@ fileprivate struct FfiConverterOptionTypeNativeCataloguePage: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNativeCloudComputer: FfiConverterRustBuffer {
+    typealias SwiftType = NativeCloudComputer?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNativeCloudComputer.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNativeCloudComputer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeNativeEnrollmentFailure: FfiConverterRustBuffer {
     typealias SwiftType = NativeEnrollmentFailure?
 
@@ -16430,30 +16683,6 @@ fileprivate struct FfiConverterOptionTypeNativeWireFailure: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeNativeCloudAccount: FfiConverterRustBuffer {
-    typealias SwiftType = NativeCloudAccount?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeNativeCloudAccount.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeNativeCloudAccount.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeNativeArtifactFaultKind: FfiConverterRustBuffer {
     typealias SwiftType = NativeArtifactFaultKind?
 
@@ -16912,23 +17141,23 @@ fileprivate struct FfiConverterSequenceTypeNativeCatalogueEntry: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeNativeCloudGateway: FfiConverterRustBuffer {
-    typealias SwiftType = [NativeCloudGateway]
+fileprivate struct FfiConverterSequenceTypeNativeCloudDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [NativeCloudDevice]
 
-    public static func write(_ value: [NativeCloudGateway], into buf: inout [UInt8]) {
+    public static func write(_ value: [NativeCloudDevice], into buf: inout [UInt8]) {
         let len = Int32(value.count)
         writeInt(&buf, len)
         for item in value {
-            FfiConverterTypeNativeCloudGateway.write(item, into: &buf)
+            FfiConverterTypeNativeCloudDevice.write(item, into: &buf)
         }
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NativeCloudGateway] {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NativeCloudDevice] {
         let len: Int32 = try readInt(&buf)
-        var seq = [NativeCloudGateway]()
+        var seq = [NativeCloudDevice]()
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeNativeCloudGateway.read(from: &buf))
+            seq.append(try FfiConverterTypeNativeCloudDevice.read(from: &buf))
         }
         return seq
     }
@@ -17060,22 +17289,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativehostedkeychain_save() != 28578) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_account_key() != 48137) {
+    if (uniffi_nessa_device_client_checksum_method_nativecloudcomputer_native_key() != 65470) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_name() != 36897) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_native_key() != 20423) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_platform() != 41952) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_relay() != 39485) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nessa_device_client_checksum_method_nativecloudgateway_updated_at_s() != 13683) {
+    if (uniffi_nessa_device_client_checksum_method_nativecloudcomputer_relay() != 14743) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativecloudkeychain_load() != 19077) {
@@ -17084,19 +17301,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativecloudkeychain_save() != 50037) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativecloudkeychain_remove() != 63425) {
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_account() != 31095) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_account() != 9631) {
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_devices() != 65125) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_gateways() != 2980) {
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_person() != 41670) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_sign_in() != 57844) {
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_remove_device() != 53771) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_sign_out() != 15682) {
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_sign_in() != 4494) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nessa_device_client_checksum_method_nativenessacloud_sign_out() != 3538) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativeownerphonepreparation_device_key() != 58351) {
@@ -17399,7 +17619,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_follow() != 49578) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_introduce() != 9731) {
+    if (uniffi_nessa_device_client_checksum_method_nativedevicesession_introduce() != 15402) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_method_nativedevicesession_local_enrollment() != 22862) {

@@ -1,4 +1,4 @@
-"""Scripted, loopback-only peer for native subscription lifecycle experiments."""
+"""Scripted, loopback-only peer for native follow lifecycle experiments."""
 import asyncio
 import json
 import sys
@@ -28,33 +28,27 @@ async def peer(socket):
         "minVersion": 1, "maxVersion": 1, "nonce": nonce, "expiresAt": time.time() + 60}}))
     async def reply(request, payload=None, code=None):
         frame = {"type": "res", "id": request["id"], "ok": code is None}
-        if code: frame["error"] = {"code": code, "message": code}
+        if code: frame["error"] = {"code": code, "message": code, "applied": "no"}
         else: frame["payload"] = payload or {}
         await socket.send(json.dumps(frame))
     async def event(name, payload):
         await socket.send(json.dumps({"type": "event", "event": name, "payload": payload}))
-    async def registered(request, conversation):
+    async def followed(request, conversation):
+        name = request["params"]["followId"]
+        live[name] = conversation
         if conversation == A:
             if mode == "lost": return
             await asyncio.sleep(0.5)
-        if any(target is not None for target in live.values()):
-            await reply(request, code="subscription_duplicate")
-            return
-        subscription = "view-" + conversation
-        live[subscription] = conversation
-        await reply(request, {"subscriptionId": subscription})
-        if mode == "missing": return
+        await reply(request)
+        if mode == "missing" or name not in live: return
         target = B if mode == "foreign" else conversation
-        await event("conversation.view", {"subscriptionId": subscription,
+        await event("follows.changed", {"followId": name, "whole": True, "change": {
             "cursor": {"incarnation": "fixture", "position": "1"},
-            "view": {"conversationId": target, "messages": [], "permissions": [], "truncated": False}})
+            "view": {"conversationId": target, "messages": [], "permissions": [], "truncated": False}}})
     async def stopped(request):
-        subscription = request["params"]["subscriptionId"]
+        live.pop(request["params"]["followId"], None)
         if mode == "active": await asyncio.sleep(0.2)
-        if subscription in live:
-            del live[subscription]
-            await reply(request)
-        else: await reply(request, code="unknown_subscription")
+        await reply(request)
     try:
         async for raw in socket:
             request = json.loads(raw)
@@ -71,7 +65,7 @@ async def peer(socket):
                 ready = {"version": 1, "gatewayId": "fixture-gateway", "principalId": "owner-" + mode,
                     "organizationId": "fixture-org", "membershipId": "fixture-membership",
                     "credentialId": "fixture-credential", "audienceId": "fixture-audience",
-                    "expiresAt": None, "grants": [], "methods": []}
+                    "expiresAt": None, "grants": [], "methods": [], "buildVersion": "fixture", "complete": True}
                 if mode.startswith("auth-delay-"):
                     Path(sys.argv[1]).parent.joinpath(mode).touch()
                     await asyncio.sleep(0.3)
@@ -140,20 +134,23 @@ async def peer(socket):
                 # Simulate an already-stored, content-addressed image without an HTTP upload.
                 await reply(request, {"state": "stored", "digest": params["digest"],
                     "mimeType": params["mimeType"], "size": params["size"]})
-            elif method == "conversation.subscribeList":
-                live["inbox"] = None
-                await reply(request, {"subscriptionId": "inbox"})
-                await event("conversation.listed", {"subscriptionId": "inbox", "list": {"conversations": [], "complete": True}})
-            elif method == "conversation.subscribe":
-                job = asyncio.create_task(registered(request, params["conversationId"]))
+            elif method == "conversation.followList":
+                live[params["followId"]] = None
+                await reply(request)
+                await event("follows.changed", {"followId": params["followId"], "whole": True})
+            elif method == "conversation.followView":
+                job = asyncio.create_task(followed(request, params["conversationId"]))
                 jobs.add(job)
                 job.add_done_callback(jobs.discard)
-            elif method == "conversation.unsubscribe":
+            elif method == "follows.stop":
                 job = asyncio.create_task(stopped(request))
                 jobs.add(job)
                 job.add_done_callback(jobs.discard)
             else: await reply(request, code="invalid_request")
     finally:
+        chats = [chat for chat in live.values() if chat is not None]
+        if len(chats) > 1:
+            Path(sys.argv[1]).parent.joinpath("left-" + mode).write_text(" ".join(chats))
         for job in jobs: job.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)
 

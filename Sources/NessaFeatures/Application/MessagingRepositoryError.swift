@@ -2,7 +2,6 @@ import Foundation
 
 public enum NessaGatewayError: LocalizedError, Equatable {
   case invalidAddress, invalidFrame, incompatibleProtocol, disconnected, timeout
-  case unknownSubscription
   case conversationNotFound
   case imageInputUnsupported
   case modelUnavailable, agentNotConfigured
@@ -16,7 +15,6 @@ public enum NessaGatewayError: LocalizedError, Equatable {
     case .incompatibleProtocol: "This gateway does not support product protocol v1."
     case .disconnected: "Lost the connection to your Mac."
     case .timeout: "Your Mac didn’t answer in time. Trying again won’t send it twice."
-    case .unknownSubscription: "Live updates already stopped."
     case .conversationNotFound: "This chat is no longer available."
     case .imageInputUnsupported:
       "This chat’s model cannot receive photos. Start a new chat with an image-capable model."

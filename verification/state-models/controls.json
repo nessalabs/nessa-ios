@@ -57,17 +57,17 @@
   },
   {
     "owner": "connection-subscriptions",
-    "name": "subscription-activate-cancelled",
-    "to": "\"Live\"",
-    "rule": "NoCancelledActivation",
-    "from": "IF cancelled THEN \"Cleanup\" ELSE \"Live\""
+    "name": "follow-show-an-earlier-ask",
+    "to": "IF TRUE THEN <<",
+    "rule": "OnlyTheCurrentAskIsShown",
+    "from": "IF Current(Head(told)) THEN <<"
   },
   {
     "owner": "connection-subscriptions",
-    "name": "subscription-discard-late-server-id",
-    "to": "cleanupID' = FALSE",
-    "rule": "LateIDRetainedForCleanup",
-    "from": "cleanupID' = cancelled"
+    "name": "follow-leave-without-a-stop",
+    "to": "wire' = wire",
+    "rule": "WhatIsLeftIsStopped",
+    "from": "wire' = Append(wire, [ask |-> FALSE, name |-> turn])"
   },
   {
     "owner": "history-retained",
@@ -138,5 +138,26 @@
     "rule": "HoleReadOrSaid",
     "from": "THEN GapRead(held, next, version) ELSE reading",
     "to": "THEN NoRead ELSE reading"
+  },
+  {
+    "owner": "connection-cloud-account",
+    "name": "cloud-earlier-account-read-lands",
+    "rule": "ShownIsKept",
+    "from": "IF read.n = accountReads /\\",
+    "to": "IF TRUE /\\"
+  },
+  {
+    "owner": "connection-cloud-account",
+    "name": "cloud-list-before-removal-lands",
+    "rule": "RemovedStaysGone",
+    "from": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ landed' = deviceReads",
+    "to": "/\\ devices' = devices \\ {<<Ada, 2>>}\n  /\\ landed' = landed"
+  },
+  {
+    "owner": "connection-cloud-account",
+    "name": "cloud-list-of-another-account-shown",
+    "rule": "ListIsOfShown",
+    "from": "/\\ read.who = shown",
+    "to": "/\\ TRUE"
   }
 ]

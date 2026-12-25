@@ -24,6 +24,7 @@ separate from its local choice to connect. Disconnect pauses this phone; it does
 not revoke the device on the Mac.
 
 - [Pair, replace or forget a Mac](pairing.md).
+- [Sign in to Nessa, and the list of devices](cloud-account.md).
 - [Connect, disconnect and recover](session.md).
 - [Follow live chat changes](subscriptions.md).
 - [Native bridge ownership](native.md).

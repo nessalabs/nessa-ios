@@ -8,7 +8,7 @@ extension NessaGatewayClient: NessaTaskGateway {
 
   /// The methods each ability needs; it is there only when the session advertises them all.
   static let taskMethods: [(NessaTaskAbilities, [String])] = [
-    (.follow, ["issue.subscribe", "issue.page"]),
+    (.follow, ["issue.follow"]),
     (.read, ["issue.read"]),
     (.create, ["issue.create"]),
     (.setStatus, ["issue.setStatus"]),
@@ -30,74 +30,31 @@ extension NessaGatewayClient: NessaTaskGateway {
   }
 
   public func followTasks(in projectID: String?) async throws -> NessaTaskFeed {
-    struct Subscribe: Encodable { let projectId: String? }
-    struct Subscribed: Decodable { let subscriptionId: String }
-    let (changes, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream(
+    guard advertisedMethods.contains("issue.follow") else {
+      try requireLiveConnection()
+      throw NessaTaskRefusal(code: "unadvertised_method")
+    }
+    let (updates, continuation) = AsyncThrowingStream<NessaTaskUpdate, Error>.makeStream(
       bufferingPolicy: .unbounded)
-    // The subscribe runs to its answer even if the caller is cancelled meanwhile, so a
-    // subscription the Mac opened always has an id here to close.
-    let subscribed: Subscribed = try await Task {
-      try await self.taskRequest("issue.subscribe", params: Subscribe(projectId: projectID))
-    }.value
-    let id = subscribed.subscriptionId
-    guard !id.isEmpty, id.utf8.count <= 128 else { throw NessaGatewayError.invalidFrame }
-    let generation = currentConnectionGeneration
-    taskFeeds.register(id, continuation: continuation)
-    continuation.onTermination = { [weak self] _ in
-      Task { await self?.stopTaskFeed(id, generation: generation) }
-    }
-    guard !Task.isCancelled else {
-      // Finishing ends the feed, which unsubscribes on the Mac.
-      continuation.finish()
-      throw CancellationError()
-    }
-    do {
-      let snapshot = try await pageTasks(subscriptionID: id)
-      return NessaTaskFeed(snapshot: snapshot, changes: changes)
-    } catch {
-      continuation.finish()
-      throw error
-    }
-  }
-
-  private func pageTasks(subscriptionID: String) async throws -> [NessaTask] {
-    struct Cursor: Codable { let number: Int }
-    struct Page: Encodable {
-      let subscriptionId: String
-      let cursor: Cursor?
-      let closedSince: UInt64
-    }
-    struct Paged: Decodable {
-      let issues: [Lossy<IssueCardDTO>]
-      let complete: Bool
-      let cursor: Cursor?
-    }
+    let token = UUID().uuidString
+    continuation.onTermination = leavingFollow(token)
     let now = UInt64(Date().timeIntervalSince1970 * 1000)
     let since = now > Self.closedTaskWindowMs ? now - Self.closedTaskWindowMs : 0
-    var tasks: [NessaTask] = []
-    var cursor: Cursor?
-    var seen: Set<Int> = []
-    repeat {
-      let page: Paged = try await taskRequest(
-        "issue.page", params: Page(subscriptionId: subscriptionID, cursor: cursor, closedSince: since))
-      tasks += page.issues.tasks
-      if page.complete { return tasks }
-      // An unfinished page names where to go on, and never the same place twice.
-      guard let next = page.cursor, seen.insert(next.number).inserted else {
-        throw NessaGatewayError.invalidFrame
-      }
-      cursor = next
-    } while true
-  }
-
-  /// Ends a feed the app let go of. A feed of a connection already replaced ended with it, and
-  /// its id means nothing to the new one.
-  private func stopTaskFeed(_ id: String, generation: Int) async {
-    guard generation == currentConnectionGeneration else { return }
-    taskFeeds.remove(id)
-    struct Stop: Encodable { let subscriptionId: String }
-    struct Stopped: Decodable {}
-    let _: Stopped? = try? await taskRequest("issue.unsubscribe", params: Stop(subscriptionId: id))
+    do {
+      try await openFollow(
+        token, method: "issue.follow", params: .init(projectId: projectID, closedSince: since),
+        reader: TaskFollowReader(continuation: continuation))
+    } catch { throw Self.taskFailure(error) }
+    let deadline = Task {
+      do { try await Task.sleep(for: firstTasksWithin) } catch { return }
+      leaveFollow(token, throwing: NessaGatewayError.timeout)
+    }
+    defer { deadline.cancel() }
+    // The gateway tells everything it holds first; what changes after comes in the same stream.
+    for try await update in updates {
+      if case .whole(let tasks) = update { return NessaTaskFeed(snapshot: tasks, changes: updates) }
+    }
+    throw CancellationError()
   }
 
   public func readTask(_ id: String) async throws -> NessaTaskDetail {
@@ -204,18 +161,17 @@ extension NessaGatewayClient: NessaTaskGateway {
       try requireLiveConnection()
       throw NessaTaskRefusal(code: "unadvertised_method")
     }
-    do {
-      return try await productRequest(method, params: params)
-    } catch let refusal as GatewayProductRejection {
-      throw NessaTaskRefusal(code: refusal.code)
-    } catch is DecodingError {
-      throw NessaGatewayError.invalidFrame
-    } catch {
-      if NativeProductLinkFailure.kind(error) == .unadvertisedMethod {
-        throw NessaTaskRefusal(code: "unadvertised_method")
-      }
-      throw error
+    do { return try await productRequest(method, params: params) } catch {
+      throw Self.taskFailure(error)
     }
+  }
+  private static func taskFailure(_ error: any Error) -> any Error {
+    if let refusal = error as? GatewayProductRejection { return NessaTaskRefusal(code: refusal.code) }
+    if error is DecodingError { return NessaGatewayError.invalidFrame }
+    if NativeProductLinkFailure.kind(error) == .unadvertisedMethod {
+      return NessaTaskRefusal(code: "unadvertised_method")
+    }
+    return error
   }
 }
 

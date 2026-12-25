@@ -98,12 +98,12 @@ enum LiveVerification {
       }
       viewsTask.cancel()
       await viewsTask.value
-      // Deliberately resubscribe immediately after cancellation.
+      // Deliberately follow again immediately after cancellation.
       let replacement = try await client.follow(id)
       guard case .view = try await firstPublication(replacement, within: .seconds(10)) else {
         throw NessaGatewayError.invalidFrame
       }
-      print("PASS: immediate resubscription after cancellation")
+      print("PASS: following again immediately after cancellation")
       print("LIST_EVENTS: \(await samples.lists)")
       inboxTask.cancel()
       await inboxTask.value

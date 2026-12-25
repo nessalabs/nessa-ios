@@ -1,15 +1,20 @@
 import Foundation
 
 /// A live list of tasks: what the gateway held when it opened, then every change after it in
-/// order. The stream ends when the connection or the subscription does; ending it stops the
-/// subscription.
+/// order. The stream ends with the connection; ending it stops the follow.
 public struct NessaTaskFeed: Sendable {
   public let snapshot: [NessaTask]
-  public let changes: AsyncThrowingStream<[NessaTask], Error>
-  public init(snapshot: [NessaTask], changes: AsyncThrowingStream<[NessaTask], Error>) {
+  public let changes: AsyncThrowingStream<NessaTaskUpdate, Error>
+  public init(snapshot: [NessaTask], changes: AsyncThrowingStream<NessaTaskUpdate, Error>) {
     self.snapshot = snapshot
     self.changes = changes
   }
+}
+
+/// One step of a live list: everything the gateway holds, or the tasks that changed.
+public enum NessaTaskUpdate: Equatable, Sendable {
+  case whole([NessaTask])
+  case changed([NessaTask])
 }
 
 /// What the connected gateway lets the phone do with tasks: the session advertises each method

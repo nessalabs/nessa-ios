@@ -33,14 +33,12 @@ enum PhoneAccess {
   static func revoked(_ error: any Error) -> Bool {
     if case .revoked = error as? NessaGatewayError { return true }
     if let rejection = error as? GatewayProductRejection { return revoked(rejection.code) }
-    if let ended = error as? ConversationFeedEnded, let code = ended.code {
-      return revoked(code)
-    }
+    if let ended = error as? ConversationFeedEnded { return revoked(ended.code) }
     return false
   }
 }
 
-/// Chat over the ordinary product socket: subscribe for the list and for replies,
+/// Chat over the ordinary product socket: follow the list and the replies,
 /// and send text, images or files through the outbox.
 public actor PhoneProductChat {
   private struct Scope: Sendable {

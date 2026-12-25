@@ -3,6 +3,7 @@ import os
 import importlib.util
 import json
 import pathlib
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -42,6 +43,10 @@ class GeneratorTests(unittest.TestCase):
         output = self.generate()
         for path, text in output.items():
             self.assertEqual((generator.ROOT/path).read_text(), text)
+    def test_every_rule_named_is_written(self):
+        contract = self.generate()['Sources/NessaFeatures/Infrastructure/GatewayWireContract.generated.swift']
+        written = set(re.findall(r'^    "(\w+)": ', contract, re.M))
+        self.assertLessEqual(set(re.findall(r'\.reference\("(\w+)"\)', contract)), written)
     def test_unknown_constraint_is_rejected(self):
         self.mutate(generator.SOURCES[0], lambda d: d['$defs']['PairingOwnerStatus']['properties']['generation'].update(multipleOf=2))
         with self.assertRaises(AssertionError): self.generate()

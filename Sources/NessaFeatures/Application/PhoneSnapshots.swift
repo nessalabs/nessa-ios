@@ -94,8 +94,8 @@ public actor PhoneSnapshotSession: PhoneSnapshotWithdrawing {
       snapshot.list = NessaConversationList(
         conversations: list.conversations.filter { !removed.contains($0.id) },
         complete: list.complete)
-    case .view(_, let view):
-      guard !removed.contains(view.conversationId) else { return }
+    case .view(let cursor, let view):
+      guard !cursor.isUnfinished, !removed.contains(view.conversationId) else { return }
       snapshot.views[view.conversationId] = view
       snapshot.recentViews.removeAll { $0 == view.conversationId }
       snapshot.recentViews.append(view.conversationId)

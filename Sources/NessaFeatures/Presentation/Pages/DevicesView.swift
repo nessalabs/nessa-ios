@@ -28,13 +28,13 @@ struct DevicesView: View {
 
   /// The account's Macs that are not approved on this phone yet.
   private var otherMacs: [CloudMac] {
-    guard cloud.signedIn else { return [] }
-    return cloud.listedMacs.filter { !isApproved($0) }
+    cloud.listedMacs.filter { !isApproved($0) }
   }
 
   var body: some View {
     SettingsPage(title: "Devices") {
-      SettingsSection(header: "Your Macs") { macs }
+      if !macRows.isEmpty { SettingsSection(header: "Your Macs") { macs } }
+      CloudListingNote(cloud: cloud)
       if let signedIn = organization.organization {
         let status = OrganizationStatus.of(signedIn, store: store)
         SettingsSection(header: "Organization") {
@@ -44,18 +44,7 @@ struct DevicesView: View {
         }
       }
     }
-    .task(id: cloud.account?.userId) { await cloud.refreshMacs() }
-    .confirmationDialog(
-      confirming.map { "Approve \($0.name)?" } ?? "",
-      isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-      titleVisibility: .visible,
-      presenting: confirming
-    ) { mac in
-      Button("Continue") { onConnect(mac) }
-      Button("Cancel", role: .cancel) {}
-    } message: { mac in
-      Text("Approve this phone on \(mac.name) to finish.")
-    }
+    .task(id: cloud.account?.id) { await cloud.refresh() }
   }
 
   /// One row of the Macs card.
@@ -64,6 +53,8 @@ struct DevicesView: View {
     /// A gateway this run was pointed at, with no Mac or organization behind it.
     case gateway
     case listed(CloudMac)
+    /// Signed in, but it did not say yet where it is reached.
+    case unready(CloudDevice)
     case signIn
     case none
     var id: String {
@@ -71,6 +62,7 @@ struct DevicesView: View {
       case .paired(let linked): return "paired-" + linked.id.uuidString
       case .gateway: return "gateway"
       case .listed(let mac): return "mac-" + mac.id
+      case .unready(let device): return "unready-" + device.id
       case .signIn: return "sign-in"
       case .none: return "none"
       }
@@ -85,8 +77,10 @@ struct DevicesView: View {
       rows.append(.gateway)
     }
     rows += otherMacs.map(MacRow.listed)
+    // Nothing says which paired Mac an unready computer is, so it shows only with none paired.
+    if desktop.linkedDesktops.isEmpty { rows += cloud.unreadyComputers.map(MacRow.unready) }
     if !cloud.signedIn && cloud.accountAvailable { rows.append(.signIn) }
-    if rows.isEmpty { rows.append(.none) }
+    if rows.isEmpty, cloud.listingFailure == nil { rows.append(.none) }
     return rows
   }
 
@@ -119,10 +113,21 @@ struct DevicesView: View {
         presence: summary.state)
     case .listed(let mac):
       NessaSettingsRow(
-        mac.name, symbol: "display", value: DeviceStatus.listed(mac),
+        mac.name, symbol: "display", value: DeviceStatus.seen(mac.seenAtMs),
         presence: .disconnected,
         busy: desktop.busy(for: mac.id),
-        action: cloud.available ? { confirming = mac } : nil)
+        action: cloud.available ? { confirming = mac } : nil
+      )
+      .question(
+        about: mac, asking: $confirming, title: "Approve \(mac.name)?",
+        message: "Approve this phone on \(mac.name) to finish."
+      ) {
+        Button("Continue") { onConnect(mac) }
+        Button("Cancel", role: .cancel) {}
+      }
+    case .unready(let device):
+      NessaSettingsRow(
+        device.name, symbol: "display", value: "Not ready yet", presence: .disconnected)
     case .signIn:
       NessaSettingsRow(
         "Sign in to see your Macs", symbol: "person.crop.circle",
@@ -169,12 +174,26 @@ enum DeviceStatus {
     }
   }
 
-  /// A Mac the account lists but this phone is not paired with: awake when the directory
-  /// heard from it in the last few minutes, else asleep.
-  static func listed(_ mac: CloudMac, now: Date = .now) -> String {
-    let age = now.timeIntervalSince1970 - mac.updatedAtMs / 1000
-    return mac.updatedAtMs > 0 && age < awakeWindow ? "Available" : "Asleep"
+  /// When a listed device was last used. Nessa Cloud keeps only the hour, so nothing here
+  /// says whether it is awake now.
+  static func seen(_ seenAtMs: Double, now: Date = .now) -> String? {
+    guard seenAtMs > 0 else { return nil }
+    let elapsed = now.timeIntervalSince1970 - seenAtMs / 1000
+    if elapsed < recentWindow { return "Seen recently" }
+    let age = RelativeAge.short(sinceMs: seenAtMs, now: now)
+    return elapsed < datedAfter ? "Seen \(age) ago" : "Seen \(age)"
   }
 
-  static let awakeWindow: TimeInterval = 5 * 60
+  /// The symbol of a device on the account's list.
+  static func symbol(_ kind: CloudDevice.Kind) -> String {
+    switch kind {
+    case .computer: return "display"
+    case .phone: return "iphone"
+    case .browser: return "globe"
+    }
+  }
+
+  static let recentWindow: TimeInterval = 2 * 3_600
+  /// `RelativeAge` names the day from here on.
+  static let datedAfter: TimeInterval = 14 * 86_400
 }

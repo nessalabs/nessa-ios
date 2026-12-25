@@ -22,7 +22,14 @@ struct NessaSettingsView: View {
   var body: some View {
     SettingsPage(title: "Settings") {
       if cloud.accountAvailable {
-        NessaSettingsCard { accountRow }
+        NessaSettingsCard {
+          accountRow
+          if cloud.endedElsewhere {
+            NessaSettingsDivider(inset: SettingsStyle.plainDividerInset)
+            NessaSettingsRow("Stay Signed Out") { Task { await cloud.signOut() } }
+          }
+        }
+        if let note = accountNote { SettingsNote(note) }
       }
       if let signedIn = organization.organization {
         NessaSettingsCard {
@@ -43,6 +50,7 @@ struct NessaSettingsView: View {
         NessaSettingsRow("About", symbol: "info.circle", action: onAbout)
       }
     }
+    .task(id: cloud.account?.id) { await cloud.refresh() }
     .task(id: store.connected) { if store.connected { await store.loadArchived() } }
   }
 
@@ -50,20 +58,23 @@ struct NessaSettingsView: View {
   @ViewBuilder private var accountRow: some View {
     if let account = cloud.account {
       NessaSettingsIdentityRow(
-        account.shortName,
-        detail: account.expired ? "Nessa account · sign-in ended" : "Nessa account",
+        account.shortName, detail: account.isNamed ? "Nessa account" : nil,
         mark: AccountMark.of(account), action: onAccount)
     } else {
       NessaSettingsIdentityRow(
-        "Sign in to Nessa", detail: signInDetail, mark: .symbol("person"),
+        "Sign in to Nessa", detail: nil, mark: .symbol("person"),
         busy: cloud.phase == .signingIn
       ) { cloud.signIn(findingMacs: false) }
     }
   }
 
-  private var signInDetail: String? {
+  /// Why nobody is signed in: the last step was not saved, the last try failed, or somebody signed this phone out from
+  /// elsewhere.
+  private var accountNote: String? {
+    guard !cloud.signedIn else { return nil }
+    if let problem = cloud.problem { return NessaCloudViewModel.sentence(problem) }
     if case .failed(let failure) = cloud.phase { return NessaCloudViewModel.sentence(failure) }
-    return nil
+    return cloud.endedElsewhere ? NessaCloudViewModel.endedElsewhereSentence : nil
   }
 
   /// What the phone is connected to: the current Mac or the organization.
@@ -82,7 +93,7 @@ struct NessaSettingsView: View {
 /// The account's disc: the first letter of the name it goes by.
 enum AccountMark {
   static func of(_ account: CloudAccount) -> NessaGraphiteDisc.Mark {
-    let letter = account.shortName.first.map(String.init) ?? "N"
-    return account.shortName == "Nessa account" ? .symbol("person") : .monogram(letter)
+    guard account.isNamed, let letter = account.shortName.first else { return .symbol("person") }
+    return .monogram(String(letter))
   }
 }

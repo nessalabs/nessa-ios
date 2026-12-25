@@ -119,6 +119,7 @@ public struct NessaSettingsRowStyle: ButtonStyle {
 
 /// One single-line settings row: an optional thin symbol, the title, a quiet value on the
 /// trailing edge (with a presence dot when it is a status), and a chevron when it opens a page.
+/// When both do not fit, the longer of the title and the value is the one cut short.
 public struct NessaSettingsRow: View {
   public enum Role { case standard, destructive }
   private let title: String
@@ -169,7 +170,6 @@ public struct NessaSettingsRow: View {
         .tracking(SettingsStyle.rowTitleTracking)
         .foregroundStyle(role == .destructive ? NessaColor.destructive : NessaColor.foreground)
         .lineLimit(1)
-        .layoutPriority(1)
       Spacer(minLength: NessaSpacing.xs)
       if busy {
         ProgressView().controlSize(.small)

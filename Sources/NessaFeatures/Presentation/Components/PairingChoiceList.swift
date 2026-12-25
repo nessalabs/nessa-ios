@@ -5,7 +5,7 @@ import SwiftUI
 struct PairingChoice: Identifiable, Equatable {
   let id: String
   let title: String
-  /// A second line, such as the platform and when it was last seen.
+  /// A second line, such as when it was last seen.
   let detail: String?
 }
 

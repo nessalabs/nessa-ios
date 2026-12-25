@@ -672,8 +672,8 @@ Default Nessa agent management/per-agent prompts remain separate product work.
 
 ## Product socket chat
 
-Live mode reads the chat list from `conversation.subscribeList` and a thread from
-`conversation.subscribe`, including a conversation with no title and no preview.
+Live mode reads the chat list from `conversation.followList` and a thread from
+`conversation.followView`, including a conversation with no title and no preview.
 Sends of text and already-uploaded images go through the phone outbox ordering in
 `PhoneOutbox`: the typed send is saved before `conversation.send`, a restart reads
 `conversation.receipt` and does not send again, and an explicit retry is the only

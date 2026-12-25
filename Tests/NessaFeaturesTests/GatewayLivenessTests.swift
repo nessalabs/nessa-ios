@@ -69,7 +69,7 @@ import Testing
   @Test func staleLaunchBackoffGrowsWithoutDouble30sWait() {
     let now: UInt64 = 10_000_000
     var s = Sim()
-    s.dir = now - 6 * 60_000
+    s.dir = now - 66 * 60_000
     s.settle(now: now)  // launch, stale -> probe 30s, backoff bumped to 1
     #expect(s.state.phase == .asleep)
     var t = now
@@ -92,7 +92,7 @@ import Testing
   @Test func pressReconnectStale() {
     let now: UInt64 = 10_000_000
     var s = Sim()
-    s.dir = now - 6 * 60_000
+    s.dir = now - 66 * 60_000
     s.settle(now: now)
     s.send(.pressReconnect)
     s.settle(now: now)
@@ -121,7 +121,7 @@ import Testing
   @Test func unreachableStaleDirectoryBacksOff() {
     let now: UInt64 = 10_000_000
     var s = Sim()
-    s.dir = now - 6 * 60_000
+    s.dir = now - 66 * 60_000
     s.settle(now: now)
     for _ in 0..<4 {
       s.send(.probeDue(token: s.probes.last!.1))
@@ -191,7 +191,7 @@ import Testing
   @Test func tokensAfterResets() {
     let now: UInt64 = 10_000_000
     var s = Sim()
-    s.dir = now - 6 * 60_000
+    s.dir = now - 66 * 60_000
     s.settle(now: now)
     let old = s.probes.last!.1
     s.send(.foreground)
@@ -537,7 +537,7 @@ import Testing
       let dirs: [UInt64?] = (0..<5).map { _ in
         switch rng.int(in: 0..<3) {
         case 0: return now - 60_000  // fresh
-        case 1: return now - 6 * 60_000  // stale
+        case 1: return now - 66 * 60_000  // stale
         default: return nil  // unknown
         }
       }
@@ -621,7 +621,7 @@ import Testing
       let dirs: [UInt64?] = (0..<5).map { _ in
         switch rng.int(in: 0..<3) {
         case 0: return now - 60_000
-        case 1: return now - 6 * 60_000
+        case 1: return now - 66 * 60_000
         default: return nil
         }
       }

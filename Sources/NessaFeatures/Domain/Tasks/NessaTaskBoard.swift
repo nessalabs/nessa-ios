@@ -34,9 +34,13 @@ public struct NessaTaskBoard: Hashable, Sendable {
   public var isEmpty: Bool { tasks.isEmpty }
   public subscript(id: String) -> NessaTask? { tasks[id] }
 
-  /// Replaces what is held with a fresh read.
   public mutating func replace(with snapshot: [NessaTask]) {
-    self = NessaTaskBoard(snapshot)
+    let held = tasks
+    self = NessaTaskBoard(
+      snapshot.map { task in
+        guard let known = held[task.id], known.changeSeq > task.changeSeq else { return task }
+        return known
+      })
   }
 
   /// Applies cards from a change frame: each replaces the one held only when it is newer.
@@ -49,7 +53,6 @@ public struct NessaTaskBoard: Hashable, Sendable {
 
   /// Holds `task` as the gateway answered a change to it, or as the phone expects it to be.
   public mutating func put(_ task: NessaTask) { tasks[task.id] = task }
-  public mutating func remove(_ id: String) { tasks.removeValue(forKey: id) }
 
   /// How many tasks each tab holds, before any search.
   public func counts(in projectID: String? = nil) -> [NessaTaskTab: Int] {

@@ -102,7 +102,8 @@ func makeGatewayStoreBuildsFreshClientServiceSnapshotAndOutboxPerCall() {
 
   // Each call builds a fresh client/service repository, snapshot session, and product chat outbox.
   #expect(first !== second)
-  #expect((first.service.repository as AnyObject) !== (second.service.repository as AnyObject))
+  let clients = [first, second].map { ObjectIdentifier($0.service.repository as AnyObject) }
+  #expect(clients[0] != clients[1])
   #expect(first.service.repository is NessaGatewayClient)
   #expect(second.service.repository is NessaGatewayClient)
   #expect(first.snapshots != nil)

@@ -48,7 +48,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   private(set) var taskAbilitiesCount = 0
   private(set) var followTasksCount = 0
   private(set) var activeTaskFollowCount = 0
-  private var taskFeedContinuations: [UUID: AsyncThrowingStream<[NessaTask], Error>.Continuation] = [:]
+  private var taskFeedContinuations: [UUID: AsyncThrowingStream<NessaTaskUpdate, Error>.Continuation] = [:]
   private(set) var createdTaskDrafts: [NessaTaskDraft] = []
   private(set) var movedTasks: [(taskID: String, move: NessaTaskMove)] = []
   private(set) var priorityUpdates: [(taskID: String, priority: NessaTaskPriority)] = []
@@ -110,7 +110,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
 
   func emitTaskChanges(_ tasks: [NessaTask]) {
     for continuation in taskFeedContinuations.values {
-      continuation.yield(tasks)
+      continuation.yield(.changed(tasks))
     }
   }
 
@@ -244,7 +244,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     activeTaskFollowCount += 1
     let token = UUID()
     let snapshot = tasksSnapshot
-    let (changes, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream()
+    let (changes, continuation) = AsyncThrowingStream<NessaTaskUpdate, Error>.makeStream()
     taskFeedContinuations[token] = continuation
     continuation.onTermination = { [weak self] _ in
       Task { await self?.taskFeedEnded(token) }
@@ -825,9 +825,8 @@ func directorySightingWakesAsleepNonCurrentMacAndDialTimeoutDeliversLost() async
   let freshCloudMac = CloudMac(
     id: macB.nativeKey ?? macB.gateway,
     name: macB.name,
-    platform: "macos",
-    relay: macB.relay,
-    updatedAtMs: Double(fixedNowMs + 500)
+    relay: macB.relay ?? "",
+    seenAtMs: Double(fixedNowMs + 500)
   )
   await gateways.noteDirectoryRefresh([freshCloudMac], nowMs: fixedNowMs + 1_000)
 

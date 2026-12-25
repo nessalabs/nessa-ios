@@ -39,3 +39,9 @@ except subprocess.TimeoutExpired:
 except subprocess.CalledProcessError as failure:
     sys.exit(failure.returncode)
 PY
+sleep 0.5
+for left in "$TASK_TEMP"/left-*; do
+  [[ -e "$left" ]] || continue
+  echo "FAIL: ${left##*/}: more than one chat was still followed: $(cat "$left")"
+  exit 1
+done

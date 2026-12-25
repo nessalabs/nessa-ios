@@ -29,7 +29,9 @@ struct GatewayProductRejection: LocalizedError, Sendable {
   var errorDescription: String? { behavior.errorDescription }
 }
 
-struct GatewayProductConnectionFailure: Error, Sendable {
+/// A connection that failed, and whose cleanup failed too. It reads as what went wrong first.
+struct GatewayProductConnectionFailure: LocalizedError, Sendable {
   let underlying: any Error
   let cleanup: any Error
+  var errorDescription: String? { underlying.localizedDescription }
 }

@@ -5,7 +5,7 @@ import Foundation
 public actor MockTaskGateway: NessaTaskGateway {
   private var tasks: [String: NessaTask] = [:]
   private var texts: [String: (description: String, entries: [NessaTaskEntry])] = [:]
-  private var feeds: [UUID: (projectID: String?, continuation: AsyncThrowingStream<[NessaTask], Error>.Continuation)] = [:]
+  private var feeds: [UUID: (projectID: String?, continuation: AsyncThrowingStream<NessaTaskUpdate, Error>.Continuation)] = [:]
   private var sequence: UInt64 = 0
   private var nextNumber = 220
   /// The person using the phone, as the fixture's timelines name them.
@@ -63,7 +63,7 @@ public actor MockTaskGateway: NessaTaskGateway {
 
   public func followTasks(in projectID: String?) -> NessaTaskFeed {
     let token = UUID()
-    let (stream, continuation) = AsyncThrowingStream<[NessaTask], Error>.makeStream(
+    let (stream, continuation) = AsyncThrowingStream<NessaTaskUpdate, Error>.makeStream(
       bufferingPolicy: .unbounded)
     continuation.onTermination = { [weak self] _ in Task { await self?.stop(token) } }
     feeds[token] = (projectID, continuation)
@@ -155,7 +155,7 @@ public actor MockTaskGateway: NessaTaskGateway {
     next.entryCount = tasks[task.id]?.entryCount ?? task.entryCount
     tasks[task.id] = next
     for feed in feeds.values where feed.projectID == nil || feed.projectID == task.projectID {
-      feed.continuation.yield([next])
+      feed.continuation.yield(.changed([next]))
     }
     return next
   }
