@@ -102,14 +102,15 @@ async function sendFromPhone(world, sessionId, prefix, abort) {
   return JSON.parse(result.slice("PHONE_FILES_RESULT:".length));
 }
 
-/** Sends turn after turn, at least the minimum, until the phone is done. */
-async function keepBusy(client, sessionId, phoneIsDone, abort) {
+/** Sends turn after turn, at least the minimum, until the phone is done; `busy` once the first has ended. */
+async function keepBusy(client, sessionId, busy, phoneIsDone, abort) {
   let turns = 0;
   while (turns < BACKGROUND_TURNS || !phoneIsDone()) {
     turns += 1;
     const text = `Background turn ${turns}`;
     await sendText(client, sessionId, text);
     assert.equal(await settled(client, sessionId, text, abort), "completed");
+    busy();
   }
   return turns;
 }
@@ -184,6 +185,7 @@ const phoneFiles = (engine) =>
         ),
       );
       const following = Promise.withResolvers();
+      const busy = background.map(() => Promise.withResolvers());
       const follower = followTurns(
         await people.owner.connect({ app: true }),
         sessionId,
@@ -195,12 +197,20 @@ const phoneFiles = (engine) =>
       try {
         await Promise.race([following.promise, follower]);
         [rounds, followed, ...turns] = await Promise.all([
-          sendFromPhones(world, sessionId, signal).finally(() => {
-            phoneIsDone = true;
-          }),
+          Promise.all(busy.map(({ promise }) => promise))
+            .then(() => sendFromPhones(world, sessionId, signal))
+            .finally(() => {
+              phoneIsDone = true;
+            }),
           follower,
-          ...background.map((chat) =>
-            keepBusy(owner, chat.sessionId, () => phoneIsDone, signal),
+          ...background.map((chat, index) =>
+            keepBusy(
+              owner,
+              chat.sessionId,
+              busy[index].resolve,
+              () => phoneIsDone,
+              signal,
+            ),
           ),
         ]);
       } finally {
