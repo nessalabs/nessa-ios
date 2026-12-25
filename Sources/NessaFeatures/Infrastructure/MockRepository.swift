@@ -99,9 +99,8 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
   private var threads: [String: NessaConversationView]
   private var archived: Set<String> = []
   private let profiles: [AgentProfile]
-  /// The development channels: the default one and two the fixture made.
+  /// The development channels the fixture made.
   public static let fixtureChannels = [
-    NessaChannel(channelId: NessaChannel.defaultID, name: "Default", folder: "/Users/you/Nessa"),
     NessaChannel(channelId: "ch_aaaaaaaaaa", name: "home", folder: "/Users/you/Home"),
     NessaChannel(channelId: "ch_bbbbbbbbbb", name: "travel", folder: "/Users/you/Travel"),
   ]
@@ -426,8 +425,8 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
           preview: previewText,
           updatedAtMs: Date().timeIntervalSince1970 * 1000 - Double(index) * 3_600_000,
           running: false,
-          // Every third chat in each made channel; the rest in the default one.
-          channelId: index % 3 == 0 ? nil : Self.fixtureChannels[index % 3].channelId))
+          // Every third chat in each made channel; the rest in none.
+          channelId: index % 3 == 0 ? nil : Self.fixtureChannels[index % 3 - 1].channelId))
     }
     self.summaries = summaries
     self.threads = threads

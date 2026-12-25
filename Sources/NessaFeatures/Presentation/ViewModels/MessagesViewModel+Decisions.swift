@@ -4,7 +4,7 @@ import Foundation
 public struct DecisionSource: Equatable, Sendable {
   public let chatName: String
   public let agentName: String
-  /// The project the chat belongs to; "General" for the default channel.
+  /// The project the chat belongs to; "No project" when it is in none.
   public let projectName: String
   public let updatedAtMs: Double?
   public let preview: String?
@@ -25,10 +25,10 @@ public struct DecisionSource: Equatable, Sendable {
 }
 
 extension MessagesViewModel {
-  /// The project a chat belongs to, or nil when it lives in the default channel.
+  /// The project a chat belongs to, or nil when it is in none.
   func projectName(of id: String) -> String? {
     guard let channel = conversation(withID: id)?.channelId else { return nil }
-    return channels.first { $0.id == channel && !$0.isDefault }?.name
+    return channels.first { $0.id == channel }?.name
   }
 
   func decisionSource(for id: String) -> DecisionSource {
@@ -36,7 +36,7 @@ extension MessagesViewModel {
     let preview = conversation?.preview?.trimmingCharacters(in: .whitespacesAndNewlines)
     return DecisionSource(
       chatName: chatName(id), agentName: agentName(for: id),
-      projectName: projectName(of: id) ?? "General",
+      projectName: projectName(of: id) ?? NessaChannel.noProject.name,
       updatedAtMs: conversation?.updatedAtMs,
       preview: preview?.isEmpty == false ? preview : nil)
   }

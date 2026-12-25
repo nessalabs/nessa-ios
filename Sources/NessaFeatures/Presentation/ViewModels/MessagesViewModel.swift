@@ -97,11 +97,11 @@ public final class MessagesViewModel {
   public func threads(in channel: NessaChannel) -> [NessaConversation] {
     conversations(inChannel: channel.id).filter { $0.id != channel.coordinator }
   }
-  /// The chats in a channel, newest first; a chat that names no channel is in the default one.
+  /// The chats in a channel, newest first; a chat that names no channel is in none of them.
   public func conversations(inChannel id: String) -> [NessaConversation] {
     let archived = Set(archivedChats)
     return visibleConversations.filter {
-      ($0.channelId ?? NessaChannel.defaultID) == id && !archived.contains($0.id)
+      $0.channelId == id && !archived.contains($0.id)
     }
   }
   public enum PreviewState: Equatable {
@@ -2499,7 +2499,7 @@ public final class MessagesViewModel {
     connected && conversationAuthorityReady && !busy && pendingLoadError == nil
       && pendingCreations.isEmpty
   }
-  /// Starts a chat, in `channel` when one is named (nil is the default channel).
+  /// Starts a chat, in `channel` when one is named (nil is in none).
   /// `conversationID` lets a caller show the chat before the gateway has made it. With a
   /// `report`, a failure is told there instead of in the connection alert.
   public func create(

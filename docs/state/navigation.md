@@ -46,7 +46,8 @@ flowchart TD
 
 Agents combines listed chats with known waiting permission reviews. An announcement
 can omit an older review, so a previously read waiting review still matters.
-Channels place chats with no explicit channel in the default channel. Opening a
+A chat with no explicit channel is in no channel: it is listed with the chats, not
+under a project. Opening a
 row uses the conversation ID; multiple conversations may belong to one agent.
 Agent details summarize its identity, available models and associated information;
 they do not register a new external provider.

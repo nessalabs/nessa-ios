@@ -260,7 +260,7 @@ struct DecisionPager: View {
       guard itemID.gateway == project.gateway,
         let owner = gateways.store(for: itemID.gateway)
       else { return false }
-      return (owner.projectName(of: itemID.raw) ?? "General") == project.raw
+      return (owner.projectName(of: itemID.raw) ?? NessaChannel.noProject.name) == project.raw
     }
     ZStack {
       page(current, queue: queue)

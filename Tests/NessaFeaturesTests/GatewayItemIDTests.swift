@@ -170,7 +170,7 @@ import Testing
   @Test func gatewayItemWrapsIdentifiableValuesWithoutCollision() {
     let studio = GatewayID(rawValue: "studio")!
     let laptop = GatewayID(rawValue: "laptop")!
-    let channel = NessaChannel(channelId: "default", name: "General", folder: "/tmp")
+    let channel = NessaChannel(channelId: "default", name: "No project", folder: "/tmp")
 
     let itemA = GatewayItem(gateway: studio, value: channel)
     let itemB = GatewayItem(gateway: laptop, value: channel)

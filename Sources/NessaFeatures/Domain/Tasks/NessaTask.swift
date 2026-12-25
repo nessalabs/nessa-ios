@@ -44,7 +44,7 @@ public struct NessaTask: Identifiable, Hashable, Sendable {
   public let id: String
   /// The task's number within its owner, shown as `#n`.
   public let number: Int
-  /// The project (channel) it is in; `default` for the default channel.
+  /// The project (channel) it is in; `default` when it is in none.
   public let projectID: String
   public var title: String
   public var status: NessaTaskStatus

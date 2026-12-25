@@ -11,7 +11,7 @@ public protocol MessagingRepository: Sendable {
   func setArchived(_ archived: Bool, conversationID: String) async throws
   func read(_ id: String) async throws -> NessaConversationView
   func create(agent: String?, model: String?) async throws -> String
-  /// A chat in `channel`; nil is the default channel.
+  /// A chat in `channel`; nil is in none.
   func create(agent: String?, model: String?, channel: String?) async throws -> String
   /// A chat under the id the phone chose, so it can be shown before it is made. Returns the id
   /// the chat was made under, which a repository that picks its own ids may not honour.

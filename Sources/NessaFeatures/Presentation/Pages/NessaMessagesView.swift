@@ -272,10 +272,9 @@ public struct NessaMessagesView: View {
                 id: GatewayItemID(gateway: item.gateway, raw: rawID), focusComposer: false),
               in: tab)
           },
-          // The default channel is no stored channel: a chat made without one lands there.
           onStart: { first, coordinator in
             outgoing.start(
-              first, channel: channel.isDefault ? nil : channel.channelId,
+              first, channel: channel.channelId,
               conversationID: coordinator, agent: channel.agent,
               entry: owner.entry, store: owner.store)
           },
@@ -295,7 +294,7 @@ public struct NessaMessagesView: View {
               in: tab)
           },
           onStart: {
-            start($0, channel: channel.isDefault ? nil : channel.channelId, at: owner, in: tab)
+            start($0, channel: channel.channelId, at: owner, in: tab)
           },
           tasks: owner.tasks.available
             ? ProjectThreadsView.TasksTab(

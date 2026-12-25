@@ -160,7 +160,7 @@ struct TasksView: View {
     ) {
       if let destination = newTask.sheetDestination {
         let targetProjects = projects(for: destination)
-        let initialProject = initialProjectID(for: destination, projects: targetProjects)
+        let initialProject = initialProjectID(for: destination)
         NewTaskSheet(
           projects: targetProjects,
           projectID: initialProject,
@@ -222,22 +222,17 @@ struct TasksView: View {
   }
 
   private func projects(for destination: GatewaysViewModel.Destination) -> [NessaChannel] {
-    destination.store.channels.isEmpty
-      ? [NessaChannel(channelId: NessaChannel.defaultID, name: "Default", folder: "")]
-      : destination.store.channels
+    [.noProject] + destination.store.channels
   }
 
-  private func initialProjectID(
-    for destination: GatewaysViewModel.Destination,
-    projects: [NessaChannel]
-  ) -> String {
+  private func initialProjectID(for destination: GatewaysViewModel.Destination) -> String {
     if let project, project.gateway == destination.gateway {
       return project.raw
     }
     if let projectFilter, projectFilter.gateway == destination.gateway {
       return projectFilter.raw
     }
-    return projects.first?.channelId ?? NessaChannel.defaultID
+    return NessaChannel.defaultID
   }
 
   private var filterProjects: [GatewayItem<NessaChannel>] {

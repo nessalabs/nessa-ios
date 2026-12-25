@@ -1438,7 +1438,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     let requestId: String
     let agent: String?
     let model: String?
-    /// Left out for the default channel.
+    /// Left out for a chat in no channel.
     let projectId: String?
   }
   private struct Created: Decodable { let sessionId: String }
