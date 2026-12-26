@@ -75,12 +75,20 @@ struct NessaThreadView: View {
     let turns = current?.messages ?? []
     // A row shows every try folded into it, so a message sent as any of them is shown there.
     let shown = Set(turns.flatMap(\.executions))
-    return turns.map { turn in
+    let replies = store.replyProjection(in: conversationID)
+    // A chat that shows only what its agent posts has turns with nothing to show. An empty
+    // row would still take its gap.
+    return turns.filter { shows($0, replies) }.map { turn in
       ThreadRow.turn(
         turn, adopted: turn.executions.lazy.compactMap { outgoing.sent(as: $0) }.first)
     }
       + outgoing.messages(in: conversationID, entry: gatewayEntry, shown: shown)
       .map(ThreadRow.outgoing)
+  }
+  private func shows(_ turn: NessaTurn, _ replies: ConversationReplies) -> Bool {
+    turn.showsSomething(
+      messages: replies.messages(in: turn.id).count,
+      retrying: store.retryCaption(turn.id, in: conversationID) != nil)
   }
   // Content edits keep their identity, so streamed text doesn't replay the entrance.
   private var messageStructure: [String] {
@@ -356,7 +364,15 @@ struct NessaThreadView: View {
           if let old, let new,
             ThreadStart.prepended(old: old, new: new, in: current?.messages ?? [])
           {
-            layoutClock.prepended = true
+            let replies = store.replyProjection(in: conversationID)
+            if ThreadStart.drewBefore(
+              old, in: current?.messages ?? [], shows: { shows($0, replies) })
+            {
+              layoutClock.prepended = true
+            } else {
+              // It added no height, so nothing scrolls to ask for the page before it.
+              readEarlier()
+            }
           }
         }
         .onAppear {

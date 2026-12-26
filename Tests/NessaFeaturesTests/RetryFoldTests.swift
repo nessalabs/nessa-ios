@@ -185,6 +185,32 @@ struct RetryFoldIdentityTests {
 }
 
 struct ThreadStartTests {
+  @Test
+  func aPageWithNothingToDrawIsToldApart() {
+    let turns = ["t1", "t2", "t3"].map {
+      NessaTurn(executionId: $0, userText: "", status: "completed", error: nil, parts: [])
+    }
+    let old = NessaConversationPoint(executionId: "t3")
+    #expect(!ThreadStart.drewBefore(old, in: turns) { _ in false })
+    #expect(ThreadStart.drewBefore(old, in: turns) { $0.id == "t2" })
+    #expect(!ThreadStart.drewBefore(old, in: turns) { $0.id == "t3" })
+  }
+  @Test
+  func theStartOfATurnIsDrawnOnlyWhenItSaysSomething() {
+    let part = { (index: Int, kind: String) in
+      NessaPart(offset: index, kind: kind, text: kind == "text" ? "words" : "", messageId: nil)
+    }
+    let drew = { (user: String, first: String, at: NessaPartPosition) in
+      let turn = NessaTurn(
+        executionId: "t1", userText: user, status: "completed", error: nil,
+        parts: [part(0, first), part(1, "tool"), part(2, "text")])
+      return ThreadStart.drewBefore(.init(executionId: "t1", at: at), in: [turn]) { _ in true }
+    }
+    #expect(!drew("", "tool", .init(part: 2, byte: 0)))
+    #expect(drew("", "text", .init(part: 2, byte: 0)))
+    #expect(drew("asked", "tool", .init(part: 2, byte: 0)))
+    #expect(drew("", "tool", .init(part: 2, byte: 3)))
+  }
   @Test func pageAboveIsSeenEvenInsideTheFirstTurn() {
     let turns = [NessaTurn(executionId: "t1", userText: "", status: "completed", parts: []),
       NessaTurn(executionId: "t2", userText: "", status: "completed", parts: [])]

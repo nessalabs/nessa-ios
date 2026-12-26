@@ -140,6 +140,11 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   /// Whether the agent's reply is still to come: the turn runs, or waits for the agent to
   /// start (a cold start can take a while), so the chat shows it typing either way.
   public var awaitsReply: Bool { status == "running" || status == "queued" }
+  /// Whether the turn has anything to draw: a message of its own, a reply still to come, or
+  /// what went wrong with it.
+  public func showsSomething(messages: Int, retrying: Bool) -> Bool {
+    messages > 0 || awaitsReply || error != nil || retrying
+  }
   /// The tries this turn shows, oldest first: more than one when the gateway's tries of one
   /// message are folded into it.
   public var tries: [String]? = nil

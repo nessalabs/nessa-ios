@@ -127,3 +127,18 @@ func replyContextCountsTowardTheWireLimitAndCannotSendAnEmptyDraft() async throw
   let executionID = try await service.send("Valid", reply: target, conversationID: id)
   #expect(try await service.read(id).messages.last?.id == executionID)
 }
+
+/// A chat that shows only what its agent posts has turns that said nothing in it.
+@Test
+func aTurnWithNothingToShowDrawsNoRow() {
+  let silent = replyTurn("silent", user: "")
+  #expect(!silent.showsSomething(messages: 0, retrying: false))
+  #expect(silent.showsSomething(messages: 1, retrying: false))
+  #expect(silent.showsSomething(messages: 0, retrying: true))
+  var failed = silent
+  failed.error = "It stopped."
+  #expect(failed.showsSomething(messages: 0, retrying: false))
+  var running = silent
+  running.status = "running"
+  #expect(running.showsSomething(messages: 0, retrying: false))
+}
