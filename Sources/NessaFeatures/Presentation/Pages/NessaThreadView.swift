@@ -75,7 +75,14 @@ struct NessaThreadView: View {
     let turns = current?.messages ?? []
     // A row shows every try folded into it, so a message sent as any of them is shown there.
     let shown = Set(turns.flatMap(\.executions))
-    return turns.map { turn in
+    let replies = store.replyProjection(in: conversationID)
+    // A chat that shows only what its agent posts has turns with nothing to show. An empty
+    // row would still take its gap.
+    return turns.filter { turn in
+      turn.showsSomething(
+        messages: replies.messages(in: turn.id).count,
+        retrying: store.retryCaption(turn.id, in: conversationID) != nil)
+    }.map { turn in
       ThreadRow.turn(
         turn, adopted: turn.executions.lazy.compactMap { outgoing.sent(as: $0) }.first)
     }
