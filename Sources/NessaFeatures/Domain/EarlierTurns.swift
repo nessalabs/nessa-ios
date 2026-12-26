@@ -206,11 +206,28 @@ public enum ThreadStart {
     return turns.dropFirst().contains { $0.executionId == old.executionId }
   }
   /// Whether anything read before `old` is drawn. A page of turns with nothing to show adds no
-  /// height, so no scroll follows from it. The rest of a turn read partway may be drawn.
+  /// height, so no scroll follows from it; nor does the start of a turn read partway, when it
+  /// adds only tool calls.
   public static func drewBefore(
     _ old: NessaConversationPoint, in turns: [NessaTurn], shows: (NessaTurn) -> Bool
   ) -> Bool {
-    if old.at != nil { return true }
+    if let at = old.at, let turn = turns.first(where: { $0.executionId == old.executionId }),
+      drewStart(of: turn, before: at)
+    {
+      return true
+    }
     return turns.prefix { $0.executionId != old.executionId }.contains(where: shows)
+  }
+  private static func drewStart(of turn: NessaTurn, before at: NessaPartPosition) -> Bool {
+    // Its first part grew, and only text is cut inside a part.
+    if at.byte > 0 { return true }
+    let person =
+      !turn.userText.isEmpty || !(turn.attachments ?? []).isEmpty
+      || !(turn.files ?? []).isEmpty || !(turn.uploads ?? []).isEmpty
+    if turn.startsAt == nil && person { return true }
+    let added = max(0, at.part - (turn.startsAt?.part ?? 0))
+    var start = turn
+    start.parts = Array(turn.parts.prefix(added))
+    return !start.displayBubbles.isEmpty
   }
 }
