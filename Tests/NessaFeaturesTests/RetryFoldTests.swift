@@ -185,6 +185,16 @@ struct RetryFoldIdentityTests {
 }
 
 struct ThreadStartTests {
+  @Test
+  func aPageWithNothingToDrawIsToldApart() {
+    let turns = ["t1", "t2", "t3"].map {
+      NessaTurn(executionId: $0, userText: "", status: "completed", error: nil, parts: [])
+    }
+    let old = NessaConversationPoint(executionId: "t3")
+    #expect(!ThreadStart.drewBefore(old, in: turns) { _ in false })
+    #expect(ThreadStart.drewBefore(old, in: turns) { $0.id == "t2" })
+    #expect(!ThreadStart.drewBefore(old, in: turns) { $0.id == "t3" })
+  }
   @Test func pageAboveIsSeenEvenInsideTheFirstTurn() {
     let turns = [NessaTurn(executionId: "t1", userText: "", status: "completed", parts: []),
       NessaTurn(executionId: "t2", userText: "", status: "completed", parts: [])]

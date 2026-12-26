@@ -205,4 +205,12 @@ public enum ThreadStart {
     }
     return turns.dropFirst().contains { $0.executionId == old.executionId }
   }
+  /// Whether anything read before `old` is drawn. A page of turns with nothing to show adds no
+  /// height, so no scroll follows from it. The rest of a turn read partway may be drawn.
+  public static func drewBefore(
+    _ old: NessaConversationPoint, in turns: [NessaTurn], shows: (NessaTurn) -> Bool
+  ) -> Bool {
+    if old.at != nil { return true }
+    return turns.prefix { $0.executionId != old.executionId }.contains(where: shows)
+  }
 }
