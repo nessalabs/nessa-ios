@@ -8,8 +8,6 @@ struct IssueScreen: View {
   let project: String?
   @State private var text: Loaded<String> = .loading
   @State private var comments: GitHubCommentsModel
-  @State private var reply: MessageReply?
-  @State private var attachments: [DraftAttachment] = []
   @State private var dictation: DictationViewModel
   @Environment(\.openURL) private var openURL
 
@@ -80,10 +78,10 @@ struct IssueScreen: View {
   private var box: some View {
     @Bindable var comments = comments
     return MessageComposer(
-      draft: $comments.draft, reply: $reply, attachments: $attachments, recipient: "GitHub",
+      draft: $comments.draft, reply: .constant(nil), attachments: .constant([]), recipient: "GitHub",
       dictation: dictation, sending: comments.sending, connected: context.store.connected,
-      attachmentPolicy: context.store.attachmentPolicy, placeholder: "Add a comment",
-      endsEditingOnSend: true
+      attachmentPolicy: context.store.attachmentPolicy, takesAttachments: false,
+      placeholder: "Add a comment", endsEditingOnSend: true
     ) { Task { await comments.send() } }
   }
 

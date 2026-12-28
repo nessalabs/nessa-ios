@@ -77,6 +77,8 @@ import Observation
     if let files = reads.pulls[key]?.files { return .ready(files.items) }
     return (filesFailure ?? failure).map(Loaded.failed) ?? .loading
   }
+  /// Why the files after the ones already here couldn’t be read.
+  var restFailure: String? { reads.pulls[key]?.files == nil ? nil : filesFailure }
   /// Whether every file is here, so their number can be said.
   var filesWhole: Bool {
     guard let files = reads.pulls[key]?.files else { return false }

@@ -9,10 +9,7 @@ struct GitHubComments: View {
     switch model.comments {
     case .loading: EmptyView()
     case .failed(let reason):
-      Button { Task { await model.load() } } label: {
-        GitHubLine(icon: .reload, ink: WorkStyle.quietInk, text: reason) { EmptyView() }
-      }
-      .buttonStyle(.nessaPress)
+      GitHubRetryLine(reason: reason) { await model.load() }
     case .ready(let comments):
       if !comments.isEmpty {
         GitHubSection(title: "Comments") {

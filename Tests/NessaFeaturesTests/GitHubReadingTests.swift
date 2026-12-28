@@ -94,8 +94,9 @@ private actor FakeGitHub: GitHubGateway {
   func pull(_ item: GitHubItem) -> GitHubPullDetail {
     details.count > 1 ? details.removeFirst() : details[0]
   }
-  func files(of item: GitHubItem, after: String?) -> WorkPage<GitHubPullFile> {
+  func files(of item: GitHubItem, after: String?) throws -> WorkPage<GitHubPullFile> {
     fileReads += 1
+    if after != nil, let refusal { throw refusal }
     return pages[after.flatMap { Int($0) } ?? 0]
   }
   func description(of item: GitHubItem) -> String { "" }
@@ -173,6 +174,22 @@ private func file(_ path: String) -> GitHubPullFile {
   #expect(!model.filesWhole)
   await model.loadFiles()
   #expect(await port.fileReads == 4)
+}
+
+@MainActor @Test func aLaterPartThatFailsKeepsTheFilesAndGoesOnFromThere() async {
+  let port = FakeGitHub(
+    [detail(head: "h1")],
+    pages: [WorkPage(items: [file("a")], next: "1"), WorkPage(items: [file("b")])])
+  let model = model(port)
+  await port.refuse("github_unreachable")
+  await model.loadFiles()
+  #expect(model.files.value?.map(\.path) == ["a"] && !model.filesWhole)
+  #expect(model.restFailure == GitHubCopy.reason(WorkRefusal(code: "github_unreachable")))
+  await port.refuse(nil)
+  await model.loadFiles()
+  #expect(model.files.value?.map(\.path) == ["a", "b"] && model.filesWhole)
+  #expect(model.restFailure == nil)
+  #expect(await port.fileReads == 3)
 }
 
 @MainActor @Test func aCommentThatGotThroughIsNotCalledFailed() async {

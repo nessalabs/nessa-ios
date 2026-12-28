@@ -27,6 +27,11 @@ struct PullFileScreen: View {
           }
         } else if model.filesWhole {
           WorkNotice("This pull request doesn’t change this file any more")
+        } else if let reason = model.restFailure {
+          WorkNotice(reason, action: ("Try again", { Task { await model.loadFiles() } }))
+        } else {
+          ProgressView().tint(WorkStyle.quietInk)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
     }

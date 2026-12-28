@@ -26,6 +26,8 @@ struct MessageComposer: View {
   let sending: Bool
   let connected: Bool
   let attachmentPolicy: AttachmentPolicy
+  /// Whether what is sent can carry photos and files. Where only words go, none are offered.
+  var takesAttachments = true
   var submissionAllowed = true
   var submissionUnavailableReason: String? = nil
   var placeholder: String? = nil
@@ -76,27 +78,29 @@ struct MessageComposer: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       HStack(alignment: .bottom, spacing: NessaSpacing.sm) {
-        Menu {
-          #if os(iOS)
-            Button("Camera", systemImage: "camera") {
-              if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                cameraPresented = true
-              } else {
-                pickerError =
-                  "Camera is unavailable on this device. Choose Photos or Add Files instead."
+        if takesAttachments {
+          Menu {
+            #if os(iOS)
+              Button("Camera", systemImage: "camera") {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                  cameraPresented = true
+                } else {
+                  pickerError =
+                    "Camera is unavailable on this device. Choose Photos or Add Files instead."
+                }
               }
-            }
-            Button("Photos", systemImage: "photo.on.rectangle") { photosPresented = true }
-          #endif
-          Button("Add Files", systemImage: "doc") { filesPresented = true }
-        } label: {
-          // As tall as the message field beside it, so the two share a centre line.
-          NessaIcon(.plus)
-            .frame(width: MessagesStyle.composerHeight, height: MessagesStyle.composerHeight)
-            .contentShape(Circle())
-            .messagesGlass()
-        }.buttonStyle(.nessaPress)
-          .disabled(sending || dictation.active || preparing).accessibilityLabel("Message actions")
+              Button("Photos", systemImage: "photo.on.rectangle") { photosPresented = true }
+            #endif
+            Button("Add Files", systemImage: "doc") { filesPresented = true }
+          } label: {
+            // As tall as the message field beside it, so the two share a centre line.
+            NessaIcon(.plus)
+              .frame(width: MessagesStyle.composerHeight, height: MessagesStyle.composerHeight)
+              .contentShape(Circle())
+              .messagesGlass()
+          }.buttonStyle(.nessaPress)
+            .disabled(sending || dictation.active || preparing).accessibilityLabel("Message actions")
+        }
         HStack(alignment: .bottom, spacing: NessaSpacing.xs) {
           TextField(placeholder ?? "Message \(recipient)", text: $draft, axis: .vertical)
             .focused($focused)
