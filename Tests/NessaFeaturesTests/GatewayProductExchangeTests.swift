@@ -688,12 +688,16 @@ func aFileCrossesTheNativeLinkAndBothSendLookupsKeepItsOriginalReference(media: 
   let receipt = answered("{\"found\":false,\"ofRequestId\":\"\(identity.requestID)\"}")
   let exchange = ProductExchangeFixture(scripted: [
     "sessions.getReceipt": [receipt, receipt],
-    "sessions.steer": [answered("{}"), answered("{}"), refusedWith("steering_unconfirmed")],
+    "sessions.steer": [
+      refusedWith("steering_unconfirmed"), answered("{}"), refusedWith("steering_unconfirmed"),
+    ],
   ])
   let client = NessaGatewayClient()
   let lease = try await client.connectLinked(exchange, scope: scope)
-  _ = try? await client.send(
+  // The gateway kept it, so it is taken, whether or not the agent read it.
+  let sent = try await client.send(
     "And this", attachments: [], conversationID: chat, identity: identity, replyTo: nil)
+  #expect(sent == identity.executionID)
   let intent = try PhoneSendIntent(
     conversationID: chat, commandID: identity.requestID, turnID: identity.executionID,
     text: "And this", images: [], joins: true)
@@ -708,7 +712,6 @@ func aFileCrossesTheNativeLinkAndBothSendLookupsKeepItsOriginalReference(media: 
   _ = try await client.receipt(command, connection: lease, scope: scope)
   let lookups = await exchange.allParameters("sessions.getReceipt")
   #expect(lookups.count == 2)
-  // The gateway kept it, so it is taken, whether or not the agent read it.
   let taken = try await client.dispatch(command, connection: lease, scope: scope)
   #expect(taken.validates(command))
   for parameters in lookups {

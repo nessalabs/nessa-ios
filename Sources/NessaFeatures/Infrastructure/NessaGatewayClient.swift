@@ -655,9 +655,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       }
     } catch {
       let original = error
-      if case .submit(let value) = command,
-        (error as? GatewayProductRejection)?.code == PhoneSendAnswer.unsureWhetherJoined
-      {
+      if case .submit(let value) = command, Self.keptUnsure(error) {
         return .submitted(value.executionID)
       }
       if case .create(let value) = command, let code = (error as? GatewayProductRejection)?.code,
@@ -823,12 +821,15 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       _ = try await commands.execute(prepared, binding: binding, transport: self)
       return identity.executionID
     }
-    let _: Ignored = try await request(
-      Self.sendMethod(joins: identity.joins),
-      params: Send(
-        sessionId: conversationID,
-        requestId: identity.requestID, turnId: identity.executionID, text: text,
-        attachments: images, uploads: uploads, files: []))
+    do {
+      let _: Ignored = try await request(
+        Self.sendMethod(joins: identity.joins),
+        params: Send(
+          sessionId: conversationID,
+          requestId: identity.requestID, turnId: identity.executionID, text: text,
+          attachments: images, uploads: uploads, files: []),
+        preserveRefusal: true)
+    } catch where Self.keptUnsure(error) {}
     return identity.executionID
   }
   private func upload(
@@ -1309,6 +1310,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   /// A message that joins the running turn is its own call, and its receipt is kept as one.
   private static func sendMethod(joins: Bool) -> String {
     joins ? "sessions.steer" : "sessions.send"
+  }
+  /// The gateway kept the message; only whether the agent took it in is unknown.
+  private static func keptUnsure(_ error: any Error) -> Bool {
+    (error as? GatewayProductRejection)?.code == PhoneSendAnswer.unsureWhetherJoined
   }
   private static func sendOperation(joins: Bool) -> String { joins ? "steer" : "submit" }
   public func send(_ intent: PhoneSendIntent) async -> PhoneSendAnswer {
