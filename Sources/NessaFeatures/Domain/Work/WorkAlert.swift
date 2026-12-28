@@ -23,19 +23,22 @@ public struct WorkAlert: Identifiable, Equatable, Sendable {
   public let chat: String?
   /// The waiting review's key, to answer it.
   public let review: String?
+  /// The invitation of an offered handoff, to open it.
+  public let handoff: String?
   public let title: String
   public let detail: String
   public let body: String
   public let answers: [Answer]
   public init(
     id: String, kind: Kind, gateway: GatewayID, chat: String?, review: String? = nil,
-    title: String, detail: String = "", body: String = "", answers: [Answer] = []
+    handoff: String? = nil, title: String, detail: String = "", body: String = "", answers: [Answer] = []
   ) {
     self.id = id
     self.kind = kind
     self.gateway = gateway
     self.chat = chat
     self.review = review
+    self.handoff = handoff
     self.title = title
     self.detail = detail
     self.body = body
@@ -78,7 +81,8 @@ public struct WorkAlert: Identifiable, Equatable, Sendable {
   static func handoff(_ handoff: Handoff, at gateway: GatewayID) -> WorkAlert {
     WorkAlert(
       id: "handoff/\(gateway.rawValue)/\(handoff.id)", kind: .handoff, gateway: gateway,
-      chat: handoff.chat, title: "\(handoff.person) hands you a chat", body: handoff.title ?? "")
+      chat: handoff.chat, handoff: handoff.id,
+      title: "\(handoff.person) hands you a chat", body: handoff.title ?? "")
   }
 
   /// The one line that says what is asked for: the command, or the file it is about.

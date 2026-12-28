@@ -117,6 +117,14 @@ public struct NessaMessagesView: View {
     homeTab = .chat
     show([.chat(id: id, focusComposer: false)])
   }
+  private func showAlerted(_ target: WorkAlertsModel.Target) {
+    switch target {
+    case .chat(let id): showChat(id)
+    case .handoff(let id, let gateway):
+      homeTab = .chat
+      show([.place(.handoff(id), on: gateway)])
+    }
+  }
   private func startChatFromSidebar() {
     homeTab = .chat
     newChatFromSidebar()
@@ -262,7 +270,7 @@ public struct NessaMessagesView: View {
   /// Connected home, with alerts for what happens in the chats that are not on screen.
   private var alerting: some View {
     connecting
-      .onAppear { alerts.start(open: showChat) }
+      .onAppear { alerts.start(open: showAlerted) }
       .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
   }
   private var chatsOnScreen: Set<GatewayItemID> {

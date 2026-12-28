@@ -75,11 +75,12 @@ import Foundation
       return id
     }
 
-    private enum Key { static let gateway = "gateway", chat = "chat", review = "review" }
+    private enum Key { static let gateway = "gateway", chat = "chat", review = "review", handoff = "handoff" }
     private static func info(_ alert: WorkAlert) -> [String: String] {
       var info = [Key.gateway: alert.gateway.rawValue]
       info[Key.chat] = alert.chat
       info[Key.review] = alert.review
+      info[Key.handoff] = alert.handoff
       return info
     }
 
@@ -97,6 +98,7 @@ import Foundation
       await deliver(
         AlertTap(
           gateway: gateway, chat: info[Key.chat] as? String, review: info[Key.review] as? String,
+          handoff: info[Key.handoff] as? String,
           answer: action == UNNotificationDefaultActionIdentifier ? nil : action))
     }
 
