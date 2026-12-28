@@ -38,6 +38,8 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   public var hasUndisplayedContent: Bool { truncated || earlier }
   public let interactionViewError: String?
   public let runtime: NessaRuntime?
+  /// How the chat runs and may be changed to run; nil when the gateway doesn't say.
+  public var run: ChatRun? = nil
   /// The gateway's clock when it made this view, which a retry's due time is measured against.
   public var serverNowMs: Double? = nil
 
@@ -75,6 +77,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
       String.self, forKey: .interactionViewError)
     runtime = try container.decodeIfPresent(NessaRuntime.self, forKey: .runtime)
     serverNowMs = try container.decodeIfPresent(Double.self, forKey: .serverNowMs)
+    run = try? ChatRun(from: decoder)
   }
   /// Written as the gateway sends it, so a saved view reads back the same way: a review's
   /// content is never kept, since it may be answered by the time the view is read again.
@@ -88,6 +91,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     try container.encodeIfPresent(interactionViewError, forKey: .interactionViewError)
     try container.encodeIfPresent(runtime, forKey: .runtime)
     try container.encodeIfPresent(serverNowMs, forKey: .serverNowMs)
+    try run?.encode(to: encoder)
   }
 }
 

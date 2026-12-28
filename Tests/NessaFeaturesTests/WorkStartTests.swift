@@ -222,3 +222,26 @@ func aProjectWithoutBranchesOffersNone(_ code: String) async throws {
   #expect(files[0].added(to: "") == "src/a.ts ")
   #expect(files[0].added(to: "Look at ") == "Look at src/a.ts ")
 }
+
+@Test func aChatSaysHowItRunsAndWhatItIsChangingTo() throws {
+  let sent = Data(
+    #"""
+    {"sessionId":"a","messages":[],"permissions":[],"truncated":false,"agent":"claude",
+    "model":"opus","approvalMode":"ask","approvalModes":[{"id":"ask","description":"Asks."},
+    {"id":"later","description":"Unknown here."},{"id":"full","description":"Runs."}],
+    "approvalModeChange":{"requestId":"r","requestedMode":"full","status":"changing"}}
+    """#.utf8)
+  let view = try JSONDecoder().decode(NessaConversationView.self, from: sent)
+  let run = try #require(view.run)
+  #expect(run.nextModel == "opus")
+  #expect(run.freedom == .ask && run.nextFreedom == .full)
+  #expect(run.freedoms.map(\.id) == [.ask, .full])
+  let kept = try JSONDecoder().decode(
+    NessaConversationView.self, from: try JSONEncoder().encode(view))
+  #expect(kept == view)
+}
+
+@Test func aChatThatDoesNotSayHowItRunsStillReads() throws {
+  let sent = Data(#"{"sessionId":"a","messages":[],"permissions":[],"truncated":false}"#.utf8)
+  #expect(try JSONDecoder().decode(NessaConversationView.self, from: sent).run == nil)
+}

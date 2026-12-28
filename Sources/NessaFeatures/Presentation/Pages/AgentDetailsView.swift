@@ -5,6 +5,7 @@ struct AgentDetailsView: View {
   let name: String
   let conversationID: String
   var store: MessagesViewModel
+  var starting: (any WorkStarting)?
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var conversation: NessaConversationView? { store.shownView(conversationID) }
@@ -66,7 +67,13 @@ struct AgentDetailsView: View {
       if let error = conversation?.interactionViewError {
         AgentDetailsSection(title: "Conversation unavailable", text: error)
       }
-      AgentOverview(profile: profile, model: conversation?.runtime?.model)
+      if let starting, let profile, let run = conversation?.run {
+        WorkRunChoices(chat: conversationID, run: run, agent: profile, starting: starting)
+        AgentOverview(profile: profile)
+      } else {
+        AgentModelSection(profile: profile, model: conversation?.runtime?.model)
+        AgentOverview(profile: profile)
+      }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }
