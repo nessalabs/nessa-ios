@@ -18,26 +18,36 @@ import Observation
   /// Reads the first page again. For the same filter the pages after it stay, so the list
   /// doesn't jump; what is shown also stays while a new filter is read.
   func read(_ wanted: ArtifactFilter, from port: (any ArtifactsGateway)?, in project: String) async {
+    _ = await read(wanted, from: port, in: project, keepingRest: true)
+  }
+
+  /// Whether the page came, or a newer read took over.
+  private func read(
+    _ wanted: ArtifactFilter, from port: (any ArtifactsGateway)?, in project: String,
+    keepingRest: Bool
+  ) async -> Bool {
     turn += 1
     let mine = turn
     if case .failed = items { items = .loading }
     do {
       guard let port else { throw WorkRefusal.notOffered }
       let page = try await port.artifacts(in: project, matching: wanted, after: nil)
-      guard mine == turn, !Task.isCancelled else { return }
-      let shown = wanted == filter ? items.value ?? [] : []
+      guard mine == turn, !Task.isCancelled else { return true }
+      let shown = keepingRest && wanted == filter ? items.value ?? [] : []
       let rest = Self.rest(of: shown, after: page.items)
       items = .ready(page.items + rest)
       if rest.isEmpty { next = page.next }
       if let kinds = page.kinds { self.kinds = kinds }
       filter = wanted
       stuck = false
+      return true
     } catch {
-      guard mine == turn, !Task.isCancelled else { return }
+      guard mine == turn, !Task.isCancelled else { return true }
       // A list that is there is worth more than a word about not reading it again.
-      if wanted == filter, items.value != nil { return }
+      if wanted == filter, items.value != nil { return false }
       filter = wanted
       items = .failed(WorkCopy.reason(error))
+      return false
     }
   }
 
@@ -56,10 +66,11 @@ import Observation
       next = page.next
     } catch {
       guard mine == turn, !Task.isCancelled else { return }
-      // The place in the list is from before the computer's library changed.
+      // The place in the list is from before the computer's library changed: the list starts
+      // over, and reads on from there.
       if (error as? WorkRefusal)?.code == "invalid_request" {
-        next = nil
-        await read(filter, from: port, in: project)
+        let started = await read(filter, from: port, in: project, keepingRest: false)
+        if !started { stuck = true }
       } else {
         stuck = true
       }

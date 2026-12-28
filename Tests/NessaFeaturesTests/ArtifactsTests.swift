@@ -103,6 +103,29 @@ private actor PagedArtifacts: ArtifactsGateway {
   #expect(ids(model) == nil)
 }
 
+@Test @MainActor func aListStartedOverFromAPlaceThatIsGoneReadsOnToItsEnd() async {
+  let port = PagedArtifacts([
+    "": .success(ArtifactPage(items: [artifact("a")], next: ">1")),
+    ">1": .success(ArtifactPage(items: [artifact("b")], next: ">2")),
+    ">2": .failure(WorkRefusal(code: "invalid_request")),
+  ])
+  let model = ArtifactsModel()
+  await model.read(ArtifactFilter(), from: port, in: "p")
+  await model.readMore(from: port, in: "p")
+  let first = ArtifactPage(items: [artifact("a")], next: ">1")
+  await port.set("", .failure(WorkRefusal(code: "unavailable")))
+  await model.readMore(from: port, in: "p")
+  #expect(ids(model) == ["a", "b"] && model.stuck)
+
+  await port.set("", .success(first))
+  await model.readMore(from: port, in: "p")
+  #expect(ids(model) == ["a"] && !model.stuck)
+  await port.set(">2", .success(ArtifactPage(items: [artifact("c")])))
+  await model.readMore(from: port, in: "p")
+  await model.readMore(from: port, in: "p")
+  #expect(ids(model) == ["a", "b", "c"])
+}
+
 @Test func artifactFilterSendsOnlyWordsThatSaySomething() {
   #expect(ArtifactFilter(words: "  ").query == nil)
   #expect(ArtifactFilter(words: " plan ").query == "plan")
