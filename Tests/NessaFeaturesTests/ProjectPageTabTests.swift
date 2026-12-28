@@ -8,23 +8,40 @@ private let macBook = GatewayID(rawValue: "gw-macbook")!
 private let project = GatewayItem(
   gateway: studio, value: NessaChannel(channelId: "ch-1", name: "API", folder: "/api"))
 
-@Test func projectPageShowsTheTasksPillOnlyWhereTasksAreOffered() {
-  #expect(ProjectPageTab.tabs(tasksAvailable: true) == [.threads, .tasks, .artifacts])
-  // Threads and Artifacts are always there; Tasks only where the computer offers them.
-  #expect(ProjectPageTab.tabs(tasksAvailable: false) == [.threads, .artifacts])
-  #expect(ProjectPageTab.allCases.map(\.title) == ["Threads", "Tasks", "Artifacts"])
+@Test func projectPageShowsOnlyWhatItsComputerOffers() {
+  #expect(
+    ProjectPageTab.tabs(tasksAvailable: true, work: .sample()).map(\.title) == [
+      "Chats", "Tasks", "Files", "GitHub", "Artifacts", "Terminal", "Browser", "Handoffs",
+    ])
+  #expect(!ProjectPageTab.tabs(tasksAvailable: false, work: .sample()).contains(.tasks))
+  // A computer that offers none of it still shows what the chats made.
+  #expect(
+    ProjectPageTab.tabs(tasksAvailable: true, work: ProjectWork()) == [
+      .threads, .tasks, .artifacts,
+    ])
 }
 
-@Test func projectPageFallsBackToThreadsWhenTasksGoAway() {
-  #expect(ProjectPageTab.shown(.tasks, tasksAvailable: true) == .tasks)
-  #expect(ProjectPageTab.shown(.tasks, tasksAvailable: false) == .threads)
-  #expect(ProjectPageTab.shown(.threads, tasksAvailable: true) == .threads)
-  #expect(ProjectPageTab.shown(.threads, tasksAvailable: false) == .threads)
-  #expect(ProjectPageTab.shown(.artifacts, tasksAvailable: true) == .artifacts)
-  #expect(ProjectPageTab.shown(.artifacts, tasksAvailable: false) == .artifacts)
+@Test func projectPageFallsBackToChatsWhenAPageGoesAway() {
+  let some: [ProjectPageTab] = [.threads, .files]
+  #expect(ProjectPageTab.shown(.files, of: some) == .files)
+  #expect(ProjectPageTab.shown(.tasks, of: some) == .threads)
+  #expect(ProjectPageTab.shown(.threads, of: some) == .threads)
 }
 
-@Test func theArtifactsPillDoesNotFollowTasks() {
+@Test func openingAChatGoesBackToItWhenItIsAlreadyOpen() {
+  let chat = GatewayItemID(gateway: studio, raw: "c1")
+  let open = NessaRoute.chat(id: chat, focusComposer: true)
+  let changes = NessaRoute.place(.changes(chat: "c1"), on: studio)
+  let notes = NessaRoute.place(.changeNotes(chat: "c1"), on: studio)
+  #expect(NessaRoute.opening(chat: chat, in: [open, changes, notes]) == [open])
+  let elsewhere = GatewayItemID(gateway: macBook, raw: "c1")
+  #expect(
+    NessaRoute.opening(chat: elsewhere, in: [open]) == [
+      open, .chat(id: elsewhere, focusComposer: false),
+    ])
+}
+
+@Test func theArtifactsTabDoesNotFollowTasks() {
   let path: [NessaRoute] = [.projectThreads(project)]
   #expect(!NessaRoute.showsTasks(path, chosen: [project.id: .artifacts]) { _ in true })
 }
@@ -66,18 +83,4 @@ private let project = GatewayItem(
   #expect(NessaRoute.showsTasks([.tasks(project: nil)], chosen: none) { _ in true })
   #expect(!NessaRoute.showsTasks([], chosen: none) { _ in true })
   #expect(!NessaRoute.showsTasks([.agents], chosen: none) { _ in true })
-}
-
-
-@Test func projectPageTabStepsAcrossVisiblePillsAndStopsAtEnds() {
-  #expect(ProjectPageTab.step(from: .threads, direction: -1, tasksAvailable: true) == nil)
-  #expect(ProjectPageTab.step(from: .threads, direction: 1, tasksAvailable: true) == .tasks)
-  #expect(ProjectPageTab.step(from: .tasks, direction: 1, tasksAvailable: true) == .artifacts)
-  #expect(ProjectPageTab.step(from: .artifacts, direction: 1, tasksAvailable: true) == nil)
-  #expect(ProjectPageTab.step(from: .artifacts, direction: -1, tasksAvailable: true) == .tasks)
-  #expect(ProjectPageTab.step(from: .tasks, direction: -1, tasksAvailable: true) == .threads)
-
-  // When Tasks is unavailable, swiping steps directly between Threads and Artifacts.
-  #expect(ProjectPageTab.step(from: .threads, direction: 1, tasksAvailable: false) == .artifacts)
-  #expect(ProjectPageTab.step(from: .artifacts, direction: -1, tasksAvailable: false) == .threads)
 }

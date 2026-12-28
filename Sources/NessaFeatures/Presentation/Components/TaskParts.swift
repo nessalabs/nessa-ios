@@ -91,20 +91,19 @@ struct TaskRow: View {
   let task: NessaTask
   /// Owning computer label when 2 or more computers are present; `nil` otherwise.
   var computerLabel: String? = nil
+  @ScaledMetric(relativeTo: .caption2) private var numberWidth = TasksStyle.numberWidth
 
   var body: some View {
     let pending = task.number == 0
     let reference = TaskReference.text(for: task, computerLabel: computerLabel)
     HStack(spacing: TasksStyle.rowGap) {
-      // `#n` keeps its fixed column; `Studio · #n` may grow past it.
+      // `#n` keeps its column, which follows the text size; a longer reference grows past it.
       Text(reference)
         .font(TasksStyle.number)
         .foregroundStyle(TasksStyle.numberInk)
         .lineLimit(1)
-        .frame(
-          minWidth: TasksStyle.numberWidth,
-          maxWidth: computerLabel == nil ? TasksStyle.numberWidth : nil,
-          alignment: .leading)
+        .fixedSize()
+        .frame(minWidth: numberWidth, alignment: .leading)
       Text(task.title)
         .font(TasksStyle.rowTitle)
         .tracking(TasksStyle.rowTitleTracking)

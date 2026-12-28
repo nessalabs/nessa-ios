@@ -1,0 +1,202 @@
+import Foundation
+
+/// One issue or pull request, by its repository ("owner/name") and number.
+public struct GitHubItem: Hashable, Sendable {
+  public let repository: String
+  public let number: Int
+  public init(repository: String, number: Int) {
+    self.repository = repository
+    self.number = number
+  }
+}
+
+public struct GitHubIssue: Identifiable, Hashable, Sendable {
+  public var id: GitHubItem { item }
+  public let item: GitHubItem
+  public let title: String
+  public let open: Bool
+  public let labels: [String]
+  public let author: String
+  public let assignee: String?
+  public let comments: Int
+  public let updatedAtMs: Double
+  public let url: URL?
+  public init(
+    item: GitHubItem, title: String, open: Bool = true, labels: [String] = [], author: String,
+    assignee: String? = nil, comments: Int = 0, updatedAtMs: Double, url: URL? = nil
+  ) {
+    self.item = item
+    self.title = title
+    self.open = open
+    self.labels = labels
+    self.author = author
+    self.assignee = assignee
+    self.comments = comments
+    self.updatedAtMs = updatedAtMs
+    self.url = url
+  }
+}
+
+public struct GitHubCheck: Identifiable, Hashable, Sendable {
+  public enum State: String, Sendable { case pass, fail, pending }
+  public var id: String { name }
+  public let name: String
+  public let state: State
+  public let detail: String
+  public let url: URL?
+  public init(name: String, state: State, detail: String = "", url: URL? = nil) {
+    self.name = name
+    self.state = state
+    self.detail = detail
+    self.url = url
+  }
+}
+
+public struct GitHubPull: Identifiable, Hashable, Sendable {
+  public enum State: String, Sendable { case open, draft, merged, closed }
+  public enum Review: String, Sendable { case required, changes, approved }
+  public var id: GitHubItem { item }
+  public let item: GitHubItem
+  public let title: String
+  public let state: State
+  public let review: Review
+  public let checks: GitHubCheck.State
+  public let checkRuns: [GitHubCheck]
+  public let author: String
+  public let branch: String
+  public let base: String
+  public let additions: Int
+  public let deletions: Int
+  public let conflicts: Bool
+  public let comments: Int
+  public let updatedAtMs: Double
+  public let url: URL?
+  public init(
+    item: GitHubItem, title: String, state: State = .open, review: Review = .required,
+    checks: GitHubCheck.State = .pass, checkRuns: [GitHubCheck] = [], author: String,
+    branch: String, base: String = "main", additions: Int = 0, deletions: Int = 0,
+    conflicts: Bool = false, comments: Int = 0, updatedAtMs: Double, url: URL? = nil
+  ) {
+    self.item = item
+    self.title = title
+    self.state = state
+    self.review = review
+    self.checks = checks
+    self.checkRuns = checkRuns
+    self.author = author
+    self.branch = branch
+    self.base = base
+    self.additions = additions
+    self.deletions = deletions
+    self.conflicts = conflicts
+    self.comments = comments
+    self.updatedAtMs = updatedAtMs
+    self.url = url
+  }
+}
+
+public struct GitHubComment: Identifiable, Hashable, Sendable {
+  public let id: Int
+  public let author: String
+  public let body: String
+  public let createdAtMs: Double
+  public init(id: Int, author: String, body: String, createdAtMs: Double) {
+    self.id = id
+    self.author = author
+    self.body = body
+    self.createdAtMs = createdAtMs
+  }
+}
+
+/// A review on a pull request: one row, whatever it holds.
+public struct GitHubReview: Identifiable, Hashable, Sendable {
+  public enum Verdict: String, Sendable { case approved, changes, commented }
+  public let id: Int
+  public let author: String
+  public let verdict: Verdict
+  public let body: String
+  public let notes: Int
+  public let submittedAtMs: Double
+  public init(
+    id: Int, author: String, verdict: Verdict, body: String = "", notes: Int = 0,
+    submittedAtMs: Double
+  ) {
+    self.id = id
+    self.author = author
+    self.verdict = verdict
+    self.body = body
+    self.notes = notes
+    self.submittedAtMs = submittedAtMs
+  }
+}
+
+/// One file of a pull request; `patch` is nil where GitHub gives none (binary or very long).
+public struct GitHubPullFile: Identifiable, Hashable, Sendable {
+  public var id: String { path }
+  public let path: String
+  public let status: ChangedFile.Status
+  public let additions: Int
+  public let deletions: Int
+  public let patch: String?
+  public init(path: String, status: ChangedFile.Status, additions: Int, deletions: Int, patch: String?) {
+    self.path = path
+    self.status = status
+    self.additions = additions
+    self.deletions = deletions
+    self.patch = patch
+  }
+}
+
+/// A pull request read whole. `head` is the commit everything here was read at.
+public struct GitHubPullDetail: Equatable, Sendable {
+  public enum MergeMethod: String, CaseIterable, Sendable { case squash, merge, rebase }
+  public enum Mergeable: String, Sendable { case ready, blocked, conflicts, checking }
+  public let pull: GitHubPull
+  public let head: String
+  public let body: String
+  public let reviews: [GitHubReview]
+  public let files: [GitHubPullFile]
+  public let filesCut: Bool
+  public let mergeable: Mergeable
+  /// The ways the repository lets a pull request be merged, its own preference first.
+  public let methods: [MergeMethod]
+  public init(
+    pull: GitHubPull, head: String, body: String, reviews: [GitHubReview],
+    files: [GitHubPullFile], filesCut: Bool = false, mergeable: Mergeable, methods: [MergeMethod]
+  ) {
+    self.pull = pull
+    self.head = head
+    self.body = body
+    self.reviews = reviews
+    self.files = files
+    self.filesCut = filesCut
+    self.mergeable = mergeable
+    self.methods = methods
+  }
+}
+
+public struct GitHubFeed: Equatable, Sendable {
+  public let issues: [GitHubIssue]
+  public let pulls: [GitHubPull]
+  public let truncated: Bool
+  public init(issues: [GitHubIssue], pulls: [GitHubPull], truncated: Bool = false) {
+    self.issues = issues
+    self.pulls = pulls
+    self.truncated = truncated
+  }
+}
+
+/// `github.*`: the account connected on the computer.
+public protocol GitHubGateway: Sendable {
+  /// Whether an account is connected there; without one there is nothing to read.
+  func connected() async throws -> Bool
+  /// The issues and pull requests of `project`'s repositories.
+  func feed(of project: String) async throws -> GitHubFeed
+  func pull(_ item: GitHubItem) async throws -> GitHubPullDetail
+  func description(of item: GitHubItem) async throws -> String
+  func comments(on item: GitHubItem) async throws -> [GitHubComment]
+  func comment(_ body: String, on item: GitHubItem) async throws -> GitHubComment
+  /// Merges only what was read: refused with `github_head_moved` once the branch moved on.
+  func merge(_ item: GitHubItem, head: String, by method: GitHubPullDetail.MergeMethod)
+    async throws
+}

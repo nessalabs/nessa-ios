@@ -1,37 +1,52 @@
 import Foundation
+import NessaDesignSystem
 
-/// The pills at the top of a project's page: its threads, its tasks inline (where its
-/// computer offers tasks), and the artifacts its chats made.
+/// The icons at the top of a project's page: its chats, its tasks inline (where its computer
+/// offers tasks), and the rest of the project's work.
 enum ProjectPageTab: String, CaseIterable, Hashable {
-  case threads = "Threads"
+  case threads = "Chats"
   case tasks = "Tasks"
+  case files = "Files"
+  case github = "GitHub"
   case artifacts = "Artifacts"
+  case terminals = "Terminal"
+  case browser = "Browser"
+  case handoffs = "Handoffs"
 
   var title: String { rawValue }
 
-  /// The pills the row shows: Tasks only where the computer offers tasks.
-  static func tabs(tasksAvailable: Bool) -> [ProjectPageTab] {
-    tasksAvailable ? allCases : allCases.filter { $0 != .tasks }
+  var icon: NessaIconName {
+    switch self {
+    case .threads: .chat
+    case .tasks: .tasks
+    case .files: .folder
+    case .github: .pull
+    case .artifacts: .artifact
+    case .terminals: .terminal
+    case .browser: .site
+    case .handoffs: .handoff
+    }
   }
 
-  /// The tab the page shows: the chosen one, except Tasks falls back to Threads once the
-  /// computer offers no tasks.
-  static func shown(_ selected: ProjectPageTab, tasksAvailable: Bool) -> ProjectPageTab {
-    selected == .tasks && !tasksAvailable ? .threads : selected
+  /// The tabs the row shows: Tasks and the project's other work only where its computer offers
+  /// them. Artifacts need nothing from it: without a library, the page shows what the chats hold.
+  static func tabs(tasksAvailable: Bool, work: ProjectWork) -> [ProjectPageTab] {
+    allCases.filter {
+      switch $0 {
+      case .threads, .artifacts: true
+      case .tasks: tasksAvailable
+      case .files: work.files != nil
+      case .github: work.github != nil
+      case .terminals: work.terminals != nil
+      case .browser: work.browser != nil
+      case .handoffs: work.handoffs != nil
+      }
+    }
   }
 
-  /// Steps one pill forward (`direction > 0`, swipe left) or backward
-  /// (`direction < 0`, swipe right) within the visible pills, or returns `nil`
-  /// at the ends.
-  static func step(
-    from current: ProjectPageTab, direction: Int, tasksAvailable: Bool
-  ) -> ProjectPageTab? {
-    let available = tabs(tasksAvailable: tasksAvailable)
-    let resolved = shown(current, tasksAvailable: tasksAvailable)
-    guard let index = available.firstIndex(of: resolved) else { return nil }
-    let next = index + (direction > 0 ? 1 : -1)
-    guard available.indices.contains(next) else { return nil }
-    return available[next]
+  /// The tab the page shows: the chosen one, or Chats once the computer stops offering it.
+  static func shown(_ selected: ProjectPageTab, of tabs: [ProjectPageTab]) -> ProjectPageTab {
+    tabs.contains(selected) ? selected : .threads
   }
 }
 
@@ -47,8 +62,6 @@ extension NessaRoute {
     guard let top = path.last else { return false }
     if top.isTasksScreen { return true }
     guard case .projectThreads(let item) = top else { return false }
-    let shown = ProjectPageTab.shown(
-      chosen[item.id] ?? .threads, tasksAvailable: tasksAvailable(item.gateway))
-    return shown == .tasks
+    return chosen[item.id] == .tasks && tasksAvailable(item.gateway)
   }
 }

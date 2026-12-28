@@ -224,7 +224,7 @@ public struct NessaMessagesView: View {
           store: owner.store, outgoing: outgoing, conversationID: id.raw,
           gatewayEntry: owner.entry,
           dictation: dependencies.makeDictationViewModel(), autoFocusComposer: focusComposer,
-          fadesIn: inPlace)
+          fadesIn: inPlace, work: work(at: owner, in: tab))
       }
     case .decisions:
       DecisionsView(
@@ -261,6 +261,10 @@ public struct NessaMessagesView: View {
           tasks: owner.tasks, store: owner.store, taskID: id.raw,
           computerLabel: gateways.showsComputerSwitcher ? gateways.label(for: id.gateway) : nil)
       }
+    case .place(let place, let gateway):
+      GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
+        ProjectPlaceView(place: place, context: work(at: owner, in: tab, showing: route))
+      }
     case .channel(let item):
       GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
         let channel = item.value
@@ -280,7 +284,8 @@ public struct NessaMessagesView: View {
               conversationID: coordinator, agent: channel.agent,
               entry: owner.entry, store: owner.store)
           },
-          onShowThreads: { append(.projectThreads(item), in: tab) })
+          onShowThreads: { append(.projectThreads(item), in: tab) },
+          work: work(at: owner, in: tab))
       }
     case .projectThreads(let item):
       GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
@@ -298,6 +303,7 @@ public struct NessaMessagesView: View {
           onStart: {
             start($0, channel: channel.channelId, at: owner, in: tab)
           },
+          work: work(at: owner, in: tab),
           tasks: owner.tasks.available
             ? ProjectThreadsView.TasksTab(
               gateways: gateways,
@@ -357,6 +363,29 @@ public struct NessaMessagesView: View {
     case .linkedChat(let desktopID, let id):
       LinkedDesktopThreadView(desktopID: desktopID, store: linkStore, conversationID: id)
     }
+  }
+
+  /// What the work screens of one computer get.
+  private func work(
+    at owner: GatewaysViewModel.Destination, in tab: NessaHomeTab, showing route: NessaRoute? = nil
+  ) -> WorkContext {
+    WorkContext(
+      gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
+      outgoing: outgoing, entry: owner.entry, makeDictation: dependencies.makeDictationViewModel,
+      open: { append(.place($0, on: owner.gateway), in: tab) },
+      replace: { place in
+        guard let route else { return }
+        replace(route, with: .place(place, on: owner.gateway), in: tab)
+      },
+      openChat: { id in
+        let chat = GatewayItemID(gateway: owner.gateway, raw: id)
+        if tab == .chat {
+          chatPath = NessaRoute.opening(chat: chat, in: chatPath)
+        } else {
+          projectsPath = NessaRoute.opening(chat: chat, in: projectsPath)
+        }
+      },
+      close: { if let route { pop(route, in: tab) } })
   }
 
   private var needsPairing: Bool {
@@ -550,6 +579,19 @@ public struct NessaMessagesView: View {
       if !chatPath.isEmpty { chatPath.removeLast() }
     } else {
       if !projectsPath.isEmpty { projectsPath.removeLast() }
+    }
+  }
+
+  /// Shows `next` where `route` is on top, without a slide.
+  private func replace(_ route: NessaRoute, with next: NessaRoute, in tab: NessaHomeTab) {
+    var still = Transaction()
+    still.disablesAnimations = true
+    withTransaction(still) {
+      if tab == .chat {
+        if chatPath.last == route { chatPath[chatPath.count - 1] = next }
+      } else {
+        if projectsPath.last == route { projectsPath[projectsPath.count - 1] = next }
+      }
     }
   }
 

@@ -1,27 +1,15 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// A text-like file read in the app instead of Quick Look: markdown drawn as a document,
-/// plain text and logs wrapped at a readable size, code and data monospaced with line numbers
-/// (JSON pretty-printed). The file name heads it, with close and share. It reads the file off
-/// the main thread and draws it lazily, block by block or line by line, so a large log opens
-/// at once; past `TextFileContent`'s bounds it shows the start and says so.
+/// A text-like file read in the app instead of Quick Look, over the whole screen: the file name
+/// heads it, with close and share.
 struct TextFileViewer: View {
   let file: TextFilePreview
-  @State private var loaded: Loaded?
   @Environment(\.dismiss) private var dismiss
-
-  enum Loaded {
-    case markdown([MarkdownBlock], TextFileContent.Truncation?)
-    case lines([String], numbered: Bool, TextFileContent.Truncation?)
-    case empty
-    case failed
-  }
 
   var body: some View {
     NavigationStack {
-      content
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      TextFileReader(file: file)
         .messagesAmbientGround()
         .navigationTitle(file.name)
         #if os(iOS)
@@ -37,11 +25,32 @@ struct TextFileViewer: View {
         }
     }
     .preferredColorScheme(.dark)
-    .task(id: file) {
-      // Structured, so closing the viewer cancels the read.
-      let result = await Self.load(file)
-      if let result, !Task.isCancelled { loaded = result }
-    }
+  }
+}
+
+/// A text-like file's content: markdown drawn as a document, plain text and logs wrapped at a
+/// readable size, code and data monospaced with line numbers (JSON pretty-printed). It reads the
+/// file off the main thread and draws it lazily, block by block or line by line, so a large log
+/// opens at once; past `TextFileContent`'s bounds it shows the start and says so.
+struct TextFileReader: View {
+  let file: TextFilePreview
+  @State private var loaded: Loaded?
+
+  enum Loaded {
+    case markdown([MarkdownBlock], TextFileContent.Truncation?)
+    case lines([String], numbered: Bool, TextFileContent.Truncation?)
+    case empty
+    case failed
+  }
+
+  var body: some View {
+    content
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .task(id: file) {
+        // Structured, so leaving the file cancels the read.
+        let result = await Self.load(file)
+        if let result, !Task.isCancelled { loaded = result }
+      }
   }
 
   @ViewBuilder private var content: some View {
@@ -150,13 +159,17 @@ private struct SourceLines: View {
   let lines: [String]
 
   var body: some View {
-    let gutter = CGFloat(String(lines.count).count) * TextFileStyle.gutterDigit
+    // As wide as the last number, in the text size the reader chose.
+    let widest = String(lines.count)
     LazyVStack(alignment: .leading, spacing: TextFileStyle.sourceLineSpacing) {
       ForEach(lines.indices, id: \.self) { index in
         HStack(alignment: .firstTextBaseline, spacing: TextFileStyle.gutterGap) {
-          Text("\(index + 1)")
+          Text(widest)
+            .hidden()
+            .overlay(alignment: .trailing) { Text(String(index + 1)) }
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(TextFileStyle.gutterInk)
-            .frame(width: gutter, alignment: .trailing)
             .accessibilityHidden(true)
           Text(lines[index].isEmpty ? " " : lines[index])
             .foregroundStyle(TextFileStyle.ink)

@@ -20,6 +20,8 @@ struct DecisionCategoryPill: View {
   var body: some View {
     Text(Self.label(for: toolName))
       .font(MessagesStyle.caption)
+      .lineLimit(1)
+      .fixedSize()
       .foregroundStyle(emphasized ? NessaColor.accentInk : MessagesStyle.secondary)
       .padding(.horizontal, NessaSpacing.xs)
       .padding(.vertical, NessaSpacing.xxs)
@@ -39,20 +41,21 @@ struct DecisionCategoryPill: View {
 }
 
 /// One line of dot-separated metadata led by the waiting mark, with the
-/// decision's category pinned trailing.
+/// decision's category pinned trailing. Text too large for one line wraps under it instead of
+/// losing its end.
 struct DecisionMetaLine: View {
   let parts: [String]
   var toolName = ""
   var emphasizedCategory = true
 
   var body: some View {
-    HStack(spacing: NessaSpacing.xs) {
+    HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.xs) {
       WaitingMark()
       Text(parts.filter { !$0.isEmpty }.joined(separator: "  ·  "))
         .font(MessagesStyle.caption)
         .foregroundStyle(MessagesStyle.secondary)
-        .lineLimit(1)
-      Spacer(minLength: NessaSpacing.xs)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
       if !toolName.isEmpty {
         DecisionCategoryPill(toolName: toolName, emphasized: emphasizedCategory)
       }

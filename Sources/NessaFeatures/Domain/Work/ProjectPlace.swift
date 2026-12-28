@@ -1,0 +1,31 @@
+import Foundation
+
+/// A place inside one computer's work that a screen opens: a list (one chat's changed files) or
+/// one thing read whole. A phone shows one at a time; an opened iPhone Duo shows the list with
+/// the thing beside it.
+public enum ProjectPlace: Hashable, Sendable {
+  case changes(chat: String)
+  case changedFile(chat: String, path: String)
+  /// The person’s unsent notes on a chat’s changes.
+  case changeNotes(chat: String)
+  case file(project: String, path: String, line: Int? = nil)
+  /// `project` is the one it was opened from: a chat about it starts there.
+  case pull(GitHubItem, project: String? = nil)
+  case pullFiles(GitHubItem)
+  case pullFile(GitHubItem, path: String)
+  case issue(GitHubItem, project: String? = nil)
+  case artifact(String)
+  case terminal(String)
+  case page(project: String, address: String)
+  case handoff(String)
+  case newChat(project: String?, draft: String? = nil)
+
+  public enum Column: Sendable { case list, detail }
+  /// Which of an opened Duo's two columns the place belongs in.
+  public var column: Column {
+    switch self {
+    case .changes, .pullFiles: .list
+    default: .detail
+    }
+  }
+}

@@ -23,6 +23,8 @@ enum NessaRoute: Hashable {
   /// Tasks across all filtered computers (`nil`), or one gateway's project (`GatewayItemID`).
   case tasks(project: GatewayItemID?)
   case task(GatewayItemID)
+  /// A place in one computer's work: changes, a file, a pull request, a terminal and the rest.
+  case place(ProjectPlace, on: GatewayID)
   /// The person's settings, and the pages under them.
   case settings
   case account
@@ -35,6 +37,14 @@ enum NessaRoute: Hashable {
   /// The chats an approved Mac shares, and one of them, read-only.
   case linkedChats(UUID)
   case linkedChat(UUID, String)
+
+  /// `path` with the chat `id` on top: gone back to where it is already open, else opened.
+  static func opening(chat id: GatewayItemID, in path: [NessaRoute]) -> [NessaRoute] {
+    if let index = path.lastIndex(where: { $0.conversationID == id }) {
+      return Array(path[...index])
+    }
+    return path + [.chat(id: id, focusComposer: false)]
+  }
 
   var conversationID: GatewayItemID? {
     if case .chat(let id, _, _) = self { return id }
@@ -67,6 +77,8 @@ enum NessaRoute: Hashable {
       return gateway
     case .task(let id):
       return id.gateway
+    case .place(_, let gateway):
+      return gateway
     case .decisions, .agents, .settings, .account, .organization, .devices,
       .macDetail, .about, .linkedChats, .linkedChat:
       return nil

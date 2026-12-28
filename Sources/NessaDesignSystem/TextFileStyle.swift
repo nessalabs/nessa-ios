@@ -17,8 +17,6 @@ public enum TextFileStyle {
   /// The line numbers beside source, and the gap between them and the code.
   public static let gutterInk = NessaColor.mutedForeground.opacity(0.6)
   public static let gutterGap: CGFloat = NessaSpacing.sm
-  /// The width of one digit of the monospaced source font, to size the gutter.
-  public static let gutterDigit: CGFloat = 8
   /// The note under a file shown only in part.
   public static let note = Font.system(.footnote)
   public static let noteInk = NessaColor.mutedForeground
