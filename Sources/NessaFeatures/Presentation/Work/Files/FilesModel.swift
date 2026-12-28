@@ -40,8 +40,9 @@ import Observation
     }
   }
 
-  func toggle(_ folder: String) async {
-    if tree.toggle(folder) { await read(folder) }
+  /// Opens or closes a folder at once; what one opened for the first time holds comes after.
+  func toggle(_ folder: String) {
+    if tree.toggle(folder) { Task { await read(folder) } }
   }
 
   /// Reads a folder from its start, or its next part.

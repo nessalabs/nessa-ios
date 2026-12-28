@@ -55,6 +55,11 @@ public struct LineChoice: Equatable, Sendable {
 
   public mutating func clear() { lines = nil }
 
+  /// The same lines as a code view lights them; a whole file's line has its number less one as id.
+  public var lit: CodeLineChoice? {
+    lines.map { CodeLineChoice(ids: $0.lowerBound - 1...$0.upperBound - 1, side: .new) }
+  }
+
   /// "line 9" or "lines 9 to 14".
   public var name: String? {
     guard let lines else { return nil }

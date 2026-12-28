@@ -13,6 +13,8 @@ extension GitHubPull {
       url: url)
   }
 
+  public var isOpen: Bool { state == .open || state == .draft }
+
   /// The one line a list says about a pull request: what stands in its way, or that nothing does.
   public var standing: (text: String, tone: GitHubTone) {
     switch state {
