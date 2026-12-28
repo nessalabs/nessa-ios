@@ -56,7 +56,12 @@ enum HandoffCopy {
     return trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
   }
 
+  private static let stillWorking = "Your computer is still working on it."
+
   static func failure(_ error: any Error) -> String {
+    // The computer goes on by itself, so this is no reason to ask again.
+    if case NessaGatewayError.timeout = error { return stillWorking }
+    if NativeProductLinkFailure.kind(error) == .timedOut { return stillWorking }
     let reason = WorkCopy.reason(error)
     return reason == WorkCopy.failed ? "That didn’t work. Try again." : reason
   }

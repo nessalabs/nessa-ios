@@ -40,7 +40,7 @@ struct HandoffScreen: View {
         if let handoff {
           content(handoff)
         } else {
-          WorkNotice("This handoff is over")
+          WorkNotice(said ?? "This handoff is over")
         }
       }
     } foot: {
@@ -195,6 +195,7 @@ struct HandoffScreen: View {
         }
       } catch {
         said = HandoffCopy.failure(error)
+        await model.read(port)
       }
     }
   }
