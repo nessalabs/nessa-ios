@@ -51,11 +51,16 @@ struct HomePathsTests {
     var paths = HomePaths()
     // An opened Duo has the coordinator's chat beside the list, though no route names it.
     paths[.projects] = [.projectThreads(project(coordinator: "lead"))]
-    #expect(paths.holds(chat: chat) && paths.all.compactMap(\.keptChat) == [chat])
+    #expect(paths.holds(chat: chat))
     paths[.projects] = [.channel(project(coordinator: "other"))]
     #expect(!paths.holds(chat: chat))
     // Only the screen knows which chat it shows for a project that names none.
-    paths[.projects] = [.channel(project(coordinator: nil))]
-    #expect(paths.holds(chat: chat))
+    let unnamed = project(coordinator: nil)
+    paths[.projects] = [.channel(unnamed)]
+    #expect(!paths.holds(chat: chat))
+    paths.note(project: unnamed.id, opensAt: chat)
+    #expect(paths.holds(chat: chat) && paths.shownChat(of: .channel(unnamed)) == chat)
+    paths[.projects] = [.projectThreads(unnamed)]
+    #expect(paths.holds(chat: chat) && paths.shownChat(of: .projectThreads(unnamed)) == nil)
   }
 }
