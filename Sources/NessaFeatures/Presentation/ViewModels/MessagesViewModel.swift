@@ -2900,6 +2900,22 @@ public final class MessagesViewModel {
   public func answer(_ permission: NessaPermission, option: NessaPermission.Option, in id: String)
     async -> DecisionAnswer
   {
+    await settle(in: id, waits: { $0.reviews.contains { $0.review == permission.review } }) {
+      try await $0.answer(permission, option: option, conversationID: id)
+    }
+  }
+  /// The same for what an agent asked; nil choices decline to answer.
+  public func answer(_ question: NessaQuestion, choices: [NessaQuestionChoice]?, in id: String)
+    async -> DecisionAnswer
+  {
+    await settle(in: id, waits: { $0.questions.contains { $0.question == question.question } }) {
+      try await $0.answer(question, choices: choices, conversationID: id)
+    }
+  }
+  private func settle(
+    in id: String, waits: (NessaConversationView) -> Bool,
+    send: (MessagingService) async throws -> Void
+  ) async -> DecisionAnswer {
     guard connected, conversationAuthorityReady, !unavailableNativeIDs.contains(id) else {
       return .failed(DecisionAnswer.notConnected)
     }
@@ -2908,7 +2924,7 @@ public final class MessagesViewModel {
       return .failed(DecisionAnswer.notConnected)
     }
     do {
-      try await service.answer(permission, option: option, conversationID: id)
+      try await send(service)
       if generation == currentGeneration { await refresh(id) }
       return .taken
     } catch {
@@ -2916,14 +2932,18 @@ public final class MessagesViewModel {
       // first. Either way the chat's own view says whether it still waits.
       if generation == currentGeneration, connected {
         await refresh(id)
-        if generation == currentGeneration, connected, let view = views[id],
-          !view.reviews.contains(where: { $0.review == permission.review })
-        {
+        if generation == currentGeneration, connected, let view = views[id], !waits(view) {
           return .taken
         }
       }
       return .failed(error.localizedDescription)
     }
+  }
+  /// When something the gateway timed happened, on this phone's clock.
+  func phoneTime(_ atMs: Double, in id: String) -> Date? {
+    guard let view = views[id], let server = view.serverNowMs, let received = viewReceivedAt[id]
+    else { return nil }
+    return received.addingTimeInterval((atMs - server) / 1000)
   }
 }
 

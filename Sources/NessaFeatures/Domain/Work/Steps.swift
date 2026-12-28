@@ -20,6 +20,13 @@ public struct ChatStep: Identifiable, Sendable, Equatable {
     return (end - start) / 1000
   }
   public var startedAtMs: Double? { tools.compactMap(\.startedAtMs).min() }
+  /// `duration` as a person says it: "9s", "2m 5s", "1h 3m".
+  public static func words(for duration: TimeInterval) -> String {
+    let seconds = max(1, Int(duration.rounded()))
+    if seconds < 60 { return "\(seconds)s" }
+    if seconds < 3600 { return "\(seconds / 60)m \(seconds % 60)s" }
+    return "\(seconds / 3600)h \(seconds % 3600 / 60)m"
+  }
 
   /// What it did, or does now while it runs.
   public var words: String {
@@ -73,6 +80,11 @@ public struct ChatStep: Identifiable, Sendable, Equatable {
     default: .done
     }
   }
+  /// Whether files may differ once the call ended.
+  static func mayChangeFiles(_ tool: NessaTool) -> Bool {
+    let kind = kind(of: tool)
+    return kind == .edit || kind == .run
+  }
   static func kind(of tool: NessaTool) -> Kind { kind(tool.kind, isMCP: tool.mcp != nil) }
   public static func kind(_ kind: String, isMCP: Bool = false) -> Kind {
     switch kind {
@@ -91,9 +103,12 @@ public struct StepRun: Identifiable, Sendable, Equatable {
   /// Its first call's place in the turn, which nothing read later renames.
   public let id: String
   public let steps: [ChatStep]
-  /// The one line it shows in the chat.
-  public var summary: String {
-    steps.count == 1 ? steps[0].words : "Ran \(steps.count) tools"
+  /// The one line it shows in the chat, about what is behind it; nil while its first step runs,
+  /// which the chat's last line names.
+  public var summary: String? {
+    let taken = steps.count { $0.state != .running }
+    guard taken != 1 else { return steps.first { $0.state != .running }?.words }
+    return taken == 0 ? nil : "Ran \(taken) tools"
   }
   /// The step being taken now.
   public var running: ChatStep? { steps.last { $0.state == .running } }

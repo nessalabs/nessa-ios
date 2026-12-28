@@ -27,7 +27,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   public var messages: [NessaTurn]
   /// Every review waiting in the chat, oldest first, as the gateway's view lists it: by key
   /// alone. What one asks is read on its own (`reviews.read`).
-  public let reviews: [NessaReviewEntry]
+  public var reviews: [NessaReviewEntry]
   /// The listed reviews this phone has read in full, in the order `reviews` lists them. A
   /// review not read yet, or answered between the two reads, is not here.
   public var permissions: [NessaPermission]

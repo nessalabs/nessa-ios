@@ -238,3 +238,32 @@ private let options = [
   #expect(
     answer.choices == [NessaQuestionChoice(key: "n", values: ["a", "b"], ownWords: "Because")])
 }
+
+@Test func theLineInTheChatIsAboutWhatIsBehindIt() {
+  func summary(_ statuses: [String]) -> String? {
+    let tools = statuses.enumerated().map {
+      tool("\($0.offset)", "execute", "Step \($0.offset)", status: $0.element)
+    }
+    let parts = tools.enumerated().map { called($0.offset, $0.element.toolId) }
+    return turn(parts, tools, status: "running").runs[0].summary
+  }
+  #expect(summary(["running"]) == nil)
+  #expect(summary(["completed", "running"]) == "Step 0")
+  #expect(summary(["completed", "completed", "running"]) == "Ran 2 tools")
+}
+
+@Test func aDurationReadsAsAPersonSaysIt() {
+  #expect([0.2, 9, 59.6, 125, 3_780].map { ChatStep.words(for: $0) } == ["1s", "9s", "1m 0s", "2m 5s", "1h 3m"])
+}
+
+@Test func outputTellsChecksThatHeldFromThoseThatDidNot() {
+  let tests = StepOutput("✓ shares the width\n✗ keeps four panes\n  expected 4, received 5")
+  #expect(tests.lines.map(\.tone) == [.passed, .failed, .quiet])
+  #expect(StepOutput("one\ntwo").lines.map(\.tone) == [.plain, .plain])
+}
+
+@Test func longOutputKeepsItsEndAndSaysWhatCameBefore() {
+  let output = StepOutput((1...250).map(String.init).joined(separator: "\n"))
+  #expect(output.earlier == 50)
+  #expect(output.lines.first?.text == "51" && output.lines.last?.text == "250")
+}
