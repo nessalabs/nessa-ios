@@ -24,11 +24,12 @@ public struct FileMatchGroup: Identifiable, Equatable, Sendable {
 /// A path as a screen names it: the last part, and the folder it stands in.
 public struct FileName: Equatable, Sendable {
   public let name: String
-  public let folder: String
+  /// Nil for a file that lies in no folder.
+  public let folder: String?
   public init(_ path: String) {
     let parts = path.split(separator: "/")
     name = parts.last.map(String.init) ?? path
-    folder = parts.dropLast().joined(separator: "/")
+    folder = parts.count > 1 ? parts.dropLast().joined(separator: "/") : nil
   }
 }
 

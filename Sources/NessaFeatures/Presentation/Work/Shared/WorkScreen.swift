@@ -119,6 +119,7 @@ struct DetailColumn<Title: View, Content: View>: View {
       VStack(alignment: .leading, spacing: 0) {
         title
           .padding(.horizontal, WorkStyle.horizontal)
+          .padding(.trailing, WorkScreenStyle.titleTrailing(screenInsets))
           .modifier(TitleLine())
           .modifier(Aside(hidden: hidden))
         content
@@ -146,6 +147,8 @@ private struct TitleLine: ViewModifier {
       .frame(height: WorkScreenStyle.titleHeight)
       .padding(.top, WorkScreenStyle.titleTop)
       .frame(minHeight: insets.top, alignment: .top)
+      // What scrolls under it reaches the screen's edge: the title and its buttons stay above.
+      .zIndex(1)
   }
 }
 

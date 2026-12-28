@@ -82,9 +82,12 @@ private func frame(_ texts: [String], above: Int = 0) -> TerminalMessage {
   let (model, port, following) = await opened()
   await port.refuse(true)
   model.run("make")
-  await until { model.failure != nil }
-  #expect(model.takeReturned() == "make")
-  #expect(model.takeReturned() == nil)
+  model.run("make test")
+  await until { model.returned.count == 2 }
+  #expect(model.takeReturned(over: "git st") == nil)
+  #expect(model.takeReturned(over: "") == "make")
+  #expect(model.takeReturned(over: "") == "make test")
+  #expect(model.takeReturned(over: "") == nil)
   following.cancel()
 }
 

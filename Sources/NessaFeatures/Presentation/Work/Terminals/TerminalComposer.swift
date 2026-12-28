@@ -40,11 +40,11 @@ struct TerminalComposer: View {
     .disabled(!connected)
     .opacity(connected ? 1 : NessaMotion.disabledOpacity)
     .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: pressed)
-    .onChange(of: draft) { before, after in typed(after, over: before) }
-    .onChange(of: model.returned) { _, returned in
-      guard returned != nil, let text = model.takeReturned(), draft.isEmpty else { return }
-      draft = text
+    .onChange(of: draft) { before, after in
+      typed(after, over: before)
+      takeBack()
     }
+    .onChange(of: model.returned) { _, _ in takeBack() }
     .onChange(of: dictation.transcriptRevision) { _, _ in
       if !dictation.transcript.isEmpty { draft = dictation.transcript }
     }
@@ -220,6 +220,10 @@ struct TerminalComposer: View {
   }
 
   /// Return runs the line, also an empty one, and a letter after Control goes on its own.
+  private func takeBack() {
+    if let text = model.takeReturned(over: draft) { draft = text }
+  }
+
   private func typed(_ after: String, over before: String) {
     guard focused, let letter = TerminalInput.typed(after, since: before) else { return }
     if letter == "\n" {

@@ -18,8 +18,8 @@ import Observation
   /// Set once the computer no longer has it.
   private(set) var gone = false
   private(set) var failure: String?
-  /// Text that didn't get through, for the message box to take back.
-  private(set) var returned: String?
+  /// Texts that didn't get through, oldest first, for the message box to take back.
+  private(set) var returned: [String] = []
   /// Whether the reader is at the end. Read back, the lines hold still while more is written.
   var following = true { didSet { if following, !oldValue { publish() } } }
 
@@ -175,14 +175,14 @@ import Observation
       await before?.value
       do { try await port.write(text, to: id) } catch {
         failure = "That didn’t reach your computer."
-        if !draft.isEmpty { returned = draft }
+        if !draft.isEmpty { returned.append(draft) }
       }
     }
   }
 
-  func takeReturned() -> String? {
-    defer { returned = nil }
-    return returned
+  /// The next text to put back in the message box; none while something else is written there.
+  func takeReturned(over draft: String) -> String? {
+    draft.isEmpty && !returned.isEmpty ? returned.removeFirst() : nil
   }
 
   func rename(to title: String) {
