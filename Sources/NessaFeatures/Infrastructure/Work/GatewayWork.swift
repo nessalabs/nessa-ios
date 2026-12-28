@@ -6,7 +6,8 @@ extension NessaGatewayClient {
   nonisolated var work: ProjectWork {
     ProjectWork(
       changes: GatewayChanges(calls: self), files: GatewayProjectFiles(client: self),
-      github: GatewayGitHub(client: self))
+      github: GatewayGitHub(client: self), artifacts: GatewayArtifacts(client: self),
+      handoffs: GatewayHandoffs(client: self))
   }
 
   /// A request of the work ports: not sent where the session doesn't advertise it, and its

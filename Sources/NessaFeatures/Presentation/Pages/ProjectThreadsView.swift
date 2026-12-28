@@ -128,12 +128,7 @@ struct ProjectThreadsView: View {
         }
       case .files: FilesPage(context: context)
       case .github: GitHubPage(context: context)
-      case .artifacts:
-        if work.work.artifacts != nil {
-          ArtifactsPage(context: context)
-        } else {
-          ProjectArtifactsView(store: store, channel: channel, active: active, onOpenChat: onOpen)
-        }
+      case .artifacts: ArtifactsPage(context: context)
       case .terminals: TerminalsPage(context: context)
       case .browser: BrowserPage(context: context)
       case .handoffs: HandoffsPage(context: context)
