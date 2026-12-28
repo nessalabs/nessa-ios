@@ -28,7 +28,8 @@ import Observation
   /// Sends the draft, which stays until GitHub has it. A lost answer doesn't mean a lost
   /// comment, so the comments are read again before saying it failed.
   func send() async {
-    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    let taken = draft
+    let text = taken.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let port, !text.isEmpty, !sending else { return }
     sending = true
     defer { sending = false }
@@ -36,17 +37,24 @@ import Observation
     do {
       let made = try await port.comment(text, on: item)
       comments = .ready((comments.value ?? []).filter { $0.id != made.id } + [made])
-      draft = ""
+      clear(taken)
     } catch {
       let reason = GitHubCopy.reason(error)
       if let known, let now = try? await port.comments(on: item) {
         comments = .ready(now)
         if now.contains(where: { !known.contains($0.id) && $0.body == text }) {
-          draft = ""
+          clear(taken)
           return
         }
       }
       failure = reason
     }
+  }
+
+  /// Takes what was sent out of the draft. What was written meanwhile stays: the words added
+  /// after it, or all of a draft that no longer starts with it.
+  private func clear(_ taken: String) {
+    guard draft.hasPrefix(taken) else { return }
+    draft = String(draft.dropFirst(taken.count).drop(while: \.isWhitespace))
   }
 }

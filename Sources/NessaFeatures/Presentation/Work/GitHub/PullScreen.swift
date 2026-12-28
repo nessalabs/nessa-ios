@@ -204,7 +204,7 @@ private struct CommentSheet: View {
             Task {
               model.failure = nil
               await model.send()
-              if model.failure == nil { dismiss() }
+              if model.failure == nil, model.draft.isEmpty { dismiss() }
             }
           }
           .disabled(

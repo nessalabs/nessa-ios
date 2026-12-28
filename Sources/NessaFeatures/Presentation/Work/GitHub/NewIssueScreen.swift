@@ -31,6 +31,7 @@ struct NewIssueScreen: View {
             .frame(minHeight: GitHubStyle.writingHeight, alignment: .topLeading)
         }
         .foregroundStyle(WorkStyle.ink)
+        .disabled(model.creating)
         .padding(WorkStyle.horizontal)
       }
       .scrollDismissesKeyboard(.interactively)

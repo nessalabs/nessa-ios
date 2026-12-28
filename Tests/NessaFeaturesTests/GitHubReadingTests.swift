@@ -89,6 +89,9 @@ private actor FakeGitHub: GitHubGateway {
     self.details = details
     self.pages = pages
   }
+  /// Runs while a comment is on its way.
+  private var meanwhile: (@MainActor @Sendable () -> Void)?
+  func meanwhile(_ run: @escaping @MainActor @Sendable () -> Void) { meanwhile = run }
   func refuse(_ code: String?) { refusal = code.map { WorkRefusal(code: $0) } }
   func feed(of repository: GitHubRepository) -> GitHubFeed { GitHubFeed(issues: [], pulls: []) }
   func pull(_ item: GitHubItem) -> GitHubPullDetail {
@@ -101,7 +104,8 @@ private actor FakeGitHub: GitHubGateway {
   }
   func description(of item: GitHubItem) -> String { "" }
   func comments(on item: GitHubItem) -> [GitHubComment] { said }
-  func comment(_ body: String, on item: GitHubItem) throws -> GitHubComment {
+  func comment(_ body: String, on item: GitHubItem) async throws -> GitHubComment {
+    await meanwhile?()
     let made = GitHubComment(id: said.count + 1, author: "me", body: body, createdAtMs: 0)
     if let refusal {
       if refusal.code == "lost" { said.append(made) }
@@ -242,4 +246,19 @@ private func file(_ path: String) -> GitHubPullFile {
   comments.draft = "Again"
   await comments.send()
   #expect(comments.draft == "Again" && comments.failure != nil)
+}
+
+@MainActor @Test(arguments: [nil, "lost"]) func whatIsWrittenWhileACommentIsSentStays(
+  refusal: String?
+) async {
+  let port = FakeGitHub([detail()])
+  let comments = GitHubCommentsModel(port: port, item: item)
+  await comments.load()
+  await port.refuse(refusal)
+  for (after, left) in [("First\n\nSecond", "Second"), ("Else", "Else"), ("First", "")] {
+    comments.draft = "First"
+    await port.meanwhile { comments.draft = after }
+    await comments.send()
+    #expect(comments.draft == left && comments.failure == nil)
+  }
 }
