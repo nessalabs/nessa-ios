@@ -47,7 +47,7 @@ struct ProjectThreadsView: View {
       case .waiting: "Waiting on you"
       case .pinned: "Pinned"
       case .working: "Working"
-      case .recent: "Threads"
+      case .recent: "Chats"
       }
     }
   }
@@ -161,7 +161,7 @@ struct ProjectThreadsView: View {
         }
 
         if chats.isEmpty {
-          Text(query.isEmpty ? "No threads yet." : "No threads matching “\(query)”.")
+          Text(query.isEmpty ? "No chats yet." : "No chats matching “\(query)”.")
             .font(MessagesStyle.body)
             .foregroundStyle(MessagesStyle.secondary)
             .frame(maxWidth: .infinity)
@@ -213,7 +213,7 @@ struct ProjectThreadsView: View {
       ProjectComposerBar(
         store: store, channel: channel, gatewayEntry: gatewayEntry, dictation: dictation,
         outgoing: outgoing,
-        placeholder: "New thread", onStart: onStart)
+        placeholder: "New chat", onStart: onStart)
     }
     .toolbar {
       if active {
@@ -228,7 +228,7 @@ struct ProjectThreadsView: View {
               .foregroundStyle(searching ? NessaColor.accentInk : MessagesStyle.foreground)
           }
           .buttonStyle(.nessaPress)
-          .accessibilityLabel(searching ? "Close search" : "Search threads")
+          .accessibilityLabel(searching ? "Close search" : "Search chats")
         }
         if work.work.starting != nil {
           ToolbarItem(placement: .automatic) {
@@ -300,7 +300,7 @@ struct ProjectThreadsView: View {
       } else if conversation.running {
         "\(store.agentName(for: conversation.id)) is working…"
       } else {
-        conversation.preview ?? "New thread"
+        conversation.preview ?? "New chat"
       }
 
     return Button { onOpen(conversation.id) } label: {

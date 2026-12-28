@@ -204,7 +204,7 @@ struct NessaThreadView: View {
     if let projectThreads {
       actions.append(
         WorkAction(
-          "Threads, \(projectThreads.count)\(projectThreads.waiting ? ", one waiting on you" : "")",
+          "Chats, \(projectThreads.count)\(projectThreads.waiting ? ", one waiting on you" : "")",
           icon: .chats, run: projectThreads.action))
     }
     return actions
@@ -581,23 +581,13 @@ struct NessaThreadView: View {
   /// Everything that waits on the person, answered in place.
   @ViewBuilder private var asks: some View {
     ForEach(current?.permissions ?? []) { permission in
-      Group {
-        if NessaDecision.asks(permission) {
-          DecisionCard(permission: permission) {
-            activeDecision = permission
-          } onAnswer: { option in
-            await store.answer(permission, option: option, in: conversationID)
-          }
-        } else {
-          PermissionCard(
-            permission: permission,
-            changes: work == nil ? nil : shownChanges, openChanges: openChanges,
-            due: permission.deadline.flatMap { store.phoneTime($0.dueAtMs, in: conversationID) },
-            onSay: say
-          ) { option in
-            await store.answer(permission, option: option, in: conversationID)
-          }
-        }
+      ReviewCard(
+        permission: permission,
+        changes: work == nil ? nil : shownChanges, openChanges: openChanges,
+        due: permission.deadline.flatMap { store.phoneTime($0.dueAtMs, in: conversationID) },
+        onSay: say, onRead: { activeDecision = permission }
+      ) { option in
+        await store.answer(permission, option: option, in: conversationID)
       }
       .transition(MessagesStyle.bubbleInsertion(outgoing: false))
     }

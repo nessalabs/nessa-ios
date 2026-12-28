@@ -47,6 +47,9 @@ import Testing
   none.move(1)
   #expect(none.line == nil)
   #expect(FileFind("", in: lines).found.isEmpty)
+  #expect(FileFind.places(of: "cafe", in: "Café, cafe") == [0..<4, 6..<10])
+  #expect(FileFind.places(of: "aa", in: "aaa") == [0..<2])
+  #expect(FileFind.places(of: "", in: "a").isEmpty)
 }
 
 @Test func aQuestionNamesTheFileAndQuotesFewLines() {

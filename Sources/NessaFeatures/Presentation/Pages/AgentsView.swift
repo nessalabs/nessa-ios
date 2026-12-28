@@ -189,9 +189,9 @@ struct AgentsView: View {
     _ id: GatewayItemID, permission: NessaPermission, owner: MessagesViewModel, macLabel: String?
   ) -> some View {
     let channelName = owner.projectName(of: id.raw)
-    return PermissionCard(
+    return ReviewCard(
       permission: permission,
-      source: .init(
+      source: AskSource(
         chatName: owner.chatName(id.raw), channelName: channelName, macName: macLabel,
         onOpen: { onOpen(id) })
     ) { option in await gateways.answer(permission, option: option, in: id) }

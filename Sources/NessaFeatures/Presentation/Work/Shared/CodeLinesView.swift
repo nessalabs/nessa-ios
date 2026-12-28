@@ -10,6 +10,8 @@ struct CodeLinesView<Head: View, Under: View>: View {
   /// Lines that something is written about, lit as the chosen ones are.
   var noted: [CodeLineChoice] = []
   var target: Int? = nil
+  /// Words being looked for, marked wherever they stand.
+  var words = ""
   /// What `under` or `head` drew that is being written in: it stays whole above the keyboard.
   var writing: UUID? = nil
   var onTap: ((CodeLine) -> Void)? = nil
@@ -22,7 +24,8 @@ struct CodeLinesView<Head: View, Under: View>: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           head
-          CodeRows(code: $code, chosen: chosen, noted: noted, onTap: onTap, under: under)
+          CodeRows(
+            code: $code, chosen: chosen, noted: noted, words: words, onTap: onTap, under: under)
         }
         .padding(.vertical, NessaSpacing.xs)
       }
@@ -62,6 +65,7 @@ struct CodeRows<Under: View>: View {
   var chosen: CodeLineChoice? = nil
   /// Lines that something is written about, lit as the chosen ones are.
   var noted: [CodeLineChoice] = []
+  var words = ""
   var onTap: ((CodeLine) -> Void)? = nil
   @ViewBuilder let under: (CodeLine) -> Under
   @ScaledMetric(relativeTo: CodeStyle.numberTextStyle) private var digit = CodeStyle.digitWidth
@@ -75,7 +79,7 @@ struct CodeRows<Under: View>: View {
         } else {
           CodeLineRow(
             line: line, numberWidth: digit * CGFloat(digits), chosen: lit(line),
-            tappable: onTap != nil, pieces: { code.pieces(of: line) }
+            words: words, tappable: onTap != nil, pieces: { code.pieces(of: line) }
           )
           .equatable()
           .onTapGesture { onTap?(line) }
@@ -122,13 +126,14 @@ private struct CodeLineRow: View, Equatable {
   let line: CodeLine
   let numberWidth: CGFloat
   let chosen: Bool
+  let words: String
   let tappable: Bool
   let pieces: () -> [CodePiece]
   @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
     a.line == b.line && a.numberWidth == b.numberWidth && a.chosen == b.chosen
-      && a.tappable == b.tappable
+      && a.words == b.words && a.tappable == b.tappable
   }
 
   var body: some View {
@@ -153,12 +158,18 @@ private struct CodeLineRow: View, Equatable {
   }
 
   private var colored: AttributedString {
-    var result = AttributedString(withoutColor ? mark : "")
+    var result = AttributedString()
     for piece in pieces() {
       var text = AttributedString(piece.text)
       text.foregroundColor = piece.ink.color
       result += text
     }
+    for place in FileFind.places(of: words, in: line.text) {
+      let start = result.index(result.startIndex, offsetByCharacters: place.lowerBound)
+      let end = result.index(start, offsetByCharacters: place.count)
+      result[start..<end].backgroundColor = CodeStyle.foundFill
+    }
+    if withoutColor { result = AttributedString(mark) + result }
     return result.characters.isEmpty ? AttributedString(" ") : result
   }
 

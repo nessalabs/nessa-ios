@@ -15,6 +15,6 @@ struct ProjectThreadsButton: View {
         .foregroundStyle(MessagesStyle.foreground)
     }
     .buttonStyle(.nessaPress)
-    .accessibilityLabel(waiting ? "Threads, \(count), one waiting on you" : "Threads, \(count)")
+    .accessibilityLabel(waiting ? "Chats, \(count), one waiting on you" : "Chats, \(count)")
   }
 }

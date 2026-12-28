@@ -19,6 +19,8 @@ public enum CodeStyle {
   public static let ink = NessaColor.foreground
   public static let numberInk = WorkStyle.faintInk
   public static let chosenInk = NessaColor.accentInk
+  /// Under words that are looked for, over a chosen line's ground too.
+  public static let foundFill = NessaColor.accent.opacity(0.45)
   public static let chosenNumberInk = Color(hex: 0x8CC3FF)
   public static let removedNumberInk = Color(hex: 0xFF8F8A)
   public static let keywordInk = Color(hex: 0x8AB4FF)

@@ -450,7 +450,7 @@ struct NessaHomeView: View {
     if showsChooser, let selectedComputer {
       return "Message \(recipient) on \(selectedComputer.label)"
     }
-    return "Message \(recipient) or hold to talk"
+    return "Message \(recipient)"
   }
 
   /// Not connected, not on the way back, and no Mac or organization to connect to.

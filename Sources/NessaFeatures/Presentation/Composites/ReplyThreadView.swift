@@ -46,7 +46,7 @@ struct ReplyThreadView: View {
               turnIDs.contains(store.shownTurn(of: $0.executionId, in: conversationID))
             } ?? []
           ) { permission in
-            PermissionCard(permission: permission) { option in
+            ReviewCard(permission: permission) { option in
               await store.answer(permission, option: option, in: conversationID)
             }
           }

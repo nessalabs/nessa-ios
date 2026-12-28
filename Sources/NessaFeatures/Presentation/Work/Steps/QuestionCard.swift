@@ -76,7 +76,8 @@ struct QuestionCard: View {
 /// on its own page.
 struct DecisionCard: View {
   let permission: NessaPermission
-  let onRead: () -> Void
+  var source: AskSource?
+  let onRead: (() -> Void)?
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   private let decision: NessaDecision
   @State private var chosen: String?
@@ -84,10 +85,11 @@ struct DecisionCard: View {
   @State private var failure: String?
 
   init(
-    permission: NessaPermission, onRead: @escaping () -> Void,
+    permission: NessaPermission, source: AskSource? = nil, onRead: (() -> Void)?,
     onAnswer: @escaping (NessaPermission.Option) async -> DecisionAnswer
   ) {
     self.permission = permission
+    self.source = source
     self.onRead = onRead
     self.onAnswer = onAnswer
     let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
@@ -97,6 +99,7 @@ struct DecisionCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: StepsStyle.stepGap) {
+      if let source { source }
       AskTitle(title: decision.question, detail: decision.summary)
       ForEach(decision.choices) { choice in
         AskChoice(title: choice.label, detail: choice.consequence, chosen: chosen == choice.id) {
@@ -106,7 +109,9 @@ struct DecisionCard: View {
       Button(sending ? "Sending…" : "Send answer", action: send)
         .buttonStyle(WorkButtonStyle(primary: true))
         .disabled(chosen == nil)
-      if decision.background != nil || decision.reason != nil || !decision.steps.isEmpty {
+      if let onRead,
+        decision.background != nil || decision.reason != nil || !decision.steps.isEmpty
+      {
         AskQuietButton(title: "Read more", action: onRead)
       }
     }
