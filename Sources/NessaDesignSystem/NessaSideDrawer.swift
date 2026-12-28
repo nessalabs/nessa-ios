@@ -54,6 +54,8 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   @State private var live: Bool
   /// Counts settles at closed; each one starts the wait that takes the sidebar out.
   @State private var closings = 0
+  /// The height between the safe areas without the keyboard's; nil until measured.
+  @State private var clearHeight: CGFloat?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.layoutDirection) private var layoutDirection
 
@@ -95,7 +97,7 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
         content
           // The content ignores the container safe area to stay one card, so plain SwiftUI
           // chrome inside it (such as a bottom tab bar) reads the real screen insets here.
-          .environment(\.nessaScreenInsets, insets)
+          .environment(\.nessaScreenInsets, screenInsets(insets, height: full.height))
           .frame(width: full.width, height: full.height)
           .overlay {
             Color.black.opacity(NessaDrawerStyle.contentDim * progress)
@@ -127,6 +129,11 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       .simultaneousGesture(dragGesture(width: width), including: .all)
       .ignoresSafeArea(.container)
     }
+    .background {
+      Color.clear
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clearHeight = $0 }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
     // A light tap each time it opens or closes, whether a drag, a tap or `isOpen` moved it.
     .sensoryFeedback(.impact(weight: .light), trigger: isOpen)
     // Opened or closed from outside; a drag that let go has already settled to match.
@@ -145,6 +152,15 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       guard !Task.isCancelled, !isOpen, drag == 0 else { return }
       live = false
     }
+  }
+
+  /// `insets` without the keyboard, which counts as one while it is up but is no edge of the
+  /// screen: a bar that made room for it would stand on it.
+  private func screenInsets(_ insets: EdgeInsets, height: CGFloat) -> EdgeInsets {
+    guard let clearHeight else { return insets }
+    var screen = insets
+    screen.bottom = min(insets.bottom, max(height - insets.top - clearHeight, 0))
+    return screen
   }
 
   /// Carries the drawer to rest, open or closed: the one place `settled` moves.

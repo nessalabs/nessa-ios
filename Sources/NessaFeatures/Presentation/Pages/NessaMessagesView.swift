@@ -43,7 +43,6 @@ public struct NessaMessagesView: View {
   @State private var homeComposer: HomeComposerModel
   @State private var homeDictation: DictationViewModel
   @State private var paths = HomePaths()
-  @State private var keyboardVisible = false
 
   /// The window's size, which decides between one screen and an opened Duo's columns.
   @State private var window = CGSize.zero
@@ -175,7 +174,6 @@ public struct NessaMessagesView: View {
     }
     .preferredColorScheme(.dark)
     .tint(MessagesStyle.foreground)
-    .nessaTracksKeyboardVisibility($keyboardVisible)
   }
 
   /// One screen on a phone, columns on an opened Duo, with what opens over either.
@@ -649,7 +647,9 @@ public struct NessaMessagesView: View {
             .accessibilityHidden(paths.tab != .projects)
         }
       }
-      if !needsPairing && !keyboardVisible {
+      // The keyboard covers the bar where it stands. Taking the bar out as it came and went moved
+      // the page a second time.
+      if !needsPairing {
         NessaHomeTabBar(
           [
             .init(id: NessaHomeTab.chat, icon: .chats, label: "Chat"),
