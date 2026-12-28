@@ -8,6 +8,7 @@ import Foundation
   @MainActor final class SystemAlerts: NSObject, AlertPosting, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     private var take: (@MainActor (AlertTap) async -> Void)?
+    private var seen: (@MainActor (AlertTap) -> Bool)?
     /// A tap that opened the app, until somebody takes taps.
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -84,6 +85,8 @@ import Foundation
       waiting = []
     }
 
+    func onArrival(_ seen: @escaping @MainActor (AlertTap) -> Bool) { self.seen = seen }
+
     /// The buttons are the review's own options, so each set of them is a category.
     private func category(for answers: [WorkAlert.Answer]) async -> String {
       let id = answers.map { "\($0.id)=\($0.label)" }.joined(separator: "&")
@@ -112,11 +115,11 @@ import Foundation
     nonisolated func userNotificationCenter(
       _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-      // The phone told it already, in more words.
-      if let remote = Self.remote(notification.request),
-        await center.deliveredNotifications().contains(where: { $0.request.identifier == remote.id })
-      {
-        return []
+      if let remote = Self.remote(notification.request) {
+        if await seen?(remote.tap) == true { return [] }
+        // The phone told it already, in more words.
+        let told = await center.deliveredNotifications().map(\.request.identifier)
+        if told.contains(remote.id) { return [] }
       }
       return [.banner, .list]
     }
@@ -183,6 +186,7 @@ import Foundation
   func withdraw(_ ids: [String]) {}
   func standing() async -> [String] { [] }
   func onTap(_ take: @escaping @MainActor (AlertTap) async -> Void) {}
+  func onArrival(_ seen: @escaping @MainActor (AlertTap) -> Bool) {}
   func findAddress(_ take: @escaping @MainActor (AlertAddress) -> Void) {}
 }
 

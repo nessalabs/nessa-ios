@@ -14,6 +14,9 @@ public enum AlertPermission: Sendable { case undecided, allowed, denied }
   /// Takes every tap from now on, first the one that opened the app. The phone keeps the app
   /// awake until `take` returns.
   func onTap(_ take: @escaping @MainActor (AlertTap) async -> Void)
+  /// Asks `seen` before an alert Apple brought is shown while the app is open: what the person
+  /// is looking at needs no banner.
+  func onArrival(_ seen: @escaping @MainActor (AlertTap) -> Bool)
   /// Asks Apple where it finds this phone. `take` hears it now, and again if it changes.
   func findAddress(_ take: @escaping @MainActor (AlertAddress) -> Void)
 }

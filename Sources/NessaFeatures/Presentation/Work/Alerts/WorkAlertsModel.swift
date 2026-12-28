@@ -82,6 +82,9 @@ import NessaWorkCard
     self.open = open
     guard !started else { return }
     alerts.onTap { [weak self] in await self?.take($0) }
+    alerts.onArrival { [weak self] in
+      self?.looking(at: $0.chat, on: $0.gateway) == true
+    }
     follow()
   }
 
@@ -271,7 +274,7 @@ import NessaWorkCard
     telling += 1
     Task {
       defer { telling -= 1 }
-      guard let alert = await make(), kinds.contains(alert.kind), !looking(at: alert) else {
+      guard let alert = await make(), kinds.contains(alert.kind), !looking(at: alert.chat, on: alert.gateway.rawValue) else {
         return
       }
       // Asked the first time there is something to tell, when it is clear what it is for.
@@ -282,9 +285,8 @@ import NessaWorkCard
     }
   }
 
-  private func looking(at alert: WorkAlert) -> Bool {
-    guard active, let chat = alert.chat else { return false }
-    return shown.contains(GatewayItemID(gateway: alert.gateway, raw: chat))
+  private func looking(at chat: String?, on gateway: String) -> Bool {
+    active && shown.contains { $0.raw == chat && $0.gateway.rawValue == gateway }
   }
 
   private func permission(of review: WaitingReviews.Review, in store: MessagesViewModel) async

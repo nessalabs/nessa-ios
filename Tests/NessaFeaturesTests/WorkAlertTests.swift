@@ -64,6 +64,7 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   private(set) var asked = 0
   private(set) var held = 0
   var tap: (@MainActor (AlertTap) async -> Void)?
+  var seen: (@MainActor (AlertTap) -> Bool)?
   var found: (@MainActor (AlertAddress) -> Void)?
   private var decided = false
   func permission() -> AlertPermission { decided ? answer : .undecided }
@@ -79,6 +80,7 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   }
   func standing() -> [String] { posted.map(\.id) }
   func onTap(_ take: @escaping @MainActor (AlertTap) async -> Void) { tap = take }
+  func onArrival(_ seen: @escaping @MainActor (AlertTap) -> Bool) { self.seen = seen }
   func findAddress(_ take: @escaping @MainActor (AlertAddress) -> Void) { found = take }
   func hold(_ work: @MainActor () async -> Void) async {
     held += 1
@@ -199,6 +201,19 @@ func aChatOnScreenOrAKindTurnedOffIsNotTold(_ looking: Bool) async throws {
   try await Task.sleep(for: .milliseconds(150))
   #expect(desk.phone.posted.isEmpty)
   #expect(desk.phone.asked == 0)
+}
+
+@Test @MainActor func anAlertFromAppleAboutTheChatOnScreenStaysQuiet() async throws {
+  let desk = await Desk()
+  desk.alerts.start { _ in }
+  let gateway = try #require(desk.gateways.activeEntries.first).gatewayID
+  desk.alerts.shown = [GatewayItemID(gateway: gateway, raw: "c1")]
+  let arrives = { desk.phone.seen?(AlertTap(gateway: gateway.rawValue, chat: $0)) }
+  #expect(arrives("c1") == true)
+  #expect(arrives("c2") == false)
+  #expect(arrives(nil) == false)
+  await desk.alerts.left()
+  #expect(arrives("c1") == false)
 }
 
 @Test @MainActor func leavingTheAppListensUntilTheChatFinished() async throws {
