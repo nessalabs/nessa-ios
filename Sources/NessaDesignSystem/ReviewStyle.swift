@@ -5,7 +5,8 @@ public enum ReviewStyle {
   public static let mark: CGFloat = 24
   public static let markIcon: CGFloat = 15
   public static let markStroke: CGFloat = 2.2
-  public static let markFill = Color(hex: 0x38383B)
+  public static let markRing: CGFloat = 1.5
+  public static let markRingInk = WorkStyle.faintInk
   public static let rowHeight: CGFloat = 48
   public static let rowTitle = Font.system(.callout)
   public static let folderGap: CGFloat = 14
@@ -25,7 +26,7 @@ public enum ReviewStyle {
   public static let messageRadius: CGFloat = 23
 }
 
-/// Whether something was reviewed: a filled check, or a quiet disc to tap.
+/// Whether something was reviewed: a filled check, or an open circle to tap.
 public struct ReviewedMark: View {
   private let reviewed: Bool
   @ScaledMetric(relativeTo: .callout) private var scale = 1.0
@@ -33,7 +34,9 @@ public struct ReviewedMark: View {
   public var body: some View {
     let size = ReviewStyle.mark * min(scale, 1.5)
     ZStack {
-      Circle().fill(reviewed ? NessaColor.foreground : ReviewStyle.markFill)
+      Circle().strokeBorder(ReviewStyle.markRingInk, lineWidth: ReviewStyle.markRing)
+        .opacity(reviewed ? 0 : 1)
+      Circle().fill(NessaColor.foreground).opacity(reviewed ? 1 : 0)
       if reviewed {
         NessaIcon(.check, size: size * ReviewStyle.markIcon / ReviewStyle.mark, weight: ReviewStyle.markStroke)
           .foregroundStyle(NessaColor.background)
