@@ -66,6 +66,18 @@ struct NessaHomeView: View {
   var body: some View {
     ZStack {
       chatContent
+        // Over the greeting, which stays where it is. Drawn from the bar below, the pill stood
+        // outside it, where no tap arrives.
+        .overlay(alignment: .bottom) {
+          if !needsPairing, composer.blockedReason == nil,
+            composer.destination != nil || !showsChooser
+          {
+            ConnectionStatusBanner(
+              store: store, desktop: targetDesktop, organization: organization.organization
+            )
+            .padding(.bottom, NessaSpacing.xs)
+          }
+        }
         .opacity(tab == .chat ? 1 : 0)
         .allowsHitTesting(tab == .chat)
         .accessibilityHidden(tab != .chat)
@@ -148,8 +160,8 @@ struct NessaHomeView: View {
               .init(color: MessagesStyle.background.opacity(0), location: 1),
             ], startPoint: .bottom, endPoint: .top
           )
-          .padding(.top, -MessagesStyle.footerRise)
           .ignoresSafeArea(edges: .bottom)
+          .allowsHitTesting(false)
         }
     }
   }
@@ -183,16 +195,6 @@ struct NessaHomeView: View {
         endsEditingOnSend: !keyboardUp,
         keyboardUp: $keyboardUp,
         onSend: { open(composer.send(), keyboardUp: keyboardUp) })
-    }
-    // Over the stack rather than in it, so the greeting stays where it is.
-    .overlay(alignment: .top) {
-      if composer.blockedReason == nil, composer.destination != nil || !showsChooser {
-        ConnectionStatusBanner(
-          store: store, desktop: targetDesktop, organization: organization.organization
-        )
-        .padding(.bottom, NessaSpacing.xs)
-        .frame(height: 0, alignment: .bottom)
-      }
     }
   }
 
@@ -468,7 +470,7 @@ struct NessaHomeView: View {
 
   /// Not connected, not on the way back, and no Mac or organization to connect to.
   private var needsPairing: Bool {
-    !store.connected && !store.reconnecting && desktop.current == nil
+    !store.connected && !store.isConnecting && desktop.current == nil
       && organization.organization == nil
   }
 

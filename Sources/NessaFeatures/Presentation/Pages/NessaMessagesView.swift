@@ -528,7 +528,7 @@ public struct NessaMessagesView: View {
   }
 
   private var needsPairing: Bool {
-    !store.connected && !store.reconnecting && linkStore.current == nil
+    !store.connected && !store.isConnecting && linkStore.current == nil
       && organizationStore.organization == nil
   }
 
