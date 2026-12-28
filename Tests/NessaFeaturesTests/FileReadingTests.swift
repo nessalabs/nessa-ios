@@ -65,8 +65,22 @@ import Testing
       == "In `x`, lines 1 to 200:\n\nWhy?")
 }
 
+/// A port that only gives a file.
+private protocol OneFile: ProjectFilesGateway {}
+extension OneFile {
+  func files(in project: String, at path: String, after: String?) -> WorkPage<ProjectFile> {
+    WorkPage(items: [])
+  }
+  func search(_ words: String, in project: String) -> (matches: [FileMatch], cut: Bool) {
+    ([], false)
+  }
+  func repository(of project: String) -> ProjectRepository {
+    ProjectRepository(branch: nil, name: nil)
+  }
+}
+
 /// Gives a file in parts of `part` bytes, and changes it before the reads in `changes`.
-private actor PartedFile: ProjectFilesGateway {
+private actor PartedFile: OneFile {
   private var text: String
   private let part: Int
   private var changes: [Int: String]
@@ -86,15 +100,6 @@ private actor PartedFile: ProjectFilesGateway {
     let data = Data(text.utf8)
     return .bytes(
       Data(data.dropFirst(offset).prefix(part)), size: data.count, version: String(version))
-  }
-  func files(in project: String, at path: String, after: String?) -> WorkPage<ProjectFile> {
-    WorkPage(items: [])
-  }
-  func search(_ words: String, in project: String) -> (matches: [FileMatch], cut: Bool) {
-    ([], false)
-  }
-  func repository(of project: String) -> ProjectRepository {
-    ProjectRepository(branch: nil, name: nil)
   }
 }
 
@@ -142,4 +147,29 @@ private actor PartedFile: ProjectFilesGateway {
   #expect(try await ProjectFileReader(port: port, project: "p").read("a") == .binary(size: 50))
   let empty = PartedFile("", part: 100)
   #expect(try await ProjectFileReader(port: empty, project: "p").read("a") == .text("", cut: false))
+}
+
+/// Gives one answer after another for the same file.
+private actor ChangingFile: OneFile {
+  private var answers: [ProjectFilePart]
+  init(_ answers: [ProjectFilePart]) { self.answers = answers }
+  func read(_ path: String, in project: String, from offset: Int) -> ProjectFilePart {
+    answers.count > 1 ? answers.removeFirst() : answers[0]
+  }
+}
+
+@MainActor @Test(arguments: [
+  ProjectFilePart.missing, .binary(size: 4), .bytes(Data(), size: 0, version: "2"),
+])
+func nothingOfAFilesOldTextIsKeptOnceItHasNone(_ next: ProjectFilePart) async throws {
+  let old = Data("a\nb".utf8)
+  let model = FileModel(
+    port: ChangingFile([.bytes(old, size: old.count, version: "1"), next]), project: "p",
+    path: "a.swift", line: 2)
+  await model.load()
+  #expect(model.copied == "b")
+  model.toggleFind()
+  await model.load()
+  #expect(model.code == nil && model.copied.isEmpty)
+  #expect(model.choice.lines == nil && !model.finding)
 }

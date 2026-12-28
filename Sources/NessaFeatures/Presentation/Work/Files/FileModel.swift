@@ -58,10 +58,12 @@ import Observation
       return
     }
     do {
-      switch try await reader.read(path) {
-      case .missing: content = .failed("This file isn’t in the project any more.")
-      case .binary(let size): content = .ready(.binary(size: size))
-      case .text("", cut: _): content = .ready(.empty)
+      let outcome = try await reader.read(path)
+      guard !Task.isCancelled else { return }
+      switch outcome {
+      case .missing: showWithoutCode(.failed("This file isn’t in the project any more."))
+      case .binary(let size): showWithoutCode(.ready(.binary(size: size)))
+      case .text("", cut: _): showWithoutCode(.ready(.empty))
       case .text(let text, let cut):
         async let document = Self.document(text, path: path)
         let code = await CodeDocument.file(text, path: path)
@@ -69,6 +71,7 @@ import Observation
         guard !Task.isCancelled else { return }
         self.code = code
         content = .ready(.code(document: blocks, cut: cut))
+        await search()
       }
     } catch {
       guard !Task.isCancelled, content.value == nil else { return }
@@ -76,6 +79,15 @@ import Observation
         (error as? WorkRefusal)?.code == "file_keeps_changing"
           ? "This file is being written right now." : FileCopy.reason(error))
     }
+  }
+
+  /// Nothing of an earlier text stays to be copied or asked about.
+  private func showWithoutCode(_ content: Loaded<Content>) {
+    code = nil
+    choice.clear()
+    find = nil
+    words = ""
+    self.content = content
   }
 
   @concurrent private nonisolated static func document(_ text: String, path: String) async
