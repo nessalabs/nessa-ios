@@ -24,7 +24,7 @@ screens and the gateway are built against at the same time.
 | Changes | `changes.list`, `changes.readFile`, `changes.getGuide` |
 | GitHub | `github.getStatus`, `github.getFeed`, `github.getDescription`, `github.listComments`, `github.addComment` |
 | Artifacts | `artifacts.list`, `artifacts.get`, `artifacts.listVersions`, `artifacts.read`, `artifacts.markOpened` |
-| Terminals | `terminals.list`, `terminals.listChanged`, `terminals.open`, `terminals.getText`, `terminals.write`, `terminals.rename`, `terminals.close` |
+| Terminals | `terminals.list`, `terminals.listChanged`, `terminals.open`, `terminals.attach`, `terminals.detach`, `terminals.getHistory` and the event `terminals.outputAdded` (colored rows, live; the phone never asks for focus, so it never resizes a terminal a window is sizing), `terminals.write`, `terminals.rename`, `terminals.close` |
 | Handoffs | `handovers.list`, `handovers.listAsks`, `handovers.listChanged`, `handovers.start`, `handovers.accept`, `handovers.decline`, `handovers.end` |
 | Starting | `sessions.create`, `sessions.setModel`, `sessions.setApprovalMode`, `agents.listRuntimes` |
 | Steps in a chat | `tools`, `plan` and `approvalModes` in the view of `sessions.followView` |
@@ -42,9 +42,9 @@ its target, who asked, and what changed.
 |---|---|---|---|
 | `projectFiles.list` | `{projectId, path, after?}` | `{items: [{path, kind: folder\|file, size?, change?: added\|modified\|deleted}], next?}` | `project_not_found`, `path_not_found`, `not_a_folder` |
 | `projectFiles.search` | `{projectId, words}` | `{items: [{path, line?, text?}], truncated}` | `project_not_found` |
-| `projectFiles.read` | `{projectId, path, offset, maxBytes}` | `{state: ready\|binary\|missing, size, offset, data?}` (`data` base64, 512 KiB at most) | `project_not_found` |
-| `projectFiles.getBranch` | `{projectId}` | `{branch?}` | `project_not_found` |
-| `projects.listBranches` | `{projectId}` | `{items: [string], current?}` | `project_not_found`, `not_a_repository` |
+| `projectFiles.read` | `{projectId, path, offset, maxBytes}` | `{state: ready\|binary\|missing, size, offset, version, data?}` (`data` base64; `maxBytes` 1 to 32768) | `project_not_found` |
+| `projectFiles.getBranch` | `{projectId}` | `{branch?, repository?}` (`owner/name` of the folder's GitHub remote) | `project_not_found` |
+| `projects.listBranches` | `{projectId}` | `{items: [string], current?, truncated}` (current first, then newest commit first) | `project_not_found`, `not_a_repository` |
 
 - `path` is relative to the project's folder, `""` for the folder itself, with `/` between parts.
   A path that leaves the folder, by `..`, by being absolute or through a link, is `path_not_found`.
@@ -55,7 +55,9 @@ its target, who asked, and what changed.
 
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
-| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, head, body, bodyTruncated, reviews: [{id, author, verdict: approved\|changes\|commented, body, notes, submittedAtMs}], files: [{path, status, additions, deletions, patch?}], filesTruncated, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
+| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, head, body, bodyTruncated, reviews: [{id, author, verdict: approved\|changes\|commented, body, notes, submittedAtMs}], reviewsTruncated, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
+| `github.listPullFiles` | `issues.manage` | `{repository, number, after?}` (`after` a number) | `{items: [{path, previousPath?, status: added\|modified\|deleted\|renamed, additions, deletions, patch?, patchTruncated}], next?}` | as `getPull` |
+| `github.createIssue` | `issues.manage` | `{requestId, repository, title, body}` | `{issue: GithubFeedIssue}` | as `getPull` |
 | `github.mergePull` | `issues.manage` | `{requestId, repository, number, head, method}` | `{merged: true, commit}` | those, `github_head_moved`, `github_not_mergeable` |
 
 - `head` is the commit that was read. A merge names it, and GitHub refuses it once the branch has
@@ -66,10 +68,26 @@ its target, who asked, and what changed.
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
 | `browserPages.list` | `projects.read` | `{projectId}` | `{items: [{pageId, title, address, open, visitedAtMs}]}` (200 at most, open ones first) | `project_not_found` |
-| `localPages.request` | `terminals.manage` | `{projectId, port, method, path, headers, body?}` | `{status, headers, body, truncated}` (bodies base64, 4 MiB at most) | `project_not_found`, `local_page_unreachable`, `local_page_timeout`, `local_page_port_refused` |
+| `localPages.request` | `terminals.manage` | `{projectId, port, method, path, headers, body?}` | `{status, headers: [{name, value}], size, truncated, body, answerId?}` (bodies base64) | `project_not_found`, `local_page_unreachable`, `local_page_timeout`, `local_page_port_refused` |
+| `localPages.read` | `terminals.manage` | `{answerId, offset}` | `{body}` | `local_page_answer_gone` |
+| `browserPages.publish` | the computer's own window only | its open and visited pages | `{}` | |
 
+- One answer on the socket is 64 KiB at most. `projectFiles.read` is asked in order until `size`;
+  another `version` means the file changed, so start again. A page's `body` is its first part,
+  and `answerId` is there when `localPages.read` has the rest, until 30 seconds after the last
+  read. A request's body is 32 KiB at most.
+- `browserPages.list` is empty while Nessa's window is closed on the computer. `open` pages are
+  the project's tabs; the others are the browser's newest visits. Private tabs are never told.
 - `localPages.request` reaches only `127.0.0.1` and `::1`, never the gateway's own ports, follows
   no redirect itself, and drops hop-by-hop headers. Streams and web sockets are not carried.
+
+- `methods` is empty when the signed-in person may not merge there. Asking for the same merge
+  again after a lost answer is safe. Every call may also refuse with `vault_locked`.
+
+### `reviews.read`
+
+- New optional `push: {remote, branch, commits: [{id, title}], more}` on a review of a git push the
+  gateway could read: 20 commits at most, `more` the number left out.
 
 ### `sessions.create`
 
