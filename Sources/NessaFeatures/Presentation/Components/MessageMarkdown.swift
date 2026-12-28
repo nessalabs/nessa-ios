@@ -19,6 +19,8 @@ struct MessageMarkdown: View {
     ) {
       ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
         MarkdownBlockView(block: block, editorial: editorial, isFirst: index == 0)
+          // A long chat measured in one go otherwise gives a paragraph a line too few.
+          .fixedSize(horizontal: false, vertical: true)
       }
     }
   }

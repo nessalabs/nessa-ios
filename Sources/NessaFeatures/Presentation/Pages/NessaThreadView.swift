@@ -99,8 +99,8 @@ struct NessaThreadView: View {
   private func undrawnRows(of rows: [ThreadRow]) -> Int {
     min(undrawn ?? OpeningTurns.undrawn(lines: rows.map(\.leastLines)), rows.count)
   }
-  /// Draws the rows that wait, a few at a time so none holds up a touch: once the chat is open
-  /// and still, or at once where the reader comes near them.
+  /// Draws the rows that wait, a few at a time so none holds up a touch, once the chat is open
+  /// and nothing moves it.
   private func drawOlder() async {
     guard current != nil else { return }
     if undrawn == nil {
@@ -110,7 +110,8 @@ struct NessaThreadView: View {
     guard filling else { return }
     try? await Task.sleep(for: .seconds(MessagesStyle.openFillDelay))
     while let left = undrawn, left > 0, !Task.isCancelled {
-      if !layoutClock.readerDriving || layoutClock.offset < MessagesStyle.earlierReach {
+      if !layoutClock.readerDriving, Date() >= layoutClock.followUntil {
+        layoutClock.prepended = true
         undrawn = max(0, left - OpeningTurns.step)
       }
       try? await Task.sleep(for: .seconds(MessagesStyle.openFillPause))
@@ -398,8 +399,6 @@ struct NessaThreadView: View {
         }
       }.scrollPosition($position, anchor: .bottom)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        // Rows that waited join above: what is on screen stays where it is.
-        .defaultScrollAnchor(filling ? .bottom : nil, for: .sizeChanges)
         // The keyboard goes as soon as the reader drags the thread or taps it. Interactive
         // dismissal waited for a drag to reach the keyboard itself, which the composer between
         // them kept a drag in the thread from ever doing.
@@ -438,18 +437,25 @@ struct NessaThreadView: View {
         } action: { _, away in
           awayFromLatest = away
         }
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentInsets.top }) { _, inset in
+          layoutClock.topInset = inset
+        }
         .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, offset in
           layoutClock.offset = offset
           // Coming near the top reads the messages before it.
           if readerScrolled && offset < MessagesStyle.earlierReach { readEarlier() }
         }
         .onScrollGeometryChange(for: CGFloat.self, of: Self.scrollRange) { old, new in
-          // Messages read before the top arrived above the reader: what they were reading
+          // Messages before the top arrived above the reader: what they were reading
           // stays where it was.
           if layoutClock.prepended {
             layoutClock.prepended = false
-            if readerScrolled && new > old {
-              position.scrollTo(y: layoutClock.offset + new - old)
+            if new > old {
+              if readerScrolled {
+                position.scrollTo(y: layoutClock.offset + layoutClock.topInset + new - old)
+              } else if composer.reply == nil {
+                follow(animated: false)
+              }
               return
             }
           }
@@ -459,10 +465,6 @@ struct NessaThreadView: View {
           // Shrinking never hides the newest message, so it needs nothing.
           guard new > old else { return }
           layoutClock.settlesAt = Date().addingTimeInterval(MessagesStyle.layoutSettleWindow)
-          guard !filling else {
-            if !readerScrolled && composer.reply == nil { follow(animated: false) }
-            return
-          }
           guard !readerScrolled && composer.reply == nil else { return }
           follow(animated: followAnimates)
         }
@@ -656,7 +658,9 @@ private final class LayoutSettleClock {
   var readerDriving = false
   /// Where the thread is scrolled to, from the top.
   var offset: CGFloat = 0
-  /// Messages read before the top were just put above; the next growth is theirs.
+  /// What the header covers of it, which a scroll to a point counts from.
+  var topInset: CGFloat = 0
+  /// Messages before the top were just put above; the next growth is theirs.
   var prepended = false
   /// Until then, a scroll that comes to rest is the thread's own animated follow. A deadline,
   /// not a flag, because a follow with nowhere to go reports no phases and would leave a flag

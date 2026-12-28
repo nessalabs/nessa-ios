@@ -72,9 +72,9 @@ still open in the other tab, was not left. The pages go once the screen is out o
 sight, not while it slides away.
 
 A chat opens with only the newest turns that surely fill the screen (`OpeningTurns`).
-The older ones of its view join above, two at a time, once it has slid in, and
-sooner where the reader comes near them. Nothing before the view is asked for until
-they are all drawn.
+The older ones of its view join above, two at a time, once it has slid in and
+while no finger and no new message moves it. Nothing before the view is asked for
+until they are all drawn.
 
 Pieces of one turn join at their seam. When the newer piece starts partway
 through a part (`startsAt.byte > 0`), its first part continues the older piece's
