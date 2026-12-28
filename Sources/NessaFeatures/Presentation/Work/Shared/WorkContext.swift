@@ -39,6 +39,19 @@ extension EnvironmentValues {
   }
 }
 
+private struct ColumnActionsKey: EnvironmentKey {
+  static var defaultValue: [WorkAction] { [] }
+}
+extension EnvironmentValues {
+  /// What an opened Duo's column adds to the screen in it: one step back, and showing the
+  /// sidebar. A `WorkScreen` in the detail column puts them first on its right edge; every other
+  /// screen has them in its bar.
+  var columnActions: [WorkAction] {
+    get { self[ColumnActionsKey.self] }
+    set { self[ColumnActionsKey.self] = newValue }
+  }
+}
+
 /// One read of something, as a screen shows it.
 enum Loaded<Value> {
   case loading
