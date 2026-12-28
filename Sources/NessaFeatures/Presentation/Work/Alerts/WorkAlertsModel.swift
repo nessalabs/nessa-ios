@@ -285,8 +285,11 @@ import NessaWorkCard
   }
 
   private func looking(at chat: String?, on gateway: String) -> Bool {
-    guard active, let chat, let gateway = GatewayID(rawValue: gateway) else { return false }
-    return shown.contains(GatewayItemID(gateway: gateway, raw: chat))
+    guard active, let chat else { return false }
+    return shown.contains {
+      $0.raw.utf8.elementsEqual(chat.utf8)
+        && $0.gateway.rawValue.utf8.elementsEqual(gateway.utf8)
+    }
   }
 
   private func permission(of review: WaitingReviews.Review, in store: MessagesViewModel) async
