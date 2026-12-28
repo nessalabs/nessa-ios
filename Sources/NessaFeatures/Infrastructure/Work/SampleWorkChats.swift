@@ -82,7 +82,7 @@ enum SampleWorkChats {
         .init(id: "deny", label: "Deny", effect: "deny", remembers: false),
       ])
     push.push = .init(
-      remote: "https://github.com/nessalabs/nessa-agent", branch: "split-panes", base: "main",
+      remote: "https://github.com/nessalabs/nessa-agent", branch: "split-panes",
       commits: [
         .init(id: "4f1c2ab", title: "Cap the panes at four"),
         .init(id: "9b07d3e", title: "Say where a drop lands"),

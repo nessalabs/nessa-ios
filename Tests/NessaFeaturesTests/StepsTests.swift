@@ -176,17 +176,25 @@ private func review(
   #expect(ApprovalRequest(review("shell", "pnpm test")).subject == .command("pnpm test"))
 }
 
-@Test func aPushNamesItsCommitsAndWhatItLeavesAlone() {
+@Test func aPushNamesItsCommitsAndWhereTheyGo() {
   var permission = review("Bash", #"{"command":"git push origin split-panes"}"#)
   permission.push = .init(
-    remote: "https://github.com/n/a", branch: "split-panes", base: "main",
+    remote: "https://github.com/n/a", branch: "split-panes",
     commits: [.init(id: "4f1c2ab99", title: "Cap the panes at four")], more: 2)
   let request = ApprovalRequest(permission)
   #expect(request.title == "Push 3 commits to GitHub?")
-  #expect(request.detail == "To the branch split-panes. Main is not touched.")
+  #expect(request.detail == "To the branch split-panes.")
   #expect(request.subject == .command("git push origin split-panes"))
   #expect(request.commits.map(\.short) == ["4f1c2ab"])
   #expect(request.moreCommits == 2)
+}
+
+@Test func aPushIsReadAsTheServerTellsIt() throws {
+  let request = try answered(
+    "Bash",
+    #""push":{"remote":"origin","branch":"feature","commits":[{"id":"aaaaaaaaaa","title":"One"}],"more":0}"#)
+  #expect(request.title == "Push 1 commit to origin?")
+  #expect(request.commits.map(\.title) == ["One"])
 }
 
 @Test func theNarrowestAnswersLeadAndRememberedOnesStandApart() {
