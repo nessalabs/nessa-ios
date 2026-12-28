@@ -12,9 +12,25 @@ struct TerminalOutput: View {
   @State private var cell = CGSize.zero
   @State private var room = CGSize.zero
   @State private var keyboardUp = false
+  @State private var visible: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
+    ScrollViewReader { reader in
+      output
+        .onChange(of: Worked(line: model.workedLine, room: visible)) { _, worked in
+          // Without an anchor it moves only as far as the line needs.
+          if let line = worked.line { reader.scrollTo(line) }
+        }
+    }
+  }
+
+  private struct Worked: Equatable {
+    let line: Int?
+    let room: CGFloat
+  }
+
+  private var output: some View {
     ScrollView(model.modes.fullScreen ? [.vertical, .horizontal] : .vertical) {
       Group {
         if model.modes.fullScreen {
@@ -36,16 +52,22 @@ struct TerminalOutput: View {
     .defaultScrollAnchor(.bottomLeading, for: .sizeChanges)
     .defaultScrollAnchor(.topLeading, for: .alignment)
     .scrollDismissesKeyboard(.interactively)
-    .messagesScrollEdges()
+    // Colored rows would show through a softer edge, behind the title.
+    .messagesChatScrollEdges(fade: TerminalStyle.top)
     .onScrollPhaseChange { _, phase in moving = phase != .idle }
     .onScrollGeometryChange(for: Place.self, of: { Place($0) }) { _, place in
-      if place.atEnd {
+      // A program's screen is all there is: nothing to read back to.
+      if place.atEnd || model.modes.fullScreen {
         model.following = true
       } else if moving {
         model.following = false
       }
       model.readEarlier(!model.following && place.nearStart)
     }
+    .onScrollGeometryChange(
+      for: CGFloat.self,
+      of: { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom }
+    ) { _, height in visible = height }
     .overlay(alignment: .bottomTrailing) {
       if !model.following {
         MessagesJumpToLatest {

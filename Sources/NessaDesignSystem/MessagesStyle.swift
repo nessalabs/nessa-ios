@@ -371,10 +371,12 @@ extension View {
   /// (which triggers after a bottom-anchored push transition settles) with a ground drawn from
   /// the first frame: solid behind the navigation bar, whatever its height, so no message reads
   /// through its title, then fading out under it.
-  @ViewBuilder public func messagesChatScrollEdges() -> some View {
+  @ViewBuilder public func messagesChatScrollEdges(
+    fade: CGFloat = MessagesStyle.headerFade
+  ) -> some View {
     let topFade = GeometryReader { geometry in
       let bar = geometry.safeAreaInsets.top
-      let height = bar + MessagesStyle.headerFade
+      let height = bar + fade
       LinearGradient(
         stops: [
           .init(color: MessagesStyle.background, location: 0),

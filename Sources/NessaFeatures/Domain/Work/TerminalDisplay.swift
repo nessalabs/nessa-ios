@@ -152,6 +152,9 @@ public struct TerminalDisplay: Equatable, Sendable {
     TerminalPlace(line: base + above + cursor.row, column: cursor.column)
   }
 
+  /// The line a full-screen program works on, while it shows its cursor.
+  public var workedLine: Int? { modes.fullScreen && cursorShown ? typingPlace.line : nil }
+
   /// Whether the terminal wrote `text` out from `place` on. It doesn't for a password, and one
   /// that stands elsewhere on the screen, or in what is written below, says nothing.
   public func wrote(_ text: String, at place: TerminalPlace) -> Bool {

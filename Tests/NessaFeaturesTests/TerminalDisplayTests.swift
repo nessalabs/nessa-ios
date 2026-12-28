@@ -111,6 +111,16 @@ private func answer(_ display: inout TerminalDisplay, _ range: Range<Int>, upTo 
   #expect(display.lines().map(\.row.text) == ["0", "1", "2", "3", "4"])
 }
 
+@Test func aFullScreenProgramNamesTheLineItWorksOn() {
+  let cursor = TerminalCursor(column: 0, row: 1)
+  var display = shown(frame(upTo: 3, cursor: cursor))
+  #expect(display.workedLine == nil)
+  display.take(.modes(TerminalModes(fullScreen: true)))
+  #expect(display.workedLine == display.lines()[1].id)
+  display.take(frame(upTo: 3))
+  #expect(display.workedLine == nil)
+}
+
 @Test func anEndedTerminalHasNoCursor() {
   var display = shown(frame(upTo: 1, cursor: TerminalCursor(column: 1, row: 1)))
   display.take(.ended(status: 2))
