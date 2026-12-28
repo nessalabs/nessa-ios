@@ -121,6 +121,7 @@ public final class MessagesViewModel {
   private let preferences: any ChatPreferences
   /// What the person has typed on this computer and not sent, by chat.
   @ObservationIgnored let drafts: DraftShelf
+  @ObservationIgnored let startHabits: WorkStartHabits
   private var conversationAgents: [String: String] = [:]
   @ObservationIgnored private var identityKey = ""
   private var agentThreads: [String: String] = [:]
@@ -321,6 +322,7 @@ public final class MessagesViewModel {
     self.service = service
     self.preferences = preferences
     self.drafts = DraftShelf(preferences: preferences)
+    self.startHabits = WorkStartHabits(preferences: preferences)
     let preference = preferences.strings(forKey: Self.automaticConnectionKey)
     automaticConnectionEnabled = preference == nil || preference == ["enabled"]
     self.snapshots = snapshots
@@ -873,27 +875,6 @@ public final class MessagesViewModel {
       let row = conversations.first(where: { $0.id == id })
     else { return false }
     return row.updatedAtMs > stamp
-  }
-  /// The view held of a listed chat, live or read, without looking it up in the chat list.
-  public func heldView(ofListed id: String) -> NessaConversationView? {
-    guard !isDeleting(id), !deletedIDs.contains(id) else { return nil }
-    return views[id] ?? previewViews[id]
-  }
-  /// What a list of listed chats needs from previews, in one pass: each chat's title, whether
-  /// a view of it is held (live or read), and whether `loadPreview` would read it. Takes the
-  /// rows themselves, so nothing is looked up in the chat list again per chat.
-  public func previewStatus(of rows: [NessaConversation])
-    -> [(title: String, loaded: Bool, needsRead: Bool)]
-  {
-    rows.map { row in
-      let id = row.id
-      let title = row.title ?? agentName(for: id)
-      guard !isDeleting(id), !deletedIDs.contains(id) else { return (title, false, false) }
-      if views[id] != nil { return (title, true, false) }
-      guard previewViews[id] != nil else { return (title, false, true) }
-      let stale = previewStamps[id].map { row.updatedAtMs > $0 } ?? false
-      return (title, true, stale)
-    }
   }
   /// Whether `loadPreview` would read the chat: it isn't followed live and has no saved
   /// preview, or only one older than the chat's last change.
@@ -1926,6 +1907,7 @@ public final class MessagesViewModel {
     }
     currentPreferenceScope = scope
     drafts.open(scope.draftKey)
+    startHabits.open(scope.startKey)
     pinKey = scope.pinKey
     pinnedProjectsKey = scope.pinnedProjectsKey
     threadKey = scope.threadKey
@@ -2511,6 +2493,16 @@ public final class MessagesViewModel {
     agent: String? = nil, channel: String? = nil,
     conversationID: String = UUID().uuidString.lowercased(), report: SendFailureReport? = nil
   ) async -> String? {
+    await create(
+      WorkStart(project: channel, agent: agent), conversationID: conversationID, report: report)
+  }
+  /// Makes the chat `start` describes, under an id the caller may already show it by.
+  public func create(
+    _ start: WorkStart, conversationID: String = UUID().uuidString.lowercased(),
+    report: SendFailureReport? = nil
+  ) async -> String? {
+    let agent = start.agent
+    let channel = start.project
     guard canCreateChat else { return nil }
     let currentGeneration = generation
     let originalProfile = profile
@@ -2523,8 +2515,9 @@ public final class MessagesViewModel {
         ?? (agent == nil && agentProfiles.count == 1 ? agentProfiles.first : nil)
       let intent = PreparedConversationCommand.Creation(
         requestID: UUID().uuidString.lowercased(),
-        conversationID: conversationID, agent: agent, model: profile?.phoneModel,
-        channelID: channel)
+        conversationID: conversationID, agent: agent,
+        model: start.model ?? profile?.phoneModel, channelID: channel, freedom: start.freedom,
+        base: start.base)
       let id: String
       do { id = try await service.create(intent) } catch {
         if let failure = error as? CommandDeliveryFailure, let accepted = failure.acknowledgment,
@@ -2900,6 +2893,22 @@ public final class MessagesViewModel {
   public func answer(_ permission: NessaPermission, option: NessaPermission.Option, in id: String)
     async -> DecisionAnswer
   {
+    await settle(in: id, waits: { $0.reviews.contains { $0.review == permission.review } }) {
+      try await $0.answer(permission, option: option, conversationID: id)
+    }
+  }
+  /// The same for what an agent asked.
+  public func answer(_ question: NessaQuestion, choices: [NessaQuestionChoice], in id: String)
+    async -> DecisionAnswer
+  {
+    await settle(in: id, waits: { $0.questions.contains { $0.question == question.question } }) {
+      try await $0.answer(question, choices: choices, conversationID: id)
+    }
+  }
+  private func settle(
+    in id: String, waits: (NessaConversationView) -> Bool,
+    send: (MessagingService) async throws -> Void
+  ) async -> DecisionAnswer {
     guard connected, conversationAuthorityReady, !unavailableNativeIDs.contains(id) else {
       return .failed(DecisionAnswer.notConnected)
     }
@@ -2908,7 +2917,7 @@ public final class MessagesViewModel {
       return .failed(DecisionAnswer.notConnected)
     }
     do {
-      try await service.answer(permission, option: option, conversationID: id)
+      try await send(service)
       if generation == currentGeneration { await refresh(id) }
       return .taken
     } catch {
@@ -2916,14 +2925,18 @@ public final class MessagesViewModel {
       // first. Either way the chat's own view says whether it still waits.
       if generation == currentGeneration, connected {
         await refresh(id)
-        if generation == currentGeneration, connected, let view = views[id],
-          !view.reviews.contains(where: { $0.review == permission.review })
-        {
+        if generation == currentGeneration, connected, let view = views[id], !waits(view) {
           return .taken
         }
       }
       return .failed(error.localizedDescription)
     }
+  }
+  /// When something the gateway timed happened, on this phone's clock.
+  func phoneTime(_ atMs: Double, in id: String) -> Date? {
+    guard let view = views[id], let server = view.serverNowMs, let received = viewReceivedAt[id]
+    else { return nil }
+    return received.addingTimeInterval((atMs - server) / 1000)
   }
 }
 

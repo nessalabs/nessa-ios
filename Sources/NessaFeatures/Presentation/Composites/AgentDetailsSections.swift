@@ -45,10 +45,7 @@ extension AgentDetailsSection where Content == Text {
 
 struct AgentOverview: View {
   let profile: AgentProfile?
-  /// The model this chat runs, as the gateway reports it.
-  let model: String?
   var body: some View {
-    AgentModelSection(profile: profile, model: model)
     if let prompt = profile?.prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     {
       AgentDetailsSection(title: "Agent prompt", symbol: "text.quote") {

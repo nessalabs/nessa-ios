@@ -9,6 +9,8 @@ import SwiftUI
   let work: ProjectWork
   let outgoing: OutgoingMessagesViewModel
   let entry: GatewayEntryKey?
+  /// The reviews of its chats' changes, which the list, a file and the notes share.
+  let reviews: ChangeReviews
   let makeDictation: () -> DictationViewModel
   let open: (ProjectPlace) -> Void
   /// Shows a place instead of the open one, such as the next file; Back still leads to the list.
@@ -19,6 +21,9 @@ import SwiftUI
   let close: () -> Void
   /// The place open beside a list on an opened Duo, so the list lights its row.
   var shown: ProjectPlace? = nil
+  /// The computers this phone knows, and the same place on another of them.
+  var computers: () -> [Computer] = { [] }
+  var on: (GatewayID) -> WorkContext? = { _ in nil }
 }
 
 /// What one of a project's pages gets. `active` is false while another page is shown: a page
@@ -36,6 +41,19 @@ extension EnvironmentValues {
   var workColumn: WorkColumn {
     get { self[WorkColumnKey.self] }
     set { self[WorkColumnKey.self] = newValue }
+  }
+}
+
+private struct ColumnActionsKey: EnvironmentKey {
+  static var defaultValue: [WorkAction] { [] }
+}
+extension EnvironmentValues {
+  /// What an opened Duo's column adds to the screen in it: one step back, and showing the
+  /// sidebar. A `WorkScreen` in the detail column puts them first on its right edge; every other
+  /// screen has them in its bar.
+  var columnActions: [WorkAction] {
+    get { self[ColumnActionsKey.self] }
+    set { self[ColumnActionsKey.self] = newValue }
   }
 }
 

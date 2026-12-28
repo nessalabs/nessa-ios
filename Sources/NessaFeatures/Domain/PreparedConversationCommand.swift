@@ -9,15 +9,21 @@ public enum PreparedConversationCommand: Codable, Sendable, Equatable {
     public let model: String?
     /// The channel the chat starts in; nil is in none.
     public let channelID: String?
+    /// Nil starts with the gateway's own preset.
+    public let freedom: AgentFreedom?
+    /// Nil works in the project's folder as it is.
+    public let base: WorkBase?
     public init(
       requestID: String, conversationID: String, agent: String?, model: String?,
-      channelID: String? = nil
+      channelID: String? = nil, freedom: AgentFreedom? = nil, base: WorkBase? = nil
     ) {
       self.requestID = requestID
       self.conversationID = conversationID
       self.agent = agent
       self.model = model
       self.channelID = channelID
+      self.freedom = freedom
+      self.base = base
     }
   }
   public struct Submission: Codable, Sendable, Equatable {
@@ -81,7 +87,7 @@ public enum PreparedConversationCommand: Codable, Sendable, Equatable {
         [value.agent, value.model].allSatisfy({ hint in
           guard let hint else { return true }
           return !hint.isEmpty && hint.utf8.count <= 256
-        })
+        }), value.base.map({ (1...1024).contains($0.branch.utf8.count) }) ?? true
       else { throw ConversationCommandError.invalid }
     case .submit(let value):
       guard uuid(value.executionID), value.text.utf8.count <= 8192,

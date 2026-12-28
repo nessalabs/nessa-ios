@@ -8,6 +8,7 @@ struct SettingsPage<Content: View>: View {
   /// Shown in place of the large title, as the Account page's disc and name.
   var showsTitle = true
   @ViewBuilder let content: Content
+  @Environment(\.columnActions) private var columnActions
 
   var body: some View {
     ScrollView {
@@ -24,6 +25,7 @@ struct SettingsPage<Content: View>: View {
     .navigationTitle(title)
     .nessaInlineNavigationTitle()
     .toolbar {
+      ColumnBarItem(actions: columnActions)
       // The title is the page's own, in its content; the bar keeps only the back button.
       ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
     }

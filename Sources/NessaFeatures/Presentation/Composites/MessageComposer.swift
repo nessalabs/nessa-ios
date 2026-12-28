@@ -26,6 +26,8 @@ struct MessageComposer: View {
   let sending: Bool
   let connected: Bool
   let attachmentPolicy: AttachmentPolicy
+  /// Whether what is sent can carry photos and files. Where only words go, none are offered.
+  var takesAttachments = true
   var submissionAllowed = true
   var submissionUnavailableReason: String? = nil
   var placeholder: String? = nil
@@ -43,7 +45,14 @@ struct MessageComposer: View {
   /// Mirrors whether this field holds the keyboard, for a screen that hands the keyboard on to
   /// the composer of the screen a send opens (Home turning into the chat it starts).
   var keyboardUp: Binding<Bool>? = nil
+  /// One line that grows, or the tall box of a screen that is all about its message.
+  enum Layout { case bar, box }
+  var layout = Layout.bar
+  /// Offers something to name in the message; only the box has room for it.
+  var onMention: (() -> Void)? = nil
   let onSend: () -> Void
+  /// What was in the field as dictation began; the spoken words follow it.
+  @State private var typed = ""
   @FocusState private var focused: Bool
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -75,101 +84,11 @@ struct MessageComposer: View {
         DraftAttachmentsTray(attachments: $attachments, sending: sending)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
-      HStack(alignment: .bottom, spacing: NessaSpacing.sm) {
-        Menu {
-          #if os(iOS)
-            Button("Camera", systemImage: "camera") {
-              if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                cameraPresented = true
-              } else {
-                pickerError =
-                  "Camera is unavailable on this device. Choose Photos or Add Files instead."
-              }
-            }
-            Button("Photos", systemImage: "photo.on.rectangle") { photosPresented = true }
-          #endif
-          Button("Add Files", systemImage: "doc") { filesPresented = true }
-        } label: {
-          // As tall as the message field beside it, so the two share a centre line.
-          NessaIcon(.plus)
-            .frame(width: MessagesStyle.composerHeight, height: MessagesStyle.composerHeight)
-            .contentShape(Circle())
-            .messagesGlass()
-        }.buttonStyle(.nessaPress)
-          .disabled(sending || dictation.active || preparing).accessibilityLabel("Message actions")
-        HStack(alignment: .bottom, spacing: NessaSpacing.xs) {
-          TextField(placeholder ?? "Message \(recipient)", text: $draft, axis: .vertical)
-            .focused($focused)
-            .disabled(dictation.active)
-            .font(MessagesStyle.body).lineLimit(1...6)
-            .padding(.vertical, NessaSpacing.sm)
-          Group {
-            switch trailing {
-            case .busy:
-              ProgressView().accessibilityLabel(
-                preparing ? "Preparing photos" : "Finishing dictation")
-                .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
-            case .dictate:
-              Button {
-                dictation.toggle()
-              } label: {
-                // The two glyphs cross-fade as dictation starts and stops.
-                ZStack {
-                  if dictation.active {
-                    Image(systemName: "stop.circle.fill").font(MessagesStyle.icon)
-                      .transition(.opacity)
-                  } else {
-                    NessaIcon(.wave).transition(.opacity)
-                  }
-                }
-                  .animation(reduceMotion ? nil : NessaMotion.standard(), value: dictation.active)
-                  .foregroundStyle(
-                    dictation.active ? MessagesStyle.danger : MessagesStyle.secondary
-                  )
-                  .frame(width: MessagesStyle.controlHeight, height: MessagesStyle.controlHeight)
-                  .contentShape(Rectangle())
-              }
-              .buttonStyle(.nessaPress)
-              .disabled(sending || dictation.state == .finishing)
-              .accessibilityLabel(dictation.active ? "Stop dictation" : "Dictate message")
-              .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
-            case .stop:
-              Button {
-                onStop?()
-              } label: {
-                RoundedRectangle(cornerRadius: MessagesStyle.stopGlyphRadius, style: .continuous)
-                  .fill(MessagesStyle.background)
-                  .frame(width: MessagesStyle.stopGlyph, height: MessagesStyle.stopGlyph)
-                  .frame(width: MessagesStyle.sendButton, height: MessagesStyle.sendButton)
-                  .background(
-                    stopAvailable
-                      ? AnyShapeStyle(MessagesStyle.foreground)
-                      : AnyShapeStyle(MessagesStyle.control),
-                    in: Circle())
-              }.buttonStyle(NessaPressStyle(scale: MessagesStyle.sendPressScale))
-                .disabled(!stopAvailable)
-                .accessibilityLabel("Stop")
-                .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
-            case .send:
-              Button(action: send) {
-                Image(systemName: "arrow.up").font(MessagesStyle.title)
-                  .frame(width: MessagesStyle.sendButton, height: MessagesStyle.sendButton)
-                  .background(
-                    sendAvailable
-                      ? AnyShapeStyle(MessagesStyle.outgoingFill)
-                      : AnyShapeStyle(MessagesStyle.control),
-                    in: Circle())
-              }.buttonStyle(NessaPressStyle(scale: MessagesStyle.sendPressScale)).disabled(!sendAvailable)
-                .accessibilityLabel("Send message")
-                .accessibilityHint(submissionUnavailableReason ?? "")
-                .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
-            }
-          }
-          .frame(height: MessagesStyle.composerHeight)
-          .animation(reduceMotion ? nil : NessaMotion.morph, value: trailing)
-          .animation(reduceMotion ? nil : NessaMotion.standard(), value: sendAvailable)
-        }.padding(.horizontal, NessaSpacing.md)
-          .frame(minHeight: MessagesStyle.composerHeight).messagesComposerSurface()
+      Group {
+        switch layout {
+        case .bar: bar
+        case .box: box
+        }
       }.foregroundStyle(MessagesStyle.foreground)
         .padding(.horizontal, MessagesStyle.horizontal)
         .padding(.bottom, MessagesStyle.bottomInset)
@@ -202,7 +121,11 @@ struct MessageComposer: View {
       focused = false
     }
     .onChange(of: dictation.transcriptRevision) { _, _ in
-      if !dictation.transcript.isEmpty { draft = dictation.transcript }
+      if !dictation.transcript.isEmpty { draft = typed + dictation.transcript }
+    }
+    .onChange(of: dictation.active) { _, active in
+      guard active else { return }
+      typed = draft.isEmpty || draft.last?.isWhitespace == true ? draft : draft + " "
     }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background || (phase != .active && dictation.state != .requesting) {
@@ -262,6 +185,157 @@ struct MessageComposer: View {
         }.ignoresSafeArea()
       }
     #endif
+  }
+  private var bar: some View {
+    HStack(alignment: .bottom, spacing: NessaSpacing.sm) {
+      attach {
+        // As tall as the message field beside it, so the two share a centre line.
+        NessaIcon(.plus)
+          .frame(width: MessagesStyle.composerHeight, height: MessagesStyle.composerHeight)
+          .contentShape(Circle())
+          .messagesGlass()
+      }
+      HStack(alignment: .bottom, spacing: NessaSpacing.xs) {
+        field.font(MessagesStyle.body).lineLimit(1...6)
+          .padding(.vertical, NessaSpacing.sm)
+        Group {
+          switch trailing {
+          case .busy: busyMark
+          case .dictate: dictateButton
+          case .stop: stopButton
+          case .send: sendButton(MessagesStyle.sendButton)
+          }
+        }
+        .frame(height: MessagesStyle.composerHeight)
+        .animation(reduceMotion ? nil : NessaMotion.morph, value: trailing)
+        .animation(reduceMotion ? nil : NessaMotion.standard(), value: sendAvailable)
+      }
+        // The button at the end brings its own room.
+        .padding(.leading, NessaSpacing.md).padding(.trailing, NessaSpacing.xs)
+        .frame(minHeight: MessagesStyle.composerHeight).messagesComposerSurface()
+    }
+  }
+  private var box: some View {
+    VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+      field.font(WorkStartStyle.boxText).lineLimit(2...8)
+        .padding(.horizontal, NessaSpacing.md)
+        .padding(.top, NessaSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+      HStack(spacing: 0) {
+        attach {
+          NessaIcon(.plus, size: WorkStartStyle.boxTool).foregroundStyle(MessagesStyle.secondary)
+            .frame(width: MessagesStyle.controlHeight, height: MessagesStyle.controlHeight)
+            .contentShape(Rectangle())
+        }
+        if let onMention {
+          Button(action: onMention) {
+            Text(verbatim: "@").font(WorkStartStyle.mention)
+              .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+              .foregroundStyle(MessagesStyle.secondary)
+              .frame(width: MessagesStyle.controlHeight, height: MessagesStyle.controlHeight)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.nessaPress)
+          .disabled(sending || dictation.active)
+          .accessibilityLabel("Mention a file or issue")
+        }
+        Spacer(minLength: 0)
+        Group {
+          if preparing || dictation.state == .finishing { busyMark } else { dictateButton }
+        }
+        .frame(width: MessagesStyle.controlHeight, height: MessagesStyle.controlHeight)
+        sendButton(WorkStartStyle.send, ready: trailing == .send)
+          .padding(.horizontal, NessaSpacing.xs)
+      }
+      .padding(.horizontal, NessaSpacing.xxs)
+      .padding(.bottom, NessaSpacing.xs)
+      .animation(reduceMotion ? nil : NessaMotion.standard(), value: trailing)
+    }
+    .workStartBox()
+  }
+  private var field: some View {
+    TextField(placeholder ?? "Message \(recipient)", text: $draft, axis: .vertical)
+      .focused($focused)
+      .disabled(dictation.active)
+  }
+  @ViewBuilder private func attach(@ViewBuilder _ label: () -> some View) -> some View {
+    if takesAttachments {
+      Menu {
+        #if os(iOS)
+          Button("Camera", systemImage: "camera") {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+              cameraPresented = true
+            } else {
+              pickerError =
+                "Camera is unavailable on this device. Choose Photos or Add Files instead."
+            }
+          }
+          Button("Photos", systemImage: "photo.on.rectangle") { photosPresented = true }
+        #endif
+        Button("Add Files", systemImage: "doc") { filesPresented = true }
+      } label: {
+        label()
+      }.buttonStyle(.nessaPress)
+        .disabled(sending || dictation.active || preparing).accessibilityLabel("Message actions")
+    }
+  }
+  private var busyMark: some View {
+    ProgressView().accessibilityLabel(preparing ? "Preparing photos" : "Finishing dictation")
+      .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
+  }
+  private var dictateButton: some View {
+    Button {
+      dictation.toggle()
+    } label: {
+      // The two glyphs cross-fade as dictation starts and stops.
+      ZStack {
+        if dictation.active {
+          Image(systemName: "stop.circle.fill").font(MessagesStyle.icon).transition(.opacity)
+        } else {
+          NessaIcon(.wave).transition(.opacity)
+        }
+      }
+      .animation(reduceMotion ? nil : NessaMotion.standard(), value: dictation.active)
+      .foregroundStyle(dictation.active ? MessagesStyle.danger : MessagesStyle.secondary)
+      .frame(width: MessagesStyle.controlHeight, height: MessagesStyle.controlHeight)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.nessaPress)
+    .disabled(sending || dictation.state == .finishing)
+    .accessibilityLabel(dictation.active ? "Stop dictation" : "Dictate message")
+    .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
+  }
+  private var stopButton: some View {
+    Button {
+      onStop?()
+    } label: {
+      RoundedRectangle(cornerRadius: MessagesStyle.stopGlyphRadius, style: .continuous)
+        .fill(MessagesStyle.background)
+        .frame(width: MessagesStyle.stopGlyph, height: MessagesStyle.stopGlyph)
+        .frame(width: MessagesStyle.sendButton, height: MessagesStyle.sendButton)
+        .background(
+          stopAvailable
+            ? AnyShapeStyle(MessagesStyle.foreground) : AnyShapeStyle(MessagesStyle.control),
+          in: Circle())
+    }.buttonStyle(NessaPressStyle(scale: MessagesStyle.sendPressScale))
+      .disabled(!stopAvailable)
+      .accessibilityLabel("Stop")
+      .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
+  }
+  private func sendButton(_ size: CGFloat, ready: Bool = true) -> some View {
+    let ready = ready && sendAvailable
+    return Button(action: send) {
+      Image(systemName: "arrow.up").font(MessagesStyle.title)
+        .frame(width: size, height: size)
+        .background(
+          ready ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(MessagesStyle.control),
+          in: Circle())
+    }.buttonStyle(NessaPressStyle(scale: MessagesStyle.sendPressScale)).disabled(!ready)
+      .accessibilityLabel("Send message")
+      .accessibilityHint(submissionUnavailableReason ?? "")
+      .transition(.scale(scale: MessagesStyle.swapScale).combined(with: .opacity))
   }
   private func cancelPreparation() {
     preparationID = UUID()

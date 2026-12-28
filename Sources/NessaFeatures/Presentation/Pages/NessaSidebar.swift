@@ -17,6 +17,10 @@ struct NessaSidebar: View {
   let canStartNewChat: Bool
   let onNewChat: () -> Void
   let onSettings: () -> Void
+  /// Every project, where there is no Projects tab to list them; the pinned ones otherwise.
+  var listsProjects = false
+  /// Puts the sidebar away where it stands beside the columns; nil where it slides over them.
+  var onHide: (() -> Void)? = nil
 
   private var store: MessagesViewModel { gateways.current }
 
@@ -42,7 +46,8 @@ struct NessaSidebar: View {
       guard !pinned.isEmpty else { return nil }
       return ProjectGroup(computer: group.computer, headed: group.headed, channels: pinned)
     }
-    let activity = gateways.projectActivity(on: pinnedProjectGroups)
+    let activity = gateways.projectActivity(
+      on: listsProjects ? gateways.projects : pinnedProjectGroups)
     let showMacLabel = gateways.showsComputerLabels
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -59,7 +64,12 @@ struct NessaSidebar: View {
             action: tasks.action)
         }
 
-        if !pinnedProjectGroups.isEmpty {
+        if listsProjects {
+          section("Projects")
+          ForEach(gateways.projects.flatMap(\.channels)) { item in
+            projectRow(item, activity: activity[item.id] ?? ProjectActivity())
+          }
+        } else if !pinnedProjectGroups.isEmpty {
           section("Pinned")
           ForEach(Array(pinnedProjectGroups.enumerated()), id: \.offset) { _, group in
             if group.headed, let computer = group.computer {
@@ -116,9 +126,21 @@ struct NessaSidebar: View {
         }
       }
     }
+    .overlay(alignment: .trailing) {
+      if let onHide {
+        Button(action: onHide) {
+          NessaIcon(.sidebar).foregroundStyle(MessagesStyle.secondary)
+            .frame(width: WorkStyle.tabHeight, height: WorkStyle.tabHeight)
+        }
+        .buttonStyle(.nessaPress)
+        .accessibilityLabel("Hide sidebar")
+      }
+    }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(height: onHide == nil ? nil : WorkScreenStyle.titleHeight)
     .padding(.horizontal, NessaSpacing.md + NessaSpacing.xs)
-    .padding(.top, MessagesStyle.sidebarTitleTop).padding(.bottom, NessaSpacing.sm)
+    .padding(.top, onHide == nil ? MessagesStyle.sidebarTitleTop : WorkScreenStyle.titleTop)
+    .padding(.bottom, onHide == nil ? NessaSpacing.sm : 0)
     .background(MessagesStyle.background)
   }
 
@@ -210,10 +232,10 @@ struct NessaSidebar: View {
       Button(action: onNewChat) {
         HStack(spacing: NessaSpacing.xs) {
           NessaIcon(.plus, size: MessagesStyle.newChatIcon, weight: MessagesStyle.newChatIconWeight)
-          Text("New chat")
+          Text("New chat").lineLimit(1).fixedSize()
         }
           .font(MessagesStyle.sidebarRow.weight(.medium))
-          .padding(.horizontal, NessaSpacing.lg)
+          .padding(.horizontal, NessaSpacing.md)
           .frame(minHeight: MessagesStyle.homeButton)
           .foregroundStyle(MessagesStyle.background)
           .background(MessagesStyle.foreground, in: Capsule())
@@ -263,12 +285,11 @@ struct NessaSidebar: View {
     Button(action: action) {
       HStack(spacing: NessaSpacing.sm) {
         NessaIcon(icon).frame(width: MessagesStyle.sidebarIcon)
-        Text(title).lineLimit(1)
-        Spacer(minLength: 0)
-        if let trailing {
-          Text(trailing)
-            .font(MessagesStyle.preview)
-            .unreadEmphasis(unread: highlight)
+        // A sidebar too narrow for "3 working" says "3".
+        ViewThatFits(in: .horizontal) {
+          rowWords(title, trailing, highlight: highlight)
+          rowWords(title, trailing.flatMap { $0.split(separator: " ").first.map(String.init) },
+            highlight: highlight)
         }
       }
       .font(MessagesStyle.sidebarRow).foregroundStyle(MessagesStyle.foreground)
@@ -277,5 +298,20 @@ struct NessaSidebar: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)
+    .accessibilityLabel([title, trailing].compactMap(\.self).joined(separator: ", "))
+  }
+
+  private func rowWords(_ title: String, _ trailing: String?, highlight: Bool) -> some View {
+    HStack(spacing: NessaSpacing.sm) {
+      Text(title)
+      Spacer(minLength: 0)
+      if let trailing {
+        Text(trailing)
+          .font(MessagesStyle.preview)
+          .unreadEmphasis(unread: highlight)
+          .fixedSize()
+      }
+    }
+    .lineLimit(1)
   }
 }

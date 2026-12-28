@@ -7,6 +7,8 @@ import SwiftUI
 struct CodeLinesView<Head: View, Under: View>: View {
   @Binding var code: CodeDocument
   var chosen: CodeLineChoice? = nil
+  /// Lines that something is written about, lit as the chosen ones are.
+  var noted: [CodeLineChoice] = []
   var target: Int? = nil
   var onTap: ((CodeLine) -> Void)? = nil
   @ViewBuilder let head: Head
@@ -18,7 +20,7 @@ struct CodeLinesView<Head: View, Under: View>: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           head
-          CodeRows(code: $code, chosen: chosen, onTap: onTap, under: under)
+          CodeRows(code: $code, chosen: chosen, noted: noted, onTap: onTap, under: under)
         }
         .padding(.vertical, NessaSpacing.xs)
       }
@@ -51,6 +53,8 @@ extension CodeLinesView where Head == EmptyView, Under == EmptyView {
 struct CodeRows<Under: View>: View {
   @Binding var code: CodeDocument
   var chosen: CodeLineChoice? = nil
+  /// Lines that something is written about, lit as the chosen ones are.
+  var noted: [CodeLineChoice] = []
   var onTap: ((CodeLine) -> Void)? = nil
   @ViewBuilder let under: (CodeLine) -> Under
   @ScaledMetric(relativeTo: CodeStyle.numberTextStyle) private var digit = CodeStyle.digitWidth
@@ -63,7 +67,7 @@ struct CodeRows<Under: View>: View {
           CodeGapRow(count: line.text, open: code.canOpen(line) ? { code.open(line) } : nil)
         } else {
           CodeLineRow(
-            line: line, numberWidth: digit * CGFloat(digits), chosen: chosen?.contains(line) == true,
+            line: line, numberWidth: digit * CGFloat(digits), chosen: lit(line),
             tappable: onTap != nil, pieces: { code.pieces(of: line) }
           )
           .equatable()
@@ -74,6 +78,10 @@ struct CodeRows<Under: View>: View {
       }
     }
     .dynamicTypeSize(...CodeStyle.largestText)
+  }
+
+  private func lit(_ line: CodeLine) -> Bool {
+    chosen?.contains(line) == true || noted.contains { $0.contains(line) }
   }
 }
 
@@ -128,7 +136,8 @@ private struct CodeLineRow: View, Equatable {
     .padding(.leading, CodeStyle.edge)
     .padding(.trailing, CodeStyle.trailing)
     .padding(.vertical, CodeStyle.linePadding)
-    .background(ground)
+    // A plain background would run on under the clock beside a closed Duo's screen.
+    .background(ground, ignoresSafeAreaEdges: [])
     .overlay(alignment: .leading) { edge.frame(width: CodeStyle.edge) }
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)

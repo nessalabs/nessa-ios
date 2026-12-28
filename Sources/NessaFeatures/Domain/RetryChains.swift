@@ -73,6 +73,8 @@ public struct RetryFold: Sendable, Equatable {
           return part
         }
       }
+      let calls = chain.flatMap { $0.tools ?? [] }
+      turn.tools = calls.isEmpty ? nil : calls
       turn.tries = chain.map(\.executionId)
       turn.status = latest.status
       // A try the gateway will send again has not ended for the person: its failure is said

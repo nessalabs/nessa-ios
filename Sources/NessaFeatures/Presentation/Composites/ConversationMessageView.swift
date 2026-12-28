@@ -46,7 +46,8 @@ struct ConversationMessageView: View {
       }
     case .photos(let images):
       HStack {
-        Spacer(minLength: MessagesStyle.bubbleGutter)
+        // The photos have a width of their own, so they need no gap kept beside them.
+        Spacer(minLength: 0)
         PhotoAttachmentsGroup(
           attachments: images, reaction: reaction,
           onReact: { store.react($0, message: message, in: conversationID) },

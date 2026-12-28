@@ -1,35 +1,27 @@
 import Foundation
 
-public enum AgentFreedom: String, CaseIterable, Sendable {
+/// How much an agent does before it asks. The gateway's own names for its presets.
+public enum AgentFreedom: String, CaseIterable, Codable, Sendable {
   /// Asks before it changes anything.
   case ask
-  /// Works in its folder without asking.
+  /// Decides most things itself and asks about the rest.
   case auto
   /// Does anything the person could.
   case full
 }
 
-public struct AgentChoice: Identifiable, Hashable, Sendable {
-  public struct Model: Identifiable, Hashable, Sendable {
-    public let id: String
-    public let name: String
-    public init(id: String, name: String) {
-      self.id = id
-      self.name = name
-    }
-  }
-  public let id: String
-  public let name: String
-  public let models: [Model]
-  public init(id: String, name: String, models: [Model]) {
+/// A freedom one model offers, with what it means for that agent.
+public struct FreedomChoice: Identifiable, Hashable, Codable, Sendable {
+  public let id: AgentFreedom
+  public let detail: String
+  public init(id: AgentFreedom, detail: String) {
     self.id = id
-    self.name = name
-    self.models = models
+    self.detail = detail
   }
 }
 
 /// Where a new chat's work happens: a branch, in the project's own folder or a copy of it.
-public struct WorkBase: Hashable, Sendable {
+public struct WorkBase: Hashable, Codable, Sendable {
   public let branch: String
   public let ownCopy: Bool
   public init(branch: String, ownCopy: Bool) {
@@ -38,7 +30,7 @@ public struct WorkBase: Hashable, Sendable {
   }
 }
 
-/// How a new chat starts; anything nil is left to the project's own choice.
+/// How a new chat starts; anything nil is left to the computer's own choice.
 public struct WorkStart: Equatable, Sendable {
   public var project: String?
   public var agent: String?
@@ -57,12 +49,21 @@ public struct WorkStart: Equatable, Sendable {
   }
 }
 
-/// `sessions.*`, `agents.*` and `projects.listBranches`: starting a chat and changing how it runs.
+/// A project's branches, and the one checked out in its folder.
+public struct WorkBranches: Equatable, Sendable {
+  public let names: [String]
+  public let current: String?
+  public init(names: [String], current: String? = nil) {
+    self.names = names
+    self.current = current
+  }
+}
+
+/// `projects.listBranches`, `sessions.setModel` and `sessions.setApprovalMode`: what a chat can
+/// start from, and changing how one runs. The chat itself is made by the store, whose saved
+/// command carries the whole `WorkStart`.
 public protocol WorkStarting: Sendable {
-  func agents() async throws -> [AgentChoice]
-  func branches(of project: String) async throws -> [String]
-  /// Makes the chat under `id`, which the caller chose, so a retry makes no second one.
-  func start(_ id: String, as start: WorkStart) async throws
+  func branches(of project: String) async throws -> WorkBranches
   func setModel(_ model: String, agent: String?, in chat: String) async throws
   func setFreedom(_ freedom: AgentFreedom, in chat: String) async throws
 }

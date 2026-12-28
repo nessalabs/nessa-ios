@@ -12,6 +12,8 @@ struct TaskDetailView: View {
   @State private var draft = ""
   @State private var posting = false
 
+  @Environment(\.columnActions) private var columnActions
+
   var body: some View {
     let names = TaskNames(store: store)
     let detail = tasks.details[taskID]
@@ -34,6 +36,7 @@ struct TaskDetailView: View {
     .navigationTitle(NessaScreenTitle.task(shown))
     .nessaInlineNavigationTitle()
     .toolbar {
+      ColumnBarItem(actions: columnActions)
       if let task = shown {
         ToolbarItem(placement: .principal) { crumb(task, names: names) }
         ToolbarItem(placement: .automatic) { moreMenu(task) }

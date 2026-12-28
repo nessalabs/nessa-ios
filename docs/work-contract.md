@@ -23,7 +23,7 @@ screens and the gateway are built against at the same time.
 |---|---|
 | Changes | `changes.list`, `changes.readFile`, `changes.getGuide` |
 | GitHub | `github.getStatus`, `github.getFeed`, `github.getDescription`, `github.listComments`, `github.addComment` |
-| Artifacts | `artifacts.list`, `artifacts.get`, `artifacts.listVersions`, `artifacts.read`, `artifacts.markOpened` |
+| Artifacts | `artifacts.list`, `artifacts.listVersions`, `artifacts.read`, `artifacts.markOpened` |
 | Terminals | `terminals.list`, `terminals.listChanged`, `terminals.open`, `terminals.attach`, `terminals.detach`, `terminals.getHistory` and the event `terminals.outputAdded` (colored rows, live; the phone never asks for focus, so it never resizes a terminal a window is sizing), `terminals.write`, `terminals.rename`, `terminals.close` |
 | Handoffs | `handovers.list`, `handovers.listAsks`, `handovers.listChanged`, `handovers.start`, `handovers.accept`, `handovers.decline`, `handovers.end` |
 | Starting | `sessions.create`, `sessions.setModel`, `sessions.setApprovalMode`, `agents.listRuntimes` |
@@ -55,11 +55,15 @@ its target, who asked, and what changed.
 
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
-| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, head, body, bodyTruncated, reviews: [{id, author, verdict: approved\|changes\|commented, body, notes, submittedAtMs}], reviewsTruncated, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
+| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, checksComplete, head, body, bodyTruncated, reviews: [{id (text), author, verdict: approved\|changes\|commented, body, bodyTruncated, notes, submittedAtMs}], reviewsTruncated, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
 | `github.listPullFiles` | `issues.manage` | `{repository, number, after?}` (`after` a number) | `{items: [{path, previousPath?, status: added\|modified\|deleted\|renamed, additions, deletions, patch?, patchTruncated}], next?}` | as `getPull` |
 | `github.createIssue` | `issues.manage` | `{requestId, repository, title, body}` | `{issue: GithubFeedIssue}` | as `getPull` |
 | `github.mergePull` | `issues.manage` | `{requestId, repository, number, head, method}` | `{merged: true, commit}` | those, `github_head_moved`, `github_not_mergeable` |
 
+- `checksComplete` is false where not every check could be told. `checks` is then never `pass` on
+  an open pull request whose checks could not all be read.
+- `mergePull` and `createIssue` also refuse with `audit_unavailable`, when the computer can't keep its
+  record of it. GitHub may have done it by then, so read again before asking again.
 - `head` is the commit that was read. A merge names it, and GitHub refuses it once the branch has
   moved on, so nobody merges something they didn't see.
 
@@ -68,7 +72,7 @@ its target, who asked, and what changed.
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
 | `browserPages.list` | `projects.read` | `{projectId}` | `{items: [{pageId, title, address, open, visitedAtMs}]}` (200 at most, open ones first) | `project_not_found` |
-| `localPages.request` | `terminals.manage` | `{projectId, port, method, path, headers, body?}` | `{status, headers: [{name, value}], size, truncated, body, answerId?}` (bodies base64) | `project_not_found`, `local_page_unreachable`, `local_page_timeout`, `local_page_port_refused` |
+| `localPages.request` | `terminals.manage` | `{requestId, projectId, port, method, path, headers, body?}` | `{status, headers: [{name, value}], size, truncated, body, answerId?}` (bodies base64) | `project_not_found`, `local_page_unreachable`, `local_page_timeout`, `local_page_port_refused` |
 | `localPages.read` | `terminals.manage` | `{answerId, offset}` | `{body}` | `local_page_answer_gone` |
 | `browserPages.publish` | the computer's own window only | its open and visited pages | `{}` | |
 
@@ -117,7 +121,7 @@ that owns the base.
 | Steps and approvals | `Work/Steps`, `Pages/NessaThreadView`, `Composites/PermissionCard`, `Domain/Work/Steps*`, tools and plan in `Domain/NessaConversation` | Main, Steps, Approve, Question |
 | Review | `Work/Changes`, `Work/Shared/CodeLinesView`, `Domain/Work/{Changes,CodeLine}` | Changes, Guide, File, Notes, DuoChanges, DuoBeside |
 | Files and GitHub | `Work/Files`, `Work/GitHub`, `Domain/Work/{ProjectFiles,GitHub}` | Files, Code, GitHub, Pull, DuoFiles, DuoPull |
-| Artifacts and handoffs | `Work/Artifacts`, `Work/Handoffs`, `Pages/ProjectArtifactsView`, their domain files | Artifacts, Artifact, Handoffs, Handoff, and the Duo ones |
+| Artifacts and handoffs | `Work/Artifacts`, `Work/Handoffs`, their domain files | Artifacts, Artifact, Handoffs, Handoff, and the Duo ones |
 | Terminals and browser | `Work/Terminals`, `Work/Browser`, their domain files | Terminals, Terminal, Browser, Page, and the Duo ones |
 | Starting work and alerts | `Work/Start`, `Domain/Work/WorkStart`, alerts | New, Lock |
 | Server calls | nessa-agent only | none |

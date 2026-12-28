@@ -28,6 +28,9 @@ struct ProjectThreadsView: View {
   var tasks: TasksTab? = nil
   /// The chosen tab, kept by the navigation owner so it knows when tasks are on screen.
   @Binding var tab: ProjectPageTab
+  /// The chat, and the task, open beside the page on an opened Duo.
+  var shownChat: String? = nil
+  var shownTask: GatewayItemID? = nil
   @State private var searching = false
   @State private var query = ""
   @State private var collapsed: Set<SectionKind> = []
@@ -95,6 +98,7 @@ struct ProjectThreadsView: View {
     }
     .onChange(of: shown, initial: true) { _, shown in opened.insert(shown) }
     .nessaDismissesKeyboard(onChangeOf: shown)
+    .messagesAmbientGround()
     .messagesBar(edge: .top) {
       NessaIconTabs(
         tabs.map { NessaIconTabs.Item(id: $0, icon: $0.icon, title: $0.title) },
@@ -115,26 +119,24 @@ struct ProjectThreadsView: View {
       threadsList(active: active)
     } else if active || opened.contains(tab) {
       let context = ProjectPageContext(place: work, project: channel, active: active)
-      switch tab {
-      case .threads: EmptyView()
-      case .tasks:
-        if let tasks {
-          TasksView(
-            gateways: tasks.gateways, project: tasks.project, embedded: true,
-            active: active, onOpen: tasks.onOpen)
+      Group {
+        switch tab {
+        case .threads: EmptyView()
+        case .tasks:
+          if let tasks {
+            TasksView(
+              gateways: tasks.gateways, project: tasks.project, embedded: true,
+              active: active, shown: shownTask, onOpen: tasks.onOpen)
+          }
+        case .files: FilesPage(context: context)
+        case .github: GitHubPage(context: context)
+        case .artifacts: ArtifactsPage(context: context)
+        case .terminals: TerminalsPage(context: context)
+        case .browser: BrowserPage(context: context)
+        case .handoffs: HandoffsPage(context: context)
         }
-      case .files: FilesPage(context: context)
-      case .github: GitHubPage(context: context)
-      case .artifacts:
-        if work.work.artifacts != nil {
-          ArtifactsPage(context: context)
-        } else {
-          ProjectArtifactsView(store: store, channel: channel, active: active, onOpenChat: onOpen)
-        }
-      case .terminals: TerminalsPage(context: context)
-      case .browser: BrowserPage(context: context)
-      case .handoffs: HandoffsPage(context: context)
       }
+      .contentMargins(.top, tab == .tasks ? 0 : NessaSpacing.sm, for: .scrollContent)
     } else {
       Color.clear
     }
@@ -200,12 +202,12 @@ struct ProjectThreadsView: View {
       do { try await store.refreshList() } catch { store.error = error.localizedDescription }
     }
     .messagesScrollEdges()
-    .messagesAmbientGround()
+    .messagesFooterGrain()
     .messagesBar(edge: .bottom) {
       ProjectComposerBar(
         store: store, channel: channel, gatewayEntry: gatewayEntry, dictation: dictation,
         outgoing: outgoing,
-        placeholder: "Start a new thread in \(channel.name)", onStart: onStart)
+        placeholder: "New thread", onStart: onStart)
     }
     .toolbar {
       if active {
@@ -221,6 +223,16 @@ struct ProjectThreadsView: View {
           }
           .buttonStyle(.nessaPress)
           .accessibilityLabel(searching ? "Close search" : "Search threads")
+        }
+        if work.work.starting != nil {
+          ToolbarItem(placement: .automatic) {
+            Button { work.open(.newChat(project: channel.channelId)) } label: {
+              NessaIcon(.compose, size: MessagesStyle.rowIcon)
+                .foregroundStyle(MessagesStyle.foreground)
+            }
+            .buttonStyle(.nessaPress)
+            .accessibilityLabel("New chat")
+          }
         }
       }
     }
@@ -291,7 +303,8 @@ struct ProjectThreadsView: View {
         preview: preview,
         updatedAtMs: conversation.updatedAtMs,
         status: status,
-        unread: store.unreadChats.contains(conversation.id)
+        unread: store.unreadChats.contains(conversation.id),
+        chosen: conversation.id == shownChat
       )
     }
     .buttonStyle(.nessaPress)

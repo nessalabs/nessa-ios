@@ -16,6 +16,8 @@ struct ProjectThreadRow: View {
   let updatedAtMs: Double
   let status: Status
   let unread: Bool
+  /// Open beside the list.
+  var chosen = false
 
   var body: some View {
     HStack(alignment: .top, spacing: NessaSpacing.sm) {
@@ -46,6 +48,7 @@ struct ProjectThreadRow: View {
       }
     }
     .padding(.vertical, MessagesStyle.agentsRowInset)
+    .workChosen(chosen)
     .contentShape(Rectangle())
   }
 
@@ -60,7 +63,7 @@ struct ProjectThreadRow: View {
     case .idle:
       Image(systemName: "circle.dotted")
         .font(MessagesStyle.smallIcon)
-        .foregroundStyle(MessagesStyle.separator)
+        .foregroundStyle(chosen ? MessagesStyle.secondary : MessagesStyle.separator)
     }
   }
 }

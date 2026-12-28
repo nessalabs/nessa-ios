@@ -804,6 +804,47 @@ private func reviewPieces() throws -> (answers: [Data], split: Int) {
   await client.disconnect()
 }
 
+@Test func aChatWaitingOnAQuestionReadsItOnceAndNamesItInTheAnswer() async throws {
+  let key = String(repeating: "d", count: 32)
+  let view = answered(
+    "{\"sessionId\":\"\(waitingChat)\",\"revision\":\"r:1\",\"serverNowMs\":1,\"messages\":[],\"pending\":[],\"permissions\":[],\"tools\":[],\"truncated\":false,\"queueComplete\":true,\"transcriptState\":\"complete\",\"title\":null,\"questions\":[{\"questionSetId\":\"\(key)\",\"message\":\"Two\"}],\"artifacts\":[],\"notes\":[],\"handoffs\":[],\"unreadable\":[],\"unreadableTruncated\":false,\"approvalModes\":[],\"model\":\"m\"}"
+  )
+  let question = try JSONSerialization.data(withJSONObject: [
+    "questionSetId": key, "turnId": "run-1", "questionId": "q-1", "message": "Two things",
+    "questions": [
+      [
+        "key": "size", "prompt": "How many?", "multiSelect": false, "freeText": true,
+        "required": false, "options": [["value": "4", "label": "Four", "description": "Fits"]],
+      ]
+    ],
+  ])
+  let piece = answered(
+    "{\"offset\":0,\"totalBytes\":\(question.count),\"data\":\"\(question.base64EncodedString())\"}")
+  let exchange = ProductExchangeFixture(
+    ready: productReady(adding: ["questions.read", "questions.answer"]),
+    scripted: [
+      "sessions.get": [view, view], "questions.read": [piece], "questions.answer": [answered("{}")],
+    ])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let service = MessagingService(repository: client)
+  let read = try #require(try await service.read(waitingChat).asked.first)
+  #expect(read.asks.map(\.prompt) == ["How many?"])
+  #expect(try await service.read(waitingChat).asked == [read])
+  #expect(await exchange.callCount("questions.read") == 1)
+  try await service.answer(
+    read, choices: [.init(key: "size", values: [], ownWords: "Five")], conversationID: waitingChat)
+  let answer = try #require(
+    try await exchange.parameters("questions.answer").flatMap {
+      try JSONSerialization.jsonObject(with: $0) as? [String: Any]
+    })
+  #expect(answer["questionSetId"] as? String == key)
+  #expect(answer["turnId"] as? String == "run-1" && answer["questionId"] as? String == "q-1")
+  #expect((answer["choices"] as? [[String: Any]])?.first?["ownWords"] as? String == "Five")
+  #expect(answer["requestId"] is String)
+  await client.disconnect()
+}
+
 private func issueCard(_ number: Int, status: String, seq: Int) -> String {
   "{\"issueId\":\"iss_\(String(repeating: "0", count: 30))\(String(format: "%02d", number))\",\"number\":\(number),\"projectId\":\"default\",\"title\":\"Task \(number)\",\"descriptionBytes\":0,\"status\":\"\(status)\",\"priority\":\"none\",\"labels\":[],\"external\":[],\"createdBy\":{\"kind\":\"person\",\"id\":\"p\"},\"createdAtMs\":1,\"updatedAtMs\":2,\"revision\":1,\"changeSeq\":\(seq),\"helpers\":[],\"childCount\":0,\"doneChildren\":0,\"helperCount\":0,\"entryCount\":0,\"lastEntryAtMs\":0}"
 }
@@ -1114,4 +1155,48 @@ private final class HeldChunks: Sendable {
   let failure = GatewayProductConnectionFailure(
     underlying: NessaGatewayError.disconnected, cleanup: NessaGatewayError.timeout)
   #expect(failure.localizedDescription == NessaGatewayError.disconnected.localizedDescription)
+}
+
+private let startMethods = ["projects.listBranches", "sessions.setModel", "sessions.setApprovalMode"]
+
+@Test func branchesModelAndFreedomGoOverTheGatewaysOwnCalls() async throws {
+  let exchange = ProductExchangeFixture(
+    ready: productReady(adding: startMethods),
+    scripted: [
+      "projects.listBranches": [
+        answered(#"{"items":["main","next"],"current":"main","truncated":false}"#)
+      ]
+    ])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let starting = try #require(client.work.starting)
+  #expect(
+    try await starting.branches(of: "p1")
+      == WorkBranches(names: ["main", "next"], current: "main"))
+  try await starting.setModel("opus", agent: "claude", in: "s1")
+  try await starting.setFreedom(.full, in: "s1")
+  struct Sent: Decodable {
+    let sessionId, requestId: String
+    let model, agent, mode: String?
+  }
+  func sent(_ method: String) async throws -> Sent {
+    try JSONDecoder().decode(Sent.self, from: #require(await exchange.parameters(method)))
+  }
+  let model = try await sent("sessions.setModel")
+  #expect([model.sessionId, model.model, model.agent] == ["s1", "opus", "claude"])
+  let freedom = try await sent("sessions.setApprovalMode")
+  #expect([freedom.sessionId, freedom.mode] == ["s1", "full"])
+  #expect(!model.requestId.isEmpty && model.requestId != freedom.requestId)
+  await client.disconnect()
+}
+
+@Test func anOlderComputerIsNeverAskedForItsBranches() async throws {
+  let exchange = ProductExchangeFixture()
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  await #expect(throws: WorkRefusal.notOffered) {
+    try await #require(client.work.starting).branches(of: "p1")
+  }
+  #expect(await exchange.callCount("projects.listBranches") == 0)
+  await client.disconnect()
 }

@@ -16,6 +16,8 @@ struct TasksView: View {
   /// tab, search and filters): only a shown list puts its buttons in the bar, offers New task
   /// or raises an error.
   let active: Bool
+  /// The task open beside the list on an opened Duo.
+  let shown: GatewayItemID?
   @State private var newTask: NewTaskModel
   @State private var tab: NessaTaskTab = .active
   @State private var query = ""
@@ -31,12 +33,14 @@ struct TasksView: View {
     project: GatewayItemID?,
     embedded: Bool = false,
     active: Bool = true,
+    shown: GatewayItemID? = nil,
     onOpen: @escaping (GatewayItemID) -> Void
   ) {
     self.gateways = gateways
     self.project = project
     self.embedded = embedded
     self.active = active
+    self.shown = shown
     self.onOpen = onOpen
     _newTask = State(initialValue: NewTaskModel(gateways: gateways, fixedGateway: project?.gateway))
   }
@@ -99,6 +103,7 @@ struct TasksView: View {
                   TaskRow(
                     task: item.value,
                     computerLabel: showComputerInReference ? gateways.label(for: item.gateway) : nil)
+                    .workChosen(item.id == shown, outset: -NessaSpacing.xs)
                 }
                 .buttonStyle(NessaSettingsRowStyle())
                 .disabled(item.value.number == 0)

@@ -108,12 +108,48 @@ public struct NessaGraphiteDisc: View {
 
 /// A row lights up faintly under a finger, as a grouped list's row does.
 public struct NessaSettingsRowStyle: ButtonStyle {
+  private let chosen: Bool
   @Environment(\.isEnabled) private var isEnabled
-  public init() {}
+  public init(chosen: Bool = false) { self.chosen = chosen }
   public func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .background(configuration.isPressed ? SettingsStyle.rowPressed : .clear)
+      .background(chosen || configuration.isPressed ? SettingsStyle.rowPressed : .clear)
       .opacity(isEnabled ? 1 : NessaMotion.disabledOpacity)
+  }
+}
+
+/// One thing that is on or off, checked while it is on.
+public struct NessaSettingsCheckRow: View {
+  private let title: String
+  private let checked: Bool
+  private let action: () -> Void
+  public init(_ title: String, checked: Bool, action: @escaping () -> Void) {
+    self.title = title
+    self.checked = checked
+    self.action = action
+  }
+  public var body: some View {
+    Button(action: action) {
+      HStack(spacing: SettingsStyle.rowGap) {
+        Text(title)
+          .font(SettingsStyle.rowTitle)
+          .tracking(SettingsStyle.rowTitleTracking)
+          .foregroundStyle(NessaColor.foreground)
+          .multilineTextAlignment(.leading)
+        Spacer(minLength: NessaSpacing.xs)
+        NessaIcon(.check, size: WorkStyle.rowIcon)
+          .foregroundStyle(NessaColor.accentInk)
+          .opacity(checked ? 1 : 0)
+      }
+      .padding(.horizontal, SettingsStyle.rowHorizontal)
+      .padding(.vertical, SettingsStyle.rowVertical)
+      .frame(maxWidth: .infinity, minHeight: SettingsStyle.rowHeight, alignment: .leading)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(NessaSettingsRowStyle())
+    .sensoryFeedback(.selection, trigger: checked)
+    .accessibilityAddTraits(.isToggle)
+    .accessibilityValue(checked ? "On" : "Off")
   }
 }
 
@@ -129,12 +165,14 @@ public struct NessaSettingsRow: View {
   private let presence: NessaStatusBadge.State?
   private let role: Role
   private let busy: Bool
+  private let chosen: Bool
   private let action: (() -> Void)?
 
   public init(
     _ title: String, symbol: String? = nil, value: String? = nil,
     monospacedValue: Bool = false, presence: NessaStatusBadge.State? = nil,
-    role: Role = .standard, busy: Bool = false, action: (() -> Void)? = nil
+    role: Role = .standard, busy: Bool = false, chosen: Bool = false,
+    action: (() -> Void)? = nil
   ) {
     self.title = title
     self.symbol = symbol
@@ -143,14 +181,16 @@ public struct NessaSettingsRow: View {
     self.presence = presence
     self.role = role
     self.busy = busy
+    self.chosen = chosen
     self.action = action
   }
 
   public var body: some View {
     if let action {
       Button(action: action) { content }
-        .buttonStyle(NessaSettingsRowStyle())
+        .buttonStyle(NessaSettingsRowStyle(chosen: chosen))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     } else {
       content.accessibilityElement(children: .combine)
     }
@@ -170,6 +210,7 @@ public struct NessaSettingsRow: View {
         .tracking(SettingsStyle.rowTitleTracking)
         .foregroundStyle(role == .destructive ? NessaColor.destructive : NessaColor.foreground)
         .lineLimit(1)
+        .layoutPriority(1)
       Spacer(minLength: NessaSpacing.xs)
       if busy {
         ProgressView().controlSize(.small)
@@ -181,7 +222,7 @@ public struct NessaSettingsRow: View {
               .font(monospacedValue ? SettingsStyle.rowValueMono : SettingsStyle.rowValue)
               .foregroundStyle(SettingsStyle.valueInk)
               .lineLimit(1)
-              .truncationMode(.middle)
+              .truncationMode(monospacedValue ? .middle : .tail)
           }
         }
       }
@@ -206,16 +247,18 @@ public struct NessaSettingsIdentityRow: View {
   private let title: String
   private let detail: String?
   private let busy: Bool
+  private let chosen: Bool
   private let action: () -> Void
 
   public init(
     _ title: String, detail: String?, mark: NessaGraphiteDisc.Mark, busy: Bool = false,
-    action: @escaping () -> Void
+    chosen: Bool = false, action: @escaping () -> Void
   ) {
     self.title = title
     self.detail = detail
     self.mark = mark
     self.busy = busy
+    self.chosen = chosen
     self.action = action
   }
 
@@ -252,8 +295,9 @@ public struct NessaSettingsIdentityRow: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
     }
-    .buttonStyle(NessaSettingsRowStyle())
+    .buttonStyle(NessaSettingsRowStyle(chosen: chosen))
     .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(chosen ? .isSelected : [])
   }
 }
 
