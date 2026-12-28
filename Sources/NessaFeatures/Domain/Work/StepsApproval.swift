@@ -129,7 +129,8 @@ extension NessaPermission {
       }
       public var short: String { String(id.prefix(7)) }
     }
-    /// The remote's address, or its name where it has none.
+    /// The remote's name in the repository, such as `origin`. Whoever set it up chose it, so it is
+    /// shown as it is and never read as a place.
     public let remote: String
     public let branch: String
     public let commits: [Commit]
@@ -144,7 +145,7 @@ extension NessaPermission {
     var title: String {
       let count = commits.count + more
       let what = count == 0 ? "Push" : count == 1 ? "Push 1 commit" : "Push \(count) commits"
-      return "\(what) to \(remote.contains("github.com") ? "GitHub" : remote)?"
+      return "\(what) to \(remote)?"
     }
     var detail: String { "To the branch \(branch)." }
   }

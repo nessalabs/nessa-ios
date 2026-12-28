@@ -176,13 +176,17 @@ private func review(
   #expect(ApprovalRequest(review("shell", "pnpm test")).subject == .command("pnpm test"))
 }
 
-@Test func aPushNamesItsCommitsAndWhereTheyGo() {
+@Test func aPushNamesItsCommitsAndWhereTheyGo() throws {
   var permission = review("Bash", #"{"command":"git push origin split-panes"}"#)
-  permission.push = .init(
-    remote: "https://github.com/n/a", branch: "split-panes",
-    commits: [.init(id: "4f1c2ab99", title: "Cap the panes at four")], more: 2)
+  permission.push = try JSONDecoder().decode(
+    NessaPermission.Push.self,
+    from: Data(
+      #"""
+      {"remote":"origin","branch":"split-panes",
+       "commits":[{"id":"4f1c2ab990000000000000000000000000000000","title":"Cap the panes at four"}],"more":2}
+      """#.utf8))
   let request = ApprovalRequest(permission)
-  #expect(request.title == "Push 3 commits to GitHub?")
+  #expect(request.title == "Push 3 commits to origin?")
   // The same words wherever the push is listed.
   #expect(permission.headline == request.title)
   #expect(NessaDecision.from(permission: permission, fallbackBackground: nil).question == request.title)
