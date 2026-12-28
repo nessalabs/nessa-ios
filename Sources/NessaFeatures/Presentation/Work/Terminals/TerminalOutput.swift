@@ -8,7 +8,7 @@ struct TerminalOutput: View {
   let onFit: (TerminalFit) -> Void
   let onOpen: (URL) -> Void
   @State private var position = ScrollPosition(edge: .bottom)
-  @State private var moving = false
+  @State private var phase = ScrollPhase.idle
   @State private var cell = CGSize.zero
   @State private var room = CGSize.zero
   @State private var keyboardUp = false
@@ -54,13 +54,18 @@ struct TerminalOutput: View {
     .scrollDismissesKeyboard(.interactively)
     // Colored rows would show through a softer edge, behind the title.
     .messagesChatScrollEdges(fade: TerminalStyle.top)
-    .onScrollPhaseChange { _, phase in moving = phase != .idle }
+    .onScrollPhaseChange { _, next in
+      phase = next
+      keepAtEnd()
+    }
     .onScrollGeometryChange(for: Place.self, of: { Place($0) }) { _, place in
       // A program's screen is all there is: nothing to read back to.
       if place.atEnd || model.modes.fullScreen {
         model.following = true
-      } else if moving {
+      } else if phase.isScrolling, phase != .animating {
         model.following = false
+      } else {
+        keepAtEnd()
       }
       model.readEarlier(!model.following && place.nearStart)
     }
@@ -97,6 +102,13 @@ struct TerminalOutput: View {
       })
   }
 
+  /// Much output at once, or a screen that came back, can leave the end out of view.
+  private func keepAtEnd() {
+    if phase == .idle, model.following, !model.modes.fullScreen {
+      position.scrollTo(edge: .bottom)
+    }
+  }
+
   private var rows: some View {
     ForEach(model.lines) { line in
       TerminalRowView(row: line.row).equatable()
@@ -131,14 +143,15 @@ struct TerminalOutput: View {
       rows: max(Self.fewestRows, Int(height / cell.height)))
   }
   /// Programs draw badly on less; the rows wrap instead.
-  private static let fewestColumns = 40
+  private static let fewestColumns = 32
   private static let fewestRows = 10
 
   private struct Place: Equatable {
+    let below: CGFloat
     let atEnd: Bool
     let nearStart: Bool
     init(_ geometry: ScrollGeometry) {
-      let below =
+      below =
         geometry.contentSize.height + geometry.contentInsets.bottom
         - geometry.contentOffset.y - geometry.containerSize.height
       atEnd = below < TerminalStyle.followDistance
