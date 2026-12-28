@@ -7,9 +7,13 @@ summary: "The phone fetches each review and sends one of its offered answers."
 parent: "chat"
 sources:
   [
-    "Sources/NessaFeatures/Application/ReviewDetails.swift",
+    "Sources/NessaFeatures/Application/WaitingDetails.swift",
     "Sources/NessaFeatures/Application/PermissionReviewReading.swift",
+    "Sources/NessaFeatures/Application/QuestionAnswering.swift",
+    "Sources/NessaFeatures/Domain/Work/StepsApproval.swift",
+    "Sources/NessaFeatures/Domain/Work/StepsQuestion.swift",
     "Sources/NessaFeatures/Presentation/Composites/PermissionCard.swift",
+    "Sources/NessaFeatures/Presentation/Work/Steps/QuestionCard.swift",
     "Sources/NessaFeatures/Domain/DecisionAnswer.swift",
     "Sources/NessaFeatures/Domain/WaitingReviews.swift",
     "Sources/NessaFeatures/Domain/AgentsGlance.swift",
@@ -57,6 +61,13 @@ moves on only then. When the reply is lost, the phone reads the conversation
 again: a review that no longer waits counts as taken, since this answer landed or
 another device answered first. Otherwise the card stays with an alert.
 
-This page describes permission reviews. General agent questions are unfinished
-product work, not another implemented answer flow. Review caching and waiting
-review behavior have Swift tests; there is no separate TLA model on this page.
+The card asks a plain question and shows exactly what would happen: the command,
+the change, or the message, and every other value the agent gave by its name.
+"Deny and say why" sends the refusal first; once the gateway took it, the
+person's words go to the agent as an ordinary chat message.
+
+An agent's own question waits the same way. The view lists it by key, the phone
+reads it with `questions.read` through the same cache, and `questions.answer`
+carries the chosen options and the person's own words. Answering a question
+allows nothing. The cache and the answers being put together have Swift tests;
+there is no separate TLA model on this page.

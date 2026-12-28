@@ -109,7 +109,6 @@ public enum MessagesStyle {
   public static let background = NessaColor.background
   public static let danger = NessaColor.destructive
   public static let incoming = NessaColor.card
-  public static let incomingBorder = NessaColor.hairline
   public static let outgoing = NessaColor.accent
   /// The sent bubble lit from above: the accent settling into a deeper step at its foot.
   public static let outgoingFill = LinearGradient(
@@ -191,8 +190,6 @@ public enum MessagesStyle {
   public static let stopGlyphRadius: CGFloat = 2.5
   public static let bubbleGutter: CGFloat = 70
   public static let rowAvatar: CGFloat = 45
-  /// The agent's disc in the thread's navigation bar title.
-  public static let titleAvatar: CGFloat = 28
   public static let controlHeight: CGFloat = 44
   public static let jumpToLatestSize: CGFloat = 36
   public static let jumpToLatestIcon = Font.system(size: 16, weight: .semibold)
@@ -210,7 +207,6 @@ public enum MessagesStyle {
   public static let bubbleRadius: CGFloat = 25
   public static let bubbleInset: CGFloat = 12
   public static let bubbleHorizontalInset: CGFloat = 16
-  public static let bubbleSpacing: CGFloat = 8
   /// A sent bubble rises out of the composer: it starts this far below its place, small and
   /// tucked into its tail corner, and springs up with a little overshoot.
   public static let sentEntranceDistance: CGFloat = 56
@@ -279,16 +275,7 @@ public enum MessagesStyle {
   public static let agentsCardGutter: CGFloat = 16
   public static let rowLineGap: CGFloat = 2
   public static let rowIcon: CGFloat = 20
-  /// A permission review's card: its corner, insets and spacing, the box holding the exact
-  /// request (at most so many lines where the card only previews it), and its answers.
-  public static let permissionCardRadius: CGFloat = 26
-  public static let permissionCardInset: CGFloat = 18
-  public static let permissionCardGap: CGFloat = 14
-  public static let permissionRequestRadius: CGFloat = 12
-  public static let permissionRequestFill = Color.white.opacity(0.06)
   public static let permissionRequestLineSpacing: CGFloat = 3
-  public static let permissionRequestLines = 4
-  public static let permissionButtonHeight: CGFloat = 46
   /// The New chat pill's plus.
   public static let newChatIcon: CGFloat = 18
   public static let newChatIconWeight: CGFloat = 1.8
@@ -372,8 +359,8 @@ extension View {
   public func messagesComposerSurface() -> some View { modifier(MessagesComposerSurface()) }
 }
 
-/// A message bubble's fill: the sent bubble in the lit accent, the received one a raised
-/// card with a hairline so it holds its edge on the near-black ground.
+/// A message bubble's fill: the sent bubble in the lit accent, the received one a plain raised
+/// card.
 public struct MessageBubbleSurface: ViewModifier {
   let outgoing: Bool
   public func body(content: Content) -> some View {
@@ -384,7 +371,6 @@ public struct MessageBubbleSurface: ViewModifier {
           shape.fill(MessagesStyle.outgoingFill)
         } else {
           shape.fill(MessagesStyle.incoming)
-            .overlay(shape.strokeBorder(MessagesStyle.incomingBorder, lineWidth: 0.5))
         }
       }
   }

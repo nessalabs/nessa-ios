@@ -21,7 +21,8 @@ struct MessageBubble: View {
           reaction: reaction, outgoing: outgoing, onReact: onReact,
           onCopy: { MessageClipboard.copy(text) }, onReply: onReply, shareText: text,
           preview: AnyView(TextMessageContent(text: text, outgoing: outgoing, selectable: false)))
-      if !outgoing { Spacer(minLength: MessagesStyle.bubbleGutter) }
+      // An agent's reply may take the whole width: its lists and code need it.
+      if !outgoing { Spacer(minLength: 0) }
     }
   }
 }

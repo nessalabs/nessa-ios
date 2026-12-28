@@ -1,15 +1,222 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Starting a chat: where it runs, who does it, and what it may do.
+/// Starting a chat: where it runs, who does it, what it may do, and its first message.
 struct NewChatScreen: View {
-  let context: WorkContext
-  let project: String?
-  let draft: String?
+  private let context: WorkContext
+  private let draft: String?
+  /// The computer the chat runs on; the place's own until another is chosen.
+  @State private var gateway: GatewayID
+  @State private var model: NewChatModel
+  @State private var composer = ComposerDraftViewModel()
+  @State private var dictation: DictationViewModel
+  @State private var sheet: Sheet?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private enum Sheet: String, Identifiable {
+    case mention, branches
+    var id: String { rawValue }
+  }
+
+  init(context: WorkContext, project: String?, draft: String?) {
+    self.context = context
+    self.draft = draft
+    _gateway = State(initialValue: context.gateway)
+    _model = State(
+      initialValue: NewChatModel(
+        store: context.store, starting: context.work.starting, project: project))
+    _dictation = State(initialValue: context.makeDictation())
+  }
+
+  /// The chosen computer's own context.
+  private var place: WorkContext {
+    gateway == context.gateway ? context : context.on(gateway) ?? context
+  }
 
   var body: some View {
+    let choices = model.choices
     WorkScreen(title: "New chat") {
-      WorkNotice("Still being built")
+      ScrollView {
+        rows(choices)
+          .padding(.horizontal, WorkStyle.horizontal)
+          .padding(.vertical, NessaSpacing.xs)
+      }
+      .defaultScrollAnchor(.bottom)
+      .scrollBounceBehavior(.basedOnSize)
+      .scrollDismissesKeyboard(.interactively)
+      .messagesScrollEdges()
+    } foot: {
+      foot(choices)
     }
+    .onAppear(perform: takeUpDraft)
+    .task(id: Reading(gateway: gateway, project: choices.project?.id)) {
+      await model.readBranches()
+    }
+    .sheet(item: $sheet) { sheet in
+      switch sheet {
+      case .mention:
+        MentionPicker(
+          project: choices.project?.id ?? "", files: place.work.files, github: place.work.github
+        ) { composer.text = $0.added(to: composer.text) }
+      case .branches:
+        BranchPicker(
+          branches: choices.branches ?? WorkBranches(names: []), chosen: choices.base?.branch
+        ) { model.pick(ownCopyOf: $0) }
+      }
+    }
+  }
+
+  private struct Reading: Hashable {
+    let gateway: GatewayID
+    let project: String?
+  }
+
+  private func rows(_ choices: WorkStartForm) -> some View {
+    VStack(spacing: 0) {
+      project(choices)
+      computer
+      branch(choices)
+      if let agent = choices.agent {
+        line
+        AgentChoiceMenu(agents: choices.agents, agent: agent, model: choices.model) {
+          model.pick(agent: $0, model: $1)
+        }
+      }
+      if let freedom = choices.freedom {
+        line
+        FreedomChoiceMenu(choices: choices.freedoms, chosen: freedom) { model.pick($0) }
+      }
+    }
+    .animation(reduceMotion ? nil : NessaMotion.standard(), value: model.branches)
+    .sensoryFeedback(.selection, trigger: choices.start)
+  }
+
+  private var line: some View {
+    Rectangle().fill(WorkStartStyle.line).frame(height: 1)
+      .padding(.horizontal, NessaSpacing.xs)
+  }
+
+  private func project(_ choices: WorkStartForm) -> some View {
+    Menu {
+      ForEach(model.store.channels) { project in
+        Button { move(to: project) } label: {
+          MenuChoice(project.name, chosen: project.id == choices.project?.id)
+        }
+      }
+      Divider()
+      Button { move(to: nil) } label: {
+        MenuChoice("No project", chosen: choices.project == nil)
+      }
+    } label: {
+      WorkChoiceRow("Project", value: choices.project?.name ?? "No project", icon: .hash)
+    }
+    .workChoiceMenu()
+  }
+
+  @ViewBuilder private var computer: some View {
+    let computers = context.computers()
+    if let chosen = computers.first(where: { $0.gatewayID == gateway }) {
+      line
+      if computers.count > 1 {
+        Menu {
+          ForEach(computers) { option in
+            ComputerMenuRow(
+              title: option.label, symbol: option.kind.symbolName,
+              status: ComputerDisplay.nonConnectedStatus(option.status),
+              selected: option.gatewayID == gateway
+            ) { move(to: option.gatewayID) }
+          }
+        } label: {
+          WorkChoiceRow("Runs on", value: chosen.label, icon: .laptop)
+        }
+        .workChoiceMenu()
+      } else {
+        WorkChoiceRow("Runs on", value: chosen.label, icon: .laptop, opens: false)
+      }
+    }
+  }
+
+  @ViewBuilder private func branch(_ choices: WorkStartForm) -> some View {
+    switch model.branches {
+    case .none: EmptyView()
+    case .reading:
+      line
+      WorkChoiceRow("Starts from", value: "", icon: .branch, opens: false)
+    case .failed:
+      line
+      Button { Task { await model.readBranches() } } label: {
+        WorkChoiceRow("Starts from", value: "Try again", icon: .branch, opens: false)
+      }
+      .buttonStyle(.nessaPress)
+    case .ready:
+      line
+      if let branches = choices.branches {
+        BranchChoiceMenu(branches: branches, base: choices.base) {
+          model.pick(ownCopyOf: $0)
+        } onSearch: {
+          sheet = .branches
+        }
+      }
+    }
+  }
+
+  private func foot(_ choices: WorkStartForm) -> some View {
+    let store = model.store
+    let mentions = choices.project != nil && (place.work.files != nil || place.work.github != nil)
+    return VStack(spacing: NessaSpacing.xs) {
+      ConnectionStatusBanner(store: store)
+      MessageComposer(
+        draft: $composer.text, reply: $composer.reply, attachments: $composer.attachments,
+        recipient: choices.agent?.displayName ?? "Nessa", dictation: dictation,
+        sending: store.busy, connected: store.connected, attachmentPolicy: store.attachmentPolicy,
+        submissionAllowed: store.canCreateChat && model.settled,
+        placeholder: "What should \(choices.agent?.displayName ?? "Nessa") do?",
+        autoFocus: true, endsEditingOnSend: true, layout: .box,
+        onMention: mentions ? { sheet = .mention } : nil, onSend: start)
+    }
+  }
+
+  private func takeUpDraft() {
+    if let draft {
+      if composer.text.isEmpty { composer.text = draft }
+    } else {
+      composer.live(on: model.store.drafts, as: draftName)
+    }
+  }
+
+  private var draftName: String { DraftShelf.newChat(in: model.choices.project?.id ?? "") }
+
+  private func move(to project: NessaChannel?) {
+    carryDraft { model.move(to: project) }
+  }
+
+  private func move(to gateway: GatewayID) {
+    guard let next = context.on(gateway) else { return }
+    carryDraft {
+      self.gateway = gateway
+      model.move(to: next.store, starting: next.work.starting)
+    }
+  }
+
+  /// What is typed goes along to the new choice, and isn't left behind as a second draft.
+  private func carryDraft(_ move: () -> Void) {
+    let (shelf, name) = (model.store.drafts, draftName)
+    move()
+    guard draft == nil, model.store.drafts !== shelf || draftName != name else { return }
+    let typed = !composer.text.isEmpty || !composer.attachments.isEmpty
+    composer.live(on: model.store.drafts, as: draftName)
+    if typed { shelf.remove(name) }
+  }
+
+  /// The message moves to the new chat, which opens at once and shows whether it got through.
+  private func start() {
+    let first = HomeFirstMessage(text: composer.text, attachments: composer.attachments)
+    let place = place
+    let id = context.outgoing.start(
+      first, as: model.take(), entry: place.entry, store: model.store)
+    composer.text = ""
+    composer.attachments = []
+    context.close()
+    place.openChat(id)
   }
 }

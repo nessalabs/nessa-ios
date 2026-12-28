@@ -53,6 +53,8 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
   public var replyKey: String { "nessa.replies." + rawValue }
   /// Unsent messages, by chat.
   public var draftKey: String { "nessa.drafts." + rawValue }
+  /// How chats were last started, by project.
+  public var startKey: String { "nessa.workStart." + rawValue }
   public var statusKey: String { "nessa.status." + rawValue }
   public var unreadKey: String { statusKey + ".unread" }
   public var mutedKey: String { statusKey + ".muted" }

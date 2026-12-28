@@ -14,11 +14,7 @@ private let project = GatewayItem(
       "Chats", "Tasks", "Files", "GitHub", "Artifacts", "Terminal", "Browser", "Handoffs",
     ])
   #expect(!ProjectPageTab.tabs(tasksAvailable: false, work: .sample()).contains(.tasks))
-  // A computer that offers none of it still shows what the chats made.
-  #expect(
-    ProjectPageTab.tabs(tasksAvailable: true, work: ProjectWork()) == [
-      .threads, .tasks, .artifacts,
-    ])
+  #expect(ProjectPageTab.tabs(tasksAvailable: true, work: ProjectWork()) == [.threads, .tasks])
 }
 
 @Test func projectPageFallsBackToChatsWhenAPageGoesAway() {

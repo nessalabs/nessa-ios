@@ -5,12 +5,21 @@ struct AgentDetailsView: View {
   let name: String
   let conversationID: String
   var store: MessagesViewModel
+  /// The chat's computer and its ports; without them the chat can't be handed off.
+  var work: WorkContext? = nil
+  @State private var handingOff = false
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var conversation: NessaConversationView? { store.shownView(conversationID) }
   private var profile: AgentProfile? {
     let id = conversation?.runtime?.agent ?? store.agentID(for: conversationID)
     return store.agentProfiles.first { $0.id == id }
+  }
+
+  /// Only a project's chat can go to someone else.
+  private var canHandOff: Bool {
+    work?.work.handoffs != nil
+      && store.conversations.first { $0.id == conversationID }?.channelId != nil
   }
 
   private var working: Bool {
@@ -67,6 +76,21 @@ struct AgentDetailsView: View {
         AgentDetailsSection(title: "Conversation unavailable", text: error)
       }
       AgentOverview(profile: profile, model: conversation?.runtime?.model)
+      if let work, canHandOff {
+        Button { handingOff = true } label: {
+          HStack(spacing: NessaSpacing.sm) {
+            NessaIcon(.handoff, size: MessagesStyle.rowIcon)
+            Text("Hand off").font(MessagesStyle.body)
+            Spacer(minLength: 0)
+          }
+          .frame(minHeight: MessagesStyle.controlHeight)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.nessaPress)
+        .sheet(isPresented: $handingOff) {
+          HandOffSheet(context: work, chat: conversationID)
+        }
+      }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }

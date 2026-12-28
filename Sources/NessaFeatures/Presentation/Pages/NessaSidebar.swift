@@ -17,6 +17,8 @@ struct NessaSidebar: View {
   let canStartNewChat: Bool
   let onNewChat: () -> Void
   let onSettings: () -> Void
+  /// Every project, where there is no Projects tab to list them; the pinned ones otherwise.
+  var listsProjects = false
   /// Puts the sidebar away where it stands beside the columns; nil where it slides over them.
   var onHide: (() -> Void)? = nil
 
@@ -45,7 +47,7 @@ struct NessaSidebar: View {
       return ProjectGroup(computer: group.computer, headed: group.headed, channels: pinned)
     }
     let activity = gateways.projectActivity(
-      on: onHide == nil ? pinnedProjectGroups : gateways.projects)
+      on: listsProjects ? gateways.projects : pinnedProjectGroups)
     let showMacLabel = gateways.showsComputerLabels
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -62,7 +64,7 @@ struct NessaSidebar: View {
             action: tasks.action)
         }
 
-        if onHide != nil {
+        if listsProjects {
           section("Projects")
           ForEach(gateways.projects.flatMap(\.channels)) { item in
             projectRow(item, activity: activity[item.id] ?? ProjectActivity())

@@ -114,8 +114,8 @@ struct ChangeNotesScreen: View {
           }
         }
       }
-      if pull != nil {
-        choice("Also on the pull request", alsoOnPull ? "Yes" : "No") {
+      if let pull {
+        choice("Also on pull request \(pull.item.number)", alsoOnPull ? "Yes" : "No") {
           Picker("Also on the pull request", selection: $alsoOnPull) {
             Text("No").tag(false)
             Text("Yes").tag(true)
@@ -154,10 +154,20 @@ struct ChangeNotesScreen: View {
       let name = try? await files.repository(of: project).name,
       let feed = try? await github.feed(of: name)
     else { return }
-    pull = feed.pulls.first {
+    let found = feed.pulls.first {
       $0.branch == branch && ($0.state == .open || $0.state == .draft)
-        && $0.item.repository.split(separator: "/").last.map(String.init) == repository
     }
+    guard let found else { return }
+    // The list names the folder of the checkout, which in a worktree isn't the repository's name;
+    // there the pull request has to hold one of the changed files. A chat may work in another
+    // repository than its project's, on a branch of the same name.
+    if found.item.repository.split(separator: "/").last.map(String.init) != repository {
+      let changed = Set(list.files.map(\.path))
+      guard let files = try? await github.files(of: found.item, after: nil),
+        files.items.contains(where: { changed.contains($0.path) })
+      else { return }
+    }
+    pull = found
   }
 
   /// The pull request first: it can refuse, and then the notes are still here to send again. The

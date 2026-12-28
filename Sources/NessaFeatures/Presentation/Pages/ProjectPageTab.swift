@@ -29,14 +29,15 @@ enum ProjectPageTab: String, CaseIterable, Hashable {
   }
 
   /// The tabs the row shows: Tasks and the project's other work only where its computer offers
-  /// them. Artifacts need nothing from it: without a library, the page shows what the chats hold.
+  /// them.
   static func tabs(tasksAvailable: Bool, work: ProjectWork) -> [ProjectPageTab] {
     allCases.filter {
       switch $0 {
-      case .threads, .artifacts: true
+      case .threads: true
       case .tasks: tasksAvailable
       case .files: work.files != nil
       case .github: work.github != nil
+      case .artifacts: work.artifacts != nil
       case .terminals: work.terminals != nil
       case .browser: work.browser != nil
       case .handoffs: work.handoffs != nil
