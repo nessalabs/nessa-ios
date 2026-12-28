@@ -1,4 +1,5 @@
 import Foundation
+import NessaWorkCard
 
 /// Tells the person what happens in their chats while they look elsewhere, for as long as the
 /// phone is connected: while the app is open, and a little after it left the screen.
@@ -23,6 +24,7 @@ import Foundation
   private let gateways: GatewaysViewModel
   private let alerts: any AlertPosting
   private let background: any BackgroundHolding
+  private let card: WorkCardModel
   private let preferences: any ChatPreferences
   private let handoffPort: (MessagesViewModel) -> (any HandoffsGateway)?
   private let pace: Pace
@@ -41,12 +43,13 @@ import Foundation
 
   init(
     gateways: GatewaysViewModel, alerts: any AlertPosting, background: any BackgroundHolding,
-    preferences: any ChatPreferences,
+    card: WorkCardModel, preferences: any ChatPreferences,
     handoffPort: @escaping (MessagesViewModel) -> (any HandoffsGateway)?, pace: Pace = Pace()
   ) {
     self.gateways = gateways
     self.alerts = alerts
     self.background = background
+    self.card = card
     self.preferences = preferences
     self.handoffPort = handoffPort
     self.pace = pace
@@ -74,6 +77,7 @@ import Foundation
 
   func entered() async {
     active = true
+    card.entered()
     await readPermission()
     await gateways.setForeground(true)
   }
@@ -81,16 +85,20 @@ import Foundation
   /// The app left the screen: it keeps listening while something runs, then lets go.
   func left() async {
     active = false
+    card.left()
     await background.hold {
       let end = ContinuousClock.now + pace.grace
       while busy, !Task.isCancelled, ContinuousClock.now < end {
         try? await Task.sleep(for: pace.step)
       }
       guard !Task.isCancelled else { return }
+      await card.rest()
       await gateways.setForeground(false)
     }
   }
-  private var busy: Bool { telling > 0 || moments.values.contains { !$0.running.isEmpty } }
+  private var busy: Bool {
+    telling > 0 || card.busy || moments.values.contains { !$0.running.isEmpty }
+  }
 
   // MARK: Following
 
@@ -112,6 +120,22 @@ import Foundation
         watchHandoffs(of: at.store, at: gateway)
         tidy(at.moment, at: gateway)
       }
+    }
+    card.follow(now.flatMap { atWork($1, at: $0) }, at: Set(now.keys))
+  }
+
+  /// The chats for the card. One that stopped to ask stays on it, but one that has long waited
+  /// doesn't put it up.
+  private func atWork(_ now: (store: MessagesViewModel, moment: WorkMoment), at gateway: GatewayID)
+    -> [WorkCardModel.Chat]
+  {
+    let waiting = Set((now.moment.reviews ?? []).map(\.conversationId))
+    return now.store.conversations.compactMap { chat in
+      let id = GatewayItemID(gateway: gateway, raw: chat.id)
+      let waits = waiting.contains(chat.id)
+      guard chat.running || waits && card.lists(id) else { return nil }
+      return WorkCardModel.Chat(
+        id: id, store: now.store, title: chat.title ?? "Your chat", waiting: waits)
     }
   }
 
@@ -196,7 +220,7 @@ import Foundation
       // Asked the first time there is something to tell, when it is clear what it is for.
       if permission == .undecided { permission = await alerts.permission() }
       if permission == .undecided, active { permission = await alerts.ask() }
-      guard permission == .allowed else { return }
+      guard permission == .allowed, !card.ring(alert) else { return }
       await alerts.post(alert)
     }
   }
@@ -225,12 +249,19 @@ import Foundation
     }
     let turn = try? await store.service.read(id).messages.last
     guard let turn else { return .ended(chat, failed: nil, at: gateway) }
-    if turn.awaitsReply || turn.retryOwed == true || turn.status == "cancelled" { return nil }
-    let failed = turn.status == "failed" || turn.error != nil
+    guard let failed = turn.outcome else { return nil }
     return .ended(chat, failed: failed ? turn.error ?? "" : nil, at: gateway)
   }
 
   // MARK: Answering
+
+  /// Opens the chat a row of the Lock Screen's card leads to.
+  func open(_ link: URL) {
+    guard let link = WorkCardLink(link) else { return }
+    Task {
+      await take(AlertTap(gateway: link.gateway, chat: link.chat, review: nil, answer: nil))
+    }
+  }
 
   private func take(_ tap: AlertTap) async {
     guard let answer = tap.answer, let review = tap.review, let chat = tap.chat else {
