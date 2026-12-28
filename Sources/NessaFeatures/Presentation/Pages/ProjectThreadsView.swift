@@ -38,6 +38,7 @@ struct ProjectThreadsView: View {
   @State private var opened: Set<ProjectPageTab> = []
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.workColumn) private var column
 
   private enum SectionKind: Hashable {
     case waiting, pinned, working, recent
@@ -72,6 +73,8 @@ struct ProjectThreadsView: View {
           }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
+        // The pager ends its pages at the safe area; in a column nothing stands below them.
+        .ignoresSafeArea(.container, edges: column == nil ? [] : .bottom)
         .simultaneousGesture(
           DragGesture(minimumDistance: 24, coordinateSpace: .local)
             .onEnded { value in
