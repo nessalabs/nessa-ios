@@ -224,6 +224,16 @@ struct ProjectThreadsView: View {
           .buttonStyle(.nessaPress)
           .accessibilityLabel(searching ? "Close search" : "Search threads")
         }
+        if work.work.starting != nil {
+          ToolbarItem(placement: .automatic) {
+            Button { work.open(.newChat(project: channel.channelId)) } label: {
+              NessaIcon(.compose, size: MessagesStyle.rowIcon)
+                .foregroundStyle(MessagesStyle.foreground)
+            }
+            .buttonStyle(.nessaPress)
+            .accessibilityLabel("New chat")
+          }
+        }
       }
     }
   }

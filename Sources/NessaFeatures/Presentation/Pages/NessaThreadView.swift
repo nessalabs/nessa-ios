@@ -255,7 +255,8 @@ struct NessaThreadView: View {
     }
     .task(id: changesKey) { await readChanges() }
     .sheet(isPresented: $details) {
-      AgentDetailsView(name: name, conversationID: conversationID, store: store)
+      AgentDetailsView(
+        name: name, conversationID: conversationID, store: store, work: work)
     }
     .environment(\.filePreviews, files)
     .filePreview(files)
