@@ -16,7 +16,8 @@ struct PermissionCard: View {
   let permission: NessaPermission
   var source: Source? = nil
   /// What the chat's work changed, shown with a push.
-  var changes: (list: ChangeList, open: () -> Void)? = nil
+  var changes: ChangeList? = nil
+  var openChanges: () -> Void = {}
   /// When it is answered by itself, on this phone's clock.
   var due: Date? = nil
   /// Sends the person's words to the agent once its request is refused; nil where there is no
@@ -51,7 +52,7 @@ struct PermissionCard: View {
       }
       if !request.commits.isEmpty { commits(request) }
       if permission.push != nil, let changes {
-        ChangedFilesRow(changes: changes.list, onCard: true, open: changes.open)
+        ChangedFilesRow(changes: changes, onCard: true, open: openChanges)
       }
       answers(request)
     }

@@ -100,14 +100,18 @@ struct NessaThreadView: View {
   // Content edits keep their identity, so streamed text doesn't replay the entrance.
   private var messageStructure: [String] {
     let replies = store.replyProjection(in: conversationID)
-    let turns = rows.flatMap { row in
-      guard case .turn(let turn, _) = row else { return [row.id] }
-      return [row.id] + replies.messages(in: turn.id).filter(\.outgoing).map(\.id)
-        + ChatTurnView<EmptyView>.shape(turn)
+    var names: [String] = []
+    for row in rows {
+      names.append(row.id)
+      guard case .turn(let turn, _) = row else { continue }
+      names += replies.messages(in: turn.id).filter(\.outgoing).map(\.id)
+      names += ChatTurnView<EmptyView>.shape(turn)
     }
-    let view = current
-    return turns + (view?.permissions.map(\.id) ?? []) + (view?.asked.map(\.id) ?? [])
-      + [shownChanges == nil ? "" : "changes", shownPlan == nil ? "" : "plan"]
+    names += current?.permissions.map(\.id) ?? []
+    names += current?.asked.map(\.id) ?? []
+    if shownChanges != nil { names.append("changes") }
+    if shownPlan != nil { names.append("plan") }
+    return names
   }
   /// The plan of the turn the chat ends with, or of one still being worked on.
   private var shownPlan: NessaPlan? {
@@ -152,6 +156,7 @@ struct NessaThreadView: View {
     // One that can't be read leaves what was shown.
     if let read = try? await port.changes(in: conversationID), !Task.isCancelled { changes = read }
   }
+  private func openChanges() { work?.open(.changes(chat: conversationID)) }
   private var headerDetail: String? {
     // A project's own chat is titled with the project's name already.
     let project = titleOverride == nil ? store.projectName(of: conversationID) : nil
@@ -163,9 +168,9 @@ struct NessaThreadView: View {
       return [WorkAction("Close replies", icon: .close) { composer.reply = nil }]
     }
     var actions: [WorkAction] = []
-    if let work, work.work.changes != nil {
+    if work?.work.changes != nil {
       actions.append(
-        WorkAction("Changes", icon: .diff) { work.open(.changes(chat: conversationID)) })
+        WorkAction("Changes", icon: .diff, run: openChanges))
     }
     if let projectThreads {
       actions.append(
@@ -523,8 +528,8 @@ struct NessaThreadView: View {
         if let plan = shownPlan {
           PlanRow(plan: plan) { opened = .plan }.transition(.opacity)
         }
-        if let changes = shownChanges, let work, !pushing {
-          ChangedFilesRow(changes: changes) { work.open(.changes(chat: conversationID)) }
+        if let changes = shownChanges, work != nil, !pushing {
+          ChangedFilesRow(changes: changes, open: openChanges)
             .transition(.opacity)
         }
       }
@@ -544,9 +549,7 @@ struct NessaThreadView: View {
         } else {
           PermissionCard(
             permission: permission,
-            changes: shownChanges.flatMap { list in
-              work.map { work in (list, { work.open(.changes(chat: conversationID)) }) }
-            },
+            changes: work == nil ? nil : shownChanges, openChanges: openChanges,
             due: permission.deadline.flatMap { store.phoneTime($0.dueAtMs, in: conversationID) },
             onSay: say
           ) { option in
