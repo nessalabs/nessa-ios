@@ -47,18 +47,20 @@ final class LocalPageServer: LocalPageSite {
   func resume() async throws {
     let port = NWEndpoint.Port(rawValue: listening.port) ?? .any
     listening.stop()
-    do { try await listen(on: port) } catch {
+    do { try await listen(on: port, again: true) } catch {
       // The port the system took back can take a moment to be free.
       try await Task.sleep(for: .milliseconds(300))
-      try await listen(on: port)
+      try await listen(on: port, again: true)
     }
   }
 
   deinit { listening.stop() }
 
-  private func listen(on port: NWEndpoint.Port) async throws {
+  /// `again` takes back a port this server just had. Otherwise a port in use is refused, so no
+  /// two servers answer at one.
+  private func listen(on port: NWEndpoint.Port, again: Bool = false) async throws {
     let parameters = NWParameters.tcp
-    parameters.allowLocalEndpointReuse = true
+    parameters.allowLocalEndpointReuse = again
     parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port)
     let listener = try NWListener(using: parameters)
     listener.newConnectionHandler = { [address, cookie, load, weak listener] connection in
