@@ -1231,7 +1231,8 @@ func aRefusedBranchIsSettledAsARefusal(
       "localPages.", "handovers.", "projects.listBranches", "sessions.set",
     ].contains { method.hasPrefix($0) }
   }
-  let exchange = ProductExchangeFixture(ready: productReady(adding: Array(methods)))
+  let takingNothing = ["handovers.list", "handovers.listAsks", "terminals.list"]
+  let exchange = ProductExchangeFixture(ready: productReady(adding: methods + takingNothing))
   let client = NessaGatewayClient()
   _ = try await connect(client, exchange)
   let work = client.work
