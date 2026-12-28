@@ -557,7 +557,7 @@ public struct NessaMessagesView: View {
       return [WorkAction("Back", icon: .chevronLeft) { navigate(to: path) }]
     }
     let hasList = !columns.list.isEmpty
-    return NessaWorkspace(sidebarShown: beside, listShown: hasList) {
+    return NessaWorkspace(width: window.width, sidebarShown: beside, listShown: hasList) {
       sidebarPane {
         withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) { sidebarBeside = false }
       }
@@ -578,21 +578,11 @@ public struct NessaMessagesView: View {
     }
   }
 
-  /// One column: its own bar, with what the column adds in front.
+  /// One column. The screen in it puts `actions` in front of its title, or on the right edge.
   private func column<Screen: View>(
     _ column: WorkColumn, actions: [WorkAction], @ViewBuilder screen: () -> Screen
   ) -> some View {
-    NavigationStack {
-      screen()
-        .toolbar {
-          ToolbarItemGroup(placement: .navigation) {
-            ForEach(actions) { action in
-              Button(action: action.run) { NessaIcon(action.icon, size: WorkStyle.tabIcon) }
-                .accessibilityLabel(action.id)
-            }
-          }
-        }
-    }
+    NavigationStack { screen() }
     .environment(\.workColumn, column)
     .environment(\.columnActions, actions)
   }

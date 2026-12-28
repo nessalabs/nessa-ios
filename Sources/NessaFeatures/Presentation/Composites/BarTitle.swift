@@ -55,13 +55,43 @@ struct LeadingBarItem<Content: View>: ToolbarContent {
   var body: some ToolbarContent {
     #if os(iOS)
       if #available(iOS 26.0, *) {
-        ToolbarItem(placement: .topBarLeading) { content }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .topBarLeading) { item }.sharedBackgroundVisibility(.hidden)
       } else {
-        ToolbarItem(placement: .topBarLeading) { content }
+        ToolbarItem(placement: .topBarLeading) { item }
       }
       ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
     #else
-      ToolbarItem(placement: .navigation) { content }
+      ToolbarItem(placement: .navigation) { item }
     #endif
+  }
+
+  private var item: some View { ColumnLed { content } }
+}
+
+/// What an opened Duo's column adds, for a screen whose title is not in the bar's corner.
+struct ColumnBarItem: ToolbarContent {
+  let actions: [WorkAction]
+
+  var body: some ToolbarContent {
+    if !actions.isEmpty {
+      ToolbarItemGroup(placement: .navigation) { WorkActionButtons(actions, inBar: true) }
+    }
+  }
+}
+
+/// What an opened Duo's column adds, in front of the bar's own content.
+private struct ColumnLed<Content: View>: View {
+  @ViewBuilder let content: Content
+  @Environment(\.columnActions) private var actions
+
+  var body: some View {
+    if actions.isEmpty {
+      content
+    } else {
+      HStack(spacing: 0) {
+        WorkActionButtons(actions, width: WorkScreenStyle.listAction)
+        content.padding(.leading, NessaSpacing.xxs)
+      }
+    }
   }
 }

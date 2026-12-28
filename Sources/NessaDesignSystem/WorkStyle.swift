@@ -277,6 +277,8 @@ public struct WorkNotice: View {
 public enum WorkScreenStyle {
   public static let titleHeight: CGFloat = 60
   public static let rail: CGFloat = 60
+  /// An action beside a list's title, narrower than on the right edge so the title has room.
+  public static let listAction: CGFloat = 36
   /// How far down an opened Duo's own clock and battery reach on its right edge.
   public static let clockHeight: CGFloat = 104
   /// Where the actions on the right edge start: under the clock, where `edge` is kept for it.

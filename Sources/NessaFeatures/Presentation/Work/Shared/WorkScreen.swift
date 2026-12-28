@@ -88,12 +88,13 @@ struct WorkScreen<Content: View, Foot: View>: View {
   private var inList: some View {
     VStack(spacing: 0) {
       HStack(spacing: 0) {
-        WorkActionButtons(columnActions)
+        WorkActionButtons(columnActions, width: WorkScreenStyle.listAction)
         name
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.leading, columnActions.isEmpty ? WorkStyle.horizontal : NessaSpacing.xxs)
-        WorkActionButtons(actions)
+          .padding(.leading, columnActions.isEmpty ? NessaSpacing.xs : NessaSpacing.xxs)
+        WorkActionButtons(actions, width: WorkScreenStyle.listAction)
       }
+      .padding(.horizontal, NessaSpacing.xs)
       .frame(height: WorkScreenStyle.titleHeight)
       framed
     }
@@ -146,8 +147,12 @@ struct DetailColumn<Title: View, Content: View>: View {
 struct WorkActionButtons: View {
   private let actions: [WorkAction]
   private let inBar: Bool
-  init(_ actions: [WorkAction], inBar: Bool = false) {
+  private let width: CGFloat
+  init(
+    _ actions: [WorkAction], inBar: Bool = false, width: CGFloat = WorkStyle.tabHeight
+  ) {
     self.actions = actions
+    self.width = width
     self.inBar = inBar
   }
 
@@ -184,7 +189,7 @@ struct WorkActionButtons: View {
 
   private func mark(_ action: WorkAction) -> some View {
     icon(action)
-      .frame(width: WorkStyle.tabHeight, height: WorkStyle.tabHeight)
+      .frame(width: width, height: WorkStyle.tabHeight)
       .contentShape(Rectangle())
   }
 }

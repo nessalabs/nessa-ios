@@ -272,6 +272,7 @@ struct NessaThreadView: View {
         }
       )
       .nessaChevronBackButton()
+      .environment(\.columnActions, [])
     }
     // The details sheet and a decision opened from the chat cover the composer: its keyboard
     // goes down first rather than staying over them or rising again on return.
