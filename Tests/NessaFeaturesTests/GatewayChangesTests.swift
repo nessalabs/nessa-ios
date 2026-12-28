@@ -139,6 +139,51 @@ private func ranges(of text: Data) -> Gateway {
   #expect(try await GatewayChanges(calls: none).guide(in: "c") == nil)
 }
 
+private func object(_ json: String) -> [String: Any] {
+  (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+}
+
+@Test func whatTheServerReallyAnswersIsRead() async throws {
+  let gateway = Gateway { method, params in
+    switch method {
+    case "changes.list": return object(ServerChangesAnswers.list)
+    case "changes.getGuide": return object(ServerChangesAnswers.guide)
+    default:
+      #expect(
+        Set(params.keys) == [
+          "sessionId", "version", "path", "side", "oldBlob", "newBlob", "offset", "maxBytes",
+        ])
+      let asked = "\(params["side"] ?? "") \(params["path"] ?? "")"
+      let answer = object(ServerChangesAnswers.sides)[asked] as? [String: Any]
+      #expect(answer != nil, "The server has no \(asked)")
+      return answer ?? [:]
+    }
+  }
+  let changes = GatewayChanges(calls: gateway)
+  let list = try await changes.changes(in: "c")
+  #expect(list.files.map(\.status) == [.modified, .added, .deleted, .added, .renamed, .added])
+  #expect(list.files[4].oldPath == "old.txt" && list.files[1].binary)
+  #expect(list.branch == "work" && list.base == "main" && list.repository == "repo")
+  #expect(list.count == 6 && list.additions == 3 && list.deletions == 2 && !list.truncated)
+
+  var read: [String: (old: ChangedFileText, new: ChangedFileText)] = [:]
+  for file in list.files {
+    read[file.path] = try await changes.contents(of: file, in: "c", version: #require(list.version))
+  }
+  #expect(read["a.txt"]?.old == .text("one\ntwo\n") && read["a.txt"]?.new == .text("one\nzwei\n"))
+  #expect(read["gone.txt"]?.old == .text("bye\n") && read["gone.txt"]?.new == .text(""))
+  #expect(read["new.txt"]?.old == .text("") && read["new.txt"]?.new == .text("hé\n"))
+  #expect(read["bin.dat"]?.new == .binary && read["large.txt"]?.new == .tooLarge)
+
+  let guide = try #require(try await changes.guide(in: "c"))
+  #expect(guide.version == list.version && guide.root == list.root)
+  #expect(guide.parts[0].files == [.init("new.txt"), .init("a.txt", lines: 1...2)])
+  #expect(guide.smaller?.groups[0].files == [.init("moved.txt")])
+  #expect(guide.smaller?.rest == "Other files")
+  let without = Gateway { _, _ in object(ServerChangesAnswers.noGuide) }
+  #expect(try await GatewayChanges(calls: without).guide(in: "c") == nil)
+}
+
 @Test func theSampleChangesCountWhatTheirTextsShow() async {
   let sample = SampleChanges()
   let list = await sample.changes(in: "c")

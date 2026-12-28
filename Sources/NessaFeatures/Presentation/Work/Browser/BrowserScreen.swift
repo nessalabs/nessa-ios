@@ -23,7 +23,8 @@ struct BrowserScreen: View {
 
   var body: some View {
     WorkScreen(
-      title: title, detail: model.local ? "from \(computer)" : nil, actions: [more]
+      title: title, detail: model.local ? "from \(context.computerName ?? "your computer")" : nil,
+      actions: [more]
     ) {
       page
         .padding(.horizontal, WorkStyle.horizontal)
@@ -51,10 +52,6 @@ struct BrowserScreen: View {
   private var title: String {
     if !model.title.isEmpty { return model.title }
     return BrowserAddress.short(model.address?.absoluteString ?? address)
-  }
-
-  private var computer: String {
-    context.computers().first { $0.gatewayID == context.gateway }?.label ?? "your computer"
   }
 
   private var page: some View {

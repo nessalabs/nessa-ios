@@ -107,6 +107,12 @@ public struct NessaPlan: Codable, Sendable, Equatable {
   public struct Step: Codable, Sendable, Equatable {
     public enum Status: String, Codable, Sendable {
       case pending, running = "in_progress", done, failed, skipped
+      /// A word this phone doesn't know reads as not done, so a newer computer's plan never
+      /// keeps the chat from opening.
+      public init(from decoder: any Decoder) throws {
+        let word = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: word) ?? .pending
+      }
     }
     public let text: String
     public let status: Status

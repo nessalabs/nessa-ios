@@ -25,7 +25,7 @@ actor SampleTerminals: TerminalsGateway {
   func open(in project: String?) -> NessaTerminal {
     let made = NessaTerminal(
       id: UUID().uuidString, title: "zsh", project: project, folder: "~/nessa-agent",
-      runsOn: "MacBook Air", startedAtMs: sampleTime(minutesAgo: 0))
+      startedAtMs: sampleTime(minutesAgo: 0))
     held.append(made)
     rows[made.id] = [Self.quiet("~/nessa-agent split-panes")]
     typed[made.id] = ""
@@ -165,18 +165,18 @@ actor SampleTerminals: TerminalsGateway {
     [
       NessaTerminal(
         id: "dev-\(project)", title: "pnpm dev", command: true, project: project,
-        folder: "~/nessa-agent", runsOn: "MacBook Air", startedAtMs: sampleTime(minutesAgo: 12)),
+        folder: "~/nessa-agent", startedAtMs: sampleTime(minutesAgo: 12)),
       NessaTerminal(
         id: "watch-\(project)", title: "cargo watch", project: project,
-        folder: "~/nessa-agent/gateway", runsOn: "MacBook Air",
+        folder: "~/nessa-agent/gateway",
         startedAtMs: sampleTime(minutesAgo: 130)),
       NessaTerminal(
         id: "test-\(project)", title: "pnpm test panes", command: true, project: project,
-        folder: "~/nessa-agent", runsOn: "MacBook Air", startedAtMs: sampleTime(minutesAgo: 10),
+        folder: "~/nessa-agent", startedAtMs: sampleTime(minutesAgo: 10),
         running: false, exitStatus: 0, endedAtMs: sampleTime(minutesAgo: 9), status: "64 passed"),
       NessaTerminal(
         id: "push-\(project)", title: "git push", command: true, project: project,
-        folder: "~/nessa-agent", runsOn: "MacBook Air", startedAtMs: sampleTime(minutesAgo: 61),
+        folder: "~/nessa-agent", startedAtMs: sampleTime(minutesAgo: 61),
         running: false, exitStatus: 1, endedAtMs: sampleTime(minutesAgo: 60)),
     ]
   }

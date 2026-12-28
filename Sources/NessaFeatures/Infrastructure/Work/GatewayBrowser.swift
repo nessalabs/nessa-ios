@@ -46,7 +46,7 @@ struct GatewayBrowser: BrowserGateway {
     }
     let items: [Page]
   }
-  private struct Header: Codable { let name, value: String }
+  struct Header: Codable { let name, value: String }
   private struct Request: Encodable {
     let requestId, projectId: String
     let port: Int
@@ -54,7 +54,7 @@ struct GatewayBrowser: BrowserGateway {
     let headers: [Header]
     let body: Data?
   }
-  private struct Answer: Decodable {
+  struct Answer: Decodable {
     let status, size: Int
     let headers: [Header]
     let truncated: Bool

@@ -294,3 +294,19 @@ private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
   await desk.settle { !desk.lock.shown }
   #expect(desk.lock.card == nil)
 }
+
+@Test(arguments: [
+  ("completed", false), ("failed", true), ("unresolved", true), ("cancelled", nil),
+  ("running", nil),
+])
+func aTurnEndsAsTheComputerSaysItDid(status: String, failed: Bool?) {
+  let turn = { (id: String, status: String) in
+    NessaTurn(executionId: id, userText: "", status: status, error: nil, parts: [])
+  }
+  // What was sent into the turn while it ran comes after it.
+  let view = NessaConversationView(
+    conversationId: "a", messages: [turn("t", status), turn("s", "injected")], permissions: [],
+    truncated: false, interactionViewError: nil, runtime: nil)
+  #expect(view.latestTurn?.id == "t")
+  #expect(view.latestTurn?.outcome == failed)
+}

@@ -24,6 +24,9 @@ import SwiftUI
   /// The computers this phone knows, and the same place on another of them.
   var computers: () -> [Computer] = { [] }
   var on: (GatewayID) -> WorkContext? = { _ in nil }
+
+  /// What the person calls the computer this place belongs to.
+  var computerName: String? { computers().first { $0.gatewayID == gateway }?.label }
 }
 
 /// What one of a project's pages gets. `active` is false while another page is shown: a page

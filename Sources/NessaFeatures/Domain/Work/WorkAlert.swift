@@ -71,7 +71,7 @@ public struct WorkAlert: Identifiable, Equatable, Sendable {
     WorkAlert(
       id: endedID(chat.id, at: gateway), kind: words == nil ? .finished : .failed,
       gateway: gateway, chat: chat.id, title: chat.title ?? "Your chat",
-      detail: words == nil ? "Finished" : "Stopped with an error",
+      detail: words == nil ? "Finished" : "Didn’t finish",
       body: words ?? chat.preview ?? "")
   }
   static func endedID(_ chat: String, at gateway: GatewayID) -> String {
