@@ -7,6 +7,7 @@ extension NessaGatewayClient {
     ProjectWork(
       changes: GatewayChanges(calls: self), files: GatewayProjectFiles(client: self),
       github: GatewayGitHub(client: self), artifacts: GatewayArtifacts(client: self),
+      terminals: GatewayTerminals(client: self), browser: GatewayBrowser(client: self),
       handoffs: GatewayHandoffs(client: self))
   }
 
