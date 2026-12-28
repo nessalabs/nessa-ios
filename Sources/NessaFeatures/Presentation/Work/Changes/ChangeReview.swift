@@ -42,6 +42,7 @@ import Observation
   @ObservationIgnored private let marks: ReviewMarksShelf
   @ObservationIgnored private let shelf: ChangeNotesShelf
   @ObservationIgnored private var asked = 0
+  @ObservationIgnored private var readAt: ContinuousClock.Instant?
   @ObservationIgnored private var recent: [String] = []
   /// Reading again this often in a row, a folder is being written to faster than it is read.
   private static let tries = 3
@@ -62,6 +63,13 @@ import Observation
 
   // MARK: The list
 
+  /// Reads the list unless that just happened: going from file to file must not have the computer
+  /// compare its whole folder each time.
+  func refreshIfOld(after age: Duration = .seconds(20)) async {
+    if let readAt, readAt.duration(to: .now) < age { return }
+    await refresh()
+  }
+
   /// Reads the list and the guide again. What is shown stays until the new answer is here, and
   /// only the newest question's answer counts.
   func refresh() async {
@@ -72,20 +80,27 @@ import Observation
     asked += 1
     let mine = asked
     do {
-      async let guide = try? await port.guide(in: chat)
+      async let guide = guideAnswer(port)
       var answer = try await port.changes(in: chat)
       for _ in 1..<Self.tries where answer.state == .moved { answer = try await port.changes(in: chat) }
       let read = await guide
       guard mine == asked, !Task.isCancelled else { return }
-      take(answer, guide: read ?? nil)
+      take(answer, guide: read)
     } catch {
       guard mine == asked, !Task.isCancelled else { return }
       failure = error
     }
   }
 
+  /// The guide helps reading and nothing waits for it, so where it can't be read the one shown
+  /// stays.
+  private func guideAnswer(_ port: any ChangesGateway) async -> ChangeGuide? {
+    do { return try await port.guide(in: chat) } catch { return guide }
+  }
+
   private func take(_ answer: ChangeList, guide: ChangeGuide?) {
     failure = nil
+    readAt = .now
     if answer != list {
       list = answer
       order = ReviewOrder(answer.files)
@@ -258,8 +273,8 @@ import Observation
   }
 
   /// Drops notes nobody wrote anything in.
-  func tidyNotes() {
-    for note in notes where note.isEmpty { remove(note.id) }
+  func tidyNotes(except kept: UUID? = nil) {
+    for note in notes where note.isEmpty && note.id != kept { remove(note.id) }
   }
 
   /// The notes went out: nothing is left to send.

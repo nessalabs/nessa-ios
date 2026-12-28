@@ -65,6 +65,13 @@ public struct CodeDocument: Sendable {
     lines = LineDiff.folded(whole, opened: opened)
   }
 
+  /// Shows every line.
+  public mutating func openAll() {
+    guard folds else { return }
+    for gap in lines where gap.kind == .gap { opened.insert(gap.id) }
+    lines = LineDiff.folded(whole, opened: opened)
+  }
+
   /// Opens whatever hides `id`, so the line can be scrolled to.
   public mutating func reveal(_ id: Int) {
     guard folds, let gap = lines.last(where: { $0.id <= id }), gap.kind == .gap else { return }
