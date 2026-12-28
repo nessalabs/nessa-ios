@@ -5,7 +5,7 @@ struct GatewayGitHub: GitHubGateway {
   let client: NessaGatewayClient
 
   private struct ItemParams: Encodable {
-    let repository: String
+    let repository: GitHubRepository
     let number: Int
     init(_ item: GitHubItem) {
       repository = item.repository
@@ -13,8 +13,8 @@ struct GatewayGitHub: GitHubGateway {
     }
   }
 
-  func feed(of repository: String) async throws -> GitHubFeed {
-    struct Params: Encodable { let repositories: [String] }
+  func feed(of repository: GitHubRepository) async throws -> GitHubFeed {
+    struct Params: Encodable { let repositories: [GitHubRepository] }
     struct Answer: Decodable {
       let issues: [GitHubIssueDTO]
       let pullRequests: [PullDTO]
@@ -62,7 +62,7 @@ struct GatewayGitHub: GitHubGateway {
 
   func files(of item: GitHubItem, after: String?) async throws -> WorkPage<GitHubPullFile> {
     struct Params: Encodable {
-      let repository: String
+      let repository: GitHubRepository
       let number: Int
       let after: Int?
     }
@@ -105,7 +105,7 @@ struct GatewayGitHub: GitHubGateway {
 
   func comment(_ body: String, on item: GitHubItem) async throws -> GitHubComment {
     struct Params: Encodable {
-      let repository: String
+      let repository: GitHubRepository
       let number: Int
       let body: String
     }
@@ -116,10 +116,12 @@ struct GatewayGitHub: GitHubGateway {
     return answer.comment.comment
   }
 
-  func openIssue(_ title: String, body: String, in repository: String) async throws -> GitHubIssue {
+  func openIssue(_ title: String, body: String, in repository: GitHubRepository) async throws
+    -> GitHubIssue
+  {
     struct Params: Encodable {
       var requestId = ""
-      let repository: String
+      let repository: GitHubRepository
       let title: String
       let body: String
     }
@@ -134,7 +136,7 @@ struct GatewayGitHub: GitHubGateway {
   {
     struct Params: Encodable {
       var requestId = ""
-      let repository: String
+      let repository: GitHubRepository
       let number: Int
       let head: String
       let method: String
@@ -151,7 +153,7 @@ struct GatewayGitHub: GitHubGateway {
 
 private struct GitHubIssueDTO: Decodable {
   let number: Int
-  let repository: String
+  let repository: GitHubRepository
   let title: String
   let state: String
   let labels: [String]
@@ -178,7 +180,7 @@ private struct PullDTO: Decodable {
     let url: String?
   }
   let number: Int
-  let repository: String
+  let repository: GitHubRepository
   let title: String
   let state: String
   let review: String

@@ -3,7 +3,7 @@ import Testing
 
 @testable import NessaFeatures
 
-private let item = GitHubItem(repository: "o/r", number: 7)
+private let item = GitHubItem(repository: GitHubRepository("o/r")!, number: 7)
 private func pull(
   _ state: GitHubPull.State = .open, checks: GitHubCheck.State = .pass,
   runs: [GitHubCheck.State] = [.pass], review: GitHubPull.Review = .approved,
@@ -90,7 +90,7 @@ private actor FakeGitHub: GitHubGateway {
     self.pages = pages
   }
   func refuse(_ code: String?) { refusal = code.map { WorkRefusal(code: $0) } }
-  func feed(of repository: String) -> GitHubFeed { GitHubFeed(issues: [], pulls: []) }
+  func feed(of repository: GitHubRepository) -> GitHubFeed { GitHubFeed(issues: [], pulls: []) }
   func pull(_ item: GitHubItem) -> GitHubPullDetail {
     details.count > 1 ? details.removeFirst() : details[0]
   }
@@ -110,12 +110,23 @@ private actor FakeGitHub: GitHubGateway {
     said.append(made)
     return made
   }
-  func openIssue(_ title: String, body: String, in repository: String) -> GitHubIssue {
+  func openIssue(_ title: String, body: String, in repository: GitHubRepository) -> GitHubIssue {
     GitHubIssue(item: item, title: title, author: "me", updatedAtMs: 0)
   }
   func merge(_ item: GitHubItem, head: String, by method: GitHubPullDetail.MergeMethod) throws {
     if let refusal { throw refusal }
     merges.append("\(head) \(method.rawValue)")
+  }
+}
+
+@Test func aRepositoryIsAnOwnerAndAName() throws {
+  #expect(GitHubRepository("nessalabs/nessa-ios")?.shortName == "nessa-ios")
+  for name in ["", "project-1", "/r", "o/", "o/r/x"] { #expect(GitHubRepository(name) == nil) }
+  let data = Data(#"["o/r"]"#.utf8)
+  let read = try JSONDecoder().decode([GitHubRepository].self, from: data)
+  #expect(try JSONEncoder().encode(read.map(\.name)) == JSONEncoder().encode(read))
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode([GitHubRepository].self, from: Data(#"["project-1"]"#.utf8))
   }
 }
 

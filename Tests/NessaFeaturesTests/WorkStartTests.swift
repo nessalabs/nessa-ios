@@ -195,17 +195,17 @@ func aProjectWithoutBranchesOffersNone(_ code: String) async throws {
 
 @Test func mentionsNameOpenWorkFirstAndAnythingSearchedFor() {
   let old = GitHubIssue(
-    item: GitHubItem(repository: "a/b", number: 7), title: "Old bug", open: false, author: "x",
+    item: GitHubItem(repository: GitHubRepository("a/b")!, number: 7), title: "Old bug", open: false, author: "x",
     updatedAtMs: 1)
   let open = GitHubIssue(
-    item: GitHubItem(repository: "a/b", number: 8), title: "New bug", labels: ["bug"],
+    item: GitHubItem(repository: GitHubRepository("a/b")!, number: 8), title: "New bug", labels: ["bug"],
     author: "x", updatedAtMs: 2)
   let feed = GitHubFeed(issues: [old, open], pulls: [])
   #expect(WorkMention.items(in: feed, matching: "").map(\.text) == ["#8"])
   #expect(WorkMention.items(in: feed, matching: "bug").map(\.text) == ["#8", "#7"])
   #expect(WorkMention.items(in: feed, matching: "#7").map(\.text) == ["#7"])
   let other = GitHubPull(
-    item: GitHubItem(repository: "a/c", number: 8), title: "Other", author: "x", branch: "y",
+    item: GitHubItem(repository: GitHubRepository("a/c")!, number: 8), title: "Other", author: "x", branch: "y",
     updatedAtMs: 3)
   let both = GitHubFeed(issues: [open], pulls: [other])
   #expect(WorkMention.items(in: both, matching: "").map(\.text) == ["a/c#8", "a/b#8"])

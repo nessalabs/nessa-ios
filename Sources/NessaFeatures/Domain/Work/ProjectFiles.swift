@@ -39,12 +39,12 @@ public enum ProjectFilePart: Equatable, Sendable {
   case missing
 }
 
-/// Where a project's folder stands in version control: its branch, and its repository on GitHub
-/// ("owner/name"); each nil where there is none.
+/// Where a project's folder stands in version control: its branch, and its repository on
+/// GitHub; each nil where there is none.
 public struct ProjectRepository: Equatable, Sendable {
   public let branch: String?
-  public let name: String?
-  public init(branch: String?, name: String?) {
+  public let name: GitHubRepository?
+  public init(branch: String?, name: GitHubRepository?) {
     self.branch = branch
     self.name = name
   }

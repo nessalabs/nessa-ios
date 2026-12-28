@@ -26,7 +26,7 @@ struct IssueScreen: View {
   }
 
   var body: some View {
-    WorkScreen(title: "Issue", detail: item.repository, actions: actions) {
+    WorkScreen(title: "Issue", detail: item.repository.name, actions: actions) {
       LoadedView(state: text, retry: { Task { await read() } }) { text in
         ScrollView {
           VStack(alignment: .leading, spacing: GitHubStyle.sectionGap) {

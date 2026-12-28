@@ -208,7 +208,7 @@ public enum GitHubText {
     _ words: String, about item: GitHubItem, pull: Bool, title: String?
   ) -> String {
     let kind = pull ? "pull request" : "issue"
-    let place = "https://github.com/\(item.repository)/\(pull ? "pull" : "issues")/\(item.number)"
+    let place = "https://github.com/\(item.repository.name)/\(pull ? "pull" : "issues")/\(item.number)"
     let named = title.map { " “\($0)”" } ?? ""
     return "About \(kind) #\(item.number)\(named) (\(place)):\n\n\(words)"
   }

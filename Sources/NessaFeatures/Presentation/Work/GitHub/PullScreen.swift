@@ -22,7 +22,7 @@ struct PullScreen: View {
   }
 
   var body: some View {
-    WorkScreen(title: "Pull request", detail: item.repository, actions: actions) {
+    WorkScreen(title: "Pull request", detail: item.repository.name, actions: actions) {
       LoadedView(state: model.detail, retry: { Task { await model.load() } }) { detail in
         ScrollView {
           PullContent(detail: detail, model: model, comments: comments) {
