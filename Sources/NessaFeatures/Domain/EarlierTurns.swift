@@ -35,13 +35,30 @@ public struct NessaEarlierPage: Codable, Sendable, Equatable {
   public let more: Bool
   public let truncated: Bool
   private enum CodingKeys: String, CodingKey {
-    case conversationId = "sessionId", messages, more, truncated
+    case conversationId = "sessionId", messages, more, truncated, tools
   }
   public init(conversationId: String, messages: [NessaTurn], more: Bool, truncated: Bool) {
     self.conversationId = conversationId
     self.messages = messages
     self.more = more
     self.truncated = truncated
+  }
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversationId = try container.decode(String.self, forKey: .conversationId)
+    more = try container.decode(Bool.self, forKey: .more)
+    truncated = try container.decode(Bool.self, forKey: .truncated)
+    messages = NessaTurn.giving(
+      try container.decodeIfPresent([NessaTool].self, forKey: .tools) ?? [],
+      to: try container.decode([NessaTurn].self, forKey: .messages))
+  }
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(messages, forKey: .messages)
+    try container.encode(more, forKey: .more)
+    try container.encode(truncated, forKey: .truncated)
+    try container.encode(messages.flatMap { $0.tools ?? [] }, forKey: .tools)
   }
 }
 
@@ -88,6 +105,8 @@ public struct EarlierTurns: Sendable, Equatable {
     }
     var whole = first
     whole.parts = parts + rest
+    let calls = (last.tools ?? []) + (first.tools ?? [])
+    whole.tools = calls.isEmpty ? nil : calls
     whole.userText = last.userText
     whole.attachments = last.attachments
     whole.files = last.files
@@ -206,8 +225,7 @@ public enum ThreadStart {
     return turns.dropFirst().contains { $0.executionId == old.executionId }
   }
   /// Whether anything read before `old` is drawn. A page of turns with nothing to show adds no
-  /// height, so no scroll follows from it; nor does the start of a turn read partway, when it
-  /// adds only tool calls.
+  /// height, so no scroll follows from it.
   public static func drewBefore(
     _ old: NessaConversationPoint, in turns: [NessaTurn], shows: (NessaTurn) -> Bool
   ) -> Bool {
@@ -228,6 +246,6 @@ public enum ThreadStart {
     let added = max(0, at.part - (turn.startsAt?.part ?? 0))
     var start = turn
     start.parts = Array(turn.parts.prefix(added))
-    return !start.displayBubbles.isEmpty
+    return !start.entries.isEmpty
   }
 }
