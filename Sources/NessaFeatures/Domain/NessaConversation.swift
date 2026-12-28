@@ -27,7 +27,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   public var messages: [NessaTurn]
   /// Every review waiting in the chat, oldest first, as the gateway's view lists it: by key
   /// alone. What one asks is read on its own (`reviews.read`).
-  public let reviews: [NessaReviewEntry]
+  public var reviews: [NessaReviewEntry]
   /// The listed reviews this phone has read in full, in the order `reviews` lists them. A
   /// review not read yet, or answered between the two reads, is not here.
   public var permissions: [NessaPermission]
@@ -35,6 +35,12 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   /// Older turns, or the start of the first turn listed, came before this view. They are read
   /// a page at a time with `sessions.getEarlier` as the reader scrolls back.
   public var earlier: Bool
+  /// The plan the person is following now.
+  public var plan: NessaPlan? = nil
+  /// Every question waiting in the chat, oldest first, by key alone, as reviews are.
+  public var questions: [NessaQuestionEntry] = []
+  /// The listed questions this phone has read in full, in the order `questions` lists them.
+  public var asked: [NessaQuestion] = []
   public var hasUndisplayedContent: Bool { truncated || earlier }
   public let interactionViewError: String?
   public let runtime: NessaRuntime?
@@ -63,7 +69,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   /// The gateway's `permissions` are the review entries; nothing it sends is a full review.
   private enum CodingKeys: String, CodingKey {
     case conversationId = "sessionId", messages, reviews = "permissions", truncated, earlier, interactionViewError,
-      runtime, serverNowMs
+      runtime, serverNowMs, tools, plan, questions
   }
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -78,6 +84,10 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     runtime = try container.decodeIfPresent(NessaRuntime.self, forKey: .runtime)
     serverNowMs = try container.decodeIfPresent(Double.self, forKey: .serverNowMs)
     run = try? ChatRun(from: decoder)
+    plan = try container.decodeIfPresent(NessaPlan.self, forKey: .plan)
+    questions = try container.decodeIfPresent([NessaQuestionEntry].self, forKey: .questions) ?? []
+    let tools = try container.decodeIfPresent([NessaTool].self, forKey: .tools) ?? []
+    messages = NessaTurn.giving(tools, to: messages)
   }
   /// Written as the gateway sends it, so a saved view reads back the same way: a review's
   /// content is never kept, since it may be answered by the time the view is read again.
@@ -92,6 +102,9 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     try container.encodeIfPresent(runtime, forKey: .runtime)
     try container.encodeIfPresent(serverNowMs, forKey: .serverNowMs)
     try run?.encode(to: encoder)
+    try container.encodeIfPresent(plan, forKey: .plan)
+    try container.encode(questions, forKey: .questions)
+    try container.encode(messages.flatMap { $0.tools ?? [] }, forKey: .tools)
   }
 }
 
@@ -124,6 +137,9 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   public var attachments: [NessaStoredAttachment]? = nil
   public var files: [NessaFileAttachment]? = nil
   public var uploads: [NessaUploadedFile]? = nil
+  /// The calls the turn's `tool` parts name. The gateway lists them beside the turns; each turn
+  /// is given its own as it is read.
+  public var tools: [NessaTool]? = nil
   /// Where the first listed part starts in the whole turn, when the view begins partway
   /// through it. The person's message and the parts before it are read as earlier.
   public var startsAt: NessaPartPosition? = nil
@@ -139,56 +155,37 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
     case executionId = "turnId", userText, status, error, parts, attachments, files, uploads
     case startsAt, resumedFrom, resumeAttempt, retryOwed, retryAtMs, tries
   }
+  /// `turns`, each with those of `tools` it called.
+  static func giving(_ tools: [NessaTool], to turns: [NessaTurn]) -> [NessaTurn] {
+    guard !tools.isEmpty else { return turns }
+    let own = Dictionary(grouping: tools, by: \.executionId)
+    return turns.map {
+      var turn = $0
+      turn.tools = own[turn.executionId]
+      return turn
+    }
+  }
   /// Join only adjacent fragments carrying the same provider message identity.
   public var bubbles: [String] { displayBubbles.map(\.text) }
   /// Whether the agent's reply is still to come: the turn runs, or waits for the agent to
   /// start (a cold start can take a while), so the chat shows it typing either way.
   public var awaitsReply: Bool { status == "running" || status == "queued" }
-  /// Whether the turn has anything to draw: a message of its own, a reply still to come, or
-  /// what went wrong with it.
+  /// Whether the turn has anything to draw: a message of its own, a step its agent took, a reply
+  /// still to come, or what went wrong with it.
   public func showsSomething(messages: Int, retrying: Bool) -> Bool {
-    messages > 0 || awaitsReply || error != nil || retrying
+    messages > 0 || awaitsReply || error != nil || retrying || !runs.isEmpty
   }
   /// The tries this turn shows, oldest first: more than one when the gateway's tries of one
   /// message are folded into it.
   public var tries: [String]? = nil
   /// Every execution whose content this turn shows.
   public var executions: [String] { tries ?? [executionId] }
-  /// The turn's text, joined where adjacent text parts of one try carry the same provider
-  /// message. Each fragment is named by its parts' anchors, which no reading renames.
+  /// The agent's messages in the turn, in order, without the steps between them (`entries`).
   public var displayBubbles: [MessageFragment] {
-    var order: [String: Int] = [:]
-    for part in parts where order[part.execution ?? executionId] == nil {
-      order[part.execution ?? executionId] = order.count
+    entries.compactMap {
+      if case .message(let fragment) = $0 { return fragment }
+      return nil
     }
-    let sorted = parts.sorted {
-      let left = order[$0.execution ?? executionId] ?? 0
-      let right = order[$1.execution ?? executionId] ?? 0
-      return left != right ? left < right : $0.offset < $1.offset
-    }
-    var result: [MessageFragment] = []
-    var previous: NessaPart?
-    for part in sorted {
-      let execution = part.execution ?? executionId
-      guard part.kind == "text" || part.kind == "local_notice" else {
-        previous = nil
-        continue
-      }
-      let anchor = MessageFragment.anchor(execution: execution, offset: part.offset)
-      if part.kind == "text", let identity = part.messageId, let before = previous,
-        before.messageId == identity, before.kind == "text",
-        (before.execution ?? executionId) == execution, !result.isEmpty
-      {
-        result[result.count - 1].text += part.text
-        result[result.count - 1].anchors.append(anchor)
-      } else {
-        result.append(MessageFragment(anchors: [anchor], text: part.text))
-      }
-      previous = part
-    }
-    // A reply whose first words are only spacing so far has nothing to show yet: it would be
-    // an empty bubble flashing in where the typing bubble was.
-    return result.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   }
 }
 
@@ -197,10 +194,12 @@ public struct NessaPart: Codable, Sendable, Equatable {
   public let kind: String
   public let text: String
   public let messageId: String?
+  /// The call a `tool` part stands for, one of its turn's `tools`.
+  public var toolId: String? = nil
   /// The try this part came from, set when its turn was folded from several tries. Never on
   /// the wire: a part listed in its own turn belongs to that turn.
   public var execution: String? = nil
-  private enum CodingKeys: String, CodingKey { case offset, kind, text, messageId }
+  private enum CodingKeys: String, CodingKey { case offset, kind, text, messageId, toolId }
 }
 
 public struct NessaPermission: Codable, Identifiable, Sendable, Equatable, Hashable {
@@ -213,14 +212,22 @@ public struct NessaPermission: Codable, Identifiable, Sendable, Equatable, Hasha
   public let toolName: String
   public let argumentsJson: String
   public let options: [Option]
+  /// `tool` to run one, `message` for an app to send one as the person.
+  public var ask: String? = nil
+  public var deadline: Deadline? = nil
+  public var browser: Browser? = nil
+  public var publish: Publish? = nil
+  public var push: Push? = nil
   private enum CodingKeys: String, CodingKey {
     case review = "reviewId", executionId = "turnId", permissionId, title, toolName
-    case argumentsJson, options
+    case argumentsJson, options, ask, deadline, browser, publish, push
   }
   public struct Option: Codable, Identifiable, Sendable, Equatable, Hashable {
     public let id: String
     public let label: String
     public let effect: String
+    /// Choosing it is remembered past this one request.
+    public var remembers: Bool? = nil
   }
 }
 

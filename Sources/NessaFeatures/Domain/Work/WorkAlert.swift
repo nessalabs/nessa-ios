@@ -78,7 +78,7 @@ public struct WorkAlert: Identifiable, Equatable, Sendable {
   static func handoff(_ handoff: Handoff, at gateway: GatewayID) -> WorkAlert {
     WorkAlert(
       id: "handoff/\(gateway.rawValue)/\(handoff.id)", kind: .handoff, gateway: gateway,
-      chat: handoff.chat, title: "\(handoff.person) hands you a chat", body: handoff.title)
+      chat: handoff.chat, title: "\(handoff.person) hands you a chat", body: handoff.title ?? "")
   }
 
   /// The one line that says what is asked for: the command, or the file it is about.
