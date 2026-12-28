@@ -4,6 +4,8 @@ import Foundation
 public struct TerminalLine: Identifiable, Hashable, Sendable {
   public let id: Int
   public let row: TerminalRow
+  /// Which numbering its name belongs to.
+  public var numbering: Int { id / TerminalDisplay.baseStep }
 }
 
 /// A cell of a terminal, by the name of its line.
@@ -37,7 +39,7 @@ public struct TerminalDisplay: Equatable, Sendable {
   private var earlierPage = Self.page
   /// Added to a row's number to name it; moved on when the numbers start over.
   private var base = 0
-  private static let baseStep = 1_000_000_000
+  fileprivate static let baseStep = 1_000_000_000
 
   public init() {}
 

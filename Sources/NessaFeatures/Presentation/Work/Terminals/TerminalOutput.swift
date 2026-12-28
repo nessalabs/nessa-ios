@@ -40,6 +40,8 @@ struct TerminalOutput: View {
             rows
             if model.ended { end }
           }
+          // Rows that start over, as after `clear`, would otherwise be left undrawn.
+          .id(model.lines.first?.numbering)
         }
       }
       .padding(.horizontal, TerminalStyle.horizontal)
