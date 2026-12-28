@@ -201,6 +201,80 @@ private func review(
   #expect(request.others.map(\.id) == ["always"])
 }
 
+/// A review as the server writes it, with `more` of its optional fields.
+private func answered(_ tool: String, _ more: String) throws -> ApprovalRequest {
+  let json = #"""
+    {"reviewId":"0123456789abcdef0123456789abcdef","turnId":"e1","permissionId":"app-1",
+     "toolId":"t1","title":"An agent asks","toolName":"\#(tool)","argumentsJson":"{\"tool\":\"x\"}",
+     "options":[{"id":"allow","label":"Allow once","effect":"allow","remembers":false},
+       {"id":"deny","label":"Deny","effect":"deny","remembers":false}],
+     "origin":{"kind":"mcpApp","server":"nessa-agents","tool":"\#(tool)"},"ask":"tool",\#(more)}
+    """#
+  return ApprovalRequest(try JSONDecoder().decode(NessaPermission.self, from: Data(json.utf8)))
+}
+
+@Test func aPageToPublishSaysWhoCanOpenItAndWhatChanges() throws {
+  let page = try answered(
+    "publish_page",
+    #"""
+    "publish":{"artifactId":"00000000000000000000000000000000","version":4,"title":"Trip planner",
+      "kind":"app","access":"public","together":true,"pageId":"page_1",
+      "url":"https://trip-planner-sam.nessa.page","takenDown":true,"note":"Added a packing list"}
+    """#)
+  #expect(page.title == "Update Trip planner?")
+  #expect(
+    page.detail
+      == "The page is down now. Version 4 puts it back up. Everyone can open it and use it together, at https://trip-planner-sam.nessa.page.\nAdded a packing list"
+  )
+  #expect(page.fields.isEmpty)
+  let new = try answered(
+    "publish_page",
+    #"""
+    "publish":{"artifactId":"00000000000000000000000000000000","version":1,"title":"Notes",
+      "kind":"doc","access":"link","together":false,"takenDown":false}
+    """#)
+  #expect(new.title == "Publish Notes?")
+  #expect(new.detail == "Anyone with the link can read it.")
+}
+
+@Test func theBrowserAsksNameEveryTabTheyWouldSee() throws {
+  let tabs = try answered(
+    "browser_tabs",
+    #"""
+    "browser":{"tool":"browser_tabs","sites":["wiki.test","graphs.test"],
+      "tabs":[{"title":"Onboarding handbook","site":"wiki.test"},{"title":"","site":"wiki.test"}],
+      "tabsOmitted":4}
+    """#)
+  #expect(tabs.title == "See your open tabs?")
+  #expect(tabs.subject == .command("Onboarding handbook (wiki.test)\nwiki.test\ngraphs.test\nAnd 4 more"))
+  let picture = try answered(
+    "browser_screenshot",
+    #"""
+    "browser":{"tool":"browser_screenshot","site":"wiki.test","tab":"web:1",
+      "tabs":[{"title":"Onboarding handbook","site":"wiki.test"}]}
+    """#)
+  #expect(picture.title == "Take a picture of wiki.test?")
+  #expect(picture.detail == "Onboarding handbook")
+  #expect(picture.subject == .none)
+  let act = try answered(
+    "browser_act",
+    #"""
+    "browser":{"tool":"browser_act","site":"expenses.test","tab":"web:2","steps":[
+      {"kind":"type","element":3,"text":"Lisbon","omitted":0},{"kind":"click","element":9},
+      {"kind":"scroll","deltaY":-200}]}
+    """#)
+  #expect(act.subject == .command("Type “Lisbon” in item 3\nClick item 9\nScroll up"))
+}
+
+@Test func aPlanStepsWordThePhoneDoesNotKnowKeepsTheChatOpen() throws {
+  let words = ["pending", "in_progress", "done", "failed", "skipped", "paused"]
+  let steps = words.map { #"{"text":"A step","status":"\#($0)"}"# }.joined(separator: ",")
+  let plan = try JSONDecoder().decode(
+    NessaPlan.self,
+    from: Data(#"{"version":"v","turnId":"t","steps":[\#(steps)],"running":true}"#.utf8))
+  #expect(plan.steps.map(\.status) == [.pending, .running, .done, .failed, .skipped, .pending])
+}
+
 private func question(_ asks: NessaQuestion.Ask...) -> QuestionAnswer {
   QuestionAnswer(
     NessaQuestion(question: "q", executionId: "t", questionId: "1", message: "", asks: asks))

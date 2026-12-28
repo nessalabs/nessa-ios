@@ -41,7 +41,7 @@ public struct ApprovalRequest: Sendable, Equatable {
     }
 
     if let publish = permission.publish {
-      title = "Publish \(publish.title)?"
+      title = (publish.pageId == nil ? "Publish" : "Update") + " \(publish.title)?"
       detail = publish.words
       taken = Set(input.keys)
     } else if let browser = permission.browser {
@@ -166,18 +166,35 @@ extension NessaPermission {
   /// A page an agent asks to publish, as the gateway checked it.
   public struct Publish: Codable, Sendable, Equatable, Hashable {
     public let title: String
+    public let version: Int
+    /// `app` or `doc`.
+    public let kind: String
     /// `public`, `link` or `private`.
     public let access: String
+    /// People who open the app use it at the same time, on the same data.
+    public let together: Bool
+    /// The page it already is on the web, which this changes.
+    public var pageId: String? = nil
     public var url: String? = nil
+    /// That page is down now, and this puts it back up.
+    public let takenDown: Bool
     public var note: String? = nil
     var words: String {
       let who =
         switch access {
-        case "public": "Everyone can open it"
-        case "link": "Anyone with the link can open it"
-        default: "Only people you add can open it"
+        case "public": "Everyone"
+        case "link": "Anyone with the link"
+        default: "Only people you add"
         }
-      let place = url.map { who + ", at \($0)." } ?? who + "."
+      let app = kind == "app"
+      let reach = "\(who) can \(app ? "open" : "read") it" + (app && together ? " and use it together" : "")
+      let page = url.map { "\(reach), at \($0)." } ?? "\(reach)."
+      let place =
+        pageId == nil
+        ? page
+        : (takenDown
+          ? "The page is down now. Version \(version) puts it back up. "
+          : "Version \(version) goes live. ") + page
       return note.map { place + "\n" + $0 } ?? place
     }
   }
@@ -189,6 +206,16 @@ extension NessaPermission {
     public var sites: [String]? = nil
     public var url: String? = nil
     public var steps: [Step]? = nil
+    /// The tabs it would see, by the words on them.
+    public var tabs: [Tab]? = nil
+    /// Tabs it would also see that aren't in `tabs`.
+    public var tabsOmitted: Int? = nil
+    public struct Tab: Codable, Sendable, Equatable, Hashable {
+      public let title: String
+      public let site: String
+      /// A page names itself, so its site always stands beside its name.
+      var words: String { title.isEmpty ? site : "\(StepWords.line(title)) (\(site))" }
+    }
     public struct Step: Codable, Sendable, Equatable, Hashable {
       public let kind: String
       public var element: Int? = nil
@@ -198,7 +225,7 @@ extension NessaPermission {
       public var deltaY: Double? = nil
       var words: String {
         let place = element.map { " item \($0)" } ?? ""
-        let said = (text ?? "") + (omitted.map { "… (\($0) more characters)" } ?? "")
+        let said = (text ?? "") + (omitted.map { $0 > 0 ? "… (\($0) more characters)" : "" } ?? "")
         return switch kind {
         case "click": "Click" + place
         case "type": "Type “\(said)”" + (element == nil ? "" : " in" + place)
@@ -216,16 +243,25 @@ extension NessaPermission {
       case "browser_tabs": "See your open tabs?"
       case "browser_navigate": "Open \(place)?"
       case "browser_act": "Do this on \(place)?"
+      case "browser_screenshot": "Take a picture of \(place)?"
       default: "Read \(place)?"
       }
     }
     var detail: String? {
-      if let sites, !sites.isEmpty { return sites.joined(separator: ", ") }
-      return url
+      if let url { return url }
+      guard tool != "browser_tabs", let title = tabs?.first?.title, !title.isEmpty else { return nil }
+      return StepWords.unmasked(StepWords.line(title))
     }
+    /// What it would see or do, one a line.
     var lines: String? {
-      guard let steps, !steps.isEmpty else { return nil }
-      return steps.map { StepWords.unmasked($0.words) }.joined(separator: "\n")
+      var lines = (steps ?? []).map(\.words)
+      if tool == "browser_tabs" {
+        let tabs = tabs ?? []
+        lines = tabs.map(\.words)
+        lines += (sites ?? []).filter { site in !tabs.contains { $0.site == site } }
+        if let more = tabsOmitted, more > 0 { lines.append("And \(more) more") }
+      }
+      return lines.isEmpty ? nil : lines.map(StepWords.unmasked).joined(separator: "\n")
     }
   }
 }
