@@ -375,8 +375,10 @@ struct NessaThreadView: View {
             ZStack(alignment: .top) {
               switch row {
               case .turn(let turn, _):
-                turnView(turn, answering: turn.id == answering,
-                  last: turn.id == (answering ?? current?.messages.last?.id), replies: replies)
+                turnView(
+                  turn, answering: turn.id == answering,
+                  last: turn.id == (answering ?? current?.messages.last?.id), replies: replies
+                )
                   .transition(.identity)
               case .outgoing(let message):
                 OutgoingMessageView(message: message) {

@@ -89,7 +89,7 @@ struct TaskDetailView: View {
       }
       .padding(.bottom, NessaSpacing.xl)
     }
-    .scrollDismissesKeyboard(.interactively)
+    .scrollDismissesKeyboard(.immediately)
     .messagesScrollEdges()
     .messagesBar(edge: .bottom) {
       if tasks.abilities.contains(.comment) {

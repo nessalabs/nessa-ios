@@ -333,7 +333,7 @@ struct NessaHomeView: View {
       }
       .padding(.bottom, NessaSpacing.xl)
     }
-    .scrollDismissesKeyboard(.interactively)
+    .scrollDismissesKeyboard(.immediately)
     .messagesScrollEdges()
   }
 

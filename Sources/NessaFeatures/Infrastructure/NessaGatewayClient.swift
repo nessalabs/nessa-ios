@@ -733,8 +733,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     case .submit(let value):
       lookup = Lookup(
         sessionId: value.conversationID, ofRequestId: value.requestID,
-        operation: Self.sendOperation(joins: value.joins), turnId: value.executionID, text: value.text,
-        attachments: value.images, uploads: value.uploads, files: [], agent: nil, model: nil,
+        operation: Self.sendOperation(joins: value.joins), turnId: value.executionID,
+        text: value.text, attachments: value.images, uploads: value.uploads, files: [], agent: nil, model: nil,
         projectId: nil, approvalMode: nil, base: nil)
     }
     let result: ConversationCommandReceipt = try await request(
@@ -1354,7 +1354,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       "sessions.getReceipt",
       params: Body(
         sessionId: intent.conversationID, ofRequestId: intent.commandID,
-        operation: Self.sendOperation(joins: intent.joins), turnId: intent.turnID, text: intent.text, attachments: intent.images,
+        operation: Self.sendOperation(joins: intent.joins), turnId: intent.turnID,
+        text: intent.text, attachments: intent.images,
         uploads: intent.uploads, files: []),
       as: PhoneWireLookup.self, scope: scope)
     return phoneLookupAnswer(payload, requestID: intent.commandID)
