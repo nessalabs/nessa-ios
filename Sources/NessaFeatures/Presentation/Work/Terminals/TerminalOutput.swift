@@ -54,9 +54,9 @@ struct TerminalOutput: View {
     .scrollDismissesKeyboard(.interactively)
     // Colored rows would show through a softer edge, behind the title.
     .messagesChatScrollEdges(fade: TerminalStyle.top)
-    .onScrollPhaseChange { _, next in
+    .onScrollPhaseChange { _, next, context in
       phase = next
-      keepAtEnd()
+      if !Place(context.geometry).atEnd { keepAtEnd() }
     }
     .onScrollGeometryChange(for: Place.self, of: { Place($0) }) { _, place in
       // A program's screen is all there is: nothing to read back to.
