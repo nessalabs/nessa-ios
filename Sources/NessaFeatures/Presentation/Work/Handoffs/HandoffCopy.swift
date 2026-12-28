@@ -50,6 +50,12 @@ enum HandoffCopy {
     return start + trimmed.dropFirst() + (".!?…".contains(last) ? "" : ".")
   }
 
+  /// A username as it is asked for: people often type the @ before it.
+  static func username(_ typed: String) -> String {
+    let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
+  }
+
   static func failure(_ error: any Error) -> String {
     let reason = WorkCopy.reason(error)
     return reason == WorkCopy.failed ? "That didn’t work. Try again." : reason

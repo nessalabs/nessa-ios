@@ -51,6 +51,8 @@ private func handoff(
   #expect(HandoffCopy.sentence("mira is offline", about: "mira") == "mira is offline.")
   #expect(HandoffCopy.sentence("Try again!", about: "mira") == "Try again!")
   #expect(HandoffCopy.sentence("", about: "mira") == "")
+  #expect(HandoffCopy.username(" @mira ") == "mira")
+  #expect(HandoffCopy.username("@") == "")
   #expect(HandoffCopy.title(handoff("a", .given, .asked), chatName: nil) == "Chat with mira")
   #expect(HandoffCopy.title(handoff("a", .given, .asked), chatName: "Signing") == "Signing")
 }
