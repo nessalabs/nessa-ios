@@ -38,6 +38,14 @@ enum NessaRoute: Hashable {
   case linkedChats(UUID)
   case linkedChat(UUID, String)
 
+  /// `path` with the chat `id` on top: gone back to where it is already open, else opened.
+  static func opening(chat id: GatewayItemID, in path: [NessaRoute]) -> [NessaRoute] {
+    if let index = path.lastIndex(where: { $0.conversationID == id }) {
+      return Array(path[...index])
+    }
+    return path + [.chat(id: id, focusComposer: false)]
+  }
+
   var conversationID: GatewayItemID? {
     if case .chat(let id, _, _) = self { return id }
     return nil

@@ -5,6 +5,7 @@ import SwiftUI
 struct NewChatScreen: View {
   let context: WorkContext
   let project: String?
+  let draft: String?
 
   var body: some View {
     WorkScreen(title: "New chat") {

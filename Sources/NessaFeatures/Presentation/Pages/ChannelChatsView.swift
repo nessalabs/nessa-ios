@@ -17,6 +17,7 @@ struct ChannelChatsView: View {
   let onStart: (HomeFirstMessage, _ conversationID: String?) -> String
   /// Pushes the project's thread list.
   let onShowThreads: () -> Void
+  var work: WorkContext? = nil
   /// The coordinator chat, kept once chosen so new activity in another thread
   /// never swaps the chat out from under the reader.
   @State private var coordinatorID: String?
@@ -43,7 +44,8 @@ struct ChannelChatsView: View {
           dictation: dictation,
           autoFocusComposer: false,
           titleOverride: channel.name,
-          projectThreads: (count: threads.count, waiting: hasWaiting, action: onShowThreads)
+          projectThreads: (count: threads.count, waiting: hasWaiting, action: onShowThreads),
+          work: work
         )
         .id(coordinator)
       } else {

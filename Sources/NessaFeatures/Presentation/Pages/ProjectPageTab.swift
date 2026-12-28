@@ -28,29 +28,25 @@ enum ProjectPageTab: String, CaseIterable, Hashable {
     }
   }
 
-  /// The tabs the row shows: Tasks only where the computer offers tasks.
-  static func tabs(tasksAvailable: Bool) -> [ProjectPageTab] {
-    tasksAvailable ? allCases : allCases.filter { $0 != .tasks }
+  /// The tabs the row shows: Tasks and the project's other work only where its computer offers
+  /// them. Artifacts need nothing from it: without a library, the page shows what the chats hold.
+  static func tabs(tasksAvailable: Bool, work: ProjectWork) -> [ProjectPageTab] {
+    allCases.filter {
+      switch $0 {
+      case .threads, .artifacts: true
+      case .tasks: tasksAvailable
+      case .files: work.files != nil
+      case .github: work.github != nil
+      case .terminals: work.terminals != nil
+      case .browser: work.browser != nil
+      case .handoffs: work.handoffs != nil
+      }
+    }
   }
 
-  /// The tab the page shows: the chosen one, except Tasks falls back to Threads once the
-  /// computer offers no tasks.
-  static func shown(_ selected: ProjectPageTab, tasksAvailable: Bool) -> ProjectPageTab {
-    selected == .tasks && !tasksAvailable ? .threads : selected
-  }
-
-  /// Steps one tab forward (`direction > 0`, swipe left) or backward
-  /// (`direction < 0`, swipe right) within the visible tabs, or returns `nil`
-  /// at the ends.
-  static func step(
-    from current: ProjectPageTab, direction: Int, tasksAvailable: Bool
-  ) -> ProjectPageTab? {
-    let available = tabs(tasksAvailable: tasksAvailable)
-    let resolved = shown(current, tasksAvailable: tasksAvailable)
-    guard let index = available.firstIndex(of: resolved) else { return nil }
-    let next = index + (direction > 0 ? 1 : -1)
-    guard available.indices.contains(next) else { return nil }
-    return available[next]
+  /// The tab the page shows: the chosen one, or Chats once the computer stops offering it.
+  static func shown(_ selected: ProjectPageTab, of tabs: [ProjectPageTab]) -> ProjectPageTab {
+    tabs.contains(selected) ? selected : .threads
   }
 }
 
@@ -66,8 +62,6 @@ extension NessaRoute {
     guard let top = path.last else { return false }
     if top.isTasksScreen { return true }
     guard case .projectThreads(let item) = top else { return false }
-    let shown = ProjectPageTab.shown(
-      chosen[item.id] ?? .threads, tasksAvailable: tasksAvailable(item.gateway))
-    return shown == .tasks
+    return chosen[item.id] == .tasks && tasksAvailable(item.gateway)
   }
 }

@@ -33,6 +33,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   /// The last waiting-reviews announcement on this connection, and who is listening for the
   /// next. Both end with the connection.
   private var latestReviews: WaitingReviews?
+  private var eventListeners = GatewayEvents()
   private var reviewListeners: [UUID: AsyncStream<WaitingReviews>.Continuation] = [:]
   /// Set once this connection sent a review notice this build cannot read; its feed stays
   /// ended until the next connection.
@@ -338,6 +339,20 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       params: Archive(
         sessionId: conversationID, requestId: UUID().uuidString.lowercased()))
   }
+  /// The payload of every event of one name from now on; ends with the connection. Listen before
+  /// asking for what makes the gateway tell it, so nothing is missed.
+  func events(_ name: String) -> AsyncStream<Data> {
+    let (stream, continuation) = AsyncStream<Data>.makeStream()
+    guard authenticated else {
+      continuation.finish()
+      return stream
+    }
+    let id = UUID()
+    eventListeners.listen(name, id, continuation)
+    continuation.onTermination = { [weak self] _ in Task { await self?.stopHearing(name, id) } }
+    return stream
+  }
+  private func stopHearing(_ name: String, _ id: UUID) { eventListeners.leave(name, id) }
   public func waitingReviews() -> AsyncStream<WaitingReviews> {
     let (stream, continuation) = AsyncStream<WaitingReviews>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
@@ -1002,6 +1017,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
     follows.finishAll(error)
+    eventListeners.finishAll()
     endReviews()
     reviewsUnreadable = false
     failPending(error)
@@ -1139,7 +1155,9 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
           let name = frame["event"] as? String, let payload = frame["payload"]
         else { throw NessaGatewayError.invalidFrame }
         let bytes = try JSONSerialization.data(withJSONObject: payload, options: .fragmentsAllowed)
-        if receiveReviews(name, payload: bytes) { continue }
+        if receiveReviews(name, payload: bytes) || eventListeners.tell(name, payload: bytes) {
+          continue
+        }
         hearFollow(name, payload: bytes)
       }
     } catch { if generation == connectionGeneration { close(error) } }
@@ -1214,7 +1232,9 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         let payload = frame["payload"]
       {
         let bytes = try JSONSerialization.data(withJSONObject: payload)
-        if receiveReviews(name, payload: bytes) { return }
+        if receiveReviews(name, payload: bytes) || eventListeners.tell(name, payload: bytes) {
+          return
+        }
         hearFollow(name, payload: bytes)
       }
     } catch { close(error) }
