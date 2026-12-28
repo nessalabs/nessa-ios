@@ -2,7 +2,7 @@ import Foundation
 
 /// In-memory development adapter. It never opens a socket or stores credentials.
 public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirectory,
-  ConversationFollowing, ReviewNoticeSource
+  ConversationFollowing, ReviewNoticeSource, QuestionAnswering
 {
   private var reviewListeners: [UUID: AsyncStream<WaitingReviews>.Continuation] = [:]
   /// Announces every review the fixture's chats hold, as the gateway does: the whole set,
@@ -428,6 +428,12 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
           // Every third chat in each made channel; the rest in none.
           channelId: index % 3 == 0 ? nil : Self.fixtureChannels[index % 3 - 1].channelId))
     }
+    if richDecisions {
+      for (index, chat) in SampleWorkChats.all(channel: Self.fixtureChannels[0].channelId).enumerated() {
+        threads[chat.summary.id] = chat.view
+        summaries.insert(chat.summary, at: index)
+      }
+    }
     self.summaries = summaries
     self.threads = threads
   }
@@ -540,10 +546,9 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
     turn.attachments = attachments.filter(\.isImage).map {
       NessaStoredAttachment(digest: "mock:\($0.id)", mimeType: $0.mimeType, size: $0.data.count)
     }
-    threads[conversationID] = NessaConversationView(
-      conversationId: conversationID, messages: current.messages + [turn],
-      permissions: current.permissions, truncated: false, interactionViewError: nil,
-      runtime: current.runtime, earlier: current.earlier)
+    var next = current
+    next.messages.append(turn)
+    threads[conversationID] = next
     let title = summaries.first { $0.id == conversationID }?.title
     let channel = summaries.first { $0.id == conversationID }?.channelId
     summaries.removeAll { $0.id == conversationID }
@@ -574,10 +579,9 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
         completed.files = message.files
         return completed
       }
-      threads[conversationID] = NessaConversationView(
-        conversationId: conversationID,
-        messages: messages, permissions: thread.permissions, truncated: thread.truncated,
-        interactionViewError: nil, runtime: thread.runtime, earlier: thread.earlier)
+      var next = thread
+      next.messages = messages
+      threads[conversationID] = next
       summaries = summaries.map { summary in
         guard summary.id == conversationID else { return summary }
         return NessaConversation(
@@ -598,14 +602,30 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
   public func answer(
     _ permission: NessaPermission, option: NessaPermission.Option, conversationID: String
   ) throws {
-    let current = try read(conversationID)
-    guard current.permissions.contains(where: { $0.id == permission.id }) else {
+    var view = try read(conversationID)
+    guard view.permissions.contains(where: { $0.id == permission.id }) else {
       throw NessaGatewayError.rejected("No permission is pending in this mock conversation.")
     }
-    threads[conversationID] = NessaConversationView(
-      conversationId: conversationID, messages: current.messages,
-      permissions: current.permissions.filter { $0.id != permission.id }, truncated: false,
-      interactionViewError: nil, runtime: current.runtime, earlier: current.earlier)
+    view.permissions.removeAll { $0.id == permission.id }
+    view.reviews.removeAll { $0.review == permission.review }
+    threads[conversationID] = view
+    changed(conversationID)
+  }
+  public func question(_ question: String, conversationID: String) throws -> NessaQuestion {
+    guard let asked = try read(conversationID).asked.first(where: { $0.question == question })
+    else { throw NessaGatewayError.rejected("Nothing is asked in this mock conversation.") }
+    return asked
+  }
+  public func answer(
+    _ question: NessaQuestion, choices: [NessaQuestionChoice]?, conversationID: String
+  ) throws {
+    var view = try read(conversationID)
+    guard view.asked.contains(question) else {
+      throw NessaGatewayError.rejected("Nothing is asked in this mock conversation.")
+    }
+    view.asked.removeAll { $0 == question }
+    view.questions.removeAll { $0.question == question.question }
+    threads[conversationID] = view
     changed(conversationID)
   }
   /// The one review the development fixture waits on, so the Agents view's card can be seen

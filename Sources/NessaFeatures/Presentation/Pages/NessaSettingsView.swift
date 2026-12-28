@@ -11,6 +11,7 @@ struct NessaSettingsView: View {
   let onAccount: () -> Void
   let onOrganization: () -> Void
   let onDevices: () -> Void
+  let onAlerts: () -> Void
   let onArchived: () -> Void
   let onAbout: () -> Void
 
@@ -42,6 +43,8 @@ struct NessaSettingsView: View {
         NessaSettingsRow(
           "Devices", symbol: "laptopcomputer.and.iphone", value: devicesValue,
           presence: devicesValue == nil ? nil : summary.state, action: onDevices)
+        NessaSettingsDivider()
+        NessaSettingsRow("Alerts", symbol: "bell", action: onAlerts)
         NessaSettingsDivider()
         NessaSettingsRow(
           "Archived chats", symbol: "archivebox", value: archivedValue, action: onArchived)

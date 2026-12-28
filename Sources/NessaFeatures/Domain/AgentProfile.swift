@@ -31,9 +31,22 @@ public struct AgentModel: Codable, Identifiable, Sendable, Equatable {
   public let id: String
   public let displayName: String
   public let supportsImages: Bool
-  public init(id: String, displayName: String, supportsImages: Bool) {
+  /// What an agent on this model may be allowed; empty where the gateway names none.
+  public let freedoms: [FreedomChoice]
+  public init(
+    id: String, displayName: String, supportsImages: Bool, freedoms: [FreedomChoice] = []
+  ) {
     self.id = id
     self.displayName = displayName
     self.supportsImages = supportsImages
+    self.freedoms = freedoms
+  }
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      id: try values.decode(String.self, forKey: .id),
+      displayName: try values.decode(String.self, forKey: .displayName),
+      supportsImages: try values.decode(Bool.self, forKey: .supportsImages),
+      freedoms: try values.decodeIfPresent([FreedomChoice].self, forKey: .freedoms) ?? [])
   }
 }

@@ -40,6 +40,9 @@ struct NessaThreadView: View {
   @State private var position = ScrollPosition(edge: .bottom)
   @State private var composer = ComposerDraftViewModel()
   @State private var details = false
+  @State private var opened: OpenedSteps?
+  /// The files the chat's work changed, as last read.
+  @State private var changes: ChangeList?
   @State private var activeDecision: NessaPermission?
   @State private var hasLoadedHistory = false
   /// Until the reader scrolls away from the newest message, the thread stays pinned there
@@ -97,13 +100,85 @@ struct NessaThreadView: View {
   // Content edits keep their identity, so streamed text doesn't replay the entrance.
   private var messageStructure: [String] {
     let replies = store.replyProjection(in: conversationID)
-    return rows.flatMap { row in
-      guard case .turn(let turn, _) = row else { return [row.id] }
-      var ids = [row.id]
-      ids += replies.messages(in: turn.id).map(\.id)
-      if turn.awaitsReply { ids.append(turn.id + ":typing") }
-      return ids
+    var names: [String] = []
+    for row in rows {
+      names.append(row.id)
+      guard case .turn(let turn, _) = row else { continue }
+      names += replies.messages(in: turn.id).filter(\.outgoing).map(\.id)
+      names += ChatTurnView<EmptyView>.shape(turn)
     }
+    names += current?.permissions.map(\.id) ?? []
+    names += current?.asked.map(\.id) ?? []
+    if shownChanges != nil { names.append("changes") }
+    if shownPlan != nil { names.append("plan") }
+    return names
+  }
+  /// The plan of the turn the chat ends with, or of one still being worked on.
+  private var shownPlan: NessaPlan? {
+    guard let view = current, let plan = view.plan, !plan.steps.isEmpty,
+      plan.running || view.messages.last?.executions.contains(plan.executionId) == true
+    else { return nil }
+    return plan
+  }
+  private var shownChanges: ChangeList? {
+    guard let changes, changes.state == .ready, changes.count > 0 else { return nil }
+    return changes
+  }
+  /// The agent stands still until the person answers.
+  private var waiting: Bool {
+    current?.permissions.isEmpty == false || current?.asked.isEmpty == false
+  }
+  /// A push asks about the changed files itself, so they stand on its card alone.
+  private var pushing: Bool { current?.permissions.contains { $0.push != nil } == true }
+  /// What reading the changed files again depends on: a call that may have changed one ended,
+  /// or the turn did.
+  private var changesKey: ChangesKey {
+    let turns = current?.messages ?? []
+    let ended = turns.reduce(0) { sum, turn in
+      sum + (turn.tools ?? []).count { $0.endedAtMs != nil && ChatStep.mayChangeFiles($0) }
+    }
+    return ChangesKey(
+      ended: ended, turn: turns.last?.id, working: working, revision: store.connectionRevision)
+  }
+  private struct ChangesKey: Hashable {
+    let ended: Int
+    let turn: String?
+    let working: Bool
+    let revision: Int
+  }
+  private func readChanges() async {
+    guard !unmade, let port = work?.work.changes else { return }
+    // Several calls often end together: read once they have.
+    if changes != nil {
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled else { return }
+    }
+    // One that can't be read leaves what was shown.
+    if let read = try? await port.changes(in: conversationID), !Task.isCancelled { changes = read }
+  }
+  private func openChanges() { work?.open(.changes(chat: conversationID)) }
+  private var headerDetail: String? {
+    // A project's own chat is titled with the project's name already.
+    let project = titleOverride == nil ? store.projectName(of: conversationID) : nil
+    let parts = [project, changes?.branch].compactMap { $0 }.filter { !$0.isEmpty }
+    return parts.isEmpty ? nil : parts.joined(separator: ", ")
+  }
+  private var headerActions: [WorkAction] {
+    if composer.reply != nil {
+      return [WorkAction("Close replies", icon: .close) { composer.reply = nil }]
+    }
+    var actions: [WorkAction] = []
+    if work?.work.changes != nil {
+      actions.append(
+        WorkAction("Changes", icon: .diff, run: openChanges))
+    }
+    if let projectThreads {
+      actions.append(
+        WorkAction(
+          "Threads, \(projectThreads.count)\(projectThreads.waiting ? ", one waiting on you" : "")",
+          icon: .chats, run: projectThreads.action))
+    }
+    return actions
   }
   private var overlayOpen: Bool { composer.reply != nil || messageContext.selection != nil }
   private var replyBubbleCount: Int {
@@ -162,33 +237,26 @@ struct NessaThreadView: View {
     // While a reply thread or a message's menu covers the screen, the bar's controls step
     // aside rather than the bar itself, so the layout under it never moves.
     threadFeedback
-    // Named for the back button's history menu; the principal title draws it in the bar.
-    .navigationTitle(NessaScreenTitle.chat(titleOverride ?? name))
-    .nessaInlineNavigationTitle()
     .navigationBarBackButtonHidden(overlayOpen)
-    .toolbar {
-      ToolbarItem(placement: .principal) {
-        ThreadTitle(
-          name: titleOverride ?? name, seed: conversationID, working: working,
-          onDetails: { details = true })
-          .opacity(messageContext.selection == nil ? 1 : 0)
-          .disabled(messageContext.selection != nil)
-      }
-      if let projectThreads, composer.reply == nil, messageContext.selection == nil {
-        ToolbarItem(placement: .automatic) {
-          ProjectThreadsButton(
-            count: projectThreads.count, waiting: projectThreads.waiting,
-            action: projectThreads.action)
-        }
-      }
-      if composer.reply != nil && messageContext.selection == nil {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close replies", systemImage: "xmark") { composer.reply = nil }
-        }
+    .modifier(
+      ChatHeader(
+        title: ThreadTitle(
+          title: titleOverride ?? store.chatName(conversationID), detail: headerDetail,
+          agent: current?.runtime?.agent ?? store.agentID(for: conversationID),
+          onDetails: { details = true }),
+        actions: headerActions, hidden: messageContext.selection != nil))
+    .sheet(item: $opened) { opened in
+      switch opened {
+      case .run(let turn, let run):
+        if let run = steps(run, in: turn) { StepsSheet(run: run) }
+      case .plan:
+        if let plan = current?.plan { PlanSheet(plan: plan) }
       }
     }
+    .task(id: changesKey) { await readChanges() }
     .sheet(isPresented: $details) {
-      AgentDetailsView(name: name, conversationID: conversationID, store: store)
+      AgentDetailsView(
+        name: name, conversationID: conversationID, store: store, work: work)
     }
     .environment(\.filePreviews, files)
     .filePreview(files)
@@ -241,7 +309,7 @@ struct NessaThreadView: View {
         // Eager, not lazy: a lazy stack guesses the height of rows off screen, so a scroll to
         // the newest message landed in one frame and came to rest a few points off. The
         // gateway sends at most the 24 most recent turns, so laying them all out is cheap.
-        VStack(spacing: MessagesStyle.groupSpacing) {
+        VStack(spacing: StepsStyle.gap) {
           let shownRows = rows
           if current?.messages.isEmpty == true && shownRows.isEmpty {
             Text("Message \(name) to get started.").font(MessagesStyle.caption).foregroundStyle(
@@ -261,7 +329,9 @@ struct NessaThreadView: View {
             // handoff swaps its content in place, the bubble staying where it is.
             ZStack(alignment: .top) {
               switch row {
-              case .turn(let turn, _): turnView(turn, replies: replies).transition(.identity)
+              case .turn(let turn, _):
+                turnView(turn, last: turn.id == current?.messages.last?.id, replies: replies)
+                  .transition(.identity)
               case .outgoing(let message):
                 OutgoingMessageView(message: message) {
                   outgoing.retry(message.id, store: store)
@@ -273,12 +343,7 @@ struct NessaThreadView: View {
             // out of the composer; replies inside it then grow in on their own.
             .transition(MessagesStyle.bubbleInsertion(outgoing: true))
           }
-          ForEach(current?.permissions ?? []) { permission in
-            DecisionInlineCard(permission: permission) {
-              activeDecision = permission
-            }
-            .disabled(!store.connected)
-          }
+          asks
           if let error = current?.interactionViewError {
             Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
           }
@@ -287,8 +352,7 @@ struct NessaThreadView: View {
           animateMessages ? MessagesStyle.bubbleEntranceAnimation : nil,
           value: messageStructure
         )
-        .padding(.horizontal, NessaSpacing.sm).padding(.top, NessaSpacing.sm).padding(
-          .bottom, NessaSpacing.sm)
+        .padding(.horizontal, NessaSpacing.md).padding(.vertical, NessaSpacing.sm)
         // History can arrive a beat after the thread opens, and a chat that took Home's place
         // shows its messages a beat after it; fade them in rather than pop.
         .animation(reduceMotion ? nil : NessaMotion.standard()) {
@@ -455,35 +519,67 @@ struct NessaThreadView: View {
     composer.attachments = []
   }
 
-  /// One turn of the transcript: the person's message, the agent's replies, and the typing
-  /// bubble while one is on its way.
-  @ViewBuilder
-  private func turnView(_ turn: NessaTurn, replies: ConversationReplies) -> some View {
-    let turnMessages = replies.messages(in: turn.id)
-    let incoming = turnMessages.filter { !$0.outgoing }.map(\.id)
-    VStack(spacing: MessagesStyle.bubbleSpacing) {
-      if let caption = store.retryCaption(turn.id, in: conversationID) {
-        RetryCaptionLine(caption: caption)
-      }
-      ForEach(turnMessages) { message in
-        ConversationMessageView(
-          message: message, conversationID: conversationID,
-          store: store, parent: replies.parent(of: message),
-          replyCount: replies.count(for: message.id), arrivesWithTurn: true,
-          onReply: { composer.reply = $0 }, onOpenThread: { composer.reply = $0 })
-      }
-      if turn.awaitsReply {
-        // A new typing bubble per reply: it steps aside as the reply lands with its text
-        // already in it, never as an empty bubble waiting for its words, and the next one
-        // grows in beneath it.
-        TypingIndicator()
-          .id(Self.typingSlot(turn.id, incoming.count))
-          .transition(MessagesStyle.typingTransition)
-      }
-      if let error = turn.error {
-        Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.danger)
+  private func turnView(_ turn: NessaTurn, last: Bool, replies: ConversationReplies) -> some View {
+    ChatTurnView(
+      turn: turn, conversationID: conversationID, store: store, replies: replies,
+      waiting: waiting,
+      reply: { composer.reply = $0 }, open: { opened = .run(turn: turn.id, run: $0.id) }
+    ) {
+      if last {
+        if let plan = shownPlan {
+          PlanRow(plan: plan) { opened = .plan }.transition(.opacity)
+        }
+        if let changes = shownChanges, work != nil, !pushing {
+          ChangedFilesRow(changes: changes, open: openChanges)
+            .transition(.opacity)
+        }
       }
     }
+  }
+
+  /// Everything that waits on the person, answered in place.
+  @ViewBuilder private var asks: some View {
+    ForEach(current?.permissions ?? []) { permission in
+      Group {
+        if NessaDecision.asks(permission) {
+          DecisionCard(permission: permission) {
+            activeDecision = permission
+          } onAnswer: { option in
+            await store.answer(permission, option: option, in: conversationID)
+          }
+        } else {
+          PermissionCard(
+            permission: permission,
+            changes: work == nil ? nil : shownChanges, openChanges: openChanges,
+            due: permission.deadline.flatMap { store.phoneTime($0.dueAtMs, in: conversationID) },
+            onSay: say
+          ) { option in
+            await store.answer(permission, option: option, in: conversationID)
+          }
+        }
+      }
+      .transition(MessagesStyle.bubbleInsertion(outgoing: false))
+    }
+    .disabled(!store.connected)
+    ForEach(current?.asked ?? []) { question in
+      QuestionCard(question: question) { choices in
+        await store.answer(question, choices: choices, in: conversationID)
+      }
+      .transition(MessagesStyle.bubbleInsertion(outgoing: false))
+    }
+    .disabled(!store.connected)
+  }
+
+  /// The person's words on what they refused, as a message of theirs.
+  private func say(_ words: String) {
+    readerScrolled = false
+    outgoing.send(
+      words, attachments: [], reply: nil, to: conversationID, entry: gatewayEntry, store: store)
+  }
+
+  /// A run as it stands now, for the sheet that shows it while the agent goes on.
+  private func steps(_ run: String, in turn: String) -> StepRun? {
+    current?.messages.first { $0.id == turn }?.runs.first { $0.id == run }
   }
 
   /// While the thread is first settling (photos, the composer) the pin is invisible; after
@@ -502,10 +598,13 @@ struct NessaThreadView: View {
       position.scrollTo(id: Self.bottomMarker, anchor: .bottom)
     }
   }
+}
 
-  nonisolated private static func typingSlot(_ turn: String, _ reply: Int) -> String {
-    "\(turn)#\(reply)"
-  }
+/// What a chat's sheet of steps shows.
+private enum OpenedSteps: Identifiable, Hashable {
+  case run(turn: String, run: String)
+  case plan
+  var id: Self { self }
 }
 
 /// What the thread's scroll is doing, read when a scroll comes to rest. A reference, so

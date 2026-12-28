@@ -117,6 +117,41 @@ public struct NessaSettingsRowStyle: ButtonStyle {
   }
 }
 
+/// One thing that is on or off, checked while it is on.
+public struct NessaSettingsCheckRow: View {
+  private let title: String
+  private let checked: Bool
+  private let action: () -> Void
+  public init(_ title: String, checked: Bool, action: @escaping () -> Void) {
+    self.title = title
+    self.checked = checked
+    self.action = action
+  }
+  public var body: some View {
+    Button(action: action) {
+      HStack(spacing: SettingsStyle.rowGap) {
+        Text(title)
+          .font(SettingsStyle.rowTitle)
+          .tracking(SettingsStyle.rowTitleTracking)
+          .foregroundStyle(NessaColor.foreground)
+          .multilineTextAlignment(.leading)
+        Spacer(minLength: NessaSpacing.xs)
+        NessaIcon(.check, size: WorkStyle.rowIcon)
+          .foregroundStyle(NessaColor.accentInk)
+          .opacity(checked ? 1 : 0)
+      }
+      .padding(.horizontal, SettingsStyle.rowHorizontal)
+      .padding(.vertical, SettingsStyle.rowVertical)
+      .frame(maxWidth: .infinity, minHeight: SettingsStyle.rowHeight, alignment: .leading)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(NessaSettingsRowStyle())
+    .sensoryFeedback(.selection, trigger: checked)
+    .accessibilityAddTraits(.isToggle)
+    .accessibilityValue(checked ? "On" : "Off")
+  }
+}
+
 /// One single-line settings row: an optional thin symbol, the title, a quiet value on the
 /// trailing edge (with a presence dot when it is a status), and a chevron when it opens a page.
 /// When both do not fit, the longer of the title and the value is the one cut short.

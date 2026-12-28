@@ -38,6 +38,7 @@ public struct NessaMessagesView: View {
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
   @State private var outgoing: OutgoingMessagesViewModel
   @State private var reviews: ChangeReviews
+  @State private var alerts: WorkAlertsModel
   /// Home's draft and the computer a new chat goes to, shared with the sidebar's New chat.
   @State private var homeComposer: HomeComposerModel
   @State private var homeDictation: DictationViewModel
@@ -74,6 +75,7 @@ public struct NessaMessagesView: View {
     let gateways = dependencies.makeGatewaysViewModel()
     let outgoing = OutgoingMessagesViewModel()
     _gateways = State(initialValue: gateways)
+    _alerts = State(initialValue: dependencies.makeWorkAlerts(for: gateways))
     _outgoing = State(initialValue: outgoing)
     _reviews = State(initialValue: ChangeReviews(preferences: dependencies.preferences))
     _homeComposer = State(
@@ -104,6 +106,7 @@ public struct NessaMessagesView: View {
       canStartNewChat: homeComposer.canStart,
       onNewChat: startChatFromSidebar,
       onSettings: { show([.settings]) },
+      listsProjects: wide,
       onHide: onHide)
   }
   private func showChannel(_ channel: GatewayItem<NessaChannel>) {
@@ -256,9 +259,19 @@ public struct NessaMessagesView: View {
       }
   }
 
-  /// Connected home, with each computer told what is on screen.
-  private var followingScreens: some View {
+  /// Connected home, with alerts for what happens in the chats that are not on screen.
+  private var alerting: some View {
     connecting
+      .onAppear { alerts.start(open: showChat) }
+      .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
+  }
+  private var chatsOnScreen: Set<GatewayItemID> {
+    Set([activePath.last, columns?.detail].compactMap(\.self).compactMap(\.shownChat))
+  }
+
+  /// The same, with each computer told what is on screen.
+  private var followingScreens: some View {
+    alerting
       // Every live computer's task feed is followed while and only while a Tasks screen
       // (list or detail) is on top.
       .onChange(of: isTasksScreenVisible, initial: true) { _, visible in
@@ -274,9 +287,9 @@ public struct NessaMessagesView: View {
       .task(id: scenePhase) {
         guard !Task.isCancelled else { return }
         if scenePhase == .background {
-          await gateways.setForeground(false)
+          await alerts.left()
         } else if scenePhase == .active {
-          await gateways.setForeground(true)
+          await alerts.entered()
         }
       }
       .onChange(of: gateways.gatewayScopeRevisions) { oldScopes, newScopes in
@@ -398,6 +411,7 @@ public struct NessaMessagesView: View {
         onAccount: { append(.account, in: tab, after: base) },
         onOrganization: { append(.organization, in: tab, after: base) },
         onDevices: { append(.devices, in: tab, after: base) },
+        onAlerts: { append(.alerts, in: tab, after: base) },
         onArchived: { append(.archived(gateways.currentGatewayID), in: tab, after: base) },
         onAbout: { append(.about, in: tab, after: base) })
     case .account:
@@ -424,6 +438,8 @@ public struct NessaMessagesView: View {
         },
         canConnect: loaded || fixed, onRouteChanged: { enter() },
         onForgotten: { pop(.macDetail(id), in: tab) })
+    case .alerts:
+      WorkAlertsView(alerts: alerts)
     case .about:
       AboutView()
     case .archived(let gateway):
@@ -466,7 +482,12 @@ public struct NessaMessagesView: View {
         }
       },
       close: { if let route { pop(route, in: tab) } },
-      shown: shown?.place)
+      shown: shown?.place, computers: { gateways.computers },
+      on: { id in
+        gateways.destination(for: id).map {
+          work(at: $0, in: tab, showing: route, after: base, shown: shown)
+        }
+      })
   }
 
   private var needsPairing: Bool {
