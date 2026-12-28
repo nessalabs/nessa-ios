@@ -37,6 +37,7 @@ import Foundation
   let launchConnection: (address: String, credential: String)?
   private var alerts: any AlertPosting
   private var background: any BackgroundHolding
+  private var workCard: any WorkCardShowing
   public init(
     mode: Mode, repository: any MessagingRepository, directory: (any AgentDirectory)? = nil,
     credentials: any NessaCredentialStoring, preferences: any ChatPreferences,
@@ -55,6 +56,7 @@ import Foundation
     self.mode = mode
     self.alerts = SilentAlerts()
     self.background = NoBackgroundTime()
+    self.workCard = NoWorkCard()
     self.sampleWork = mode == .development ? .sample() : nil
     self.phoneOutboxRoot = phoneOutboxRoot
     self.shareIntents = shareIntents
@@ -310,7 +312,9 @@ import Foundation
 
   func makeWorkAlerts(for gateways: GatewaysViewModel) -> WorkAlertsModel {
     WorkAlertsModel(
-      gateways: gateways, alerts: alerts, background: background, preferences: preferences,
+      gateways: gateways, alerts: alerts, background: background,
+      card: WorkCardModel(showing: workCard, changes: { [self] in work(for: $0).changes }),
+      preferences: preferences,
       handoffPort: { [self] in work(for: $0).handoffs })
   }
 
@@ -320,6 +324,7 @@ import Foundation
     #if os(iOS)
       copy.alerts = SystemAlerts()
       copy.background = SystemBackgroundTime()
+      copy.workCard = SystemWorkCard()
     #endif
     return copy
   }
