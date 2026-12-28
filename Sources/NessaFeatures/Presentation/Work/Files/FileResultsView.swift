@@ -47,7 +47,6 @@ struct FileResultsView: View {
         }
       }
       .padding(.horizontal, NessaSpacing.xs)
-      .padding(.bottom, NessaSpacing.md)
     }
     .scrollDismissesKeyboard(.immediately)
     .messagesScrollEdges()

@@ -42,7 +42,6 @@ struct FileTreeView: View {
         }
       }
       .padding(.horizontal, NessaSpacing.xs)
-      .padding(.bottom, NessaSpacing.md)
     }
     .refreshable { await refresh() }
     .scrollDismissesKeyboard(.immediately)
