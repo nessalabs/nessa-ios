@@ -104,6 +104,7 @@ public struct NessaMessagesView: View {
       canStartNewChat: homeComposer.canStart,
       onNewChat: startChatFromSidebar,
       onSettings: { show([.settings]) },
+      listsProjects: wide,
       onHide: onHide)
   }
   private func showChannel(_ channel: GatewayItem<NessaChannel>) {
