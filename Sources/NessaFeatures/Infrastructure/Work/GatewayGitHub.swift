@@ -25,7 +25,7 @@ struct GatewayGitHub: GitHubGateway {
     let answer: Answer = try await client.workRequest(
       "github.getFeed", params: Params(repositories: [repository]))
     return GitHubFeed(
-      issues: answer.issues.map(\.issue), pulls: answer.pullRequests.map(\.pull),
+      issues: answer.issues.map(\.issue), pulls: answer.pullRequests.map { $0.pull() },
       truncated: answer.truncated || !answer.moreIssuesIn.isEmpty
         || !answer.morePullRequestsIn.isEmpty)
   }
@@ -33,28 +33,33 @@ struct GatewayGitHub: GitHubGateway {
   func pull(_ item: GitHubItem) async throws -> GitHubPullDetail {
     struct Answer: Decodable {
       struct Review: Decodable {
-        let id: Int
+        let id: String
         let author: String
         let verdict: String
         let body: String
+        let bodyTruncated: Bool
         let notes: Int
         let submittedAtMs: Double
       }
       let pull: PullDTO
+      let checksComplete: Bool
       let head: String
       let body: String
+      let bodyTruncated: Bool
       let reviews: [Review]
+      let reviewsTruncated: Bool
       let mergeable: String
       let methods: [String]
     }
     let answer: Answer = try await client.workRequest("github.getPull", params: ItemParams(item))
     return GitHubPullDetail(
-      pull: answer.pull.pull, head: answer.head, body: answer.body,
+      pull: answer.pull.pull(checksWhole: answer.checksComplete), head: answer.head,
+      body: answer.body, bodyCut: answer.bodyTruncated,
       reviews: answer.reviews.map {
         GitHubReview(
           id: $0.id, author: $0.author, verdict: .init(rawValue: $0.verdict) ?? .commented,
-          body: $0.body, notes: $0.notes, submittedAtMs: $0.submittedAtMs)
-      },
+          body: $0.body, cut: $0.bodyTruncated, notes: $0.notes, submittedAtMs: $0.submittedAtMs)
+      }, reviewsCut: answer.reviewsTruncated,
       // An answer this phone doesn't know never reads as "go ahead".
       mergeable: .init(rawValue: answer.mergeable) ?? .blocked,
       methods: answer.methods.compactMap(GitHubPullDetail.MergeMethod.init))
@@ -73,6 +78,7 @@ struct GatewayGitHub: GitHubGateway {
         let additions: Int
         let deletions: Int
         let patch: String?
+        let patchTruncated: Bool
       }
       let items: [File]
       let next: Int?
@@ -85,22 +91,28 @@ struct GatewayGitHub: GitHubGateway {
       items: answer.items.map {
         GitHubPullFile(
           path: $0.path, status: .init(rawValue: $0.status) ?? .modified, additions: $0.additions,
-          deletions: $0.deletions, patch: $0.patch)
+          deletions: $0.deletions, patch: $0.patch, cut: $0.patchTruncated)
       }, next: answer.next.map(String.init))
   }
 
-  func description(of item: GitHubItem) async throws -> String {
-    struct Answer: Decodable { let body: String }
+  func description(of item: GitHubItem) async throws -> (text: String, cut: Bool) {
+    struct Answer: Decodable {
+      let body: String
+      let truncated: Bool
+    }
     let answer: Answer = try await client.workRequest(
       "github.getDescription", params: ItemParams(item))
-    return answer.body
+    return (answer.body, answer.truncated)
   }
 
-  func comments(on item: GitHubItem) async throws -> [GitHubComment] {
-    struct Answer: Decodable { let items: [CommentDTO] }
+  func comments(on item: GitHubItem) async throws -> (items: [GitHubComment], cut: Bool) {
+    struct Answer: Decodable {
+      let items: [CommentDTO]
+      let truncated: Bool
+    }
     let answer: Answer = try await client.workRequest(
       "github.listComments", params: ItemParams(item))
-    return answer.items.map(\.comment)
+    return (answer.items.map(\.comment), answer.truncated)
   }
 
   func comment(_ body: String, on item: GitHubItem) async throws -> GitHubComment {
@@ -196,7 +208,7 @@ private struct PullDTO: Decodable {
   let updatedAtMs: Double
   let url: String
 
-  var pull: GitHubPull {
+  func pull(checksWhole: Bool = true) -> GitHubPull {
     GitHubPull(
       item: GitHubItem(repository: repository, number: number), title: title,
       state: .init(rawValue: state) ?? .closed, review: .init(rawValue: review) ?? .required,
@@ -205,7 +217,8 @@ private struct PullDTO: Decodable {
         GitHubCheck(
           name: $0.name, state: .init(rawValue: $0.status) ?? .pending, detail: $0.detail,
           seconds: $0.durationSeconds, url: $0.url.flatMap { URL(string: $0) })
-      }, author: author, branch: branch, base: base, additions: additions, deletions: deletions,
+      }, checksWhole: checksWhole, author: author, branch: branch, base: base,
+      additions: additions, deletions: deletions,
       conflicts: hasConflicts, comments: comments, updatedAtMs: updatedAtMs, url: URL(string: url))
   }
 }

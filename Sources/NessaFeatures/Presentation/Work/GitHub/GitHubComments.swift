@@ -15,6 +15,7 @@ struct GitHubComments: View {
         GitHubSection(title: "Comments") {
           LazyVStack(alignment: .leading, spacing: NessaSpacing.md) {
             ForEach(comments) { GitHubCommentView(comment: $0) }
+            if model.cut { GitHubNote("More comments are on GitHub.") }
           }
           .padding(.top, NessaSpacing.xs)
         }

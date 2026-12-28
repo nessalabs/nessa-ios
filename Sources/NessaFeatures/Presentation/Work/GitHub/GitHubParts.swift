@@ -4,6 +4,8 @@ import SwiftUI
 /// What an issue or pull request says: its opening, and the rest once asked for.
 struct GitHubBody: View {
   let text: String
+  /// The text ends before its end.
+  var cut = false
   @State private var whole = false
 
   var body: some View {
@@ -19,12 +21,27 @@ struct GitHubBody: View {
             .foregroundStyle(WorkStyle.quietInk)
             .frame(minHeight: GitHubStyle.lineHeight)
             .buttonStyle(.nessaPress)
+        } else if cut {
+          GitHubNote(GitHubCopy.cut)
         }
       }
       .font(NessaDocumentStyle.body)
       .frame(maxWidth: .infinity, alignment: .leading)
       .textSelection(.enabled)
     }
+  }
+}
+
+/// A quiet line under what isn't all here.
+struct GitHubNote: View {
+  let text: String
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    Text(text)
+      .font(WorkStyle.group)
+      .foregroundStyle(WorkStyle.faintInk)
+      .frame(minHeight: GitHubStyle.lineHeight)
   }
 }
 
@@ -151,6 +168,8 @@ extension GitHubCheck.State {
 /// Who reviewed a pull request and what they decided; a tap shows what they wrote.
 struct GitHubReviews: View {
   let reviewers: [GitHubReviewer]
+  /// Older reviews were left out.
+  let cut: Bool
   @State private var opened: Set<String> = []
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -173,12 +192,13 @@ struct GitHubReviews: View {
         .allowsHitTesting(!reviewer.body.isEmpty)
         .accessibilityRemoveTraits(reviewer.body.isEmpty ? .isButton : [])
         if open {
-          GitHubBody(text: reviewer.body)
+          GitHubBody(text: reviewer.body, cut: reviewer.cut)
             .padding(.leading, GitHubStyle.lineIcon + GitHubStyle.lineGap)
             .padding(.bottom, NessaSpacing.sm)
             .transition(.opacity)
         }
       }
+      if cut { GitHubNote("Older reviews are on GitHub.") }
     }
   }
 }

@@ -140,11 +140,11 @@ private struct PullContent: View {
         .foregroundStyle(WorkStyle.quietInk)
       }
       .textSelection(.enabled)
-      GitHubBody(text: detail.body)
+      GitHubBody(text: detail.body, cut: detail.bodyCut)
       Button(action: openFiles) { files(pull) }.buttonStyle(.nessaPress)
       if !pull.checkRuns.isEmpty { GitHubChecks(checks: pull.checkRuns) }
       let reviewers = GitHubReviewer.all(in: detail.reviews)
-      if !reviewers.isEmpty { GitHubReviews(reviewers: reviewers) }
+      if !reviewers.isEmpty { GitHubReviews(reviewers: reviewers, cut: detail.reviewsCut) }
       GitHubComments(model: comments)
     }
     .padding(.horizontal, MessagesStyle.horizontal)

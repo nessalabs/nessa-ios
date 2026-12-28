@@ -22,8 +22,14 @@ struct PullFileScreen: View {
         if let file {
           if file.patch == nil {
             WorkNotice("GitHub doesn’t show this file’s changes")
+          } else if file.patch?.isEmpty == true, file.cut {
+            WorkNotice("This file’s changes are too long to show here")
           } else if let code = Binding($code) {
-            CodeLinesView(code)
+            CodeLinesView(code: code) {
+              EmptyView()
+            } under: { line in
+              if file.cut, line.id == code.wrappedValue.lines.last?.id { GitHubNote(GitHubCopy.cut) }
+            }
           }
         } else if model.filesWhole {
           WorkNotice("This pull request doesn’t change this file any more")

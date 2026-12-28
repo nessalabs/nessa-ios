@@ -26,7 +26,7 @@ private func review(
   _ id: Int, _ author: String, _ verdict: GitHubReview.Verdict, _ body: String = "", notes: Int = 0
 ) -> GitHubReview {
   GitHubReview(
-    id: id, author: author, verdict: verdict, body: body, notes: notes,
+    id: "\(id)", author: author, verdict: verdict, body: body, notes: notes,
     submittedAtMs: Double(id))
 }
 
@@ -34,6 +34,10 @@ private func review(
   #expect(pull().standing.text == "All checks passed")
   #expect(pull(checks: .fail, runs: [.fail, .pass, .fail]).standing.text == "2 of 3 checks failed")
   #expect(pull(checks: .pending).standing.text == "Checks running")
+  let partly = GitHubPull(
+    item: item, title: "", checks: .pending, checkRuns: [GitHubCheck(name: "a", state: .pass)],
+    checksWhole: false, author: "", branch: "", updatedAtMs: 0)
+  #expect(partly.standing.text == "Some checks couldn’t be read")
   #expect(pull(runs: []).standing.text == "No checks")
   #expect(pull(conflicts: true).standing.text == "Conflicts with main")
   #expect(pull(.draft).standing.text == "Draft, all checks passed")
@@ -102,8 +106,8 @@ private actor FakeGitHub: GitHubGateway {
     if after != nil, let refusal { throw refusal }
     return pages[after.flatMap { Int($0) } ?? 0]
   }
-  func description(of item: GitHubItem) -> String { "" }
-  func comments(on item: GitHubItem) -> [GitHubComment] { said }
+  func description(of item: GitHubItem) -> (text: String, cut: Bool) { ("", false) }
+  func comments(on item: GitHubItem) -> (items: [GitHubComment], cut: Bool) { (said, false) }
   func comment(_ body: String, on item: GitHubItem) async throws -> GitHubComment {
     await meanwhile?()
     let made = GitHubComment(id: said.count + 1, author: "me", body: body, createdAtMs: 0)

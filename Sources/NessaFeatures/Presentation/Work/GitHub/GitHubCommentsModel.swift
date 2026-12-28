@@ -4,6 +4,8 @@ import Observation
 /// The comments on one issue or pull request, and writing one.
 @MainActor @Observable final class GitHubCommentsModel {
   private(set) var comments: Loaded<[GitHubComment]> = .loading
+  /// There are more comments than were read.
+  private(set) var cut = false
   private(set) var sending = false
   var draft = ""
   var failure: String?
@@ -20,7 +22,7 @@ import Observation
       comments = .failed(WorkCopy.notOffered)
       return
     }
-    do { comments = .ready(try await port.comments(on: item)) } catch {
+    do { took(try await port.comments(on: item)) } catch {
       if !Task.isCancelled, comments.value == nil { comments = .failed(GitHubCopy.reason(error)) }
     }
   }
@@ -41,14 +43,19 @@ import Observation
     } catch {
       let reason = GitHubCopy.reason(error)
       if let known, let now = try? await port.comments(on: item) {
-        comments = .ready(now)
-        if now.contains(where: { !known.contains($0.id) && $0.body == text }) {
+        took(now)
+        if now.items.contains(where: { !known.contains($0.id) && $0.body == text }) {
           clear(taken)
           return
         }
       }
       failure = reason
     }
+  }
+
+  private func took(_ read: (items: [GitHubComment], cut: Bool)) {
+    comments = .ready(read.items)
+    cut = read.cut
   }
 
   /// Takes what was sent out of the draft. What was written meanwhile stays: the words added

@@ -8,7 +8,7 @@ extension GitHubPull {
   public func with(state: State) -> GitHubPull {
     GitHubPull(
       item: item, title: title, state: state, review: review, checks: checks,
-      checkRuns: checkRuns, author: author, branch: branch, base: base, additions: additions,
+      checkRuns: checkRuns, checksWhole: checksWhole, author: author, branch: branch, base: base, additions: additions,
       deletions: deletions, conflicts: conflicts, comments: comments, updatedAtMs: updatedAtMs,
       url: url)
   }
@@ -32,8 +32,13 @@ extension GitHubPull {
     case .fail:
       let failed = checkRuns.count { $0.state == .fail }
       guard failed > 0 else { return ("Checks failed", .bad) }
-      return ("\(failed) of \(checkRuns.count) checks failed", .bad)
-    case .pending: return ("Checks running", .waiting)
+      let all = checksWhole ? "of \(checkRuns.count) checks" : failed == 1 ? "check" : "checks"
+      return ("\(failed) \(all) failed", .bad)
+    case .pending:
+      guard checksWhole || checkRuns.contains(where: { $0.state == .pending }) else {
+        return ("Some checks couldn’t be read", .waiting)
+      }
+      return ("Checks running", .waiting)
     case .pass: return checkRuns.isEmpty ? ("No checks", .quiet) : ("All checks passed", .good)
     }
   }
@@ -58,6 +63,8 @@ public struct GitHubReviewer: Identifiable, Equatable, Sendable {
   public let verdict: GitHubReview.Verdict
   /// The text of their newest review that has one.
   public let body: String
+  /// `body` ends before its end.
+  public let cut: Bool
   public let notes: Int
 
   /// Those who asked for changes come first, then the rest by who spoke last.
@@ -72,7 +79,7 @@ public struct GitHubReviewer: Identifiable, Equatable, Sendable {
       return (
         GitHubReviewer(
           author: last.author, verdict: decided.verdict,
-          body: said.map { GitHubText.readable($0.body) } ?? "",
+          body: said.map { GitHubText.readable($0.body) } ?? "", cut: said?.cut ?? false,
           notes: given.reduce(0) { $0 + $1.notes }), last.submittedAtMs
       )
     }.sorted {
@@ -105,7 +112,8 @@ extension GitHubPullDetail {
 
   public func with(state: GitHubPull.State) -> GitHubPullDetail {
     GitHubPullDetail(
-      pull: pull.with(state: state), head: head, body: body, reviews: reviews,
+      pull: pull.with(state: state), head: head, body: body, bodyCut: bodyCut,
+      reviews: reviews, reviewsCut: reviewsCut,
       mergeable: mergeable, methods: methods)
   }
 

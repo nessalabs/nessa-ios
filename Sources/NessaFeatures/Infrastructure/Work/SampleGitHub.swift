@@ -72,7 +72,7 @@ actor SampleGitHub: GitHubGateway {
         ? []
         : [
           GitHubReview(
-            id: 1, author: "chatgpt-codex-connector[bot]",
+            id: "1", author: "chatgpt-codex-connector[bot]",
             verdict: pull.review == .changes ? .changes : .approved,
             body: pull.review == .changes
               ? "The list is read again on every message. Follow its changes instead."
@@ -107,15 +107,17 @@ actor SampleGitHub: GitHubGateway {
     ])
   }
 
-  func description(of item: GitHubItem) -> String {
-    "Adding a photo moves the message box by 12 points.\n\n1. Open a chat\n2. Add a photo\n\nThe box should stay where it is."
+  func description(of item: GitHubItem) -> (text: String, cut: Bool) {
+    ("Adding a photo moves the message box by 12 points.\n\n1. Open a chat\n2. Add a photo\n\nThe box should stay where it is.", false)
   }
-  func comments(on item: GitHubItem) -> [GitHubComment] {
+  func comments(on item: GitHubItem) -> (items: [GitHubComment], cut: Bool) {
+    let said =
     [
       GitHubComment(
         id: 1, author: "mira", body: "Seen on the 17 as well.",
         createdAtMs: sampleTime(minutesAgo: 90))
     ] + (written[item] ?? [])
+    return (said, false)
   }
   func comment(_ body: String, on item: GitHubItem) -> GitHubComment {
     let made = GitHubComment(

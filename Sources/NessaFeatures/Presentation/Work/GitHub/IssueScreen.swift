@@ -6,7 +6,7 @@ struct IssueScreen: View {
   let context: WorkContext
   let item: GitHubItem
   let project: String?
-  @State private var text: Loaded<String> = .loading
+  @State private var text: Loaded<(text: String, cut: Bool)> = .loading
   @State private var comments: GitHubCommentsModel
   @State private var dictation: DictationViewModel
   @Environment(\.openURL) private var openURL
@@ -31,7 +31,7 @@ struct IssueScreen: View {
         ScrollView {
           VStack(alignment: .leading, spacing: GitHubStyle.sectionGap) {
             heading
-            GitHubBody(text: text)
+            GitHubBody(text: text.text, cut: text.cut)
             GitHubComments(model: comments)
           }
           .padding(.horizontal, MessagesStyle.horizontal)

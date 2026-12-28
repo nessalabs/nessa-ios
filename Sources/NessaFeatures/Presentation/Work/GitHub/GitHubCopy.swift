@@ -13,10 +13,13 @@ enum GitHubCopy {
     case "github_head_moved":
       "The branch changed since you opened this. Look at it again before merging."
     case "github_not_mergeable": "GitHub doesn’t allow merging this right now."
+    case "audit_unavailable":
+      "Your computer couldn’t keep a record of this. Look on GitHub before trying again."
     default: WorkCopy.reason(error)
     }
   }
 
+  static let cut = "The rest is on GitHub."
   static let noRepository = "This project’s folder isn’t linked to a repository on GitHub."
 }
 
