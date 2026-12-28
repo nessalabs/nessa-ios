@@ -60,10 +60,6 @@ public struct ApprovalRequest: Sendable, Equatable {
         break
       }
       detail = text(["reason", "description", "justification"])
-      if let push = permission.push {
-        title = push.title
-        detail = push.detail
-      }
     } else if let path = text(["file_path", "path", "filePath"]),
       let after = text(["new_string", "content", "new_text", "newText"])
     {
@@ -78,6 +74,11 @@ public struct ApprovalRequest: Sendable, Equatable {
     } else if let called = StepWords.mcp(permission.toolName) {
       title = "Use \(called.tool) in \(called.server)?"
       detail = text(["reason", "description"])
+    }
+
+    if let push = permission.push {
+      title = push.title
+      detail = push.detail
     }
 
     self.title = StepWords.unmasked(title)

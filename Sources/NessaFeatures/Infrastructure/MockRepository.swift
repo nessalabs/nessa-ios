@@ -634,12 +634,12 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
     threads[conversationID] = view
     changed(conversationID)
   }
-  public func answer(_ ask: OwnerAsk, label: String, conversationID: String) throws {
+  public func answer(_ ask: OwnerAsk, label: String, conversationID: String) async throws {
     guard let index = summaries.firstIndex(where: { $0.id == conversationID }),
       summaries[index].ask?.askId == ask.askId
     else { throw NessaGatewayError.rejected("Nothing is asked in this mock conversation.") }
     summaries[index].ask = nil
-    _ = try send(
+    _ = try await send(
       label, attachments: [], conversationID: conversationID,
       executionID: UUID().uuidString.lowercased())
   }

@@ -240,6 +240,7 @@ struct Lossy<Value: Decodable>: Decodable {
   let value: Value?
   init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
 }
+extension Lossy: Sendable where Value: Sendable {}
 
 extension Array where Element == Lossy<IssueCardDTO> {
   /// The cards this build can show.
