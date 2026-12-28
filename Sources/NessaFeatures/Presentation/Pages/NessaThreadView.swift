@@ -131,12 +131,13 @@ struct NessaThreadView: View {
   // Content edits keep their identity, so streamed text doesn't replay the entrance.
   private var messageStructure: [String] {
     let replies = store.replyProjection(in: conversationID)
+    let answering = current?.answering
     var names: [String] = []
     for row in rows {
       names.append(row.id)
       guard case .turn(let turn, _) = row else { continue }
       names += replies.messages(in: turn.id).filter(\.outgoing).map(\.id)
-      names += ChatTurnView<EmptyView>.shape(turn)
+      names += ChatTurnView<EmptyView>.shape(turn, answering: turn.id == answering)
     }
     names += reviews.map(\.id)
     names += current?.asked.map(\.id) ?? []
@@ -358,6 +359,7 @@ struct NessaThreadView: View {
         VStack(spacing: StepsStyle.gap) {
           let shownRows = rows
           let undrawn = undrawnRows(of: shownRows)
+          let answering = current?.answering
           if undrawn == 0, let current {
             EarlierMessagesRow(
               earlier: current.earlier, missing: current.truncated, connected: store.connected,
@@ -373,7 +375,8 @@ struct NessaThreadView: View {
             ZStack(alignment: .top) {
               switch row {
               case .turn(let turn, _):
-                turnView(turn, last: turn.id == current?.messages.last?.id, replies: replies)
+                turnView(turn, answering: turn.id == answering,
+                  last: turn.id == (answering ?? current?.messages.last?.id), replies: replies)
                   .transition(.identity)
               case .outgoing(let message):
                 OutgoingMessageView(message: message) {
@@ -573,10 +576,12 @@ struct NessaThreadView: View {
     composer.attachments = []
   }
 
-  private func turnView(_ turn: NessaTurn, last: Bool, replies: ConversationReplies) -> some View {
+  private func turnView(
+    _ turn: NessaTurn, answering: Bool, last: Bool, replies: ConversationReplies
+  ) -> some View {
     ChatTurnView(
       turn: turn, conversationID: conversationID, store: store, replies: replies,
-      waiting: waiting,
+      answering: answering, waiting: waiting,
       reply: { composer.reply = $0 }, open: { opened = .run(turn: turn.id, run: $0.id) }
     ) {
       if last {

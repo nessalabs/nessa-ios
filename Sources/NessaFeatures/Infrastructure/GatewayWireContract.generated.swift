@@ -241,6 +241,7 @@ enum GatewayWireContract {
     "sessions.send": "SessionSendParams",
     "sessions.setApprovalMode": "SessionsSetApprovalModeParams",
     "sessions.setModel": "SessionsSetModelParams",
+    "sessions.steer": "SessionSendParams",
     "sessions.unarchive": "SessionsArchiveParams",
     "terminals.attach": "TerminalViewParams",
     "terminals.close": "TerminalsCloseParams",

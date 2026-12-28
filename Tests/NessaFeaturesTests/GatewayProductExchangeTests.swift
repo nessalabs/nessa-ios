@@ -680,6 +680,44 @@ func aFileCrossesTheNativeLinkAndBothSendLookupsKeepItsOriginalReference(media: 
   await client.disconnect()
 }
 
+@Test func aMessageThatJoinsTheTurnIsSteeredAndLookedUpAsThat() async throws {
+  let chat = "00000000-0000-4000-8000-000000000001"
+  let identity = MessageCommandIdentity(joins: true)
+  let scope = PhoneCacheScope(
+    address: "native-original", credential: "public-device-key", instance: "phone")
+  let receipt = answered("{\"found\":false,\"ofRequestId\":\"\(identity.requestID)\"}")
+  let exchange = ProductExchangeFixture(scripted: [
+    "sessions.getReceipt": [receipt, receipt],
+    "sessions.steer": [answered("{}"), answered("{}"), refusedWith("steering_unconfirmed")],
+  ])
+  let client = NessaGatewayClient()
+  let lease = try await client.connectLinked(exchange, scope: scope)
+  _ = try? await client.send(
+    "And this", attachments: [], conversationID: chat, identity: identity, replyTo: nil)
+  let intent = try PhoneSendIntent(
+    conversationID: chat, commandID: identity.requestID, turnID: identity.executionID,
+    text: "And this", images: [], joins: true)
+  _ = await client.send(intent)
+  #expect(await exchange.callCount("sessions.steer") == 2)
+  #expect(await exchange.callCount("sessions.send") == 0)
+  _ = await client.lookup(intent)
+  let command = PreparedConversationCommand.submit(
+    .init(
+      requestID: identity.requestID, conversationID: chat, executionID: identity.executionID,
+      text: "And this", joins: true))
+  _ = try await client.receipt(command, connection: lease, scope: scope)
+  let lookups = await exchange.allParameters("sessions.getReceipt")
+  #expect(lookups.count == 2)
+  // The gateway kept it, so it is taken, whether or not the agent read it.
+  let taken = try await client.dispatch(command, connection: lease, scope: scope)
+  #expect(taken.validates(command))
+  for parameters in lookups {
+    let object = try #require(JSONSerialization.jsonObject(with: parameters) as? [String: Any])
+    #expect(object["operation"] as? String == "steer")
+  }
+  await client.disconnect()
+}
+
 @Test func aProductBindingCannotUploadSendLookupOrStopOnAReplacementScope() async throws {
   let client = NessaGatewayClient()
   let a = PhoneCacheScope(address: "a", credential: "a", instance: "a")

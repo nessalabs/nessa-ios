@@ -33,7 +33,7 @@ CALLED = {
     'questions': ['answer', 'read'],
     'reviews': ['answer', 'read'],
     'sessions': ['archive', 'create', 'delete', 'followList', 'followView', 'get', 'getEarlier', 'getReceipt',
-                 'list', 'send', 'setApprovalMode', 'setModel', 'unarchive'],
+                 'list', 'send', 'setApprovalMode', 'setModel', 'steer', 'unarchive'],
     'terminals': ['attach', 'close', 'detach', 'fit', 'getHistory', 'list', 'open', 'rename', 'write'],
     'turns': ['stop'],
 }

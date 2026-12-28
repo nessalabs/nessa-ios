@@ -34,10 +34,12 @@ public enum PreparedConversationCommand: Codable, Sendable, Equatable {
     public let images: [NessaStoredAttachment]
     public let uploads: [NessaUploadedFile]
     public let replyTo: String?
+    /// Sent into the turn that was running.
+    public let joins: Bool
     public init(
       requestID: String, conversationID: String, executionID: String, text: String,
       images: [NessaStoredAttachment] = [], uploads: [NessaUploadedFile] = [],
-      replyTo: String? = nil
+      replyTo: String? = nil, joins: Bool = false
     ) {
       self.requestID = requestID
       self.conversationID = conversationID
@@ -46,9 +48,10 @@ public enum PreparedConversationCommand: Codable, Sendable, Equatable {
       self.images = images
       self.uploads = uploads
       self.replyTo = replyTo
+      self.joins = joins
     }
     private enum CodingKeys: String, CodingKey {
-      case requestID, conversationID, executionID, text, images, uploads, replyTo
+      case requestID, conversationID, executionID, text, images, uploads, replyTo, joins
     }
     public init(from decoder: Decoder) throws {
       let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -59,7 +62,8 @@ public enum PreparedConversationCommand: Codable, Sendable, Equatable {
         text: try values.decode(String.self, forKey: .text),
         images: try values.decode([NessaStoredAttachment].self, forKey: .images),
         uploads: try values.decodeIfPresent([NessaUploadedFile].self, forKey: .uploads) ?? [],
-        replyTo: try values.decodeIfPresent(String.self, forKey: .replyTo))
+        replyTo: try values.decodeIfPresent(String.self, forKey: .replyTo),
+        joins: try values.decodeIfPresent(Bool.self, forKey: .joins) ?? false)
     }
   }
   case create(Creation)

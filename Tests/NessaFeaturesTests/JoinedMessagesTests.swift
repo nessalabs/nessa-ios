@@ -95,4 +95,30 @@ struct JoinedMessagesTests {
     let kept = try JSONDecoder().decode(NessaTurn.self, from: JSONEncoder().encode(read))
     #expect(kept == read)
   }
+
+  private func view(_ turns: [NessaTurn], asked: Bool = false) -> NessaConversationView {
+    NessaConversationView(
+      conversationId: "chat", messages: turns, permissions: [], truncated: false,
+      interactionViewError: nil, runtime: nil,
+      reviews: asked ? [.init(review: "r", origin: "harness", toolName: "t")] : nil)
+  }
+
+  @Test func aMessageJoinsOnlyARunningTurnWithNothingWaitingAhead() {
+    let running = turn("a", "Go", status: "running")
+    let waiting = turn("b", "Then this", status: "queued")
+    #expect(view([turn("z", "Done"), running]).takesJoining)
+    #expect(!view([turn("z", "Done")]).takesJoining)
+    #expect(!view([waiting]).takesJoining)
+    #expect(!view([running, waiting]).takesJoining)
+    #expect(!view([running], asked: true).takesJoining)
+  }
+
+  @Test func onlyTheTurnTheAgentIsOnIsBeingAnswered() {
+    let running = turn("a", "Go", status: "running")
+    let waiting = turn("b", "Then this", status: "queued")
+    let last = turn("c", "And this", status: "queued")
+    #expect(view([running, waiting, last]).answering == "a")
+    #expect(view([waiting, last]).answering == "b")
+    #expect(view([turn("z", "Done")]).answering == nil)
+  }
 }

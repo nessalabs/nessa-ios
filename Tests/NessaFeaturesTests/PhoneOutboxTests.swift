@@ -212,6 +212,18 @@ private func intent(
   #expect(gateway.sends == 1)
 }
 
+@Test func aMessageTheAgentMayHaveTakenIsNeverSentAgain() async throws {
+  let store = MemoryOutboxStore()
+  let gateway = ScriptedGateway(store: store, sendAnswers: [.refused("steering_unconfirmed")])
+  let outbox = PhoneOutbox(store: store, gateway: gateway)
+  _ = try await outbox.hold(intent())
+  let sent = try await outbox.send("11111111-1111-4111-8111-111111111111")
+  #expect(sent.outcome == .done)
+  let retried = try await outbox.retry(sent.commandID)
+  #expect(retried.outcome == .done)
+  #expect(gateway.sends == 1)
+}
+
 @Test func aLostAnswerRetransmitsUntilTheBound() async throws {
   let store = MemoryOutboxStore()
   let gateway = ScriptedGateway(

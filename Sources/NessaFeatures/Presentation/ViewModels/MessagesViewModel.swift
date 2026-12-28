@@ -186,6 +186,8 @@ public final class MessagesViewModel {
       && (phoneChat != nil || !unavailableNativeIDs.contains(id))
       && pendingLoadError == nil && pendingSubmissions(in: id).isEmpty
   }
+  /// A message sent to the chat now joins the turn that is running.
+  func takesJoining(_ id: String) -> Bool { views[id]?.takesJoining ?? false }
   public func phoneDeliveries(in id: String) -> [PhoneOutboxView] {
     phoneDeliveries.filter {
       $0.conversationID == id && !($0.outcome == .draft || $0.outcome.claimsSubmission)
