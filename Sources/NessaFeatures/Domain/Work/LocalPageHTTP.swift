@@ -6,6 +6,7 @@ struct LocalPageRequestReader {
   /// The largest body the computer takes in one request.
   static let largestBody = 32 * 1024
   private static let largestHead = 64 * 1024
+  private static let longestChunkLine = 1024
   private var held = Data()
 
   mutating func take(_ data: Data) { held.append(data) }
@@ -54,13 +55,16 @@ struct LocalPageRequestReader {
     var joined = Data()
     var at = data.startIndex
     while true {
-      guard let line = data[at...].range(of: newline) else { return nil }
+      guard let line = data[at...].range(of: newline) else {
+        if data.endIndex - at > longestChunkLine { throw Failure(status: 400) }
+        return nil
+      }
       let size = String(decoding: data[at..<line.lowerBound], as: UTF8.self)
         .split(separator: ";").first.flatMap {
           Int($0.trimmingCharacters(in: .whitespaces), radix: 16)
         }
       guard let size, size >= 0 else { throw Failure(status: 400) }
-      guard joined.count + size <= largestBody else { throw Failure(status: 413) }
+      guard size <= largestBody - joined.count else { throw Failure(status: 413) }
       guard data.endIndex - line.upperBound >= size + 2 else { return nil }
       let end = line.upperBound + size
       joined.append(data[line.upperBound..<end])
