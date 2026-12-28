@@ -349,10 +349,6 @@ struct NessaThreadView: View {
         // first moments.
         VStack(spacing: StepsStyle.gap) {
           let shownRows = rows
-          if current?.messages.isEmpty == true && shownRows.isEmpty {
-            Text("Message \(name) to get started.").font(MessagesStyle.caption).foregroundStyle(
-              MessagesStyle.secondary)
-          }
           let undrawn = undrawnRows(of: shownRows)
           if undrawn == 0, let current {
             EarlierMessagesRow(
@@ -391,6 +387,8 @@ struct NessaThreadView: View {
           animateMessages ? MessagesStyle.bubbleEntranceAnimation : nil,
           value: messageStructure
         )
+        // An empty chat scrolls over the whole width too.
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, NessaSpacing.md).padding(.vertical, NessaSpacing.sm)
         // History can arrive a beat after the thread opens, and a chat that took Home's place
         // shows its messages a beat after it; fade them in rather than pop.
@@ -504,8 +502,7 @@ struct NessaThreadView: View {
         // composer without ever changing the bar's height (which would grow the scroll range
         // and set the thread following itself). It shows only when the reader has left the
         // newest message, the pin's own state.
-        .messagesTopGrain()
-        .messagesFooterGrain(lit: working)
+        .messagesFooterGround()
         .overlay(alignment: .bottomTrailing) {
           ZStack {
             if readerScrolled && awayFromLatest {

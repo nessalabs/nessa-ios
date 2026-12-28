@@ -45,7 +45,7 @@ struct PairWithDesktopView: View {
       .padding(.vertical, NessaSpacing.md)
     }
     .messagesScrollEdges()
-    .messagesBar(edge: .top) { header.messagesHeaderGrain() }
+    .messagesBar(edge: .top) { header }
     .foregroundStyle(MessagesStyle.foreground)
     .messagesAmbientGround()
     .onAppear {

@@ -27,7 +27,7 @@ struct OrganizationSignInView: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
-    .messagesBar(edge: .top) { header.messagesHeaderGrain() }
+    .messagesBar(edge: .top) { header }
     .foregroundStyle(MessagesStyle.foreground)
     .messagesAmbientGround()
     .onDisappear { if store.busy { store.reset() } }

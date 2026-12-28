@@ -112,7 +112,6 @@ struct ProjectThreadsView: View {
         tabs.map { NessaIconTabs.Item(id: $0, icon: $0.icon, title: $0.title) },
         selection: $tab
       )
-      .messagesHeaderGrain()
       .accessibilityElement(children: .contain)
       .accessibilityLabel("\(channel.name) pages")
     }
@@ -215,7 +214,7 @@ struct ProjectThreadsView: View {
       do { try await store.refreshList() } catch { store.error = error.localizedDescription }
     }
     .messagesScrollEdges()
-    .messagesFooterGrain()
+    .messagesFooterGround()
     .messagesBar(edge: .bottom) {
       ProjectComposerBar(
         store: store, channel: channel, gatewayEntry: gatewayEntry, dictation: dictation,

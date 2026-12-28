@@ -122,8 +122,6 @@ public enum MessagesStyle {
   public static let separator = NessaColor.muted
   public static let foreground = NessaColor.foreground
   public static let control = NessaColor.muted
-  /// How far the header's dither reaches down before it is gone.
-  public static let ditherHeight: CGFloat = 150
   /// The chat header's ground takes this much below the bar to be gone.
   public static let headerFade: CGFloat = 24
   /// The bottom bar's ground reaches this far above the bar.
@@ -426,25 +424,12 @@ public struct MessagesAmbientGround: ViewModifier {
   }
 }
 
-/// A fine grain thinning down from the top edge behind a header. Drawn as part of the header
-/// rather than the ground, so it sits above the scroll edge effect and stays one even texture.
-public struct MessagesHeaderGrain: ViewModifier {
-  public func body(content: Content) -> some View {
-    content.background(alignment: .top) {
-      NessaDither().frame(height: MessagesStyle.ditherHeight)
-        .ignoresSafeArea(edges: .top)
-    }
-  }
-}
-
 /// The ground under the bottom bar: solid from the screen's edge to the middle of the composer,
-/// so nothing scrolling beneath reads through or pokes out beside it, then fading upward while
-/// a faint glyph grain thins out above the bar, mirroring the header's grain.
+/// so nothing scrolling beneath reads through or pokes out beside it, then fading upward.
 ///
 /// Applied to the scrolling content, not the bar: it then sits under the bar's glass and under
 /// any control floated on the content (the jump arrow), instead of veiling them.
-public struct MessagesFooterGrain: ViewModifier {
-  let lit: Bool
+public struct MessagesFooterGround: ViewModifier {
   public func body(content: Content) -> some View {
     content.overlay {
       GeometryReader { geometry in
@@ -454,15 +439,13 @@ public struct MessagesFooterGrain: ViewModifier {
         let below = geometry.safeAreaInsets.bottom
         let height = below + MessagesStyle.footerRise
         let solid = max(0, below - MessagesStyle.composerHeight / 2) / max(height, 1)
-        ZStack {
-          LinearGradient(
-            stops: [
-              .init(color: MessagesStyle.background, location: 0),
-              .init(color: MessagesStyle.background, location: solid),
-              .init(color: MessagesStyle.background.opacity(0), location: 1),
-            ], startPoint: .bottom, endPoint: .top)
-          NessaGlyphGrain(lit: lit)
-        }
+        LinearGradient(
+          stops: [
+            .init(color: MessagesStyle.background, location: 0),
+            .init(color: MessagesStyle.background, location: solid),
+            .init(color: MessagesStyle.background.opacity(0), location: 1),
+          ], startPoint: .bottom, endPoint: .top
+        )
         .frame(height: height)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .offset(y: below)
@@ -472,26 +455,7 @@ public struct MessagesFooterGrain: ViewModifier {
   }
 }
 
-/// The header grain for a screen under the system navigation bar: drawn on the content, from
-/// the very top of the screen, so it sits under the bar's own controls.
-public struct MessagesTopGrain: ViewModifier {
-  public func body(content: Content) -> some View {
-    content.overlay {
-      GeometryReader { geometry in
-        NessaDither().frame(height: MessagesStyle.ditherHeight)
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-          .offset(y: -geometry.safeAreaInsets.top)
-      }
-      .allowsHitTesting(false)
-    }
-  }
-}
-
 extension View {
-  public func messagesTopGrain() -> some View { modifier(MessagesTopGrain()) }
   public func messagesAmbientGround() -> some View { modifier(MessagesAmbientGround()) }
-  public func messagesFooterGrain(lit: Bool = false) -> some View {
-    modifier(MessagesFooterGrain(lit: lit))
-  }
-  public func messagesHeaderGrain() -> some View { modifier(MessagesHeaderGrain()) }
+  public func messagesFooterGround() -> some View { modifier(MessagesFooterGround()) }
 }

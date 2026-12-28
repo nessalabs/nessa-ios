@@ -41,7 +41,7 @@ struct AgentDetailsView: View {
       .animation(reduceMotion ? nil : NessaMotion.morph, value: working)
     }
     .messagesScrollEdges()
-    .messagesBar(edge: .top) { header.messagesHeaderGrain() }
+    .messagesBar(edge: .top) { header }
     .foregroundStyle(MessagesStyle.foreground)
     .messagesAmbientGround()
     .presentationDragIndicator(.visible)
