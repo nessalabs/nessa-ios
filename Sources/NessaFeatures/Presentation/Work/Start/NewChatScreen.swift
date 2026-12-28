@@ -45,7 +45,7 @@ struct NewChatScreen: View {
             .frame(minHeight: room.size.height, alignment: .bottom)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.immediately)
+        .nessaDragDismissesKeyboard()
         .messagesScrollEdges()
       }
     } foot: {

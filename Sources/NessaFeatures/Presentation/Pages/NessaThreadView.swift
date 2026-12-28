@@ -342,6 +342,26 @@ struct NessaThreadView: View {
     else { return }
     store.loadEarlier(conversationID)
   }
+  private var firstPoint: NessaConversationPoint? {
+    current?.messages.first.map(NessaConversationPoint.init(startOf:))
+  }
+  /// Notes that a page arrived above, so the height it adds isn't taken for a new message. The
+  /// scroll range can change before `onChange` runs, so whichever comes first asks.
+  private func noteEarlierPage() {
+    let new = firstPoint
+    defer { layoutClock.firstPoint = new }
+    let turns = current?.messages ?? []
+    guard let old = layoutClock.firstPoint, let new,
+      ThreadStart.prepended(old: old, new: new, in: turns)
+    else { return }
+    let replies = store.replyProjection(in: conversationID)
+    if ThreadStart.drewBefore(old, in: turns, shows: { shows($0, replies) }) {
+      layoutClock.prepended = true
+    } else {
+      // It added no height, so nothing scrolls to ask for the page before it.
+      readEarlier()
+    }
+  }
   private struct WatchKey: Equatable {
     let revision: Int
     let made: Bool
@@ -424,7 +444,7 @@ struct NessaThreadView: View {
         // The keyboard goes as soon as the reader drags the thread or taps it. Interactive
         // dismissal waited for a drag to reach the keyboard itself, which the composer between
         // them kept a drag in the thread from ever doing.
-        .messagesChatScrollEdges().scrollDismissesKeyboard(.immediately)
+        .messagesChatScrollEdges().nessaDragDismissesKeyboard()
         .nessaTapDismissesKeyboard()
         // The pin has one owner, `readerScrolled`, and only the reader moves it. The thread's
         // own follow scrolls never do, even when content keeps growing under them and they
@@ -474,6 +494,7 @@ struct NessaThreadView: View {
           ScrollSpan(range: Self.scrollRange(geometry), container: geometry.containerSize.height)
         } action: { was, now in
           let (old, new) = (was.range, now.range)
+          noteEarlierPage()
           // Messages before the top arrived above the reader: what they were reading
           // stays where it was.
           if layoutClock.prepended {
@@ -508,23 +529,8 @@ struct NessaThreadView: View {
         .onChange(of: current != nil, initial: true) { _, loaded in
           hasLoadedHistory = loaded
         }
-        // A page arrived above: the next growth is it, not a new message.
-        .onChange(of: current?.messages.first.map(NessaConversationPoint.init(startOf:))) {
-          old, new in
-          if let old, let new,
-            ThreadStart.prepended(old: old, new: new, in: current?.messages ?? [])
-          {
-            let replies = store.replyProjection(in: conversationID)
-            if ThreadStart.drewBefore(
-              old, in: current?.messages ?? [], shows: { shows($0, replies) })
-            {
-              layoutClock.prepended = true
-            } else {
-              // It added no height, so nothing scrolls to ask for the page before it.
-              readEarlier()
-            }
-          }
-        }
+        // For a page that added no height, which the scroll range never tells of.
+        .onChange(of: firstPoint, initial: true) { _, _ in noteEarlierPage() }
         .onAppear {
           layoutClock.openedAt = Date()
           // Its own transaction, apart from the one that opened the chat with animations off.
@@ -690,6 +696,8 @@ private final class LayoutSettleClock {
   var topInset: CGFloat = 0
   /// The first row last drawn.
   var firstRow: String?
+  /// Where the messages held began when last looked at.
+  var firstPoint: NessaConversationPoint?
   /// Messages before the top were just put above; the next growth is theirs.
   var prepended = false
   /// Until then, a scroll that comes to rest is the thread's own animated follow. A deadline,

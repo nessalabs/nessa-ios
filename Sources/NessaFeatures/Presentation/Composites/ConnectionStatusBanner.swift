@@ -27,7 +27,7 @@ struct ConnectionStatusBanner: View {
       return MessagesStatusPill("Reconnecting…", working: true)
     }
     let store = store
-    let retry: () -> Void = { Task { await store.reconnectLinked() } }
+    let retry: () -> Void = { Task { await store.tryAgain() } }
     return MessagesStatusPill(
       "Can't reach \(target)", working: false, action: (title: "Try again", perform: retry))
   }

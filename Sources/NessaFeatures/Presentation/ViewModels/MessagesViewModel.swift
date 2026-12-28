@@ -1399,6 +1399,15 @@ public final class MessagesViewModel {
         linked: .organization(organization.origin)),
       restoringSavedProfile: false, automatically: false)
   }
+  /// Try the link again, whichever way it goes, the saved gateway included.
+  func tryAgain() async {
+    guard !connected else { return }
+    if let profile, profile.linked == nil, offer.map({ $0.way == .saved }) ?? true {
+      await reconnectDeliveryState()
+    } else {
+      await reconnectLinked()
+    }
+  }
   /// Try the paired Mac or the organization again after its connection
   /// failed, or after Disconnect: the person asking for the way in.
   public func reconnectLinked() async {
