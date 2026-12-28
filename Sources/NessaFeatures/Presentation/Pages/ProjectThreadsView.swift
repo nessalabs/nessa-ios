@@ -296,7 +296,7 @@ struct ProjectThreadsView: View {
       kind == .waiting ? .waiting : (conversation.running ? .working : .idle)
     let preview: String =
       if let permission {
-        permission.title
+        permission.headline
       } else if conversation.running {
         "\(store.agentName(for: conversation.id)) is working…"
       } else {

@@ -36,18 +36,18 @@ struct NewChatScreen: View {
   var body: some View {
     let choices = model.choices
     WorkScreen(title: "New chat") {
-      ScrollView {
-        rows(choices)
-          .padding(.horizontal, WorkStyle.horizontal)
-          .padding(.vertical, NessaSpacing.xs)
+      GeometryReader { room in
+        ScrollView {
+          rows(choices)
+            .padding(.horizontal, WorkStyle.horizontal)
+            .padding(.vertical, NessaSpacing.xs)
+            // Beside the message when there is room, from the first choice when there isn't.
+            .frame(minHeight: room.size.height, alignment: .bottom)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .messagesScrollEdges()
       }
-      // Beside the message when there is room, from the first choice when there isn't.
-      .defaultScrollAnchor(.bottom, for: .alignment)
-      .defaultScrollAnchor(.top, for: .initialOffset)
-      .defaultScrollAnchor(.top, for: .sizeChanges)
-      .scrollBounceBehavior(.basedOnSize)
-      .scrollDismissesKeyboard(.interactively)
-      .messagesScrollEdges()
     } foot: {
       foot(choices)
     }

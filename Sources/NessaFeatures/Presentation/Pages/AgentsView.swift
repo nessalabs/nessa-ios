@@ -7,6 +7,8 @@ import SwiftUI
 struct AgentsView: View {
   var gateways: GatewaysViewModel
   let onOpen: (GatewayItemID) -> Void
+  /// Opens what an agent wrote around its question.
+  let onRead: (GatewayItemID) -> Void
   @State private var shown: AgentsGroup?
   /// A Delete or Archive waiting on the system's alert.
   @State private var asking: ChatRemoval?
@@ -193,7 +195,8 @@ struct AgentsView: View {
       permission: permission,
       source: AskSource(
         chatName: owner.chatName(id.raw), channelName: channelName, macName: macLabel,
-        onOpen: { onOpen(id) })
+        onOpen: { onOpen(id) }),
+      onRead: { onRead(id) }
     ) { option in await gateways.answer(permission, option: option, in: id) }
     .padding(.horizontal, MessagesStyle.agentsCardGutter)
     .padding(.bottom, NessaSpacing.sm)

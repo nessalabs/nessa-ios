@@ -115,6 +115,9 @@ public struct ApprovalRequest: Sendable, Equatable {
 }
 
 extension NessaPermission {
+  /// What is asked, in one line, the same wherever the request is listed.
+  public var headline: String { push?.title ?? title }
+
   /// What a `git push` would send, where the gateway could read it.
   public struct Push: Codable, Sendable, Equatable, Hashable {
     public struct Commit: Codable, Identifiable, Sendable, Equatable, Hashable {

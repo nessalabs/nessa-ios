@@ -102,7 +102,7 @@ struct DecisionCard: View {
       if let source { source }
       AskTitle(title: decision.question, detail: decision.summary ?? (decision.grants.isEmpty ? nil : decision.reason))
       if !decision.grants.isEmpty {
-        VStack(alignment: .leading, spacing: MessagesStyle.rowLineGap) {
+        VStack(alignment: .leading, spacing: StepsStyle.titleGap) {
           ForEach(decision.grants, id: \.self) { Text($0) }
         }
         .font(StepsStyle.step).foregroundStyle(WorkStyle.ink)

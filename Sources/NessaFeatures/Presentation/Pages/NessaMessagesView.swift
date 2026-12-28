@@ -352,7 +352,8 @@ public struct NessaMessagesView: View {
     case .agents:
       AgentsView(
         gateways: gateways,
-        onOpen: { id in append(.chat(id: id, focusComposer: false), in: tab, after: base) })
+        onOpen: { id in append(.chat(id: id, focusComposer: false), in: tab, after: base) },
+        onRead: { id in append(.decision(id: id, project: nil), in: tab, after: base) })
     case .tasks(let project):
       if let project {
         GatewayRouteContent(destination: gateways.destination(for: project.gateway)) { _ in

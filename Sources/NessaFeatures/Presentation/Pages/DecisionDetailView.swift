@@ -73,7 +73,7 @@ struct DecisionDetailView: View {
     .navigationTitle(source.chatName)
     .nessaInlineNavigationTitle()
     .toolbar {
-      BarTitle(source.chatName)
+      BarTitle(source.chatName, maxWidth: StepsStyle.titleWidth)
       if let onOpenThread {
         ToolbarItem(placement: .automatic) {
           Button(action: onOpenThread) {

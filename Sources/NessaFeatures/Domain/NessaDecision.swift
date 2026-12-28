@@ -134,7 +134,7 @@ public struct NessaDecision: Equatable, Sendable {
     let recommendedIndex = permission.options.firstIndex { $0.effect == "allow" }
     let trimmedSpec = permission.argumentsJson.trimmingCharacters(in: .whitespacesAndNewlines)
     return NessaDecision(
-      question: permission.title,
+      question: permission.headline,
       summary: nil,
       background: fallbackBackground,
       steps: [],

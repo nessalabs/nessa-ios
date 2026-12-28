@@ -195,7 +195,7 @@ private struct DecisionQueueRow: View {
             source.updatedAtMs.map { RelativeAge.short(sinceMs: $0) } ?? "",
           ],
           toolName: permission.toolName, emphasizedCategory: false)
-        Text(permission.title)
+        Text(permission.headline)
           .font(MessagesStyle.title)
           .foregroundStyle(MessagesStyle.foreground)
           .multilineTextAlignment(.leading)

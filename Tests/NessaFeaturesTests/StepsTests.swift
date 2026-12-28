@@ -183,6 +183,9 @@ private func review(
     commits: [.init(id: "4f1c2ab99", title: "Cap the panes at four")], more: 2)
   let request = ApprovalRequest(permission)
   #expect(request.title == "Push 3 commits to GitHub?")
+  // The same words wherever the push is listed.
+  #expect(permission.headline == request.title)
+  #expect(NessaDecision.from(permission: permission, fallbackBackground: nil).question == request.title)
   #expect(request.detail == "To the branch split-panes.")
   #expect(request.subject == .command("git push origin split-panes"))
   #expect(request.commits.map(\.short) == ["4f1c2ab"])
