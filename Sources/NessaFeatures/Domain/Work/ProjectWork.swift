@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything one computer offers around its chats: changed files, project files, GitHub,
-/// terminals, the browser, artifacts, handoffs and starting work. Each is a port of its own,
+/// terminals, the browser, artifacts, handoffs, starting work and alerts. Each is a port of its own,
 /// `nil` where the connection has none; a screen asks its port what it may do.
 public struct ProjectWork: Sendable {
   public var changes: (any ChangesGateway)?
@@ -12,12 +12,14 @@ public struct ProjectWork: Sendable {
   public var browser: (any BrowserGateway)?
   public var handoffs: (any HandoffsGateway)?
   public var starting: (any WorkStarting)?
+  public var phoneAlerts: (any PhoneAlertsGateway)?
 
   public init(
     changes: (any ChangesGateway)? = nil, files: (any ProjectFilesGateway)? = nil,
     github: (any GitHubGateway)? = nil, artifacts: (any ArtifactsGateway)? = nil,
     terminals: (any TerminalsGateway)? = nil, browser: (any BrowserGateway)? = nil,
-    handoffs: (any HandoffsGateway)? = nil, starting: (any WorkStarting)? = nil
+    handoffs: (any HandoffsGateway)? = nil, starting: (any WorkStarting)? = nil,
+    phoneAlerts: (any PhoneAlertsGateway)? = nil
   ) {
     self.changes = changes
     self.files = files
@@ -27,6 +29,7 @@ public struct ProjectWork: Sendable {
     self.browser = browser
     self.handoffs = handoffs
     self.starting = starting
+    self.phoneAlerts = phoneAlerts
   }
 }
 

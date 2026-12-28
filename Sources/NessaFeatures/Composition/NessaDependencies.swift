@@ -315,7 +315,8 @@ import Foundation
       gateways: gateways, alerts: alerts, background: background,
       card: WorkCardModel(showing: workCard, changes: { [self] in work(for: $0).changes }),
       preferences: preferences,
-      handoffPort: { [self] in work(for: $0).handoffs })
+      handoffPort: { [self] in work(for: $0).handoffs },
+      remotePort: { [self] in work(for: $0).phoneAlerts })
   }
 
   /// The same with the phone's own alerts, which only a running app may use.
