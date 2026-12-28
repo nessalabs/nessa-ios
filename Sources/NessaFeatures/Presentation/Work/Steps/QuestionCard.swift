@@ -72,6 +72,22 @@ struct QuestionCard: View {
   }
 }
 
+/// What an agent may do once an ask is approved, wherever that ask can be answered.
+struct GrantLines: View {
+  let grants: [String]
+  init(_ grants: [String]) { self.grants = grants }
+
+  var body: some View {
+    if !grants.isEmpty {
+      VStack(alignment: .leading, spacing: StepsStyle.titleGap) {
+        ForEach(grants, id: \.self) { Text($0) }
+      }
+      .font(StepsStyle.step).foregroundStyle(WorkStyle.ink)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
 /// A decision with choices of its own, answered in place. What the agent wrote around it opens
 /// on its own page.
 struct DecisionCard: View {
@@ -101,13 +117,7 @@ struct DecisionCard: View {
     VStack(alignment: .leading, spacing: StepsStyle.stepGap) {
       if let source { source }
       AskTitle(title: decision.question, detail: decision.summary ?? (decision.grants.isEmpty ? nil : decision.reason))
-      if !decision.grants.isEmpty {
-        VStack(alignment: .leading, spacing: StepsStyle.titleGap) {
-          ForEach(decision.grants, id: \.self) { Text($0) }
-        }
-        .font(StepsStyle.step).foregroundStyle(WorkStyle.ink)
-        .fixedSize(horizontal: false, vertical: true)
-      }
+      GrantLines(decision.grants)
       ForEach(decision.choices) { choice in
         AskChoice(title: choice.label, detail: choice.consequence, chosen: chosen == choice.id) {
           chosen = choice.id

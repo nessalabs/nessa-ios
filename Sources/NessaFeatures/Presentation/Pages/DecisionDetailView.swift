@@ -24,6 +24,7 @@ struct DecisionDetailView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: NessaSpacing.lg) {
         header(decision)
+        GrantLines(decision.grants)
         if let choice = decision.recommendedChoice, let reason = decision.reason, !reason.isEmpty {
           recommendation(choice.label, reason: reason)
         }
