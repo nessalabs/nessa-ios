@@ -80,7 +80,7 @@ its target, who asked, and what changed.
   another `version` means the file changed, so start again. A page's `body` is its first part,
   and `answerId` is there when `localPages.read` has the rest, until 30 seconds after the last
   read. A request's body is 32 KiB at most.
-- `browserPages.list` is empty while Nessa's window is closed on the computer. `open` pages are
+- `browserPages.list` is empty while Nessa isn't running on the computer. `open` pages are
   the project's tabs; the others are the browser's newest visits. Private tabs are never told.
 - `localPages.request` reaches only `127.0.0.1` and `::1`, never the gateway's own ports, follows
   no redirect itself, and drops hop-by-hop headers. Streams and web sockets are not carried.
@@ -97,7 +97,9 @@ its target, who asked, and what changed.
 
 - New optional `base: {branch, ownCopy}`. With `ownCopy` the chat works in its own copy of the
   repository from `branch`; without, in the project's folder, which has to be on `branch`
-  already. Errors: `branch_not_found`, `folder_on_other_branch`, `not_a_repository`.
+  already. Errors: `branch_not_found` (also for a branch without the project's folder),
+  `folder_on_other_branch`, `not_a_repository`, `environment_unavailable` (the copy couldn't be
+  made), `environment_not_configured` (a gateway that keeps no copies).
 
 ### `phoneAlerts.*`, a paired phone for itself
 
