@@ -35,13 +35,14 @@ public struct RetryCaption: Sendable, Equatable {
 public struct RetryFold: Sendable, Equatable {
   /// One turn per chain, under its first listed try's identity, so the row stays put as tries
   /// come and go: the person's message from the first try, every try's parts in order, and
-  /// the newest try's status. A failure the gateway will retry is not shown as one.
+  /// the newest try's status. A failure the gateway will retry is not shown as one. A message
+  /// that joined a running turn is held by that turn.
   public let turns: [NessaTurn]
   /// The line above a folded turn, by its identity. None for a first try nobody will retry.
   public let captions: [String: RetryCaption]
   /// The try a folded turn stands for now (Stop stops it), by the folded turn's identity.
   public let current: [String: String]
-  /// The folded turn each try is shown in, by the try's own identity. Anything keyed by a
+  /// The turn each try, or message that joined a turn, is shown in, by its own identity. Anything keyed by a
   /// try's execution (a permission, a review) finds its row through this.
   public let row: [String: String]
 
@@ -85,7 +86,7 @@ public struct RetryFold: Sendable, Equatable {
       turn.resumeAttempt = latest.resumeAttempt
       folded.append(turn)
     }
-    self.turns = folded
+    self.turns = NessaTurn.gatheringJoined(folded, row: &row)
     self.captions = captions
     self.current = current
     self.row = row

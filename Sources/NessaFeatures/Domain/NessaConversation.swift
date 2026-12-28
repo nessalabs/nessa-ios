@@ -190,9 +190,15 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   public var retryOwed: Bool? = nil
   /// When the gateway's next retry is due, on the gateway's clock (`serverNowMs`).
   public var retryAtMs: Double? = nil
+  /// The running turn this message joined; that turn's reply answers it.
+  public var steeringTarget: String? = nil
+  /// How many of that turn's events came before this message: a part at this offset or later
+  /// came after it.
+  public var steeringOffset: Int? = nil
   private enum CodingKeys: String, CodingKey {
     case executionId = "turnId", userText, status, error, parts, attachments, files, uploads
     case startsAt, resumedFrom, resumeAttempt, retryOwed, retryAtMs, tries
+    case steeringTarget, steeringOffset
   }
   /// `turns`, each with those of `tools` it called.
   static func giving(_ tools: [NessaTool], to turns: [NessaTurn]) -> [NessaTurn] {
@@ -214,11 +220,14 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   /// Whether the turn has anything to draw: a message of its own, a step its agent took, a reply
   /// still to come, or what went wrong with it.
   public func showsSomething(messages: Int, retrying: Bool) -> Bool {
-    messages > 0 || awaitsReply || stopped || error != nil || retrying || !runs.isEmpty
+    messages > 0 || joined.contains(where: \.hasPersonContent) || awaitsReply || stopped || error != nil || retrying || !runs.isEmpty
   }
   /// The tries this turn shows, oldest first: more than one when the gateway's tries of one
   /// message are folded into it.
   public var tries: [String]? = nil
+  /// The messages that joined this turn while it ran, oldest first. Never on the wire: the
+  /// gateway lists each as a turn of its own.
+  public var joined: [NessaTurn] = []
   /// Every execution whose content this turn shows.
   public var executions: [String] { tries ?? [executionId] }
   /// The agent's messages in the turn, in order, without the steps between them (`entries`).

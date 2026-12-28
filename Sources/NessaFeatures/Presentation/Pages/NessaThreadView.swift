@@ -85,8 +85,9 @@ struct NessaThreadView: View {
   /// The transcript's turns, then what this phone sent that they don't show yet.
   private var rows: [ThreadRow] {
     let turns = current?.messages ?? []
-    // A row shows every try folded into it, so a message sent as any of them is shown there.
-    let shown = Set(turns.flatMap(\.executions))
+    // A row shows every try folded into it, and what joined it, so a message sent as any of
+    // them is shown there.
+    let shown = Set(turns.flatMap { $0.executions + $0.joined.map(\.id) })
     let replies = store.replyProjection(in: conversationID)
     // A chat that shows only what its agent posts has turns with nothing to show. An empty
     // row would still take its gap.
@@ -382,8 +383,11 @@ struct NessaThreadView: View {
               }
             }
             // A new turn arrives as the reader's own sent bubble, so the whole turn rises
-            // out of the composer; replies inside it then grow in on their own.
-            .transition(MessagesStyle.bubbleInsertion(outgoing: true))
+            // out of the composer; replies inside it then grow in on their own. One leaves
+            // when its message joins the turn above, which shows it from then on.
+            .transition(
+              .asymmetric(
+                insertion: MessagesStyle.bubbleInsertion(outgoing: true), removal: .identity))
           }
           asks
           if let error = current?.interactionViewError {
