@@ -80,8 +80,8 @@ public struct WorkCardClock: View {
       Text(timerInterval: since...since.addingTimeInterval(Self.longest), countsDown: false)
         .font(WorkCardStyle.time).foregroundStyle(WorkStyle.quietInk)
         .multilineTextAlignment(.trailing)
-        .lineLimit(1).minimumScaleFactor(0.7)
-        .frame(width: width, alignment: .trailing)
+        .lineLimit(1).minimumScaleFactor(0.5)
+        .frame(maxWidth: width, alignment: .trailing)
     }
   }
 }
