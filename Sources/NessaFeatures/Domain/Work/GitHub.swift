@@ -1,10 +1,41 @@
 import Foundation
 
-/// One issue or pull request, by its repository ("owner/name") and number.
+/// A repository on GitHub, by its full name: "owner/name". It comes from
+/// `ProjectFilesGateway.repository(of:)` or from what GitHub answers, never from a project's id,
+/// for which GitHub would find nothing.
+public struct GitHubRepository: Hashable, Sendable, CustomStringConvertible {
+  public let name: String
+  /// Nil unless `name` is an owner and a name.
+  public init?(_ name: String) {
+    let parts = name.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
+    self.name = name
+  }
+  /// The name without its owner.
+  public var shortName: String { String(name.drop { $0 != "/" }.dropFirst()) }
+  public var description: String { name }
+}
+
+extension GitHubRepository: Codable {
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    guard let repository = GitHubRepository(try container.decode(String.self)) else {
+      throw DecodingError.dataCorruptedError(
+        in: container, debugDescription: "Not an owner and a name")
+    }
+    self = repository
+  }
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(name)
+  }
+}
+
+/// One issue or pull request, by its repository and number.
 public struct GitHubItem: Hashable, Sendable {
-  public let repository: String
+  public let repository: GitHubRepository
   public let number: Int
-  public init(repository: String, number: Int) {
+  public init(repository: GitHubRepository, number: Int) {
     self.repository = repository
     self.number = number
   }
@@ -191,13 +222,14 @@ public struct GitHubFeed: Equatable, Sendable {
 /// `github.*`: the account connected on the computer.
 public protocol GitHubGateway: Sendable {
   /// The open issues and pull requests of one repository.
-  func feed(of repository: String) async throws -> GitHubFeed
+  func feed(of repository: GitHubRepository) async throws -> GitHubFeed
   func pull(_ item: GitHubItem) async throws -> GitHubPullDetail
   func files(of item: GitHubItem, after: String?) async throws -> WorkPage<GitHubPullFile>
   func description(of item: GitHubItem) async throws -> String
   func comments(on item: GitHubItem) async throws -> [GitHubComment]
   func comment(_ body: String, on item: GitHubItem) async throws -> GitHubComment
-  func openIssue(_ title: String, body: String, in repository: String) async throws -> GitHubIssue
+  func openIssue(_ title: String, body: String, in repository: GitHubRepository) async throws
+    -> GitHubIssue
   /// Merges only what was read: refused with `github_head_moved` once the branch moved on.
   func merge(_ item: GitHubItem, head: String, by method: GitHubPullDetail.MergeMethod)
     async throws

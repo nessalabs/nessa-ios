@@ -23,7 +23,7 @@ public struct WorkMention: Identifiable, Hashable, Sendable {
     let words = words.trimmingCharacters(in: .whitespaces)
     let repositories = Set((feed.issues.map(\.item) + feed.pulls.map(\.item)).map(\.repository))
     func name(_ item: GitHubItem) -> String {
-      (repositories.count > 1 ? item.repository : "") + "#\(item.number)"
+      (repositories.count > 1 ? item.repository.name : "") + "#\(item.number)"
     }
     func wanted(_ item: GitHubItem, _ title: String, open: Bool) -> Bool {
       words.isEmpty

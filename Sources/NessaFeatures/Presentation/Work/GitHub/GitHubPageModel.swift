@@ -4,7 +4,7 @@ import Observation
 /// A project's GitHub page: its repository's open pull requests and issues.
 @MainActor @Observable final class GitHubPageModel {
   private(set) var feed: Loaded<GitHubFeed> = .loading
-  private(set) var repository: String?
+  private(set) var repository: GitHubRepository?
   private let github: (any GitHubGateway)?
   private let files: (any ProjectFilesGateway)?
   private let project: String

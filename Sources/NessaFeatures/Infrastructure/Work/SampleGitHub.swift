@@ -1,7 +1,7 @@
 import Foundation
 
 actor SampleGitHub: GitHubGateway {
-  static let repository = "nessalabs/nessa-agent"
+  static let repository = GitHubRepository("nessalabs/nessa-agent")!
   private var merged: Set<GitHubItem> = []
   private var written: [GitHubItem: [GitHubComment]] = [:]
   private var opened: [GitHubIssue] = []
@@ -52,7 +52,7 @@ actor SampleGitHub: GitHubGateway {
       url: URL(string: "https://github.com/\(Self.repository)/issues/\(number)"))
   }
 
-  func feed(of repository: String) -> GitHubFeed {
+  func feed(of repository: GitHubRepository) -> GitHubFeed {
     GitHubFeed(
       issues: opened.reversed() + [
         issue(3088, "Composer jumps when a photo is added", ["bug"], 120),
@@ -124,7 +124,7 @@ actor SampleGitHub: GitHubGateway {
     written[item, default: []].append(made)
     return made
   }
-  func openIssue(_ title: String, body: String, in repository: String) -> GitHubIssue {
+  func openIssue(_ title: String, body: String, in repository: GitHubRepository) -> GitHubIssue {
     let made = issue(3103 + opened.count, title, [], 0)
     opened.append(made)
     return made

@@ -93,7 +93,7 @@ struct GatewayProjectFiles: ProjectFilesGateway {
     struct Params: Encodable { let projectId: String }
     struct Answer: Decodable {
       let branch: String?
-      let repository: String?
+      let repository: GitHubRepository?
     }
     let answer: Answer = try await client.workRequest(
       "projectFiles.getBranch", params: Params(projectId: project))

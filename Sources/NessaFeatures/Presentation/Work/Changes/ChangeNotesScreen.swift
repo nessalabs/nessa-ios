@@ -160,7 +160,7 @@ struct ChangeNotesScreen: View {
     // The list names the folder of the checkout, which in a worktree isn't the repository's name;
     // there the pull request has to hold one of the changed files. A chat may work in another
     // repository than its project's, on a branch of the same name.
-    if found.item.repository.split(separator: "/").last.map(String.init) != repository {
+    if found.item.repository.shortName != repository {
       let changed = Set(list.files.map(\.path))
       guard let files = try? await github.files(of: found.item, after: nil),
         files.items.contains(where: { changed.contains($0.path) })
