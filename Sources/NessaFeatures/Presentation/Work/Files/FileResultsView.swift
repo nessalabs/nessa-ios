@@ -41,7 +41,7 @@ struct FileResultsView: View {
           }
         }
         if results.cut {
-          Text("There are more. Add a word to narrow it down.")
+          Text("There may be more. Add a word to narrow it down.")
             .font(WorkStyle.group)
             .foregroundStyle(WorkStyle.faintInk)
             .padding(WorkStyle.rowInset)

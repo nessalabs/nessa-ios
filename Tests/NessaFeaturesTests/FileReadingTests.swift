@@ -186,3 +186,10 @@ func nothingOfAFilesOldTextIsKeptOnceItHasNone(_ next: ProjectFilePart) async th
   #expect(model.code == nil && model.copied.isEmpty)
   #expect(model.choice.lines == nil && !model.finding)
 }
+
+@Test func aSearchAsksNoMoreThanTheComputerTakes() {
+  #expect(GatewayProjectFiles.asked(" invoice \n total ") == "invoice total")
+  let many = GatewayProjectFiles.asked(Array(repeating: "a", count: 40).joined(separator: " "))
+  #expect(many.split(separator: " ").count == 16)
+  #expect(GatewayProjectFiles.asked(String(repeating: "é", count: 300)).unicodeScalars.count == 256)
+}
