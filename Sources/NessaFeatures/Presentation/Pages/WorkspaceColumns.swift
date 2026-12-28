@@ -19,7 +19,7 @@ struct WorkspaceColumns: Equatable {
     guard let index = path.lastIndex(where: \.isList) else {
       detail = top
       detailBack = path.count > 1 ? Array(path.dropLast()) : nil
-      if let project = path.lazy.compactMap({ $0.project(of: project) }).first {
+      if let project = path.compactMap({ $0.project(of: project) }).first {
         list = [.projectThreads(project)]
       }
       return
