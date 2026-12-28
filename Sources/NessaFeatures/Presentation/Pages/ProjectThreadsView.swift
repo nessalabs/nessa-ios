@@ -244,7 +244,7 @@ struct ProjectThreadsView: View {
       }
     }
     .padding(.horizontal, NessaSpacing.sm)
-    .frame(height: MessagesStyle.controlHeight)
+    .frame(minHeight: MessagesStyle.controlHeight)
     .nessaCard()
   }
 

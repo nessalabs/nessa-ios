@@ -9,10 +9,12 @@ parent: "chat"
 sources: [
     "Sources/NessaFeatures/Presentation/ViewModels/ComposerDraftViewModel.swi\
     ft",
+    "Sources/NessaFeatures/Presentation/ViewModels/DraftShelf.swift",
     "Sources/NessaFeatures/Presentation/Pages/NessaThreadView.swift",
     "Tests/NessaFeaturesTests/ComposerDraftTests.swift",
+    "Tests/NessaFeaturesTests/DraftShelfTests.swift",
   ]
-sourceRevision: "8a027f07ecc1b27fb63502852648cb467e308720"
+sourceRevision: "28efdaaf9eb77b7da31de446557fa7cb18e839e3"
 diagramLinks: {}
 model: { "spec": "tla/DraftOwnership.tla", "config": "tla/DraftOwnership.cfg" }
 modelCheck:
@@ -68,8 +70,15 @@ produce that signal. This model does not turn acceptance into remote completion.
 Active attempts remain owned while awaiting a result. Pending journal requests
 can retain their original ownership for a later acknowledgment. A replacement
 connection has a different delivery scope, so an old acknowledgment cannot clear
-its draft. This protection is in-memory; it is not draft persistence across
-app termination.
+its draft. This protection is in-memory; which request may clear a draft is not
+remembered across app termination.
+
+The draft itself is. Each computer has one `DraftShelf`, which saves the words of
+every chat's composer, and of a project's new-chat composer, as they are typed.
+Leaving a chat or closing the app keeps them, and opening the chat brings them
+back. Deleting a chat removes its draft. Home's composer belongs to no computer
+yet, so its words are saved on their own. Attachments and the message being
+replied to are kept only while the app runs and are not saved.
 
 `DraftOwnership` explores one request with a later edit and a scope change. It
 records what revision/scope a clear actually used. Controls remove each matching
@@ -82,4 +91,4 @@ Only the request’s captured revision and connection scope may clear text and a
 
 ## A later edit belongs to you
 
-Typing, changing attachments or changing reply increments the draft revision. An earlier completion consumes its own request ownership but leaves these later edits alone. This is in-memory protection, not draft recovery after app termination.
+Typing, changing attachments or changing reply increments the draft revision. An earlier completion consumes its own request ownership but leaves these later edits alone. The words are also saved as they are typed, so they outlive the app.

@@ -46,7 +46,7 @@ public struct MessagesSegmentedControl: View {
       }
     }
     .padding(AgentDetailsStyle.tabInset)
-    .frame(height: AgentDetailsStyle.tabHeight)
+    .frame(minHeight: AgentDetailsStyle.tabHeight)
     .background(NessaColor.card, in: Capsule())
     .overlay(Capsule().strokeBorder(NessaColor.hairline, lineWidth: 0.5))
     .sensoryFeedback(.selection, trigger: selectedIndex)

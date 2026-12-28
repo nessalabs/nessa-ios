@@ -42,6 +42,7 @@ struct NessaSidebar: View {
       guard !pinned.isEmpty else { return nil }
       return ProjectGroup(computer: group.computer, headed: group.headed, channels: pinned)
     }
+    let activity = gateways.projectActivity(on: pinnedProjectGroups)
     let showMacLabel = gateways.showsComputerLabels
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -65,7 +66,7 @@ struct NessaSidebar: View {
               MacGroupHeader(computer: computer)
             }
             ForEach(group.channels) { item in
-              projectRow(item)
+              projectRow(item, activity: activity[item.id] ?? ProjectActivity())
             }
           }
         }
@@ -121,11 +122,12 @@ struct NessaSidebar: View {
     .background(MessagesStyle.background)
   }
 
-  private func projectRow(_ item: GatewayItem<NessaChannel>) -> some View {
+  private func projectRow(_ item: GatewayItem<NessaChannel>, activity: ProjectActivity) -> some View
+  {
     let channel = item.value
     let owner = gateways.store(for: item.gateway)
-    let unread = owner.map { hasUnread(channel, in: $0) } ?? false
-    let waiting = owner.map { hasWaiting(channel, in: $0) } ?? false
+    let unread = activity.unread
+    let waiting = activity.waiting
     return Button { onChannel(item) } label: {
       HStack(spacing: NessaSpacing.sm) {
         NessaIcon(.folder)
@@ -141,7 +143,7 @@ struct NessaSidebar: View {
       }
       .foregroundStyle(MessagesStyle.foreground)
       .padding(.horizontal, NessaSpacing.sm)
-      .frame(height: MessagesStyle.sidebarRowHeight)
+      .frame(minHeight: MessagesStyle.sidebarRowHeight)
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)
@@ -180,7 +182,7 @@ struct NessaSidebar: View {
         StatusAccessory(waiting: waiting)
       }
       .padding(.horizontal, NessaSpacing.sm)
-      .frame(height: MessagesStyle.sidebarRowHeight)
+      .frame(minHeight: MessagesStyle.sidebarRowHeight)
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)
@@ -195,16 +197,6 @@ struct NessaSidebar: View {
     if let macLabel { parts.append(macLabel) }
     if waiting { parts.append("waiting on you") } else if unread { parts.append("unread") }
     return parts.joined(separator: ", ")
-  }
-
-  private func hasUnread(_ channel: NessaChannel, in owner: MessagesViewModel) -> Bool {
-    owner.conversations(inChannel: channel.id).contains { owner.unreadChats.contains($0.id) }
-  }
-
-  private func hasWaiting(_ channel: NessaChannel, in owner: MessagesViewModel) -> Bool {
-    owner.conversations(inChannel: channel.id).contains {
-      owner.waitingPermission(in: $0.id) != nil
-    }
   }
 
   private var foot: some View {
@@ -222,7 +214,7 @@ struct NessaSidebar: View {
         }
           .font(MessagesStyle.sidebarRow.weight(.medium))
           .padding(.horizontal, NessaSpacing.lg)
-          .frame(height: MessagesStyle.homeButton)
+          .frame(minHeight: MessagesStyle.homeButton)
           .foregroundStyle(MessagesStyle.background)
           .background(MessagesStyle.foreground, in: Capsule())
       }
@@ -281,7 +273,7 @@ struct NessaSidebar: View {
       }
       .font(MessagesStyle.sidebarRow).foregroundStyle(MessagesStyle.foreground)
       .padding(.horizontal, NessaSpacing.sm)
-      .frame(height: MessagesStyle.sidebarRowHeight)
+      .frame(minHeight: MessagesStyle.sidebarRowHeight)
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)

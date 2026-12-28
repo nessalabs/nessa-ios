@@ -349,7 +349,7 @@ struct TasksView: View {
       }
     }
     .padding(.horizontal, NessaSpacing.sm)
-    .frame(height: MessagesStyle.controlHeight)
+    .frame(minHeight: MessagesStyle.controlHeight)
     .nessaCard()
     .padding(.horizontal, TasksStyle.gutter)
   }

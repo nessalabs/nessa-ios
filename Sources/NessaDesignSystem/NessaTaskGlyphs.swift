@@ -150,7 +150,7 @@ public struct NessaPropertyChip<Leading: View, Trailing: View>: View {
     .font(TasksStyle.chip)
     .foregroundStyle(quiet ? TasksStyle.chipQuietInk : TasksStyle.chipInk)
     .padding(.horizontal, TasksStyle.chipHorizontal)
-    .frame(height: TasksStyle.chipHeight)
+    .frame(minHeight: TasksStyle.chipHeight)
     .background(quiet ? Color.clear : TasksStyle.chipFill, in: shape)
     .overlay {
       if quiet {

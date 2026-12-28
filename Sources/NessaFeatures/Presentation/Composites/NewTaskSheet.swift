@@ -112,7 +112,7 @@ struct NewTaskSheet: View {
           .font(TasksStyle.createFont)
           .foregroundStyle(MessagesStyle.background)
           .padding(.horizontal, NessaSpacing.sm)
-          .frame(height: TasksStyle.createHeight)
+          .frame(minHeight: TasksStyle.createHeight)
           .background(MessagesStyle.foreground, in: Capsule())
       }
       .buttonStyle(.nessaPress)
@@ -140,7 +140,7 @@ struct NewTaskSheet: View {
       .font(TasksStyle.chip)
       .foregroundStyle(TasksStyle.chipInk)
       .padding(.horizontal, NessaSpacing.sm)
-      .frame(height: TasksStyle.pickerHeight)
+      .frame(minHeight: TasksStyle.pickerHeight)
       .background(TasksStyle.chipFill, in: Capsule())
       .overlay(Capsule().strokeBorder(TasksStyle.chipRim, lineWidth: TasksStyle.chipRimWidth))
     }

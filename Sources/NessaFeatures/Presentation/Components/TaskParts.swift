@@ -120,7 +120,7 @@ struct TaskRow: View {
       }
     }
     .padding(.horizontal, TasksStyle.gutter)
-    .frame(height: TasksStyle.rowHeight)
+    .frame(minHeight: TasksStyle.rowHeight)
     .contentShape(Rectangle())
     .opacity(pending ? TasksStyle.pendingOpacity : 1)
     .accessibilityElement(children: .ignore)

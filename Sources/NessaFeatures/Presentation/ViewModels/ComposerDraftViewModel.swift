@@ -12,14 +12,43 @@ import Foundation
     let attachments: [DraftAttachment]
     let reply: MessageReply?
   }
-  var text = "" { didSet { if text != oldValue { revision &+= 1 } } }
+  var text = "" {
+    didSet {
+      if text != oldValue {
+        revision &+= 1
+        keep()
+      }
+    }
+  }
   var attachments: [DraftAttachment] = [] {
-    didSet { if attachments != oldValue { revision &+= 1 } }
+    didSet {
+      if attachments != oldValue {
+        revision &+= 1
+        keep()
+      }
+    }
   }
   var reply: MessageReply? { didSet { if reply != oldValue { revision &+= 1 } } }
   @ObservationIgnored private var revision: UInt64 = 0
   @ObservationIgnored private var owned: [String: (revision: UInt64, scope: Int)] = [:]
   @ObservationIgnored private var active: Set<String> = []
+  @ObservationIgnored private var home: (shelf: DraftShelf, id: String)?
+  /// Takes up the draft `shelf` holds for `id` and keeps it there from now on. Anything already
+  /// typed here stays.
+  func live(on shelf: DraftShelf, as id: String) {
+    guard home?.shelf !== shelf || home?.id != id else { return }
+    let kept = shelf.draft(id)
+    home = nil
+    if text.isEmpty && attachments.isEmpty {
+      text = kept.text
+      attachments = kept.attachments
+    }
+    home = (shelf, id)
+    keep()
+  }
+  private func keep() {
+    home?.shelf.keep(.init(text: text, attachments: attachments), for: home?.id ?? "")
+  }
   func begin(scope: Int) -> Attempt {
     let identity = MessageCommandIdentity()
     owned[identity.requestID] = (revision, scope)

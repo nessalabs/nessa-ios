@@ -100,6 +100,8 @@ public struct NessaMessagesView: View {
   // so each step is a view of its own.
   public var body: some View {
     followingScreens
+      // Text follows the phone's text size, up to where rows and bars still hold together.
+      .dynamicTypeSize(...DynamicTypeSize.accessibility2)
       // A light tap on every step back, by the back button or the edge swipe: the stack lost
       // its top and kept the rest. The sidebar replacing the stack is not a step back.
       .sensoryFeedback(.impact(weight: .light), trigger: activePath) { old, new in

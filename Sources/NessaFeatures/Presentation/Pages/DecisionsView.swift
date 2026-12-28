@@ -11,7 +11,7 @@ struct DecisionsView: View {
   @State private var selectedProject: GatewayItemID?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private struct ProjectFilter: Identifiable {
+  struct ProjectFilter: Identifiable {
     let id: GatewayItemID
     let title: String
   }
@@ -22,7 +22,7 @@ struct DecisionsView: View {
     let shown = waiting.filter {
       guard let selectedProject else { return true }
       return $0.id.gateway == selectedProject.gateway
-        && $0.source.projectName == selectedProject.raw
+        && $0.source.projectID == selectedProject.raw
     }
 
     ScrollView {
@@ -72,23 +72,25 @@ struct DecisionsView: View {
     }
   }
 
-  private static func uniqueProjects(_ items: [GatewaysViewModel.MergedDecision]) -> [ProjectFilter] {
+  static func uniqueProjects(_ items: [GatewaysViewModel.MergedDecision]) -> [ProjectFilter] {
     var seen: Set<GatewayItemID> = []
     var nameCounts: [String: Int] = [:]
     var rawEntries: [(id: GatewayItemID, name: String, computerLabel: String?)] = []
     for item in items {
-      let id = GatewayItemID(gateway: item.id.gateway, raw: item.source.projectName)
+      let id = GatewayItemID(gateway: item.id.gateway, raw: item.source.projectID)
       guard seen.insert(id).inserted else { continue }
       nameCounts[item.source.projectName, default: 0] += 1
       rawEntries.append((id, item.source.projectName, item.computerLabel))
     }
+    // Projects of one name are told apart by their computer, and by number on the same one.
+    var titled: [String: Int] = [:]
     return rawEntries.map { entry in
-      let title: String
+      var title = entry.name
       if nameCounts[entry.name, default: 0] > 1, let mac = entry.computerLabel {
         title = "\(entry.name) · \(mac)"
-      } else {
-        title = entry.name
       }
+      titled[title, default: 0] += 1
+      if let number = titled[title], number > 1 { title += " (\(number))" }
       return ProjectFilter(id: entry.id, title: title)
     }
   }
@@ -117,7 +119,7 @@ struct DecisionsView: View {
       Text(title)
         .font(MessagesStyle.preview.weight(selected ? .semibold : .regular))
         .padding(.horizontal, MessagesStyle.chipInset)
-        .frame(height: MessagesStyle.chipHeight)
+        .frame(minHeight: MessagesStyle.chipHeight)
         .foregroundStyle(selected ? MessagesStyle.background : MessagesStyle.foreground)
         .background(selected ? MessagesStyle.foreground : NessaColor.card, in: Capsule())
         .overlay(Capsule().stroke(NessaColor.hairline, lineWidth: selected ? 0 : 1))
@@ -225,9 +227,11 @@ struct DecisionPager: View {
   let project: GatewayItemID?
   let onOpenThread: (GatewayItemID) -> Void
   @State private var current: GatewayItemID
-  /// Decisions answered here. An answer reaches the gateway after the pager has moved on,
-  /// so until the store drops them they are kept out of the queue and never shown again.
+  /// Decisions the gateway took from here, kept out of the queue until the store drops them.
   @State private var answered: Set<GatewayItemID> = []
+  /// The decision being answered, shown until the pager moves on though the store has already
+  /// dropped it.
+  @State private var answering: (id: GatewayItemID, permission: NessaPermission)?
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -253,15 +257,19 @@ struct DecisionPager: View {
     return index < remaining.count ? remaining[index] : remaining.first
   }
 
-  var body: some View {
-    let queue = gateways.agentsGlance.ids(.needsYou).filter { itemID in
+  private var queue: [GatewayItemID] {
+    gateways.agentsGlance.ids(.needsYou).filter { itemID in
       guard !answered.contains(itemID) else { return false }
       guard let project else { return true }
       guard itemID.gateway == project.gateway,
         let owner = gateways.store(for: itemID.gateway)
       else { return false }
-      return (owner.projectName(of: itemID.raw) ?? NessaChannel.noProject.name) == project.raw
+      return owner.projectID(of: itemID.raw) == project.raw
     }
+  }
+
+  var body: some View {
+    let queue = queue
     ZStack {
       page(current, queue: queue)
         .id(current)
@@ -274,7 +282,9 @@ struct DecisionPager: View {
 
   @ViewBuilder private func page(_ id: GatewayItemID, queue: [GatewayItemID]) -> some View {
     if let owner = gateways.store(for: id.gateway) {
-      if let permission = owner.waitingPermission(in: id.raw) {
+      if let permission = (answering?.id == id ? answering?.permission : nil)
+        ?? owner.waitingPermission(in: id.raw)
+      {
         DecisionDetailView(
           permission: permission,
           source: owner.decisionSource(for: id.raw),
@@ -282,14 +292,24 @@ struct DecisionPager: View {
           queuePosition: queue.firstIndex(of: id).map { ($0 + 1, queue.count) },
           onOpenThread: { onOpenThread(id) },
           onAnswer: { option in
-            let next = Self.next(after: id, in: queue)
+            let before = queue
+            answering = (id, permission)
+            let answer = await owner.answer(permission, option: option, in: id.raw)
+            guard answer == .taken else {
+              answering = nil
+              return answer
+            }
             answered.insert(id)
-            Task { await owner.answer(permission, option: option, in: id.raw) }
-            if let next {
+            let waiting = Set(self.queue)
+            // Its place in the list it was answered in says which comes next.
+            if let next = Self.next(after: id, in: before.filter { $0 == id || waiting.contains($0) })
+              ?? self.queue.first
+            {
               withAnimation(reduceMotion ? nil : NessaMotion.enter) { current = next }
             } else {
               dismiss()
             }
+            return answer
           }
         )
       } else {

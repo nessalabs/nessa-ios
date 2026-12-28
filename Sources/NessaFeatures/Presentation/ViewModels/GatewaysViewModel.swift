@@ -261,6 +261,19 @@ public final class GatewaysViewModel {
     }
   }
 
+  private static let homeDraftKey = "nessa.homeDraft"
+
+  /// The unsent message in Home's composer, which belongs to no computer yet.
+  var homeDraft: String { preferences?.strings(forKey: Self.homeDraftKey)?.first ?? "" }
+
+  func keepHomeDraft(_ text: String) {
+    if text.isEmpty {
+      preferences?.remove(forKey: Self.homeDraftKey)
+    } else {
+      preferences?.save([text], forKey: Self.homeDraftKey)
+    }
+  }
+
   /// Ensures `GatewayRegistry`'s mounting port and snapshot stream are wired.
   private func ensureWired() async {
     guard !wired else { return }

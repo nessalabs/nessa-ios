@@ -119,6 +119,8 @@ public final class MessagesViewModel {
   private var loadingPreviews: Set<String> = []
   @ObservationIgnored private var statusKey = ""
   private let preferences: any ChatPreferences
+  /// What the person has typed on this computer and not sent, by chat.
+  @ObservationIgnored let drafts: DraftShelf
   private var conversationAgents: [String: String] = [:]
   @ObservationIgnored private var identityKey = ""
   private var agentThreads: [String: String] = [:]
@@ -318,6 +320,7 @@ public final class MessagesViewModel {
     self.credentials = credentials
     self.service = service
     self.preferences = preferences
+    self.drafts = DraftShelf(preferences: preferences)
     let preference = preferences.strings(forKey: Self.automaticConnectionKey)
     automaticConnectionEnabled = preference == nil || preference == ["enabled"]
     self.snapshots = snapshots
@@ -984,6 +987,7 @@ public final class MessagesViewModel {
     views.removeValue(forKey: id)
     reactions = reactions.filter { !$0.key.hasPrefix(id + ":") }
     preferences.save(reactions, forKey: reactionKey)
+    drafts.remove(id)
     replyTargets = replyTargets.filter { !$0.key.hasPrefix(id + ":") }
     preferences.save(replyTargets, forKey: replyKey)
     replyProjections.removeValue(forKey: id)
@@ -1921,6 +1925,7 @@ public final class MessagesViewModel {
         in: preferences)
     }
     currentPreferenceScope = scope
+    drafts.open(scope.draftKey)
     pinKey = scope.pinKey
     pinnedProjectsKey = scope.pinnedProjectsKey
     threadKey = scope.threadKey
@@ -2890,17 +2895,35 @@ public final class MessagesViewModel {
     preferences.save(replyTargets, forKey: replyKey)
     replyProjections.removeValue(forKey: value.conversationID)
   }
+  /// Sends the person's answer and says whether the gateway took it. Only the caller's screen
+  /// shows a failure, since the review it belongs to is still there to answer again.
   public func answer(_ permission: NessaPermission, option: NessaPermission.Option, in id: String)
-    async
+    async -> DecisionAnswer
   {
-    guard connected, conversationAuthorityReady, !unavailableNativeIDs.contains(id) else { return }
+    guard connected, conversationAuthorityReady, !unavailableNativeIDs.contains(id) else {
+      return .failed(DecisionAnswer.notConnected)
+    }
     let currentGeneration = generation
-    guard await validateNativeCommand(id, generation: currentGeneration) else { return }
+    guard await validateNativeCommand(id, generation: currentGeneration) else {
+      return .failed(DecisionAnswer.notConnected)
+    }
     do {
       try await service.answer(permission, option: option, conversationID: id)
-      guard generation == currentGeneration else { return }
-      await refresh(id)
-    } catch { if generation == currentGeneration { self.error = error.localizedDescription } }
+      if generation == currentGeneration { await refresh(id) }
+      return .taken
+    } catch {
+      // The answer may have landed though its reply was lost, or another device answered
+      // first. Either way the chat's own view says whether it still waits.
+      if generation == currentGeneration, connected {
+        await refresh(id)
+        if generation == currentGeneration, connected, let view = views[id],
+          !view.reviews.contains(where: { $0.review == permission.review })
+        {
+          return .taken
+        }
+      }
+      return .failed(error.localizedDescription)
+    }
   }
 }
 

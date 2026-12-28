@@ -29,15 +29,15 @@ public enum TasksStyle {
   public static let rowHeight: CGFloat = 44
   public static let rowGap: CGFloat = 10
   public static let gutter: CGFloat = 18
-  public static let number = Font.system(size: 11.5, weight: .medium, design: .monospaced)
+  public static let number = Font.system(.caption2, design: .monospaced, weight: .medium)
   public static let numberInk = Color(hex: 0x5C5C62)
   public static let numberWidth: CGFloat = 36
-  public static let rowTitle = Font.system(size: 15)
+  public static let rowTitle = Font.system(.subheadline)
   public static let rowTitleTracking: CGFloat = -0.15
   public static let rowTitleInk = Color(hex: 0xECECEE)
   public static let trailingGap: CGFloat = 8
   public static let avatar: CGFloat = 18
-  public static let groupTitle = Font.system(size: 12.5, weight: .medium)
+  public static let groupTitle = Font.system(.caption, weight: .medium)
   public static let groupInk = Color(hex: 0x9A9AA0)
   public static let groupCountInk = Color(hex: 0x55555A)
   public static let groupTop: CGFloat = 18
@@ -47,8 +47,8 @@ public enum TasksStyle {
 
   // MARK: Tabs
 
-  public static let tab = Font.system(size: 13.5)
-  public static let tabCount = Font.system(size: 12, weight: .medium)
+  public static let tab = Font.system(.footnote)
+  public static let tabCount = Font.system(.caption, weight: .medium)
   public static let tabInk = Color(hex: 0x7C7C82)
   public static let tabCountInk = Color(hex: 0x55555A)
   public static let tabGap: CGFloat = 18
@@ -73,7 +73,7 @@ public enum TasksStyle {
   public static let chipGap: CGFloat = 5
   public static let chipSpacing: CGFloat = 6
   public static let chipRadius: CGFloat = 7
-  public static let chip = Font.system(size: 12)
+  public static let chip = Font.system(.caption)
   public static let chipInk = Color(hex: 0xCFCFD4)
   public static let chipFill = Color.white.opacity(0.055)
   public static let chipRim = Color.white.opacity(0.08)
@@ -88,9 +88,9 @@ public enum TasksStyle {
 
   // MARK: A task's page
 
-  public static let title = Font.system(size: 22, weight: .semibold)
+  public static let title = Font.system(.title2, weight: .semibold)
   public static let titleTracking: CGFloat = -0.5
-  public static let crumb = Font.system(size: 13)
+  public static let crumb = Font.system(.footnote)
   public static let crumbInk = Color(hex: 0x7A7A80)
   public static let crumbProjectInk = Color(hex: 0xA9A9AE)
   public static let projectMarkSize: CGFloat = 12
@@ -105,17 +105,17 @@ public enum TasksStyle {
 
   // MARK: Activity
 
-  public static let event = Font.system(size: 12.5)
+  public static let event = Font.system(.caption)
   public static let eventInk = Color(hex: 0x66666C)
   public static let eventNameInk = Color(hex: 0xA1A1A7)
   public static let timeInk = Color(hex: 0x4A4A50)
   public static let eventVertical: CGFloat = 7
   public static let eventGlyphSlot: CGFloat = 18
-  public static let commentName = Font.system(size: 13, weight: .semibold)
-  public static let commentTime = Font.system(size: 12)
-  public static let agentTag = Font.system(size: 11)
+  public static let commentName = Font.system(.footnote, weight: .semibold)
+  public static let commentTime = Font.system(.caption)
+  public static let agentTag = Font.system(.caption2)
   public static let agentTagInk = Color(hex: 0x8F97E8)
-  public static let commentBody = Font.system(size: 15)
+  public static let commentBody = Font.system(.subheadline)
   public static let commentInk = Color(hex: 0xD2D2D7)
   public static let commentLineSpacing: CGFloat = 4
   public static let commentIndent: CGFloat = 26
@@ -132,12 +132,12 @@ public enum TasksStyle {
   public static let composerHeight: CGFloat = 44
   public static let composerAvatar: CGFloat = 26
   public static let composerSend: CGFloat = 30
-  public static let sheetTitle = Font.system(size: 22, weight: .semibold)
-  public static let sheetBody = Font.system(size: 15)
+  public static let sheetTitle = Font.system(.title2, weight: .semibold)
+  public static let sheetBody = Font.system(.subheadline)
   public static let placeholderInk = Color(hex: 0x55555B)
   public static let sheetClose: CGFloat = 30
   public static let accessoryIcon: CGFloat = 18
   public static let accessoryHeight: CGFloat = 44
   public static let createHeight: CGFloat = 30
-  public static let createFont = Font.system(size: 13.5, weight: .semibold)
+  public static let createFont = Font.system(.footnote, weight: .semibold)
 }

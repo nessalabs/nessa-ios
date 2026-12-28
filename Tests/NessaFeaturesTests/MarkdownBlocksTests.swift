@@ -115,3 +115,44 @@ private func cells(_ block: MarkdownBlock) -> [[String]] {
   #expect(texts("**never closed and `open").first?.contains("never closed") == true)
   #expect(MarkdownBlocks.parse("").isEmpty)
 }
+
+// MARK: - Reading in sections
+
+private let sectioned: [String] = [
+  "Hello there.\n\nSecond paragraph.\n\n- a\n- b\n\nAfter the list.\n\n1. one\n2. two\n\nDone.",
+  "Before\n\n```swift\nlet a = 1\n\nPlain words in code\n```\n\nAfter",
+  "Before\n\n- item\n\n  ```\n  code\n\nWords after an open fence\n\n```\nreal\n\nInside\n```\n\nEnd",
+  "See [docs][d].\n\nMore words.\n\n[d]: https://example.com",
+  "<div>\n\nWords\n\n</div>\n\nEnd",
+  "| a | b |\n|---|---|\n| 1 | 2 |\n\nWords\n\n> quote\n\nAfter quote",
+  "~~~\n```\n\nStill code\n\n~~~\n\nOut\n\n    indented\n\nLast",
+  "Title\n===\n\nText\r\n\r\nWindows lines\r\n\r\nEnd",
+  "\n\nStarts blank\n\n\n\nTwo gaps",
+  "See [docs][d].\n\nMore words.\n\n<!-- note -->\n\n[d]: https://example.com",
+  "See [docs][d].\n\nMore words.\n\n- list\n  ```\n  code\n  ```\n\n[d]: https://example.com",
+  "See [docs][d].\n\nMore words.\n\n> [d]: https://example.com",
+]
+
+@Test func readingInSectionsGivesTheSameBlocksAsReadingWhole() {
+  for markdown in sectioned {
+    #expect(MarkdownBlocks.parse(markdown) == MarkdownBlocks.read(markdown), "\(markdown)")
+    #expect(MarkdownSections.split(markdown).joined() == markdown)
+  }
+}
+
+@Test func everyStepOfAStreamedReplyReadsAsItWouldWhole() {
+  for markdown in sectioned {
+    for end in markdown.indices {
+      let part = String(markdown[..<end])
+      #expect(MarkdownBlocks.parse(part) == MarkdownBlocks.read(part), "\(part)")
+    }
+  }
+}
+
+@Test func aGrowingReplyKeepsItsEarlierSections() {
+  let start = "First paragraph.\n\nSecond paragraph.\n\nThird"
+  let grown = start + " one goes on."
+  #expect(
+    MarkdownSections.split(start).dropLast() == MarkdownSections.split(grown).dropLast())
+  #expect(MarkdownSections.split(grown).count == 3)
+}
