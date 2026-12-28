@@ -64,6 +64,7 @@ struct NessaThreadView: View {
       topInset: geometry.contentInsets.top)
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.workColumn) private var column
   /// What the reader sees: the gateway's view, the turns read before it, and each message the
   /// gateway sent again as one.
   private var current: NessaConversationView? {
@@ -309,7 +310,11 @@ struct NessaThreadView: View {
         }
       )
       .nessaChevronBackButton()
-      .environment(\.columnActions, [])
+      // In an opened Duo's column no bar holds the way back.
+      .environment(
+        \.columnActions,
+        column == .detail
+          ? [WorkAction("Back", icon: .chevronLeft) { activeDecision = nil }] : [])
     }
     // The details sheet and a decision opened from the chat cover the composer: its keyboard
     // goes down first rather than staying over them or rising again on return.

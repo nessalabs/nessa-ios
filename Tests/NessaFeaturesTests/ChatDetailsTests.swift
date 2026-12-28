@@ -8,7 +8,7 @@ import Testing
     {"sessionId":"a","messages":[],"permissions":[],"truncated":false,
      "runtime":{"agent":"claude","provider":"x","model":"m","workspace":"/Users/a/nessa","modelName":"M","contextWindowTokens":1,"reasoning":true},
      "lease":{"state":"active","environment":"org_sandbox","droppedEvents":0},
-     "artifacts":[{"artifactId":"art-1","version":2,"name":"plan.md","title":"Plan","mediaType":"text/markdown","size":3}]}
+     "artifacts":[{"artifactId":"art-1","version":2,"name":"plan.md","title":"Plan","mediaType":"text/markdown","size":3},{"newer":"kind"}]}
     """#
   let view = try JSONDecoder().decode(NessaConversationView.self, from: Data(sent.utf8))
   #expect(view.runtime?.workspace == "/Users/a/nessa")

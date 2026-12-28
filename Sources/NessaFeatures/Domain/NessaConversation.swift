@@ -121,7 +121,8 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     plan = try container.decodeIfPresent(NessaPlan.self, forKey: .plan)
     questions = try container.decodeIfPresent([NessaQuestionEntry].self, forKey: .questions) ?? []
     lease = try container.decodeIfPresent(ChatLease.self, forKey: .lease)
-    artifacts = try container.decodeIfPresent([ChatArtifact].self, forKey: .artifacts) ?? []
+    artifacts = (try container.decodeIfPresent([Lossy<ChatArtifact>].self, forKey: .artifacts) ?? [])
+      .compactMap(\.value)
     let tools = try container.decodeIfPresent([NessaTool].self, forKey: .tools) ?? []
     messages = NessaTurn.giving(tools, to: messages)
   }
