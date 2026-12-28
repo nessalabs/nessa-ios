@@ -136,7 +136,8 @@ private struct CodeLineRow: View, Equatable {
     .padding(.leading, CodeStyle.edge)
     .padding(.trailing, CodeStyle.trailing)
     .padding(.vertical, CodeStyle.linePadding)
-    .background(ground)
+    // A plain background would run on under the clock beside a closed Duo's screen.
+    .background(ground, ignoresSafeAreaEdges: [])
     .overlay(alignment: .leading) { edge.frame(width: CodeStyle.edge) }
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
