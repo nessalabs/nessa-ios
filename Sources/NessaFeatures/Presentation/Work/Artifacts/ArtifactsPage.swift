@@ -31,7 +31,6 @@ struct ArtifactsPage: View {
         found
       }
       .padding(.horizontal, WorkStyle.horizontal)
-      .padding(.bottom, NessaSpacing.xl)
     }
     .scrollDismissesKeyboard(.interactively)
     .refreshable { await model.read(wanted, from: port, in: project) }

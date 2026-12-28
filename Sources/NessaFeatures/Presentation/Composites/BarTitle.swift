@@ -24,7 +24,7 @@ private struct BarTitleText: View {
   let text: String
   let detail: String?
   let maxWidth: CGFloat
-  @Environment(\.workColumn) private var column
+  @Environment(\.listTitleWidth) private var listWidth
 
   var body: some View {
     // At its own width up to a cap: a bar item is otherwise measured narrow and the title cut
@@ -38,8 +38,7 @@ private struct BarTitleText: View {
     }
     .lineLimit(1)
     .frame(
-      maxWidth: column == .list ? min(maxWidth, MessagesStyle.listTitleMaxWidth) : maxWidth,
-      alignment: .leading
+      maxWidth: min(maxWidth, listWidth ?? maxWidth), alignment: .leading
     )
     .fixedSize()
     .accessibilityElement(children: .combine)

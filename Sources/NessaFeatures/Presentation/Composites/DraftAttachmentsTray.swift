@@ -15,15 +15,21 @@ struct DraftAttachmentsTray: View {
                   .padding(NessaSpacing.xs)
               }
           } else {
-            HStack(spacing: NessaSpacing.xs) {
-              Image(systemName: "doc")
-              Text(attachment.name).lineLimit(1)
+            FileCard(
+              name: attachment.name, mediaType: attachment.mimeType, size: attachment.data.count,
+              trailing: MessagesStyle.photoRemoveSize
+            )
+            .overlay(alignment: .topTrailing) {
               removeButton(attachment)
-            }.font(MessagesStyle.caption).padding(NessaSpacing.sm).messagesGlass()
+                .padding(NessaSpacing.xs)
+            }
           }
         }
       }
-    }.scrollIndicators(.hidden).padding(.horizontal, MessagesStyle.horizontal)
+    }
+    .scrollIndicators(.hidden)
+    // Cards pass under the screen's edges, rather than being cut short of them.
+    .contentMargins(.horizontal, MessagesStyle.horizontal, for: .scrollContent)
   }
   private func removeButton(_ attachment: DraftAttachment) -> some View {
     Button {

@@ -486,7 +486,7 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
     guard var view = threads[id] else {
       throw NessaGatewayError.conversationNotFound
     }
-    if let agent = profiles.first(where: { $0.id == view.runtime?.agent }) {
+    if view.run == nil, let agent = profiles.first(where: { $0.id == view.runtime?.agent }) {
       let id = view.runtime?.model ?? agent.defaultModel
       view.run = agent.models.first { $0.id == id }.map {
         ChatRun(agent: agent.id, model: $0.id, freedom: .ask, freedoms: $0.freedoms)
@@ -631,6 +631,21 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
     }
     view.asked.removeAll { $0 == question }
     view.questions.removeAll { $0.question == question.question }
+    threads[conversationID] = view
+    changed(conversationID)
+  }
+  public func answer(_ ask: OwnerAsk, label: String, conversationID: String) async throws {
+    guard let index = summaries.firstIndex(where: { $0.id == conversationID }),
+      summaries[index].ask?.askId == ask.askId
+    else { throw NessaGatewayError.rejected("Nothing is asked in this mock conversation.") }
+    summaries[index].ask = nil
+    _ = try await send(
+      label, attachments: [], conversationID: conversationID,
+      executionID: UUID().uuidString.lowercased())
+  }
+  public func give(_ freedom: AgentFreedom, conversationID: String) throws {
+    var view = try read(conversationID)
+    view.run?.freedom = freedom
     threads[conversationID] = view
     changed(conversationID)
   }

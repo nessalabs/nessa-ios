@@ -4,6 +4,11 @@ import Foundation
 struct GatewayGitHub: GitHubGateway {
   let client: NessaGatewayClient
 
+  /// The gateway only calls a longer text invalid, which wouldn't tell its writer what to do.
+  private func check(_ text: String, atMost limit: Int) throws {
+    if text.unicodeScalars.count > limit { throw WorkRefusal(code: "github_too_long") }
+  }
+
   private struct ItemParams: Encodable {
     let repository: GitHubRepository
     let number: Int
@@ -48,6 +53,7 @@ struct GatewayGitHub: GitHubGateway {
       let bodyTruncated: Bool
       let reviews: [Review]
       let reviewsTruncated: Bool
+      let notesComplete: Bool
       let mergeable: String
       let methods: [String]
     }
@@ -58,14 +64,17 @@ struct GatewayGitHub: GitHubGateway {
       reviews: answer.reviews.map {
         GitHubReview(
           id: $0.id, author: $0.author, verdict: .init(rawValue: $0.verdict) ?? .commented,
-          body: $0.body, cut: $0.bodyTruncated, notes: $0.notes, submittedAtMs: $0.submittedAtMs)
+          body: $0.body, cut: $0.bodyTruncated, notes: $0.notes,
+          notesWhole: answer.notesComplete, submittedAtMs: $0.submittedAtMs)
       }, reviewsCut: answer.reviewsTruncated,
       // An answer this phone doesn't know never reads as "go ahead".
       mergeable: .init(rawValue: answer.mergeable) ?? .blocked,
       methods: answer.methods.compactMap(GitHubPullDetail.MergeMethod.init))
   }
 
-  func files(of item: GitHubItem, after: String?) async throws -> WorkPage<GitHubPullFile> {
+  func files(of item: GitHubItem, after: String?) async throws
+    -> (part: WorkPage<GitHubPullFile>, head: String?)
+  {
     struct Params: Encodable {
       let repository: GitHubRepository
       let number: Int
@@ -82,17 +91,19 @@ struct GatewayGitHub: GitHubGateway {
       }
       let items: [File]
       let next: Int?
+      let head: String?
     }
     let answer: Answer = try await client.workRequest(
       "github.listPullFiles",
       params: Params(
         repository: item.repository, number: item.number, after: after.flatMap { Int($0) }))
-    return WorkPage(
+    let part = WorkPage(
       items: answer.items.map {
         GitHubPullFile(
           path: $0.path, status: .init(rawValue: $0.status) ?? .modified, additions: $0.additions,
           deletions: $0.deletions, patch: $0.patch, cut: $0.patchTruncated)
       }, next: answer.next.map(String.init))
+    return (part, answer.head)
   }
 
   func description(of item: GitHubItem) async throws -> (text: String, cut: Bool) {
@@ -122,6 +133,7 @@ struct GatewayGitHub: GitHubGateway {
       let body: String
     }
     struct Answer: Decodable { let comment: CommentDTO }
+    try check(body, atMost: 8_192)
     let answer: Answer = try await client.workRequest(
       "github.addComment",
       params: Params(repository: item.repository, number: item.number, body: body))
@@ -138,6 +150,8 @@ struct GatewayGitHub: GitHubGateway {
       let body: String
     }
     struct Answer: Decodable { let issue: GitHubIssueDTO }
+    try check(title, atMost: 256)
+    try check(body, atMost: 32_768)
     let answer: Answer = try await client.workAction(
       "github.createIssue", Params(repository: repository, title: title, body: body)
     ) { $0.requestId = $1 }

@@ -41,8 +41,8 @@ public struct NessaSettingsSectionHeader: View {
 
 /// The small dot beside a device's status: lit while connected, dim while not.
 public struct NessaPresenceDot: View {
-  private let state: NessaStatusBadge.State
-  public init(_ state: NessaStatusBadge.State) { self.state = state }
+  private let state: NessaPresence
+  public init(_ state: NessaPresence) { self.state = state }
   public var body: some View {
     Circle()
       .fill(color)
@@ -162,7 +162,7 @@ public struct NessaSettingsRow: View {
   private let symbol: String?
   private let value: String?
   private let monospacedValue: Bool
-  private let presence: NessaStatusBadge.State?
+  private let presence: NessaPresence?
   private let role: Role
   private let busy: Bool
   private let chosen: Bool
@@ -170,7 +170,7 @@ public struct NessaSettingsRow: View {
 
   public init(
     _ title: String, symbol: String? = nil, value: String? = nil,
-    monospacedValue: Bool = false, presence: NessaStatusBadge.State? = nil,
+    monospacedValue: Bool = false, presence: NessaPresence? = nil,
     role: Role = .standard, busy: Bool = false, chosen: Bool = false,
     action: (() -> Void)? = nil
   ) {

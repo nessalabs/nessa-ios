@@ -55,6 +55,8 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
   public var draftKey: String { "nessa.drafts." + rawValue }
   /// How chats were last started, by project.
   public var startKey: String { "nessa.workStart." + rawValue }
+  /// The pages this phone opened, by project.
+  public var visitsKey: String { "nessa.browser.visits." + rawValue }
   public var statusKey: String { "nessa.status." + rawValue }
   public var unreadKey: String { statusKey + ".unread" }
   public var mutedKey: String { statusKey + ".muted" }

@@ -60,10 +60,6 @@ public struct ApprovalRequest: Sendable, Equatable {
         break
       }
       detail = text(["reason", "description", "justification"])
-      if let push = permission.push {
-        title = push.title
-        detail = push.detail
-      }
     } else if let path = text(["file_path", "path", "filePath"]),
       let after = text(["new_string", "content", "new_text", "newText"])
     {
@@ -78,6 +74,11 @@ public struct ApprovalRequest: Sendable, Equatable {
     } else if let called = StepWords.mcp(permission.toolName) {
       title = "Use \(called.tool) in \(called.server)?"
       detail = text(["reason", "description"])
+    }
+
+    if let push = permission.push {
+      title = push.title
+      detail = push.detail
     }
 
     self.title = StepWords.unmasked(title)
@@ -114,6 +115,9 @@ public struct ApprovalRequest: Sendable, Equatable {
 }
 
 extension NessaPermission {
+  /// What is asked, in one line, the same wherever the request is listed.
+  public var headline: String { push?.title ?? title }
+
   /// What a `git push` would send, where the gateway could read it.
   public struct Push: Codable, Sendable, Equatable, Hashable {
     public struct Commit: Codable, Identifiable, Sendable, Equatable, Hashable {
@@ -128,16 +132,12 @@ extension NessaPermission {
     /// The remote's address, or its name where it has none.
     public let remote: String
     public let branch: String
-    /// The branch the repository's work goes to in the end, which this push may leave alone.
-    public var base: String? = nil
     public let commits: [Commit]
     /// How many more commits there are than `commits` lists.
     public let more: Int
-    public init(remote: String, branch: String, base: String? = nil, commits: [Commit], more: Int = 0)
-    {
+    public init(remote: String, branch: String, commits: [Commit], more: Int = 0) {
       self.remote = remote
       self.branch = branch
-      self.base = base
       self.commits = commits
       self.more = more
     }
@@ -146,11 +146,7 @@ extension NessaPermission {
       let what = count == 0 ? "Push" : count == 1 ? "Push 1 commit" : "Push \(count) commits"
       return "\(what) to \(remote.contains("github.com") ? "GitHub" : remote)?"
     }
-    var detail: String {
-      let to = "To the branch \(branch)."
-      guard let base, base != branch else { return to }
-      return to + " \(base.prefix(1).uppercased() + base.dropFirst()) is not touched."
-    }
+    var detail: String { "To the branch \(branch)." }
   }
 
   /// What happens by itself when nobody answers in time.

@@ -18,7 +18,7 @@ extension MessagesViewModel {
       guard let project = chat.channelId, !archived.contains(chat.id) else { continue }
       var activity = result[project] ?? ProjectActivity()
       activity.unread = activity.unread || unread.contains(chat.id)
-      activity.waiting = activity.waiting || waitingPermission(in: chat.id) != nil
+      activity.waiting = activity.waiting || waits(in: chat.id)
       activity.latestMs = max(activity.latestMs ?? chat.updatedAtMs, chat.updatedAtMs)
       result[project] = activity
     }

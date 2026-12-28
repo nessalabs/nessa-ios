@@ -1,5 +1,11 @@
 import Foundation
 import NessaWorkCard
+import Observation
+
+/// Whether the phone shows the card, which takes room beside its clock.
+@MainActor @Observable final class WorkCardPresence {
+  fileprivate(set) var up = false
+}
 
 /// Keeps the Lock Screen's card of working chats. While the app is open nobody sees it, so it
 /// only lists them; once the app left the screen it follows what each one does.
@@ -15,6 +21,7 @@ import NessaWorkCard
     let store: MessagesViewModel
     var over: Bool { row.state == .finished || row.state == .failed }
   }
+  let presence = WorkCardPresence()
   private let showing: any WorkCardShowing
   private let changes: (MessagesViewModel) -> (any ChangesGateway)?
   private let pace: Pace
@@ -24,11 +31,13 @@ import NessaWorkCard
   private var active = true
   private var following: Task<Void, Never>?
   private var reading = 0
+  /// The card the phone draws now.
+  private var said: WorkCard?
 
   struct Pace {
     /// Between two looks at what the chats do, once the app left the screen.
     var look = Duration.seconds(5)
-    /// How long a card is taken at its word.
+    /// How long a card is taken at its word; longer than the app listens once it left the screen.
     var holds: TimeInterval = 60
   }
 
@@ -94,11 +103,11 @@ import NessaWorkCard
       while !Task.isCancelled {
         guard let self else { return }
         for (id, entry) in entries where !entry.over { read(id) }
-        // Said again even when nothing changed, or it would count as old.
-        show()
         try? await Task.sleep(for: pace.look)
       }
     }
+    // Said again even when nothing changed, or it would soon count as old.
+    show(again: true)
   }
 
   /// The phone stops hearing about the chats: the card says so, or how they all went.
@@ -109,8 +118,9 @@ import NessaWorkCard
       if entries.values.allSatisfy(\.over) {
         showing.end(leaving: card)
         clear()
+        notePresence()
       } else {
-        show()
+        show(again: true)
       }
     }
     await showing.settled()
@@ -130,6 +140,7 @@ import NessaWorkCard
     guard !active, showing.shown, let chat = alert.chat,
       entries[GatewayItemID(gateway: alert.gateway, raw: chat)]?.row.state == .finished
     else { return false }
+    said = card
     showing.show(card, until: valid, ringing: (alert.title, alert.detail))
     return true
   }
@@ -181,12 +192,22 @@ import NessaWorkCard
     active || following != nil ? .now.addingTimeInterval(pace.holds) : .now
   }
 
-  private func show() {
-    if entries.isEmpty {
+  /// The phone draws the whole card anew each time, which the person sees as a flash, so it
+  /// hears only of changes, or `again` when how long the card holds is what changed.
+  private func show(again: Bool = false) {
+    guard !entries.isEmpty else {
+      said = nil
       showing.end(leaving: nil)
-    } else {
-      showing.show(card, until: valid, ringing: nil)
+      return notePresence()
     }
+    let card = card
+    guard again || card != said else { return }
+    said = card
+    showing.show(card, until: valid, ringing: nil)
+    notePresence()
+  }
+  private func notePresence() {
+    if presence.up != showing.shown { presence.up = showing.shown }
   }
   private func remove(_ id: GatewayItemID) {
     entries[id] = nil
@@ -195,5 +216,6 @@ import NessaWorkCard
   private func clear() {
     entries = [:]
     order = []
+    said = nil
   }
 }

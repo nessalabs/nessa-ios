@@ -37,12 +37,15 @@ public enum WorkStyle {
   public static let tabHeight: CGFloat = 44
   public static let tabIcon: CGFloat = 21
   public static let tabGap: CGFloat = 14
+  /// The row's own margin, past which nothing is hidden.
+  public static let tabInset = horizontal - tabGap / 2
   public static let tabFade: CGFloat = 28
   public static let tabTitle = Font.system(.callout, weight: .semibold)
 }
 
 /// A project's pages as icons, only the open one with its name. It scrolls where the column is
-/// narrower than the row, and keeps the open one in view.
+/// narrower than the row, and keeps the open one in its middle, clear
+/// of the faded edges.
 public struct NessaIconTabs<ID: Hashable>: View {
   public struct Item: Identifiable {
     public let id: ID
@@ -88,17 +91,21 @@ public struct NessaIconTabs<ID: Hashable>: View {
             .id(item.id)
           }
         }
-        .padding(.horizontal, WorkStyle.horizontal - WorkStyle.tabGap / 2)
+        .padding(.horizontal, WorkStyle.tabInset)
       }
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
       .onScrollGeometryChange(for: [Bool].self) { geometry in
         [
-          geometry.visibleRect.minX > 1,
-          geometry.visibleRect.maxX < geometry.contentSize.width - 1,
+          geometry.visibleRect.minX > WorkStyle.tabInset,
+          geometry.visibleRect.maxX < geometry.contentSize.width - WorkStyle.tabInset,
         ]
       } action: { _, hidden in
         more = (hidden[0], hidden[1])
+      }
+      // The open tab's name makes it wider once it is chosen.
+      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, _ in
+        reader.scrollTo(selection, anchor: .center)
       }
       // Icons past an edge fade there, so the row reads as one that goes on.
       .mask {
@@ -109,7 +116,7 @@ public struct NessaIconTabs<ID: Hashable>: View {
         }
       }
       .onChange(of: selection, initial: true) { _, chosen in
-        withAnimation(reduceMotion ? nil : NessaMotion.standard()) { reader.scrollTo(chosen) }
+        withAnimation(reduceMotion ? nil : NessaMotion.standard()) { reader.scrollTo(chosen, anchor: .center) }
       }
     }
     .sensoryFeedback(.selection, trigger: selection)
@@ -332,13 +339,15 @@ public enum WorkScreenStyle {
   public static let rail: CGFloat = 60
   /// An action beside a list's title, narrower than on the right edge so the title has room.
   public static let listAction: CGFloat = 36
-  /// How far down an opened Duo's own clock and battery reach on its right edge.
-  public static let clockHeight: CGFloat = 104
+  /// How far down an opened Duo's own clock and battery reach on its right edge, with room for
+  /// a card any app may put up there.
+  public static let clockHeight: CGFloat = 196
   /// How far in from the right edge they reach on a Duo held upright.
   public static let clockWidth: CGFloat = 124
+  public static let clockWidthWithCard: CGFloat = 196
   /// The room a title beside the right edge's actions leaves for them.
-  public static func titleTrailing(_ insets: EdgeInsets) -> CGFloat {
-    insets.trailing > 0 ? 0 : clockWidth - rail
+  public static func titleTrailing(_ insets: EdgeInsets, wide: Bool) -> CGFloat {
+    insets.trailing > 0 ? 0 : (wide ? clockWidthWithCard : clockWidth) - rail
   }
   /// Where the actions on the right edge start: under the clock, which stands on that edge or,
   /// on a Duo held upright, above everything.

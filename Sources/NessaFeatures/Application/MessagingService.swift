@@ -243,5 +243,17 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
     }
     try await port.answer(question, choices: choices, conversationID: conversationID)
   }
+  public func answer(_ ask: OwnerAsk, label: String, conversationID: String) async throws {
+    guard let port = repository as? any QuestionAnswering else {
+      throw NessaGatewayError.incompatibleProtocol
+    }
+    try await port.answer(ask, label: label, conversationID: conversationID)
+  }
+  public func give(_ freedom: AgentFreedom, conversationID: String) async throws {
+    guard let port = repository as? any QuestionAnswering else {
+      throw NessaGatewayError.incompatibleProtocol
+    }
+    try await port.give(freedom, conversationID: conversationID)
+  }
   public func disconnect() async { await repository.disconnect() }
 }

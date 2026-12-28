@@ -35,6 +35,9 @@ private func file(_ path: String, new: String = "n") -> ChangedFile {
   #expect(order.next(after: "top", reviewed: reviewed)?.path == "a/d.ts")
   #expect(order.next(after: "top", reviewed: { _ in true }) == nil)
   #expect(order.firstOpen(reviewed)?.path == "a/d.ts")
+  #expect(order.start(reviewed)?.path == "a/d.ts")
+  #expect(order.start { _ in true }?.path == "a/b.ts")
+  #expect(ReviewOrder([]).start(reviewed) == nil)
 }
 
 @Test func theGuidesLastGroupHoldsWhatNothingNames() {

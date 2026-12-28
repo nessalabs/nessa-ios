@@ -82,9 +82,11 @@ actor SampleGitHub: GitHubGateway {
       mergeable: pull.review == .approved ? .ready : .blocked, methods: [.squash, .merge])
   }
 
-  func files(of item: GitHubItem, after: String?) -> WorkPage<GitHubPullFile> {
+  func files(of item: GitHubItem, after: String?)
+    -> (part: WorkPage<GitHubPullFile>, head: String?)
+  {
     let folder = "src/desktop/workspace"
-    return WorkPage(items: [
+    let part = WorkPage(items: [
       GitHubPullFile(
         path: "\(folder)/model/pane-layout.ts", status: .modified, additions: 1, deletions: 1,
         patch: """
@@ -105,6 +107,7 @@ actor SampleGitHub: GitHubGateway {
       GitHubPullFile(
         path: "docs/panes.png", status: .added, additions: 0, deletions: 0, patch: nil),
     ])
+    return (part, nil)
   }
 
   func description(of item: GitHubItem) -> (text: String, cut: Bool) {

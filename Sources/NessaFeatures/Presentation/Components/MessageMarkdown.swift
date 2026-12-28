@@ -33,6 +33,11 @@ struct MarkdownBlockView: View {
   var levelledHeadings = false
 
   var body: some View {
+    // A long page measured in one go otherwise gives a paragraph a line too few.
+    content.fixedSize(horizontal: false, vertical: true)
+  }
+
+  @ViewBuilder private var content: some View {
     switch block.kind {
     case .heading(let level):
       Text(block.text)

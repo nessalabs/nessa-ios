@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tasks: a dense, quiet list in the manner of an issue tracker. Status and priority glyphs
+/// Tasks: quiet cards under the status they are in. Status and priority glyphs
 /// carry the only colour; everything else is graphite ink on the ground.
 public enum TasksStyle {
   // MARK: Glyph inks
@@ -26,15 +26,21 @@ public enum TasksStyle {
 
   // MARK: The list
 
-  public static let rowHeight: CGFloat = 44
-  public static let rowGap: CGFloat = 10
-  public static let gutter: CGFloat = 18
-  public static let number = Font.system(.caption2, design: .monospaced, weight: .medium)
-  public static let numberInk = Color(hex: 0x5C5C62)
-  public static let numberWidth: CGFloat = 36
-  public static let rowTitle = Font.system(.subheadline)
-  public static let rowTitleTracking: CGFloat = -0.15
-  public static let rowTitleInk = Color(hex: 0xECECEE)
+  /// From the screen's side to a card's.
+  public static let gutter: CGFloat = 12
+  public static let cardHorizontal: CGFloat = 14
+  public static let cardVertical: CGFloat = 12
+  /// A group's name stands over its cards' words.
+  public static let headerInset = gutter + cardHorizontal
+  public static let cardGap: CGFloat = 8
+  public static let cardSpacing: CGFloat = 8
+  public static let cardRadius: CGFloat = 18
+  public static let cardFill = NessaColor.card
+  public static let cardChosenFill = StepsStyle.chosenFill
+  public static let cardTitle = Font.system(.callout, weight: .medium)
+  public static let cardTitleInk = Color(hex: 0xECECEE)
+  public static let cardFacts = Font.system(.footnote)
+  public static let cardFactsInk = NessaColor.mutedForeground
   public static let trailingGap: CGFloat = 8
   public static let avatar: CGFloat = 18
   public static let groupTitle = Font.system(.caption, weight: .medium)
@@ -57,15 +63,6 @@ public enum TasksStyle {
   public static let tabUnderline: CGFloat = 1.5
   public static let tabRule = Color.white.opacity(0.08)
 
-  // MARK: The compose button
-
-  public static let fab: CGFloat = 52
-  public static let fabIcon: CGFloat = 22
-  public static let fabShadow = Color.black.opacity(0.6)
-  public static let fabShadowRadius: CGFloat = 16
-  public static let fabShadowY: CGFloat = 8
-  public static let fabInset: CGFloat = 18
-
   // MARK: Chips
 
   public static let chipHeight: CGFloat = 24
@@ -81,7 +78,6 @@ public enum TasksStyle {
   public static let chipQuietInk = Color(hex: 0x6F6F75)
   public static let chipQuietRim = Color.white.opacity(0.14)
   public static let chipDash: [CGFloat] = [2.5, 2]
-  public static let chipAvatar: CGFloat = 14
   public static let labelDot: CGFloat = 6
   /// The pill that picks a project in the new task sheet.
   public static let pickerHeight: CGFloat = 28
@@ -90,14 +86,19 @@ public enum TasksStyle {
 
   public static let title = Font.system(.title2, weight: .semibold)
   public static let titleTracking: CGFloat = -0.5
-  public static let crumb = Font.system(.footnote)
   public static let crumbInk = Color(hex: 0x7A7A80)
-  public static let crumbProjectInk = Color(hex: 0xA9A9AE)
   public static let projectMarkSize: CGFloat = 12
   public static let projectMarkRadius: CGFloat = 3.5
-  /// The breathing room between the page's title, chips, description and activity.
+  public static let property = Font.system(.subheadline)
+  public static let propertyHeight: CGFloat = 40
+  public static let propertyGap: CGFloat = 11
+  public static let propertyMark: CGFloat = 20
+  public static let propertyName: CGFloat = 74
+  public static let propertyChevron: CGFloat = 16
+  public static let linkHeight: CGFloat = 48
+  /// The breathing room between the page's title, properties, description and activity.
   public static let detailTitleTop: CGFloat = NessaSpacing.md
-  public static let detailTitleBottom: CGFloat = NessaSpacing.md
+  public static let detailTitleBottom: CGFloat = NessaSpacing.sm
   public static let detailDescriptionTop: CGFloat = NessaSpacing.lg + NessaSpacing.xxs
   public static let detailDividerTop: CGFloat = NessaSpacing.lg
   public static let detailActivityTop: CGFloat = NessaSpacing.lg
@@ -134,7 +135,6 @@ public enum TasksStyle {
   public static let composerSend: CGFloat = 30
   public static let sheetTitle = Font.system(.title2, weight: .semibold)
   public static let sheetBody = Font.system(.subheadline)
-  public static let placeholderInk = Color(hex: 0x55555B)
   public static let sheetClose: CGFloat = 30
   public static let accessoryIcon: CGFloat = 18
   public static let accessoryHeight: CGFloat = 44

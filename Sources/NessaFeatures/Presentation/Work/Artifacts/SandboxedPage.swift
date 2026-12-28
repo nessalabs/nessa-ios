@@ -2,13 +2,32 @@ import NessaDesignSystem
 import SwiftUI
 import WebKit
 
+/// A page an agent wrote, once it has drawn itself.
+struct AgentPage: View {
+  let document: String
+  @State private var drawn = false
+
+  var body: some View {
+    SandboxedPage(document: document) { drawn = true }
+      .overlay {
+        if !drawn {
+          ProgressView().tint(WorkStyle.quietInk).nessaEntrance(delay: NessaMotion.slow)
+        }
+      }
+  }
+}
+
 /// A page an agent wrote, running with no network, no stored data and no way to go elsewhere:
 /// the desktop's rule for the same pages. A link the person taps opens in their browser.
 @MainActor struct SandboxedPage {
   let document: String
+  let onDrawn: () -> Void
   @Environment(\.openURL) private var openURL
 
-  init(document: String) { self.document = document }
+  init(document: String, onDrawn: @escaping () -> Void) {
+    self.document = document
+    self.onDrawn = onDrawn
+  }
 
   nonisolated private static let policy = [
     "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'",
@@ -61,6 +80,7 @@ import WebKit
   }
   @MainActor private func show(in view: WKWebView, _ coordinator: Coordinator) {
     coordinator.open = { openURL($0) }
+    coordinator.drawn = onDrawn
     guard coordinator.shown != document else { return }
     coordinator.shown = document
     view.loadHTMLString(document, baseURL: nil)
@@ -71,6 +91,7 @@ import WebKit
   @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     var shown: String?
     var open: (URL) -> Void = { _ in }
+    var drawn: () -> Void = {}
 
     func webView(
       _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
@@ -93,6 +114,7 @@ import WebKit
       return nil
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+      drawn()
       #if os(iOS)
         // A page that sets no ground of its own expects paper under it.
         webView.isOpaque = true

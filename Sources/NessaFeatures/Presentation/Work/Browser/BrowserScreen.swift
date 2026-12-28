@@ -37,6 +37,11 @@ struct BrowserScreen: View {
       if model.address == nil, let url = URL(string: address) { model.open(url) }
     }
     .onDisappear { model.answer(false) }
+    .onChange(of: model.loading) { _, loading in
+      if !loading, model.shown, model.problem == nil, let address = model.address?.absoluteString {
+        context.store.visited(address, title: model.title, in: project)
+      }
+    }
     .onChange(of: scenePhase) { _, phase in
       if phase != .inactive { Task { await model.moved(toBackground: phase == .background) } }
     }

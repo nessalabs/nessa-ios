@@ -31,13 +31,13 @@ struct ArtifactContent: View {
       }
     case .page:
       Parsed(url: url, read: { SandboxedPage.document(page: $0) }) {
-        SandboxedPage(document: $0)
+        AgentPage(document: $0)
       } failed: {
         unreadable
       }
     case .image where artifact.mediaType.hasPrefix("image/svg"):
       Parsed(url: url, read: { SandboxedPage.document(drawing: $0) }) {
-        SandboxedPage(document: $0)
+        AgentPage(document: $0)
       } failed: {
         unreadable
       }
@@ -76,7 +76,9 @@ private struct Parsed<Value: Sendable, Content: View, Failed: View>: View {
   var body: some View {
     Group {
       switch result {
-      case nil: Color.clear
+      case nil:
+        FileOpeningIndicator().nessaEntrance(delay: NessaMotion.slow)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       case .success(let value): content(value)
       case .failure: failed
       }

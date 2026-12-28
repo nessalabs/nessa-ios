@@ -11,6 +11,7 @@ struct ChangeNotesScreen: View {
   @State private var pull: GitHubPull?
   @State private var alsoOnPull = false
   @State private var failure: String?
+  @Environment(\.dynamicTypeSize) private var textSize
 
   init(context: WorkContext, chat: String) {
     self.context = context
@@ -114,12 +115,22 @@ struct ChangeNotesScreen: View {
         }
       }
       if let pull {
-        choice("Also on pull request \(pull.item.number)", alsoOnPull ? "Yes" : "No") {
-          Picker("Also on the pull request", selection: $alsoOnPull) {
-            Text("No").tag(false)
-            Text("Yes").tag(true)
-          }
+        let layout =
+          textSize.isAccessibilitySize
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: NessaSpacing.xs))
+          : AnyLayout(HStackLayout(spacing: NessaSpacing.sm))
+        layout {
+          Text("Also on pull request \(String(pull.item.number))")
+            .font(ReviewStyle.rowTitle).foregroundStyle(WorkStyle.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(true)
+          WorkTabs(
+            "Also on pull request \(String(pull.item.number))", [(false, "No"), (true, "Yes")],
+            selection: $alsoOnPull)
         }
+        .padding(.leading, NessaSpacing.xs)
+        .frame(minHeight: ReviewStyle.rowHeight)
       }
     }
     .padding(.top, NessaSpacing.xs)
@@ -163,7 +174,7 @@ struct ChangeNotesScreen: View {
     if found.item.repository.shortName != repository {
       let changed = Set(list.files.map(\.path))
       guard let files = try? await github.files(of: found.item, after: nil),
-        files.items.contains(where: { changed.contains($0.path) })
+        files.part.items.contains(where: { changed.contains($0.path) })
       else { return }
     }
     pull = found

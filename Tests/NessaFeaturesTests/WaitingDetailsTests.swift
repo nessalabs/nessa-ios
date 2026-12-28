@@ -68,7 +68,7 @@ private actor Reads {
   let permission = try #require(try await repository.read(id).permissions.first)
   let request = ApprovalRequest(permission)
   #expect(request.title == "Push 3 commits to GitHub?")
-  #expect(request.detail == "To the branch split-panes. Main is not touched.")
+  #expect(request.detail == "To the branch split-panes.")
   try await repository.answer(
     permission, option: try #require(request.allow), conversationID: id)
   let view = try await repository.read(id)

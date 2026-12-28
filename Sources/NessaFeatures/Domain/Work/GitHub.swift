@@ -157,10 +157,12 @@ public struct GitHubReview: Identifiable, Hashable, Sendable {
   /// `body` ends before its end.
   public let cut: Bool
   public let notes: Int
+  /// False where there may be more notes than `notes` counts.
+  public let notesWhole: Bool
   public let submittedAtMs: Double
   public init(
     id: String, author: String, verdict: Verdict, body: String = "", cut: Bool = false, notes: Int = 0,
-    submittedAtMs: Double
+    notesWhole: Bool = true, submittedAtMs: Double
   ) {
     self.id = id
     self.author = author
@@ -168,6 +170,7 @@ public struct GitHubReview: Identifiable, Hashable, Sendable {
     self.body = body
     self.cut = cut
     self.notes = notes
+    self.notesWhole = notesWhole
     self.submittedAtMs = submittedAtMs
   }
 }
@@ -243,7 +246,9 @@ public protocol GitHubGateway: Sendable {
   /// The open issues and pull requests of one repository.
   func feed(of repository: GitHubRepository) async throws -> GitHubFeed
   func pull(_ item: GitHubItem) async throws -> GitHubPullDetail
-  func files(of item: GitHubItem, after: String?) async throws -> WorkPage<GitHubPullFile>
+  /// A part of its files, and the commit they were read at where the part tells it.
+  func files(of item: GitHubItem, after: String?) async throws
+    -> (part: WorkPage<GitHubPullFile>, head: String?)
   /// The text; `cut` where it ends before its end.
   func description(of item: GitHubItem) async throws -> (text: String, cut: Bool)
   /// The comments; `cut` where there are more.

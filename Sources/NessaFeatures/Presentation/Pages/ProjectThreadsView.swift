@@ -47,13 +47,16 @@ struct ProjectThreadsView: View {
       case .waiting: "Waiting on you"
       case .pinned: "Pinned"
       case .working: "Working"
-      case .recent: "Threads"
+      case .recent: "Chats"
       }
     }
   }
 
   var body: some View {
-    let tabs = ProjectPageTab.tabs(tasksAvailable: tasks != nil, work: work.work)
+    let repository = GitHubReads.Project(gateway: work.gateway, id: channel.channelId)
+    let tabs = ProjectPageTab.tabs(
+      tasksAvailable: tasks != nil, work: work.work,
+      linked: GitHubReads.shared.linked(repository))
     let shown = ProjectPageTab.shown(tab, of: tabs)
     let title = channel.name
 
@@ -98,6 +101,10 @@ struct ProjectThreadsView: View {
       #endif
     }
     .onChange(of: shown, initial: true) { _, shown in opened.insert(shown) }
+    .task(id: store.connected) {
+      guard store.connected, work.work.github != nil, let files = work.work.files else { return }
+      _ = try? await GitHubReads.shared.readRepository(of: repository, from: files)
+    }
     .nessaDismissesKeyboard(onChangeOf: shown)
     .messagesAmbientGround()
     .messagesBar(edge: .top) {
@@ -105,7 +112,6 @@ struct ProjectThreadsView: View {
         tabs.map { NessaIconTabs.Item(id: $0, icon: $0.icon, title: $0.title) },
         selection: $tab
       )
-      .messagesHeaderGrain()
       .accessibilityElement(children: .contain)
       .accessibilityLabel("\(channel.name) pages")
     }
@@ -138,6 +144,8 @@ struct ProjectThreadsView: View {
         }
       }
       .contentMargins(.top, tab == .tasks ? 0 : NessaSpacing.sm, for: .scrollContent)
+      // The last row ends clear of the fade.
+      .contentMargins(.bottom, NessaSpacing.xl, for: .scrollContent)
       // The pager cuts its pages at the safe area, and in a column no tab bar stands there. The
       // browser's address field has its own ground.
       .messagesFootFade(column != .alone && tab != .browser)
@@ -159,7 +167,7 @@ struct ProjectThreadsView: View {
         }
 
         if chats.isEmpty {
-          Text(query.isEmpty ? "No threads yet." : "No threads matching “\(query)”.")
+          Text(query.isEmpty ? "No chats yet." : "No chats matching “\(query)”.")
             .font(MessagesStyle.body)
             .foregroundStyle(MessagesStyle.secondary)
             .frame(maxWidth: .infinity)
@@ -206,12 +214,12 @@ struct ProjectThreadsView: View {
       do { try await store.refreshList() } catch { store.error = error.localizedDescription }
     }
     .messagesScrollEdges()
-    .messagesFooterGrain()
+    .messagesFooterGround()
     .messagesBar(edge: .bottom) {
       ProjectComposerBar(
         store: store, channel: channel, gatewayEntry: gatewayEntry, dictation: dictation,
         outgoing: outgoing,
-        placeholder: "New thread", onStart: onStart)
+        placeholder: "New chat", onStart: onStart)
     }
     .toolbar {
       if active {
@@ -226,7 +234,7 @@ struct ProjectThreadsView: View {
               .foregroundStyle(searching ? NessaColor.accentInk : MessagesStyle.foreground)
           }
           .buttonStyle(.nessaPress)
-          .accessibilityLabel(searching ? "Close search" : "Search threads")
+          .accessibilityLabel(searching ? "Close search" : "Search chats")
         }
         if work.work.starting != nil {
           ToolbarItem(placement: .automatic) {
@@ -291,14 +299,14 @@ struct ProjectThreadsView: View {
   private func threadRow(_ conversation: NessaConversation, kind: SectionKind) -> some View {
     let permission = kind == .waiting ? store.waitingPermission(in: conversation.id) : nil
     let status: ProjectThreadRow.Status =
-      permission != nil ? .waiting : (conversation.running ? .working : .idle)
+      kind == .waiting ? .waiting : (conversation.running ? .working : .idle)
     let preview: String =
       if let permission {
-        permission.title
+        permission.headline
       } else if conversation.running {
         "\(store.agentName(for: conversation.id)) is working…"
       } else {
-        conversation.preview ?? "New thread"
+        conversation.preview ?? "New chat"
       }
 
     return Button { onOpen(conversation.id) } label: {
@@ -332,7 +340,7 @@ struct ProjectThreadsView: View {
     var recent: [NessaConversation] = []
 
     for chat in chats {
-      if store.waitingPermission(in: chat.id) != nil {
+      if store.waits(in: chat.id) {
         waiting.append(chat)
       } else if store.isPinned(chat.id) {
         pinned.append(chat)

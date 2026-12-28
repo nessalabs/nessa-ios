@@ -55,13 +55,15 @@ its target, who asked, and what changed.
 
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
-| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, checksComplete, head, body, bodyTruncated, reviews: [{id (text), author, verdict: approved\|changes\|commented, body, bodyTruncated, notes, submittedAtMs}], reviewsTruncated, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
-| `github.listPullFiles` | `issues.manage` | `{repository, number, after?}` (`after` a number) | `{items: [{path, previousPath?, status: added\|modified\|deleted\|renamed, additions, deletions, patch?, patchTruncated}], next?}` | as `getPull` |
+| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, checksComplete, head, body, bodyTruncated, reviews: [{id (text), author, verdict: approved\|changes\|commented, body, bodyTruncated, notes, submittedAtMs}], reviewsTruncated, notesComplete, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
+| `github.listPullFiles` | `issues.manage` | `{repository, number, after?}` (`after` a number) | `{items: [{path, previousPath?, status: added\|modified\|deleted\|renamed, additions, deletions, patch?, patchTruncated}], next?, head?}` (`head` is the commit they were read at) | as `getPull` |
 | `github.createIssue` | `issues.manage` | `{requestId, repository, title, body}` | `{issue: GithubFeedIssue}` | as `getPull` |
 | `github.mergePull` | `issues.manage` | `{requestId, repository, number, head, method}` | `{merged: true, commit}` | those, `github_head_moved`, `github_not_mergeable` |
 
 - `checksComplete` is false where not every check could be told. `checks` is then never `pass` on
   an open pull request whose checks could not all be read.
+- `notesComplete` is false on a pull request with more than 1000 notes on lines. A review's `notes`
+  may then be too low, so the phone says no number.
 - `mergePull` and `createIssue` also refuse with `audit_unavailable`, when the computer can't keep its
   record of it. GitHub may have done it by then, so read again before asking again.
 - `head` is the commit that was read. A merge names it, and GitHub refuses it once the branch has
@@ -71,7 +73,7 @@ its target, who asked, and what changed.
 
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
-| `browserPages.list` | `projects.read` | `{projectId}` | `{items: [{pageId, title, address, open, visitedAtMs}]}` (200 at most, open ones first) | `project_not_found` |
+| `browserPages.list` | `projects.read` | `{projectId}` | `{items: [{pageId, title, address, open, visitedAtMs}], complete}` (200 at most, open ones first) | `project_not_found` |
 | `localPages.request` | `terminals.manage` | `{requestId, projectId, port, method, path, headers, body?}` | `{status, headers: [{name, value}], size, truncated, body, answerId?}` (bodies base64) | `project_not_found`, `local_page_unreachable`, `local_page_timeout`, `local_page_port_refused` |
 | `localPages.read` | `terminals.manage` | `{answerId, offset}` | `{body}` | `local_page_answer_gone` |
 | `browserPages.publish` | the computer's own window only | its open and visited pages | `{}` | |
@@ -99,7 +101,9 @@ its target, who asked, and what changed.
   repository from `branch`; without, in the project's folder, which has to be on `branch`
   already. Errors: `branch_not_found` (also for a branch without the project's folder),
   `folder_on_other_branch`, `not_a_repository`, `environment_unavailable` (the copy couldn't be
-  made), `environment_not_configured` (a gateway that keeps no copies).
+  made), `environment_not_configured` (a gateway that keeps no copies: hosted, or on
+  Windows), `unavailable` (a copy failed and may still be there for a moment; the same request can
+  be sent again).
 
 ### `phoneAlerts.*`, a paired phone for itself
 
@@ -132,3 +136,12 @@ that owns the base.
 A piece is done when its screens match the mock at the default and at the largest text size, on
 an iPhone and in both Duo columns; its adapter answers from a real gateway for the calls that
 exist; its pure rules have tests; and `scripts/verify.sh` passes.
+
+## An agent's ask on the chat's row
+
+`sessions.list` and the followed list carry `ask` (`OwnerAsk`) and `questions` (by key) on a row.
+An ask is answered with `sessions.send`: the text is the label of the choice and `ifAskId` its
+`askId`, so one that no longer waits is refused. For an ask with `access`, the first choice first
+sets the chat's freedom with `sessions.setApprovalMode`, and is said once the chat has it. An ask
+with `screeningDeadlineMs` and no `shownAtMs` is not shown yet, and choices with `picks` are left
+out on the phone.

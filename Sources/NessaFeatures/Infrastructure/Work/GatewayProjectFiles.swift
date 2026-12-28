@@ -37,6 +37,13 @@ struct GatewayProjectFiles: ProjectFilesGateway {
       }, next: answer.next)
   }
 
+  /// As much of a search as the computer takes: it refuses more words or a longer text. Fewer
+  /// words find more, so nothing that was looked for is lost.
+  static func asked(_ words: String) -> String {
+    let some = words.split(whereSeparator: \.isWhitespace).prefix(16).joined(separator: " ")
+    return String(String.UnicodeScalarView(some.unicodeScalars.prefix(256)))
+  }
+
   func search(_ words: String, in project: String) async throws -> (
     matches: [FileMatch], cut: Bool
   ) {
@@ -54,7 +61,7 @@ struct GatewayProjectFiles: ProjectFilesGateway {
       let truncated: Bool
     }
     let answer: Answer = try await client.workRequest(
-      "projectFiles.search", params: Params(projectId: project, words: words))
+      "projectFiles.search", params: Params(projectId: project, words: Self.asked(words)))
     return (
       answer.items.map { FileMatch(path: $0.path, line: $0.line, text: $0.text) }, answer.truncated
     )

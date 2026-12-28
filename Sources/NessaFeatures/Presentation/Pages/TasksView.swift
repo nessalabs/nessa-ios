@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// Every task across filtered computers, or one project's: a stage chosen in the filter menu
-/// (Active, Backlog, Done, All, with counts), rows grouped by
+/// (Active, Backlog, Done, All, with counts), cards grouped by
 /// computer (when showing All across 2+ computers) and status, search and filters in the bar,
 /// and a round button to add one.
 struct TasksView: View {
@@ -94,26 +94,29 @@ struct TasksView: View {
         } else {
           ForEach(sections) { section in
             if section.headed, let computer = section.computer {
-              MacGroupHeader(computer: computer, horizontalPadding: TasksStyle.gutter)
+              MacGroupHeader(computer: computer, horizontalPadding: TasksStyle.headerInset)
             }
             ForEach(section.groups) { group in
               TaskGroupHeader(status: group.status, count: group.tasks.count)
               ForEach(group.tasks) { item in
                 Button { onOpen(item.id) } label: {
-                  TaskRow(
-                    task: item.value,
-                    computerLabel: showComputerInReference ? gateways.label(for: item.gateway) : nil)
-                    .workChosen(item.id == shown, outset: -NessaSpacing.xs)
+                  TaskCard(
+                    task: item.value, names: names(at: item.gateway),
+                    computerLabel: showComputerInReference && !section.headed
+                      ? gateways.label(for: item.gateway) : nil,
+                    projectName: projectName(of: item), chosen: item.id == shown)
                 }
-                .buttonStyle(NessaSettingsRowStyle())
+                .buttonStyle(NessaPressStyle(scale: MessagesStyle.headerPressScale))
                 .disabled(item.value.number == 0)
                 .contextMenu { quickActions(item) }
+                .padding(.horizontal, TasksStyle.gutter)
+                .padding(.bottom, TasksStyle.cardSpacing)
               }
             }
           }
         }
       }
-      .padding(.bottom, TasksStyle.fab + NessaSpacing.xl)
+      .padding(.bottom, embedded ? 0 : NessaSpacing.xl)
     }
     .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
@@ -124,13 +127,6 @@ struct TasksView: View {
       newTask.target.picked = nil
       if let projectFilter, !newFilter.shows(projectFilter.gateway) {
         self.projectFilter = nil
-      }
-    }
-    .overlay(alignment: .bottomTrailing) {
-      if active, newTask.canCreate {
-        NessaFloatingButton(.compose, label: "New task") { _ = newTask.start() }
-          .padding(.trailing, TasksStyle.fabInset)
-          .padding(.bottom, TasksStyle.fabInset)
       }
     }
     // Asking for a computer or opening the new-task sheet puts the search keyboard away.
@@ -221,9 +217,31 @@ struct TasksView: View {
           .buttonStyle(.nessaPress)
           .accessibilityLabel(searching ? "Close search" : "Search tasks")
           filterMenu(counts: counts)
+          if newTask.canCreate {
+            Button { _ = newTask.start() } label: {
+              NessaIcon(.compose, size: MessagesStyle.rowIcon)
+                .foregroundStyle(MessagesStyle.foreground)
+            }
+            .buttonStyle(.nessaPress)
+            .accessibilityLabel("New task")
+          }
         }
       }
     }
+  }
+
+  /// The project a card names, where the list shows more than one.
+  private func names(at gateway: GatewayID) -> TaskNames {
+    gateways.store(for: gateway).map { TaskNames(store: $0) }
+      ?? TaskNames(project: { _ in "Project" }, thread: { _ in "Agent" })
+  }
+
+  private func projectName(of item: GatewayItem<NessaTask>) -> String? {
+    guard effectiveProjectID == nil, item.value.projectID != NessaChannel.defaultID else {
+      return nil
+    }
+    return gateways.store(for: item.gateway)?.channels
+      .first { $0.channelId == item.value.projectID }?.name
   }
 
   private func projects(for destination: GatewaysViewModel.Destination) -> [NessaChannel] {
@@ -327,7 +345,8 @@ struct TasksView: View {
   private var offlineNotices: [String] {
     let showLabels = gateways.showsComputerLabels
     return scopedDestinations.compactMap { destination in
-      guard case .offline(let message) = destination.tasks.phase, !destination.tasks.board.isEmpty
+      guard case .offline(let message) = destination.tasks.phase, !destination.tasks.board.isEmpty,
+        destination.store.connected || destination.store.linkWait.stage != .brief
       else { return nil }
       if showLabels, let label = gateways.label(for: destination.gateway) {
         return "\(label): \(message)"
@@ -386,6 +405,11 @@ struct TasksView: View {
     VStack(spacing: NessaSpacing.sm) {
       if allUnsupported {
         emptyText("Tasks aren't on your Mac yet.", TaskCopy.unsupported)
+      } else if !anyConnected, boardsEmpty,
+        destinations.contains(where: { $0.store.linkWait.stage == .brief && ($0.store.busy || $0.store.reconnecting)
+        })
+      {
+        ProgressView().tint(MessagesStyle.secondary)
       } else if !anyConnected, boardsEmpty {
         emptyText("Tasks live on your Mac.", "Connect to your Mac to see them here.")
       } else if !anyAvailable {
@@ -397,7 +421,7 @@ struct TasksView: View {
       } else if !query.isEmpty {
         emptyText("No tasks match “\(query)”.", nil)
       } else {
-        emptyText(emptyTitle, newTask.canCreate ? "Tap the pencil to add one." : nil)
+        emptyText(emptyTitle, nil)
       }
     }
     .frame(maxWidth: .infinity)

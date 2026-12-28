@@ -80,7 +80,7 @@ public struct WorkStartForm: Equatable, Sendable {
   /// Nil for the project's folder as it is.
   public var base: WorkBase? {
     guard picked.ownCopy, let branches else { return nil }
-    let wanted = [branch, branches.current].compactMap { $0 }.first(where: branches.names.contains)
+    let wanted = [branch, branches.current].compactMap { $0 }.first(where: branches.mayHold)
     return (wanted ?? branches.names.first).map { WorkBase(branch: $0, ownCopy: true) }
   }
 

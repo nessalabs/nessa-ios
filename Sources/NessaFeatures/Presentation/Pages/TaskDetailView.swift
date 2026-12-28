@@ -9,15 +9,13 @@ struct TaskDetailView: View {
   let taskID: String
   /// Owning computer label when 2 or more computers are present; `nil` otherwise.
   var computerLabel: String? = nil
+  let onOpenChat: (String) -> Void
   @State private var draft = ""
   @State private var posting = false
-
-  @Environment(\.columnActions) private var columnActions
 
   var body: some View {
     let names = TaskNames(store: store)
     let detail = tasks.details[taskID]
-    // One task value for the page, its crumb and its title, so the crumb always covers the title.
     let shown = detail?.task ?? tasks.task(taskID)
     Group {
       if let task = shown {
@@ -31,17 +29,17 @@ struct TaskDetailView: View {
     }
     .messagesAmbientGround()
     .task(id: taskID) { await tasks.loadDetail(taskID) }
-    // Named for the back button's history menu; the bar shows the crumb in its place, or
-    // nothing while the task loads, never the title itself.
+    // Named for the back button's history menu; the bar says which task it is.
     .navigationTitle(NessaScreenTitle.task(shown))
     .nessaInlineNavigationTitle()
     .toolbar {
-      ColumnBarItem(actions: columnActions)
+      BarTitle(
+        shown.map { $0.number == 0 ? "New task" : "Task \($0.number)" } ?? "Task",
+        detail: shown.map {
+          [names.project($0.projectID), computerLabel].compactMap(\.self).joined(separator: ", ")
+        })
       if let task = shown {
-        ToolbarItem(placement: .principal) { crumb(task, names: names) }
         ToolbarItem(placement: .automatic) { moreMenu(task) }
-      } else {
-        ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
       }
     }
     .alert(
@@ -68,17 +66,15 @@ struct TaskDetailView: View {
           .padding(.horizontal, MessagesStyle.horizontal)
           .padding(.top, TasksStyle.detailTitleTop)
           .padding(.bottom, TasksStyle.detailTitleBottom)
-        TaskPropertyChips(
-          status: task.status, priority: task.priority,
-          lead: task.leadThreadID.map { NessaTaskActor(kind: .thread, id: $0) },
-          labels: task.labels, names: names, statuses: NessaTaskStatus.menuOrder,
-          canMove: { tasks.canMove(task, to: $0) },
-          canSetPriority: tasks.abilities.contains(.setPriority),
-          onStatus: { status in Task { await tasks.setStatus(status, of: task.id) } },
-          onPriority: { priority in Task { await tasks.setPriority(priority, of: task.id) } })
+        properties(task, names: names)
+          .padding(.horizontal, MessagesStyle.horizontal)
+        if let lead = task.leadThreadID {
+          chatLink(lead)
+            .padding(.horizontal, MessagesStyle.horizontal)
+            .padding(.top, TasksStyle.detailTitleBottom)
+        }
         description(detail)
           .padding(.horizontal, MessagesStyle.horizontal)
-          .padding(.top, TasksStyle.detailDescriptionTop)
         Rectangle().fill(TasksStyle.divider).frame(height: SettingsStyle.dividerHeight)
           .padding(.horizontal, MessagesStyle.horizontal)
           .padding(.top, TasksStyle.detailDividerTop)
@@ -102,47 +98,92 @@ struct TaskDetailView: View {
     }
   }
 
+  private func properties(_ task: NessaTask, names: TaskNames) -> some View {
+    let canPrioritize = tasks.abilities.contains(.setPriority)
+    let canMove = NessaTaskStatus.menuOrder.contains {
+      $0 != task.status && tasks.canMove(task, to: $0)
+    }
+    return VStack(spacing: 0) {
+      TaskStatusMenu(
+        status: task.status, canMove: { tasks.canMove(task, to: $0) },
+        onStatus: { status in Task { await tasks.setStatus(status, of: task.id) } }
+      ) {
+        TaskPropertyRow(name: "Status", value: task.status.title, opens: canMove) {
+          NessaStatusGlyph(task.status.glyph)
+        }
+      }
+      .disabled(!canMove)
+      TaskPriorityMenu(
+        priority: task.priority,
+        onPriority: { priority in Task { await tasks.setPriority(priority, of: task.id) } }
+      ) {
+        TaskPropertyRow(name: "Priority", value: task.priority.title, opens: canPrioritize) {
+          NessaPriorityGlyph(task.priority.glyph)
+        }
+      }
+      .disabled(!canPrioritize)
+      if let lead = task.leadThreadID.map({ NessaTaskActor(kind: .thread, id: $0) }) {
+        TaskPropertyRow(name: "Lead", value: names.actor(lead)) {
+          TaskActorAvatar(actor: lead, names: names, size: TasksStyle.propertyMark)
+        }
+      }
+      if !task.labels.isEmpty {
+        TaskPropertyRow(name: "Labels", value: task.labels.joined(separator: ", ")) {
+          NessaLabelDot()
+        }
+      }
+    }
+    .menuIndicator(.hidden)
+    .buttonStyle(.plain)
+    .tint(MessagesStyle.foreground)
+  }
+
+  private func chatLink(_ chat: String) -> some View {
+    Button { onOpenChat(chat) } label: {
+      HStack(spacing: TasksStyle.propertyGap) {
+        NessaIcon(.chat, size: TasksStyle.propertyMark).foregroundStyle(TasksStyle.cardFactsInk)
+        Text("Open the chat").font(TasksStyle.property.weight(.semibold))
+          .foregroundStyle(TasksStyle.cardTitleInk)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        NessaIcon(.chevronRight, size: TasksStyle.propertyChevron)
+          .foregroundStyle(TasksStyle.cardFactsInk)
+      }
+      .padding(.horizontal, TasksStyle.cardHorizontal)
+      .frame(minHeight: TasksStyle.linkHeight)
+      .background(
+        TasksStyle.cardFill,
+        in: RoundedRectangle(cornerRadius: TasksStyle.cardRadius, style: .continuous)
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.nessaPress)
+  }
+
   @ViewBuilder private func description(_ detail: NessaTaskDetail?) -> some View {
     if let detail {
-      VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-        if detail.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-          Text("No description.")
-            .font(NessaDocumentStyle.body)
-            .foregroundStyle(TasksStyle.placeholderInk)
-        } else {
-          MessageMarkdown(detail.description, editorial: true)
-            .font(NessaDocumentStyle.body)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+      let written = detail.description.contains { !$0.isWhitespace }
+      if written || detail.descriptionCut {
+        VStack(alignment: .leading, spacing: NessaSpacing.sm) {
+          if written {
+            MessageMarkdown(detail.description, editorial: true)
+              .font(NessaDocumentStyle.body)
+              .textSelection(.enabled)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          if detail.descriptionCut {
+            Text("The rest is on your Mac.")
+              .font(TasksStyle.event).foregroundStyle(TasksStyle.eventInk)
+          }
         }
-        if detail.descriptionCut {
-          Text("The rest is on your Mac.")
-            .font(TasksStyle.event).foregroundStyle(TasksStyle.eventInk)
-        }
+        .padding(.top, TasksStyle.detailDescriptionTop)
       }
     } else if let error = tasks.detailErrors[taskID] {
       Text(error).font(TasksStyle.event).foregroundStyle(TasksStyle.eventInk)
+        .padding(.top, TasksStyle.detailDescriptionTop)
     } else {
       ProgressView().tint(MessagesStyle.secondary).frame(maxWidth: .infinity)
+        .padding(.top, TasksStyle.detailDescriptionTop)
     }
-  }
-
-  private func crumb(_ task: NessaTask, names: TaskNames) -> some View {
-    let reference = TaskReference.text(for: task, computerLabel: computerLabel)
-    return HStack(spacing: NessaSpacing.xs) {
-      HStack(spacing: TasksStyle.chipGap) {
-        NessaProjectMark()
-        Text(names.project(task.projectID)).foregroundStyle(TasksStyle.crumbProjectInk)
-      }
-      Text("›").foregroundStyle(TasksStyle.crumbInk)
-      Text(reference).foregroundStyle(TasksStyle.crumbInk)
-    }
-    .font(TasksStyle.crumb)
-    .lineLimit(1)
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(
-      computerLabel.map { "\(names.project(task.projectID)), \($0), task \(task.number)" }
-        ?? "\(names.project(task.projectID)), task \(task.number)")
   }
 
   private func moreMenu(_ task: NessaTask) -> some View {

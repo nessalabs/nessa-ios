@@ -68,12 +68,18 @@ struct WorkScreen<Content: View, Foot: View>: View {
     .accessibilityAddTraits(.isHeader)
   }
 
+  /// A bar that holds nothing by its type would take the whole height.
+  @ViewBuilder private var overFoot: some View {
+    let filled = content.frame(maxWidth: .infinity, maxHeight: .infinity)
+    if Foot.self == EmptyView.self {
+      filled
+    } else {
+      filled.messagesBar(edge: .bottom) { foot }
+    }
+  }
+
   private var alone: some View {
-    content
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .messagesBar(edge: .bottom) {
-        foot
-      }
+    overFoot
       .navigationTitle(title)
       .nessaInlineNavigationTitle()
       .toolbar {
@@ -113,13 +119,14 @@ struct DetailColumn<Title: View, Content: View>: View {
   @ViewBuilder let content: Content
   @Environment(\.columnActions) private var columnActions
   @Environment(\.nessaScreenInsets) private var screenInsets
+  @Environment(\.nessaClockWide) private var clockWide
 
   var body: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
         title
           .padding(.horizontal, WorkStyle.horizontal)
-          .padding(.trailing, WorkScreenStyle.titleTrailing(screenInsets))
+          .padding(.trailing, WorkScreenStyle.titleTrailing(screenInsets, wide: clockWide))
           .modifier(TitleLine())
           .modifier(Aside(hidden: hidden))
         content
@@ -175,7 +182,7 @@ struct WorkActionButtons: View {
     ForEach(actions) { action in
       Group {
         if action.menu.isEmpty {
-          Button(action: action.run) { mark(action) }
+          Button(action: action.run) { label(action) }
         } else {
           Menu {
             ForEach(action.menu) { item in
@@ -185,8 +192,7 @@ struct WorkActionButtons: View {
               .disabled(!item.enabled)
             }
           } label: {
-            // The bar rounds a menu's bare icon itself, and stretches one that brings its size.
-            if inBar { icon(action) } else { mark(action) }
+            label(action)
           }
         }
       }
@@ -195,6 +201,11 @@ struct WorkActionButtons: View {
       .accessibilityLabel(action.id)
       .accessibilityAddTraits(action.chosen ? .isSelected : [])
     }
+  }
+
+  /// The bar rounds a bare icon itself, and stretches one that brings its size.
+  @ViewBuilder private func label(_ action: WorkAction) -> some View {
+    if inBar { icon(action) } else { mark(action) }
   }
 
   private func icon(_ action: WorkAction) -> some View {

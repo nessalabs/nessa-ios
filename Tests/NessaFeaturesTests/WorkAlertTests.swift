@@ -89,11 +89,13 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   private(set) var card: WorkCard?
   private(set) var until = Date.distantPast
   private(set) var rung: [String] = []
+  /// Every card drawn without an alert.
+  private(set) var drawn: [WorkCard] = []
   func show(_ card: WorkCard, until: Date, ringing: (title: String, words: String)?) {
     self.card = card
     self.until = until
     shown = true
-    if let ringing { rung.append(ringing.words) }
+    if let ringing { rung.append(ringing.words) } else { drawn.append(card) }
   }
   func end(leaving card: WorkCard?) {
     self.card = card
@@ -266,6 +268,9 @@ private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
   #expect(row.words == "Reading pane.ts")
   #expect(row.agent == "codex")
   #expect(row.since == now.addingTimeInterval(-60))
+  view.serverNowMs = 1_010_000
+  row.take(view, now: now.addingTimeInterval(9.7))
+  #expect(row.since == now.addingTimeInterval(-60), "a quicker answer doesn't restart the clock")
 }
 
 @Test @MainActor func aChatThatFinishesWhileAwayIsToldOnTheCardAlone() async throws {
@@ -279,6 +284,8 @@ private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
   await desk.alerts.left()
   #expect(desk.lock.rung == ["Finished"])
   #expect(desk.phone.posted.isEmpty)
+  // Once more when the app left the screen, and then only what changed.
+  #expect(zip(desk.lock.drawn, desk.lock.drawn.dropFirst()).filter(==).count <= 1)
   // It stays as a last word, and goes once the person is back.
   let last = try #require(desk.lock.card?.rows.first)
   #expect(last.state == .finished)
@@ -291,7 +298,9 @@ private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
   desk.alerts.start { _ in }
   _ = try await sends(desk)
   await desk.settle { desk.lock.shown }
+  #expect(desk.alerts.cardUp)
   await desk.settle { !desk.lock.shown }
+  #expect(!desk.alerts.cardUp)
   #expect(desk.lock.card == nil)
 }
 

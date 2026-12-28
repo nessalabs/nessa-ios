@@ -235,12 +235,6 @@ struct IssueCardDTO: Decodable {
   }
 }
 
-/// One element of a list, left out rather than failing the list when it does not decode.
-struct Lossy<Value: Decodable>: Decodable {
-  let value: Value?
-  init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
-}
-
 extension Array where Element == Lossy<IssueCardDTO> {
   /// The cards this build can show.
   var tasks: [NessaTask] { compactMap { $0.value?.task } }

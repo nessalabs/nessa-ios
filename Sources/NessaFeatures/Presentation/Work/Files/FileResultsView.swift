@@ -32,6 +32,7 @@ struct FileResultsView: View {
             WorkRow(name.name, detail: name.folder, chosen: group.path == shown) {
               NessaIcon(.file, size: WorkStyle.rowIcon)
             }
+            .truncationMode(.middle)
           }
           .buttonStyle(.nessaPress)
           ForEach(group.lines) { match in
@@ -40,14 +41,13 @@ struct FileResultsView: View {
           }
         }
         if results.cut {
-          Text("There are more. Add a word to narrow it down.")
+          Text("There may be more. Add a word to narrow it down.")
             .font(WorkStyle.group)
             .foregroundStyle(WorkStyle.faintInk)
             .padding(WorkStyle.rowInset)
         }
       }
       .padding(.horizontal, NessaSpacing.xs)
-      .padding(.bottom, NessaSpacing.md)
     }
     .scrollDismissesKeyboard(.immediately)
     .messagesScrollEdges()

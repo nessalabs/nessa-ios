@@ -9,12 +9,14 @@ sources:
   [
     "Sources/NessaFeatures/Domain/EarlierPaging.swift",
     "Sources/NessaFeatures/Domain/EarlierTurns.swift",
+    "Sources/NessaFeatures/Domain/OpeningTurns.swift",
     "Sources/NessaFeatures/Domain/RetryChains.swift",
     "Sources/NessaFeatures/Application/EarlierTurnsReading.swift",
     "Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift",
     "Sources/NessaFeatures/Presentation/Pages/NessaThreadView.swift",
     "Sources/NessaFeatures/Presentation/Composites/EarlierMessagesRow.swift",
     "Tests/NessaFeaturesTests/EarlierPagingTests.swift",
+    "Tests/NessaFeaturesTests/OpeningTurnsTests.swift",
     "Tests/NessaFeaturesTests/RetryFoldTests.swift",
   ]
 sourceRevision: "49fa83cebe738d6278b995a550927bf3d484a9e4"
@@ -68,6 +70,11 @@ Leaving the chat lets go of what was read before its view, so it opens again at
 its newest turns and lays out only those. A chat covered by another screen, or
 still open in the other tab, was not left. The pages go once the screen is out of
 sight, not while it slides away.
+
+A chat opens with only the newest turns that surely fill the screen (`OpeningTurns`).
+The older ones of its view join above, two at a time, once it has slid in and
+while no finger and no new message moves it. Nothing before the view is asked for
+until they are all drawn.
 
 Pieces of one turn join at their seam. When the newer piece starts partway
 through a part (`startsAt.byte > 0`), its first part continues the older piece's

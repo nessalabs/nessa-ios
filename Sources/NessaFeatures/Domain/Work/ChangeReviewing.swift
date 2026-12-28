@@ -63,4 +63,9 @@ public struct ReviewOrder: Equatable, Sendable {
   public func firstOpen(_ reviewed: (ChangedFile) -> Bool) -> ChangedFile? {
     files.first { !reviewed($0) }
   }
+
+  /// The file to begin with: the first not yet reviewed, or the first once all are.
+  public func start(_ reviewed: (ChangedFile) -> Bool) -> ChangedFile? {
+    firstOpen(reviewed) ?? files.first
+  }
 }

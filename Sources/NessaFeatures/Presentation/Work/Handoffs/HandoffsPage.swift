@@ -36,7 +36,6 @@ struct HandoffsPage: View {
             group("Sent", shown.sent)
           }
           .padding(.horizontal, NessaSpacing.xs)
-          .padding(.bottom, NessaSpacing.xl)
         }
         .refreshable { await model.read(port) }
         .messagesScrollEdges()

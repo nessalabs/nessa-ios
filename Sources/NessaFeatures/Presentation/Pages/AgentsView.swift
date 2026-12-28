@@ -7,7 +7,12 @@ import SwiftUI
 struct AgentsView: View {
   var gateways: GatewaysViewModel
   let onOpen: (GatewayItemID) -> Void
-  @State private var shown: AgentsGroup?
+  /// Opens what an agent wrote around its question.
+  let onRead: (GatewayItemID) -> Void
+  /// What is open beside the list on an opened Duo; a question is answered there, so its card
+  /// here only names it.
+  var shown: GatewayItemID? = nil
+  @State private var group: AgentsGroup?
   /// A Delete or Archive waiting on the system's alert.
   @State private var asking: ChatRemoval?
   /// Chats being deleted or archived. Their rows first fade out where they stand (`fading`),
@@ -30,7 +35,7 @@ struct AgentsView: View {
     // A chosen group that has emptied (its last review answered) shows everything again,
     // rather than an empty screen with no chip chosen; the choice itself is cleared below,
     // so a new review does not narrow the list back by itself.
-    let showing = shown.flatMap { counts[$0, default: 0] > 0 ? $0 : nil }
+    let showing = group.flatMap { counts[$0, default: 0] > 0 ? $0 : nil }
     // A List, not a stack, for its swipe actions. It carries no implicit animation of its
     // own: an `.animation` on a List mixes into the collection view's row updates, so every
     // change it should animate goes through `withAnimation`.
@@ -60,7 +65,11 @@ struct AgentsView: View {
                 let macLabel = showMacLabel ? gateways.label(for: id.gateway) : nil
                 Group {
                   if group == .needsYou, let permission = owner.waitingPermission(in: id.raw) {
-                    approval(id, permission: permission, owner: owner, macLabel: macLabel)
+                    if shown != nil {
+                      waiting(id, permission: permission, owner: owner, macLabel: macLabel)
+                    } else {
+                      approval(id, permission: permission, owner: owner, macLabel: macLabel)
+                    }
                   } else {
                     row(id, group: group, owner: owner, macLabel: macLabel)
                   }
@@ -90,7 +99,7 @@ struct AgentsView: View {
     .scrollContentBackground(.hidden)
     .environment(\.defaultMinListRowHeight, 0)
     .contentMargins(.bottom, NessaSpacing.xl, for: .scrollContent)
-    .onChange(of: showing) { _, now in if now == nil { shown = nil } }
+    .onChange(of: showing) { _, now in if now == nil { group = nil } }
     .refreshable {
       await gateways.refreshAll()
     }
@@ -185,28 +194,43 @@ struct AgentsView: View {
     }
   }
 
+  private func waiting(
+    _ id: GatewayItemID, permission: NessaPermission, owner: MessagesViewModel, macLabel: String?
+  ) -> some View {
+    Button { onRead(id) } label: {
+      WaitingCard(
+        permission: permission, source: owner.decisionSource(for: id.raw),
+        agent: owner.knownAgent(for: id.raw), computerLabel: macLabel, chosen: id == shown)
+    }
+    .buttonStyle(NessaPressStyle(scale: MessagesStyle.headerPressScale))
+    .padding(.horizontal, TasksStyle.gutter)
+    .padding(.bottom, TasksStyle.cardSpacing)
+  }
+
   private func approval(
     _ id: GatewayItemID, permission: NessaPermission, owner: MessagesViewModel, macLabel: String?
   ) -> some View {
     let channelName = owner.projectName(of: id.raw)
-    return PermissionCard(
+    return ReviewCard(
       permission: permission,
-      source: .init(
+      source: AskSource(
         chatName: owner.chatName(id.raw), channelName: channelName, macName: macLabel,
-        onOpen: { onOpen(id) })
+        onOpen: { onOpen(id) }),
+      onRead: { onRead(id) }
     ) { option in await gateways.answer(permission, option: option, in: id) }
     .padding(.horizontal, MessagesStyle.agentsCardGutter)
+    .padding(.bottom, NessaSpacing.sm)
   }
 
   private func chips(_ counts: [AgentsGroup: Int], showing: AgentsGroup?) -> some View {
     ScrollView(.horizontal) {
       HStack(spacing: NessaSpacing.xs) {
-        chip("All", selected: showing == nil) { shown = nil }
+        chip("All", selected: showing == nil) { self.group = nil }
         ForEach(AgentsGroup.allCases, id: \.self) { group in
           let count = counts[group, default: 0]
           if count > 0 {
             chip("\(group.title) \(count)", selected: showing == group) {
-              shown = showing == group ? nil : group
+              self.group = showing == group ? nil : group
             }
           }
         }
@@ -258,8 +282,13 @@ struct AgentsView: View {
         }
       }
       .foregroundStyle(MessagesStyle.foreground)
-      .padding(.horizontal, MessagesStyle.horizontal)
+      .padding(.horizontal, MessagesStyle.horizontal - NessaSpacing.xs)
       .padding(.vertical, MessagesStyle.agentsRowInset)
+      .background(
+        id == shown ? WorkStyle.chosenFill : .clear,
+        in: RoundedRectangle(cornerRadius: WorkStyle.rowRadius, style: .continuous)
+      )
+      .padding(.horizontal, NessaSpacing.xs)
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)

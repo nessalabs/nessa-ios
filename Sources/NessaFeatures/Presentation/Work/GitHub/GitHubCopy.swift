@@ -10,6 +10,7 @@ enum GitHubCopy {
     case "github_unreachable": "Your computer couldn’t reach GitHub. Try again."
     case "github_not_found": "This isn’t on GitHub any more, or your account can’t see it."
     case "github_rejected": "GitHub refused this for your account."
+    case "github_too_long": "This is too long to send. Make it shorter and try again."
     case "github_head_moved":
       "The branch changed since you opened this. Look at it again before merging."
     case "github_not_mergeable": "GitHub doesn’t allow merging this right now."
@@ -20,7 +21,6 @@ enum GitHubCopy {
   }
 
   static let cut = "The rest is on GitHub."
-  static let noRepository = "This project’s folder isn’t linked to a repository on GitHub."
 }
 
 extension GitHubTone {

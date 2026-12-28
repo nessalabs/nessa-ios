@@ -15,6 +15,10 @@ import Observation
     let gateway: GatewayID
     let repository: GitHubRepository
   }
+  struct Project: Hashable {
+    let gateway: GatewayID
+    let id: String
+  }
   struct Pull {
     var detail: GitHubPullDetail?
     /// Files are read at a head, and dropped once the pull request moved on.
@@ -27,6 +31,8 @@ import Observation
   }
 
   private(set) var pulls: [Key: Pull] = [:]
+  /// Each project's repository on GitHub; nil inside where its folder is linked to none.
+  private(set) var repositories: [Project: GitHubRepository?] = [:]
   private(set) var issues: [Key: GitHubIssue] = [:]
   /// Issues made here that no list has yet, newest first.
   private(set) var made: [Home: [GitHubIssue]] = [:]
@@ -34,6 +40,17 @@ import Observation
   var writing: [Home: NewIssueModel.Writing] = [:]
   @ObservationIgnored private var recent: [Key] = []
   private static let kept = 12
+
+  /// Whether a project has a repository on GitHub, as far as was read.
+  func linked(_ project: Project) -> Bool { repositories[project] != .some(nil) }
+
+  func readRepository(of project: Project, from files: any ProjectFilesGateway) async throws
+    -> GitHubRepository?
+  {
+    let name = try await files.repository(of: project.id).name
+    if repositories[project] != .some(name) { repositories.updateValue(name, forKey: project) }
+    return name
+  }
 
   func keep(_ detail: GitHubPullDetail, for key: Key) {
     recent.removeAll { $0 == key }
@@ -139,7 +156,8 @@ import Observation
     await readFiles()
   }
 
-  /// Reads the files, all of their parts, unless they are here for this very commit.
+  /// Reads the files, all of their parts, unless they are here for this very commit. When the
+  /// branch moves meanwhile, the pull request and its files are read again from the start.
   func readFiles() async {
     guard let port, !readingFiles, !filesWhole, let head = detail.value?.head else { return }
     readingFiles = true
@@ -147,17 +165,29 @@ import Observation
     filesFailure = nil
     // Goes on from the parts an earlier read already gave.
     var files = reads.pulls[key]?.files ?? GitHubReads.Files(head: head, items: [], next: nil)
+    var moves = 0
     do {
-      repeat {
-        let page = try await port.files(of: key.item, after: files.next)
-        files.items += page.items
-        files.next = page.next
+      while !Task.isCancelled {
+        let read = try await port.files(of: key.item, after: files.next)
+        if let seen = read.head, seen != files.head {
+          moves += 1
+          guard moves <= Self.movesFollowed else { throw WorkRefusal(code: "github_head_moved") }
+          let now = try await port.pull(key.item)
+          reads.keep(now, for: key)
+          files = GitHubReads.Files(head: now.head, items: [], next: nil)
+          continue
+        }
+        files.items += read.part.items
+        files.next = read.part.next
         reads.keep(files, for: key)
-      } while files.next != nil && !Task.isCancelled
+        if files.next == nil { break }
+      }
     } catch {
       if !Task.isCancelled { filesFailure = GitHubCopy.reason(error) }
     }
   }
+
+  private static let movesFollowed = 2
 
   /// Merges what is on screen, and nothing that came after it.
   func merge(by method: GitHubPullDetail.MergeMethod) async {

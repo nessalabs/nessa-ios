@@ -7,15 +7,15 @@ import Observation
   private(set) var repository: GitHubRepository?
   private let github: (any GitHubGateway)?
   private let files: (any ProjectFilesGateway)?
-  private let project: String
+  private let project: GitHubReads.Project
   private let gateway: GatewayID
   private let reads: GitHubReads
 
   init(context: ProjectPageContext, reads: GitHubReads = .shared) {
     github = context.place.work.github
     files = context.place.work.files
-    project = context.project.channelId
     gateway = context.place.gateway
+    project = GitHubReads.Project(gateway: gateway, id: context.project.channelId)
     self.reads = reads
   }
 
@@ -25,6 +25,10 @@ import Observation
       let key = GitHubReads.Key(gateway: gateway, item: pull.item)
       return pull.isOpen && reads.pulls[key]?.detail?.pull.isOpen != false
     }
+  }
+  /// What a chat is about: the pull requests of its branch, or, for a project's own chat, all.
+  func pulls(on branch: String?, all: Bool) -> [GitHubPull] {
+    all ? pulls : pulls.filter { $0.branch == branch }
   }
   var issues: [GitHubIssue] {
     let made = repository.flatMap {
@@ -39,10 +43,8 @@ import Observation
       return
     }
     do {
-      guard let name = try await files.repository(of: project).name else {
-        feed = .failed(GitHubCopy.noRepository)
-        return
-      }
+      // Linked to none, the project has no GitHub page.
+      guard let name = try await reads.readRepository(of: project, from: files) else { return }
       repository = name
       let read = try await github.feed(of: name)
       reads.keep(read.issues, in: GitHubReads.Home(gateway: gateway, repository: name))

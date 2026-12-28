@@ -181,6 +181,8 @@ struct ChatListFollowReader: GatewayFollowReader {
     let preview: String?
     let updatedAtMs: Double
     let projectId: String?
+    let ask: Lossy<OwnerAsk>?
+    let questions: [NessaQuestionEntry]?
   }
   private struct Live: Decodable {
     let sessionId: String
@@ -242,7 +244,7 @@ struct ChatListFollowReader: GatewayFollowReader {
       NessaConversation(
         conversationId: $0.sessionId, title: $0.title, preview: $0.preview,
         updatedAtMs: $0.updatedAtMs, running: running.contains($0.sessionId),
-        channelId: $0.projectId)
+        channelId: $0.projectId, ask: $0.ask?.value, questions: $0.questions)
     }
     let others = shared.values.filter { rows[$0.conversationId] == nil }
     let sorted = (own + others).sorted {

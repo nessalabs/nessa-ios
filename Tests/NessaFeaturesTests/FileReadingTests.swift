@@ -47,6 +47,19 @@ import Testing
   none.move(1)
   #expect(none.line == nil)
   #expect(FileFind("", in: lines).found.isEmpty)
+  #expect(FileFind.places(of: "cafe", in: "Café, cafe") == [0..<4, 6..<10])
+  #expect(FileFind.places(of: "aa", in: "aaa") == [0..<2])
+  #expect(FileFind.places(of: "", in: "a").isEmpty)
+}
+
+@Test func foundWordsAreMarkedWhereTheLineDrawsThem() async throws {
+  let long = String(repeating: "a", count: 2_100) + "let"
+  let document = await CodeDocument.file("\tlet value\n\(long)", path: "a.txt")
+  let lines = document.lines
+  let tabbed = document.pieces(of: lines[0])
+  #expect(CodeDocument.places(of: "let", in: tabbed) == [2..<5])
+  #expect(CodeDocument.places(of: "\tlet", in: tabbed) == [0..<5])
+  #expect(CodeDocument.places(of: "let", in: document.pieces(of: lines[1])).isEmpty)
 }
 
 @Test func aQuestionNamesTheFileAndQuotesFewLines() {
@@ -172,4 +185,11 @@ func nothingOfAFilesOldTextIsKeptOnceItHasNone(_ next: ProjectFilePart) async th
   await model.load()
   #expect(model.code == nil && model.copied.isEmpty)
   #expect(model.choice.lines == nil && !model.finding)
+}
+
+@Test func aSearchAsksNoMoreThanTheComputerTakes() {
+  #expect(GatewayProjectFiles.asked(" invoice \n total ") == "invoice total")
+  let many = GatewayProjectFiles.asked(Array(repeating: "a", count: 40).joined(separator: " "))
+  #expect(many.split(separator: " ").count == 16)
+  #expect(GatewayProjectFiles.asked(String(repeating: "é", count: 300)).unicodeScalars.count == 256)
 }

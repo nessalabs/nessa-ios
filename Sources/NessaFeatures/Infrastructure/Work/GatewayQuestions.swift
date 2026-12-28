@@ -37,4 +37,27 @@ extension NessaGatewayClient: QuestionAnswering {
         questionSetId: question.question, questionId: question.questionId, choices: choices)
     ) { $0.requestId = $1 }
   }
+
+  public func answer(_ ask: OwnerAsk, label: String, conversationID: String) async throws {
+    struct Message: Encodable {
+      let sessionId: String
+      let turnId: String
+      let text: String
+      let ifAskId: String
+      let attachments: [String] = []
+      let files: [String] = []
+      var requestId: String?
+    }
+    struct Taken: Decodable {}
+    let _: Taken = try await workAction(
+      "sessions.send",
+      Message(
+        sessionId: conversationID, turnId: MessageCommandIdentity().executionID, text: label,
+        ifAskId: ask.askId)
+    ) { $0.requestId = $1 }
+  }
+
+  public func give(_ freedom: AgentFreedom, conversationID: String) async throws {
+    try await GatewayWorkStarting(client: self).setFreedom(freedom, in: conversationID)
+  }
 }

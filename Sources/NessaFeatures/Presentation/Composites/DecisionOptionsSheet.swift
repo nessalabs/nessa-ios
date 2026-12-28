@@ -70,6 +70,7 @@ struct DecisionOptionsSheet: View {
           .foregroundStyle(MessagesStyle.foreground)
           .fixedSize(horizontal: false, vertical: true)
       }
+      GrantLines(decision.grants)
       VStack(spacing: NessaSpacing.sm) {
         ForEach(Array(question.choices.enumerated()), id: \.element.id) { offset, choice in
           DecisionChoiceCard(

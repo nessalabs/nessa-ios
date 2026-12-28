@@ -47,12 +47,6 @@ struct HandoffScreen: View {
       if let handoff { foot(handoff) }
     }
     .task(id: context.store.connectionRevision) { await model.follow(port) }
-    .confirmationDialog("Take this chat back?", isPresented: $asking, titleVisibility: .visible) {
-      Button("Take Back", role: .destructive) { end() }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("What \(handoff?.person ?? "the other person") wrote is left out.")
-    }
   }
 
   private func actions(_ handoff: Handoff) -> [WorkAction] {
@@ -143,6 +137,12 @@ struct HandoffScreen: View {
       Button(name(wish)) { if wish == .takeBack { asking = true } else { end() } }
         .buttonStyle(WorkButtonStyle())
         .disabled(busy != nil)
+        .confirmationDialog("Take this chat back?", isPresented: $asking, titleVisibility: .visible) {
+          Button("Take Back", role: .destructive) { end() }
+          Button("Cancel", role: .cancel) {}
+        } message: {
+          Text("What \(handoff.person) wrote is left out.")
+        }
         .workFoot()
     }
   }

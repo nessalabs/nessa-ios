@@ -50,7 +50,8 @@ struct FileScreen: View {
       FileDocumentView(blocks: document)
     } else if let code = Binding($model.code) {
       CodeLinesView(
-        code: code, chosen: model.lit, target: model.target, onTap: model.tap
+        code: code, chosen: model.lit, target: model.target,
+        words: model.finding ? model.words : "", onTap: model.tap
       ) {
         EmptyView()
       } under: { line in

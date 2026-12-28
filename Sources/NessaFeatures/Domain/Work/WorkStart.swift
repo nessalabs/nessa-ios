@@ -10,6 +10,19 @@ public enum AgentFreedom: String, CaseIterable, Codable, Sendable {
   case full
 }
 
+extension AgentFreedom: Comparable {
+  public static func < (one: AgentFreedom, other: AgentFreedom) -> Bool {
+    one.rank < other.rank
+  }
+  private var rank: Int {
+    switch self {
+    case .ask: 0
+    case .auto: 1
+    case .full: 2
+    }
+  }
+}
+
 /// A freedom one model offers, with what it means for that agent.
 public struct FreedomChoice: Identifiable, Hashable, Codable, Sendable {
   public let id: AgentFreedom
@@ -53,9 +66,32 @@ public struct WorkStart: Equatable, Sendable {
 public struct WorkBranches: Equatable, Sendable {
   public let names: [String]
   public let current: String?
-  public init(names: [String], current: String? = nil) {
+  /// The project has more branches than are named here.
+  public let cut: Bool
+  public init(names: [String], current: String? = nil, cut: Bool = false) {
     self.names = names
     self.current = current
+    self.cut = cut
+  }
+
+  /// Without the copies the computer made for its chats, which nobody starts from.
+  func withoutChatCopies() -> WorkBranches {
+    WorkBranches(
+      names: names.filter { $0 == current || !$0.hasPrefix("nessa/chat-") }, current: current,
+      cut: cut)
+  }
+
+  /// Whether a chat may be asked to start from this branch. Where some are left out the computer
+  /// decides, and refuses a name it doesn't have.
+  public func mayHold(_ name: String) -> Bool { cut || names.contains(name) }
+
+  /// The branches these words find. Where some are left out, the words themselves too: they may
+  /// be the whole name of one of those.
+  public func found(by words: String) -> [String] {
+    let words = words.trimmingCharacters(in: .whitespaces)
+    guard !words.isEmpty else { return names }
+    let found = names.filter { $0.localizedCaseInsensitiveContains(words) }
+    return cut && !names.contains(words) ? found + [words] : found
   }
 }
 

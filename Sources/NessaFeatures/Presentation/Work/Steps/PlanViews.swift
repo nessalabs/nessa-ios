@@ -49,12 +49,15 @@ struct PlanSheet: View {
 
 private struct PlanMark: View {
   let status: NessaPlan.Step.Status
+  @ScaledMetric(relativeTo: .callout) private var width = WorkStyle.rowIcon
 
   var body: some View {
-    Image(systemName: symbol)
+    // Every mark takes a circle's height, or a dash would stand above its line.
+    Image(systemName: "circle").hidden()
+      .overlay { Image(systemName: symbol) }
       .font(StepsStyle.step)
       .foregroundStyle(ink)
-      .frame(width: WorkStyle.rowIcon)
+      .frame(width: width)
       .accessibilityHidden(true)
   }
   private var symbol: String {

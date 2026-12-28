@@ -42,7 +42,7 @@ struct OrganizationDetailView: View {
 enum OrganizationStatus {
   @MainActor
   static func of(_ signedIn: HostedOrganization, store: MessagesViewModel)
-    -> (state: NessaStatusBadge.State, label: String)
+    -> (state: NessaPresence, label: String)
   {
     guard store.hostedOrigin == signedIn.origin else { return (.disconnected, "Not in use") }
     let summary = ConnectionStatusSummary.resolve(store: store, organization: signedIn)

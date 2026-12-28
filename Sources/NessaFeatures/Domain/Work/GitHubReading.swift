@@ -66,6 +66,8 @@ public struct GitHubReviewer: Identifiable, Equatable, Sendable {
   /// `body` ends before its end.
   public let cut: Bool
   public let notes: Int
+  /// False where there may be more notes than `notes` counts.
+  public let notesWhole: Bool
 
   /// Those who asked for changes come first, then the rest by who spoke last.
   public static func all(in reviews: [GitHubReview]) -> [GitHubReviewer] {
@@ -80,7 +82,8 @@ public struct GitHubReviewer: Identifiable, Equatable, Sendable {
         GitHubReviewer(
           author: last.author, verdict: decided.verdict,
           body: said.map { GitHubText.readable($0.body) } ?? "", cut: said?.cut ?? false,
-          notes: given.reduce(0) { $0 + $1.notes }), last.submittedAtMs
+          notes: given.reduce(0) { $0 + $1.notes },
+          notesWhole: given.allSatisfy(\.notesWhole)), last.submittedAtMs
       )
     }.sorted {
       let first = $0.0.verdict == .changes
@@ -97,6 +100,7 @@ public struct GitHubReviewer: Identifiable, Equatable, Sendable {
     case .changes: return "\(name) asked for changes"
     case .commented:
       guard notes > 0 else { return "\(name) commented" }
+      guard notesWhole else { return "\(name) left notes" }
       return "\(name) left \(notes) \(notes == 1 ? "note" : "notes")"
     }
   }

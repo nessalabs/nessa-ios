@@ -4,7 +4,7 @@ import NessaDesignSystem
 /// Single source of truth for how the phone's current connection state and
 /// target are described across Home, Sidebar, Settings, Connection, and chats.
 struct ConnectionStatusSummary: Equatable {
-  let state: NessaStatusBadge.State
+  let state: NessaPresence
   let label: String
   let targetName: String
   let waitingForLink: Bool

@@ -29,14 +29,16 @@ enum ProjectPageTab: String, CaseIterable, Hashable {
   }
 
   /// The tabs the row shows: Tasks and the project's other work only where its computer offers
-  /// them.
-  static func tabs(tasksAvailable: Bool, work: ProjectWork) -> [ProjectPageTab] {
+  /// them, and GitHub only where the project's folder is `linked` to a repository there.
+  static func tabs(tasksAvailable: Bool, work: ProjectWork, linked: Bool = true)
+    -> [ProjectPageTab]
+  {
     allCases.filter {
       switch $0 {
       case .threads: true
       case .tasks: tasksAvailable
       case .files: work.files != nil
-      case .github: work.github != nil
+      case .github: work.github != nil && linked
       case .artifacts: work.artifacts != nil
       case .terminals: work.terminals != nil
       case .browser: work.browser != nil

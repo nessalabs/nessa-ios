@@ -17,7 +17,7 @@ struct FilesPage: View {
   var body: some View {
     VStack(spacing: 0) {
       WorkField("Search files and code", text: $model.words)
-        .padding(.horizontal, NessaSpacing.xs)
+        .padding(.horizontal, MessagesStyle.horizontal)
         .padding(.vertical, NessaSpacing.xs)
       if model.searching {
         FileResultsView(model: model, shown: shown, open: open)

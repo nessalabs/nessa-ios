@@ -46,6 +46,8 @@ public struct NessaDecision: Equatable, Sendable {
   public let choices: [Choice]
   public let toolName: String
   public let commandOrSpec: String?
+  /// What the agent may do from then on, once the person approves it.
+  public var grants: [String] = []
 
   /// One question the person answers, with its own choices. A tabbed form shows each under
   /// its short `header`.
@@ -104,7 +106,7 @@ public struct NessaDecision: Equatable, Sendable {
         )
       }
       return NessaDecision(
-        question: ask.question ?? permission.title,
+        question: ask.question ?? permission.headline,
         summary: ask.summary,
         background: ask.background ?? fallbackBackground,
         steps: ask.steps ?? [],
@@ -112,7 +114,8 @@ public struct NessaDecision: Equatable, Sendable {
         reason: ask.reason,
         choices: choices,
         toolName: permission.toolName,
-        commandOrSpec: ask.command
+        commandOrSpec: ask.command,
+        grants: ask.access?.grants ?? []
       )
     }
 
@@ -131,7 +134,7 @@ public struct NessaDecision: Equatable, Sendable {
     let recommendedIndex = permission.options.firstIndex { $0.effect == "allow" }
     let trimmedSpec = permission.argumentsJson.trimmingCharacters(in: .whitespacesAndNewlines)
     return NessaDecision(
-      question: permission.title,
+      question: permission.headline,
       summary: nil,
       background: fallbackBackground,
       steps: [],
@@ -162,4 +165,5 @@ private struct OwnerAskPayload: Decodable {
   let reason: String?
   let choices: [ChoicePayload]?
   let command: String?
+  let access: OwnerAsk.Access?
 }

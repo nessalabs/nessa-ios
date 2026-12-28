@@ -83,9 +83,24 @@ public struct FileFind: Equatable, Sendable {
       return
     }
     found = lines.indices.filter {
-      lines[$0].text.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+      lines[$0].text.range(of: words, options: Self.loosely) != nil
     }
     at = found.firstIndex { $0 >= near } ?? 0
+  }
+
+  private static let loosely: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+
+  /// Where the words stand in one line, in characters from its start.
+  public static func places(of words: String, in line: String) -> [Range<Int>] {
+    guard !words.isEmpty else { return [] }
+    var places: [Range<Int>] = []
+    var rest = line.startIndex..<line.endIndex
+    while let hit = line.range(of: words, options: loosely, range: rest), !hit.isEmpty {
+      let start = line.distance(from: line.startIndex, to: hit.lowerBound)
+      places.append(start..<start + line.distance(from: hit.lowerBound, to: hit.upperBound))
+      rest = hit.upperBound..<line.endIndex
+    }
+    return places
   }
 
   public var line: Int? { found.indices.contains(at) ? found[at] : nil }
