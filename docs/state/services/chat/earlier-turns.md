@@ -17,7 +17,7 @@ sources:
     "Tests/NessaFeaturesTests/EarlierPagingTests.swift",
     "Tests/NessaFeaturesTests/RetryFoldTests.swift",
   ]
-sourceRevision: "8dac2dbec1ee18401a1219c39a316e2510178a1d"
+sourceRevision: "49fa83cebe738d6278b995a550927bf3d484a9e4"
 diagramLinks: {}
 model:
   {
