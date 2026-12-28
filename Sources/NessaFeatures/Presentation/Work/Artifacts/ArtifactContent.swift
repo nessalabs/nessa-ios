@@ -31,13 +31,13 @@ struct ArtifactContent: View {
       }
     case .page:
       Parsed(url: url, read: { SandboxedPage.document(page: $0) }) {
-        SandboxedPage(document: $0)
+        AgentPage(document: $0)
       } failed: {
         unreadable
       }
     case .image where artifact.mediaType.hasPrefix("image/svg"):
       Parsed(url: url, read: { SandboxedPage.document(drawing: $0) }) {
-        SandboxedPage(document: $0)
+        AgentPage(document: $0)
       } failed: {
         unreadable
       }

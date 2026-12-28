@@ -196,6 +196,7 @@ struct AgentsView: View {
         onOpen: { onOpen(id) })
     ) { option in await gateways.answer(permission, option: option, in: id) }
     .padding(.horizontal, MessagesStyle.agentsCardGutter)
+    .padding(.bottom, NessaSpacing.sm)
   }
 
   private func chips(_ counts: [AgentsGroup: Int], showing: AgentsGroup?) -> some View {

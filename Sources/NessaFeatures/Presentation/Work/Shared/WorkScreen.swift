@@ -181,7 +181,7 @@ struct WorkActionButtons: View {
     ForEach(actions) { action in
       Group {
         if action.menu.isEmpty {
-          Button(action: action.run) { mark(action) }
+          Button(action: action.run) { label(action) }
         } else {
           Menu {
             ForEach(action.menu) { item in
@@ -191,8 +191,7 @@ struct WorkActionButtons: View {
               .disabled(!item.enabled)
             }
           } label: {
-            // The bar rounds a menu's bare icon itself, and stretches one that brings its size.
-            if inBar { icon(action) } else { mark(action) }
+            label(action)
           }
         }
       }
@@ -201,6 +200,11 @@ struct WorkActionButtons: View {
       .accessibilityLabel(action.id)
       .accessibilityAddTraits(action.chosen ? .isSelected : [])
     }
+  }
+
+  /// The bar rounds a bare icon itself, and stretches one that brings its size.
+  @ViewBuilder private func label(_ action: WorkAction) -> some View {
+    if inBar { icon(action) } else { mark(action) }
   }
 
   private func icon(_ action: WorkAction) -> some View {

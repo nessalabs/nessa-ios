@@ -32,6 +32,7 @@ struct FileResultsView: View {
             WorkRow(name.name, detail: name.folder, chosen: group.path == shown) {
               NessaIcon(.file, size: WorkStyle.rowIcon)
             }
+            .truncationMode(.middle)
           }
           .buttonStyle(.nessaPress)
           ForEach(group.lines) { match in
