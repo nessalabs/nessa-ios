@@ -135,12 +135,12 @@ struct DetailColumn<Title: View, Content: View>: View {
     .ignoresSafeArea(.container, edges: .trailing)
     .columnBarHidden()
   }
+}
 
-  private struct Aside: ViewModifier {
-    let hidden: Bool
-    func body(content: Content) -> some View {
-      content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
-    }
+private struct Aside: ViewModifier {
+  let hidden: Bool
+  func body(content: Content) -> some View {
+    content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
   }
 }
 
