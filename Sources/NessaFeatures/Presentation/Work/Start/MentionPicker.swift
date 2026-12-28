@@ -59,7 +59,9 @@ struct MentionPicker: View {
     }
     .presentationDetents([.medium, .large])
     .task {
-      feed = try? await github?.feed(of: project)
+      if let github, let name = try? await files?.repository(of: project).name {
+        feed = try? await github.feed(of: name)
+      }
       reading = false
     }
     .task(id: trimmed) { await search(trimmed) }

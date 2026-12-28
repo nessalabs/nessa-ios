@@ -122,7 +122,7 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
 
 @Test @MainActor func aChatThatFinishesOutOfSightIsTold() async throws {
   let desk = await Desk()
-  var opened: [GatewayItemID] = []
+  var opened: [WorkAlertsModel.Target] = []
   desk.alerts.start { opened.append($0) }
   let chat = try await sends(desk)
   await desk.settle { !desk.phone.posted.isEmpty }
@@ -135,8 +135,9 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   #expect(desk.phone.asked == 1)
   let tap = AlertTap(gateway: alert.gateway.rawValue, chat: chat, review: nil, answer: nil)
   await desk.phone.tap?(tap)
-  #expect(opened == [GatewayItemID(gateway: alert.gateway, raw: chat)])
-  desk.alerts.shown = Set(opened)
+  let id = GatewayItemID(gateway: alert.gateway, raw: chat)
+  #expect(opened == [.chat(id)])
+  desk.alerts.shown = [id]
   #expect(desk.phone.posted.isEmpty)
 }
 
@@ -191,4 +192,17 @@ func aChatOnScreenOrAKindTurnedOffIsNotTold(_ looking: Bool) async throws {
   // Given a second time, there is nothing left to answer and nothing to say.
   await answer("reject")
   #expect(desk.phone.posted.count == 1)
+}
+
+@Test @MainActor func anOfferOpensItsHandoff() async {
+  let desk = await Desk()
+  var opened: [WorkAlertsModel.Target] = []
+  desk.alerts.start { opened.append($0) }
+  let offer = Handoff(
+    id: "h1", offered: true, side: .received, stage: .asked, person: "Ada", title: "A chat")
+  let gateway = desk.gateways.currentGatewayID
+  let alert = WorkAlert.handoff(offer, at: gateway)
+  await desk.phone.tap?(
+    AlertTap(gateway: gateway.rawValue, chat: alert.chat, handoff: alert.handoff))
+  #expect(opened == [.handoff("h1", on: gateway)])
 }

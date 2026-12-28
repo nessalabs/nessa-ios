@@ -3,6 +3,8 @@ import Foundation
 /// Tells the person what happens in their chats while they look elsewhere, for as long as the
 /// phone is connected: while the app is open, and a little after it left the screen.
 @Observable @MainActor final class WorkAlertsModel {
+  /// Where an alert that was tapped leads.
+  enum Target: Equatable { case chat(GatewayItemID), handoff(String, on: GatewayID) }
   private(set) var permission = AlertPermission.undecided
   private(set) var kinds: Set<WorkAlert.Kind>
   /// The chats on screen; there is nothing to tell about what is being looked at.
@@ -11,7 +13,7 @@ import Foundation
   }
   /// Whether the app is on screen.
   @ObservationIgnored private var active = true
-  @ObservationIgnored private var open: ((GatewayItemID) -> Void)?
+  @ObservationIgnored private var open: ((Target) -> Void)?
   @ObservationIgnored private var moments: [GatewayID: WorkMoment] = [:]
   @ObservationIgnored private var handoffWatches: [GatewayID: Task<Void, Never>] = [:]
   /// Alerts being put together, so the app stays awake until they are out.
@@ -52,8 +54,8 @@ import Foundation
     kinds = Set(WorkAlert.Kind.allCases.filter { !off.contains($0.rawValue) })
   }
 
-  /// Begins telling; `open` shows the chat of an alert that was tapped.
-  func start(open: @escaping (GatewayItemID) -> Void) {
+  /// Begins telling; `open` shows what a tapped alert is about.
+  func start(open: @escaping (Target) -> Void) {
     let started = self.open != nil
     self.open = open
     guard !started else { return }
@@ -232,8 +234,11 @@ import Foundation
 
   private func take(_ tap: AlertTap) async {
     guard let answer = tap.answer, let review = tap.review, let chat = tap.chat else {
-      if let chat = tap.chat, let gateway = await reach(tap.gateway, live: false)?.gateway {
-        open?(GatewayItemID(gateway: gateway, raw: chat))
+      guard let gateway = await reach(tap.gateway, live: false)?.gateway else { return }
+      if let handoff = tap.handoff {
+        open?(.handoff(handoff, on: gateway))
+      } else if let chat = tap.chat {
+        open?(.chat(GatewayItemID(gateway: gateway, raw: chat)))
       }
       return
     }

@@ -8,12 +8,18 @@ public struct AlertTap: Equatable, Sendable {
   public let gateway: String
   public let chat: String?
   public let review: String?
+  /// The invitation of an offered handoff.
+  public let handoff: String?
   /// The chosen answer's id; nil for a plain tap.
   public let answer: String?
-  public init(gateway: String, chat: String?, review: String?, answer: String?) {
+  public init(
+    gateway: String, chat: String?, review: String? = nil, handoff: String? = nil,
+    answer: String? = nil
+  ) {
     self.gateway = gateway
     self.chat = chat
     self.review = review
+    self.handoff = handoff
     self.answer = answer
   }
 }
