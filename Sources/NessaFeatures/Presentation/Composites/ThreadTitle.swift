@@ -101,29 +101,19 @@ struct ChatHeader: ViewModifier {
   }
 }
 
-/// The title in the bar's leading corner, bare as `BarTitle` is.
+/// The chat's title in the bar's leading corner.
 private struct ChatBarTitle: ToolbarContent {
   let title: ThreadTitle
   let width: CGFloat
   let hidden: Bool
 
   var body: some ToolbarContent {
-    #if os(iOS)
-      if #available(iOS 26.0, *) {
-        ToolbarItem(placement: .topBarLeading) { shown }.sharedBackgroundVisibility(.hidden)
-      } else {
-        ToolbarItem(placement: .topBarLeading) { shown }
-      }
-      ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-    #else
-      ToolbarItem(placement: .navigation) { shown }
-    #endif
-  }
-  private var shown: some View {
-    title
-      .frame(maxWidth: width, alignment: .leading)
-      .fixedSize()
-      .opacity(hidden ? 0 : 1)
-      .disabled(hidden)
+    LeadingBarItem {
+      title
+        .frame(maxWidth: width, alignment: .leading)
+        .fixedSize()
+        .opacity(hidden ? 0 : 1)
+        .disabled(hidden)
+    }
   }
 }
