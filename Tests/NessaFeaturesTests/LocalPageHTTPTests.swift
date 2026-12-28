@@ -46,6 +46,9 @@ private func head(_ headers: [LocalPageHeader], method: String = "GET", target: 
   #expect(status("POST / HTTP/1.1\r\nContent-Length: -1\r\n\r\n") == 400)
   #expect(status("POST / HTTP/1.1\r\nContent-Length: 99999\r\n\r\n") == 413)
   #expect(status(String(repeating: "a", count: 70_000)) == 431)
+  let chunked = "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+  #expect(status(chunked + "1\r\na\r\n7fffffffffffffff\r\n") == 413)
+  #expect(status(chunked + "1\r\na\r\n" + String(repeating: "0", count: 2_000)) == 400)
 }
 
 @Test func onlyARequestWithTheCookieIsPassedOnAndItsServerSeesItsOwnAddress() throws {
