@@ -93,11 +93,11 @@ struct DashboardResults: Sendable, Equatable {
         days.count.isMultiple(of: 2)
           ? Double(days[middle - 1] + days[middle]) / 2 : Double(days[middle]))
     case .countBy(let field, let top, let filter):
-      let parts = counts(kept(rows, filter).flatMap { keys(rows[$0][field]) })
-        .map(Part.init).sorted {
-          $0.value == $1.value
-            ? $0.key.localizedCompare($1.key) == .orderedAscending : $0.value > $1.value
-        }
+      let counted = counts(kept(rows, filter).flatMap { keys(rows[$0][field]) })
+      let parts = counted.map { Part(key: $0.key, value: $0.value) }.sorted { (a: Part, b: Part) in
+        a.value == b.value
+          ? a.key.localizedCompare(b.key) == .orderedAscending : a.value > b.value
+      }
       if let top { return .groups(Array(parts.prefix(top))) }
       return parts.count > Dashboard.Limit.parts
         ? .problem("Has more groups than a chart can show") : .groups(parts)

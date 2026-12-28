@@ -83,7 +83,9 @@ struct TerminalsPage: View {
   private func detail(_ item: NessaTerminal) -> String {
     if let status = item.status, !status.isEmpty { return status }
     if let status = item.exitStatus, status != 0 { return "Ended with code \(status)" }
-    if let chat = item.chat, store.conversation(withID: chat) != nil { return store.chatName(chat) }
+    if let chat = item.chat, store.conversations.contains(where: { $0.id == chat }) {
+      return store.chatName(chat)
+    }
     return item.folder.split(separator: "/").last.map(String.init) ?? item.folder
   }
 

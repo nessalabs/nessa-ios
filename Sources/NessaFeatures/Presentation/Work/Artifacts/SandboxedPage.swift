@@ -4,7 +4,7 @@ import WebKit
 
 /// A page an agent wrote, running with no network, no stored data and no way to go elsewhere:
 /// the desktop's rule for the same pages. A link the person taps opens in their browser.
-struct SandboxedPage {
+@MainActor struct SandboxedPage {
   let document: String
   @Environment(\.openURL) private var openURL
 
