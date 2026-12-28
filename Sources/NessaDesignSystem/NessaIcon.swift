@@ -68,6 +68,8 @@ public enum NessaIconName: Sendable {
   case laptop
   /// Three stacked sheets: the steps of one piece of work.
   case layers
+  /// A short list with its marks: a chat's details.
+  case details
 }
 
 public struct NessaIcon: View {
@@ -293,6 +295,11 @@ struct NessaIconShape: Shape {
       p.addLine(to: pt(9.5, 10.5))
       p.addCurve(to: pt(4, 16), control1: pt(6.46, 10.5), control2: pt(4, 12.96))
       p.addLine(to: pt(4, 18.5))
+    case .details:
+      for (y, end) in [(7.0, 20.0), (12.0, 16.5), (17.0, 18.5)] {
+        circle(5, y, 0.7)
+        line((9.5, y), (end, y))
+      }
     case .diff:
       line((12, 4.5), (12, 13.5))
       line((7.5, 9), (16.5, 9))

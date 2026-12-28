@@ -16,6 +16,14 @@ enum SampleWorkChats {
     ]
   }
 
+  private static let made = [
+    ChatArtifact(
+      artifactId: "art-5", name: "panes.html", title: "Split panes, try it", mediaType: "text/html"),
+    ChatArtifact(
+      artifactId: "art-2", name: "release-plan.md", title: "Release plan",
+      mediaType: "text/markdown"),
+  ]
+
   private static func chat(
     _ number: Int, _ title: String, _ view: (String) -> NessaConversationView,
     ask: OwnerAsk? = nil, channel: String
@@ -23,6 +31,8 @@ enum SampleWorkChats {
     let id = String(format: "00000000-0000-4000-9000-%012d", number)
     var view = view(id)
     view.serverNowMs = sampleTime(minutesAgo: 0)
+    view.lease = ChatLease(environment: "here")
+    view.artifacts = made
     return (
       NessaConversation(
         conversationId: id, title: title,
@@ -59,7 +69,7 @@ enum SampleWorkChats {
       ], running: true)
     var view = NessaConversationView(
       conversationId: id, messages: [first, second], permissions: [], truncated: false,
-      interactionViewError: nil, runtime: NessaRuntime(agent: "claude"))
+      interactionViewError: nil, runtime: NessaRuntime(agent: "claude", workspace: "/sample/nessa-agent"))
     view.plan = NessaPlan(
       version: id + "-2/plan", executionId: id + "-2",
       steps: [
@@ -95,7 +105,7 @@ enum SampleWorkChats {
       ])
     return NessaConversationView(
       conversationId: id, messages: [turn], permissions: [push], truncated: false,
-      interactionViewError: nil, runtime: NessaRuntime(agent: "claude"))
+      interactionViewError: nil, runtime: NessaRuntime(agent: "claude", workspace: "/sample/nessa-agent"))
   }
 
   private static func asking(_ id: String) -> NessaConversationView {
@@ -106,7 +116,7 @@ enum SampleWorkChats {
       running: true)
     var view = NessaConversationView(
       conversationId: id, messages: [turn], permissions: [], truncated: false,
-      interactionViewError: nil, runtime: NessaRuntime(agent: "claude"))
+      interactionViewError: nil, runtime: NessaRuntime(agent: "claude", workspace: "/sample/nessa-agent"))
     let question = NessaQuestion(
       question: "sample-question", executionId: turn.id, questionId: "1", message: "",
       asks: [
@@ -175,7 +185,7 @@ enum SampleWorkChats {
   {
     NessaConversationView(
       conversationId: id, messages: [said(id + "-1", asked, [.say(answer)])], permissions: [],
-      truncated: false, interactionViewError: nil, runtime: NessaRuntime(agent: "claude"))
+      truncated: false, interactionViewError: nil, runtime: NessaRuntime(agent: "claude", workspace: "/sample/nessa-agent"))
   }
 
   private static let capping: [Piece] = {

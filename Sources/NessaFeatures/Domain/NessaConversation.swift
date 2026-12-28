@@ -78,6 +78,10 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   public var run: ChatRun? = nil
   /// The gateway's clock when it made this view, which a retry's due time is measured against.
   public var serverNowMs: Double? = nil
+  /// Where the agent last ran; nil before it ran anywhere.
+  public var lease: ChatLease? = nil
+  /// What the chat made, oldest first: the newest version of each.
+  public var artifacts: [ChatArtifact] = []
 
   /// `reviews` defaults to the entries `permissions` would be listed by, as a view whose
   /// reviews were all read.
@@ -99,7 +103,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   /// The gateway's `permissions` are the review entries; nothing it sends is a full review.
   private enum CodingKeys: String, CodingKey {
     case conversationId = "sessionId", messages, reviews = "permissions", truncated, earlier, interactionViewError,
-      runtime, serverNowMs, tools, plan, questions
+      runtime, serverNowMs, tools, plan, questions, lease, artifacts
   }
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -116,6 +120,8 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     run = try? ChatRun(from: decoder)
     plan = try container.decodeIfPresent(NessaPlan.self, forKey: .plan)
     questions = try container.decodeIfPresent([NessaQuestionEntry].self, forKey: .questions) ?? []
+    lease = try container.decodeIfPresent(ChatLease.self, forKey: .lease)
+    artifacts = try container.decodeIfPresent([ChatArtifact].self, forKey: .artifacts) ?? []
     let tools = try container.decodeIfPresent([NessaTool].self, forKey: .tools) ?? []
     messages = NessaTurn.giving(tools, to: messages)
   }
@@ -134,6 +140,8 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     try run?.encode(to: encoder)
     try container.encodeIfPresent(plan, forKey: .plan)
     try container.encode(questions, forKey: .questions)
+    try container.encodeIfPresent(lease, forKey: .lease)
+    try container.encode(artifacts, forKey: .artifacts)
     try container.encode(messages.flatMap { $0.tools ?? [] }, forKey: .tools)
   }
 }
@@ -268,6 +276,8 @@ public struct NessaPermission: Codable, Identifiable, Sendable, Equatable, Hasha
 public struct NessaRuntime: Codable, Sendable, Equatable {
   public let agent: String
   public var model: String? = nil
+  /// The folder on the computer it works in.
+  public var workspace: String? = nil
 }
 
 public struct MessageFragment: Identifiable, Sendable, Equatable {

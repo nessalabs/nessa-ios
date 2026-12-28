@@ -26,6 +26,10 @@ import Observation
       return pull.isOpen && reads.pulls[key]?.detail?.pull.isOpen != false
     }
   }
+  /// What a chat is about: the pull requests of its branch, or, for a project's own chat, all.
+  func pulls(on branch: String?, all: Bool) -> [GitHubPull] {
+    all ? pulls : pulls.filter { $0.branch == branch }
+  }
   var issues: [GitHubIssue] {
     let made = repository.flatMap {
       reads.made[GitHubReads.Home(gateway: gateway, repository: $0)]

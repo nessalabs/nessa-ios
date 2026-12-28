@@ -345,7 +345,8 @@ struct TasksView: View {
   private var offlineNotices: [String] {
     let showLabels = gateways.showsComputerLabels
     return scopedDestinations.compactMap { destination in
-      guard case .offline(let message) = destination.tasks.phase, !destination.tasks.board.isEmpty
+      guard case .offline(let message) = destination.tasks.phase, !destination.tasks.board.isEmpty,
+        destination.store.connected || destination.store.linkWait.stage != .brief
       else { return nil }
       if showLabels, let label = gateways.label(for: destination.gateway) {
         return "\(label): \(message)"
@@ -404,6 +405,11 @@ struct TasksView: View {
     VStack(spacing: NessaSpacing.sm) {
       if allUnsupported {
         emptyText("Tasks aren't on your Mac yet.", TaskCopy.unsupported)
+      } else if !anyConnected, boardsEmpty,
+        destinations.contains(where: { $0.store.linkWait.stage == .brief && ($0.store.busy || $0.store.reconnecting)
+        })
+      {
+        ProgressView().tint(MessagesStyle.secondary)
       } else if !anyConnected, boardsEmpty {
         emptyText("Tasks live on your Mac.", "Connect to your Mac to see them here.")
       } else if !anyAvailable {
