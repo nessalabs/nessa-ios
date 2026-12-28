@@ -6,6 +6,7 @@ struct LocalPageRequestReader {
   /// The largest body the computer takes in one request.
   static let largestBody = 32 * 1024
   private static let largestHead = 64 * 1024
+  private static let longestChunkLine = 1024
   private var held = Data()
 
   mutating func take(_ data: Data) { held.append(data) }
@@ -16,7 +17,8 @@ struct LocalPageRequestReader {
       if held.count > Self.largestHead { throw Failure(status: 431) }
       return nil
     }
-    var lines = String(decoding: held[held.startIndex..<end.lowerBound], as: UTF8.self)
+    // Bytes outside ASCII travel as Latin-1, both ways.
+    var lines = (String(data: held[held.startIndex..<end.lowerBound], encoding: .isoLatin1) ?? "")
       .components(separatedBy: "\r\n")
     let first = lines.removeFirst().split(separator: " ")
     guard first.count == 3, first[2].hasPrefix("HTTP/1.") else { throw Failure(status: 400) }
@@ -54,13 +56,16 @@ struct LocalPageRequestReader {
     var joined = Data()
     var at = data.startIndex
     while true {
-      guard let line = data[at...].range(of: newline) else { return nil }
+      guard let line = data[at...].range(of: newline) else {
+        if data.endIndex - at > longestChunkLine { throw Failure(status: 400) }
+        return nil
+      }
       let size = String(decoding: data[at..<line.lowerBound], as: UTF8.self)
         .split(separator: ";").first.flatMap {
           Int($0.trimmingCharacters(in: .whitespaces), radix: 16)
         }
       guard let size, size >= 0 else { throw Failure(status: 400) }
-      guard joined.count + size <= largestBody else { throw Failure(status: 413) }
+      guard size <= largestBody - joined.count else { throw Failure(status: 413) }
       guard data.endIndex - line.upperBound >= size + 2 else { return nil }
       let end = line.upperBound + size
       joined.append(data[line.upperBound..<end])
@@ -95,14 +100,13 @@ struct LocalPageRelay: Sendable {
       var value = header.value
       switch name {
       case let name where Self.dropped.contains(name): continue
-      case "host": value = address.authority
       case "cookie":
         let cookies = value.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
         let own = "\(cookie.name)=\(cookie.value)"
         allowed = allowed || cookies.contains(own)
         value = cookies.filter { !$0.hasPrefix("\(cookie.name)=") }.joined(separator: "; ")
         if value.isEmpty { continue }
-      case "origin", "referer": value = swapped(value, from: served, to: original)
+      case "origin", "referer": value = swapped(value, from: [served], to: asked)
       default: break
       }
       headers[name] = headers[name].map { $0 + (name == "cookie" ? "; " : ", ") + value } ?? value
@@ -120,7 +124,7 @@ struct LocalPageRelay: Sendable {
       let name = header.name.lowercased()
       if Self.dropped.contains(name) || name == "strict-transport-security" { return nil }
       if name == "location" {
-        return LocalPageHeader(header.name, swapped(header.value, from: original, to: served))
+        return LocalPageHeader(header.name, swapped(header.value, from: known, to: served))
       }
       return header
     }
@@ -148,19 +152,32 @@ struct LocalPageRelay: Sendable {
       head += "\(header.name): \(header.value)\r\n"
     }
     if counted { head += "Content-Length: \(length)\r\n" }
-    return Data((head + "\r\n").utf8) + body
+    head += "\r\n"
+    return (head.data(using: .isoLatin1) ?? Data(head.utf8)) + body
   }
 
-  private var original: String { "http://\(address.authority)" }
+  /// The address the server sees itself asked by: the computer names it so in every request.
+  private var asked: String { Self.origin("localhost", address.port) }
+  /// The addresses the server may call itself by.
+  private var known: [String] {
+    ["http://\(address.authority)", "http://localhost:\(address.port)", asked]
+      + [Self.origin("127.0.0.1", address.port)]
+  }
+  private static func origin(_ host: String, _ port: Int) -> String {
+    port == 80 ? "http://\(host)" : "http://\(host):\(port)"
+  }
   private var served: String { "http://localhost:\(servedPort)" }
-  private func swapped(_ value: String, from: String, to: String) -> String {
-    guard value.hasPrefix(from) else { return value }
-    let rest = value.dropFirst(from.count)
-    return rest.isEmpty || "/?#".contains(rest.first ?? "/") ? to + rest : value
+  private func swapped(_ value: String, from: [String], to: String) -> String {
+    for start in from where value.hasPrefix(start) {
+      let rest = value.dropFirst(start.count)
+      if rest.first.map({ "/?#".contains($0) }) ?? true { return to + rest }
+    }
+    return value
   }
 
   /// Headers about one connection, which end where it does.
   private static let dropped: Set<String> = [
+    "host",
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
     "transfer-encoding", "upgrade", "content-length", "proxy-connection",
   ]

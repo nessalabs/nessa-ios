@@ -1200,3 +1200,21 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
   #expect(await exchange.callCount("projects.listBranches") == 0)
   await client.disconnect()
 }
+
+@Test(arguments: [
+  ("branch_not_found", ConversationCommandRefusal.Reason.branchNotFound),
+  ("folder_on_other_branch", .folderOnOtherBranch), ("not_a_repository", .notARepository),
+  ("environment_unavailable", .copyNotMade),
+])
+func aRefusedBranchIsSettledAsARefusal(
+  code: String, reason: ConversationCommandRefusal.Reason
+) {
+  func creation(_ base: WorkBase?) -> PreparedConversationCommand.Creation {
+    .init(requestID: "r", conversationID: "c", agent: nil, model: nil, base: base)
+  }
+  let copied = creation(WorkBase(branch: "main", ownCopy: true))
+  #expect(NessaGatewayClient.baseRefusal(code, of: copied) == reason)
+  #expect(ConversationCommandRefusal(command: .create(copied), reason: reason).valid)
+  // Without a branch the same code says nothing about what was already made.
+  #expect(NessaGatewayClient.baseRefusal(code, of: creation(nil)) == nil)
+}

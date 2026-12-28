@@ -21,8 +21,7 @@ struct TerminalScreen: View {
   }
 
   var body: some View {
-    WorkScreen(title: model.info?.title ?? "Terminal", detail: model.info?.runsOn, actions: actions)
-    {
+    WorkScreen(title: model.info?.title ?? "Terminal", detail: machine, actions: actions) {
       ZStack {
         TerminalOutput(model: model, onFit: resize, onOpen: open)
         switch model.phase {
@@ -55,6 +54,8 @@ struct TerminalScreen: View {
       Button("Close terminal", role: .destructive) { close() }
     }
   }
+
+  private var machine: String? { model.info.flatMap { $0.runsOn ?? context.computerName } }
 
   private struct Showing: Equatable {
     let live: Bool

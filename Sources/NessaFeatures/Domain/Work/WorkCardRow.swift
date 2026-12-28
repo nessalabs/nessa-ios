@@ -21,11 +21,11 @@ extension WorkCard.Row {
     since = nil
     state = .finished
     words = "Finished"
-    guard let turn = view?.messages.last else { return true }
+    guard let turn = view?.latestTurn else { return true }
     guard let failed = turn.outcome else { return false }
     if failed {
       state = .failed
-      words = "Stopped with an error"
+      words = "Didn’t finish"
     }
     return true
   }
@@ -39,11 +39,18 @@ extension WorkCard.Row {
   }
 }
 
+extension NessaConversationView {
+  /// The last turn of its own. A message sent into a running one ends as part of that one and
+  /// says nothing about how it went.
+  var latestTurn: NessaTurn? { messages.last { $0.status != "injected" } }
+}
+
 extension NessaTurn {
   /// Whether an ended turn failed. Nil where there is nothing to tell: it goes on, the person
   /// stopped it, or the computer tries it again by itself.
   var outcome: Bool? {
     if awaitsReply || retryOwed == true || status == "cancelled" { return nil }
-    return status == "failed" || error != nil
+    // `unresolved`: the computer stopped in the middle of it.
+    return status == "failed" || status == "unresolved" || error != nil
   }
 }
