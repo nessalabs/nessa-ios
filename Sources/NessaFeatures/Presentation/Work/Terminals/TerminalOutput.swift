@@ -8,13 +8,29 @@ struct TerminalOutput: View {
   let onFit: (TerminalFit) -> Void
   let onOpen: (URL) -> Void
   @State private var position = ScrollPosition(edge: .bottom)
-  @State private var moving = false
+  @State private var phase = ScrollPhase.idle
   @State private var cell = CGSize.zero
   @State private var room = CGSize.zero
   @State private var keyboardUp = false
+  @State private var visible: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
+    ScrollViewReader { reader in
+      output
+        .onChange(of: Worked(line: model.workedLine, room: visible)) { _, worked in
+          // Without an anchor it moves only as far as the line needs.
+          if let line = worked.line { reader.scrollTo(line) }
+        }
+    }
+  }
+
+  private struct Worked: Equatable {
+    let line: Int?
+    let room: CGFloat
+  }
+
+  private var output: some View {
     ScrollView(model.modes.fullScreen ? [.vertical, .horizontal] : .vertical) {
       Group {
         if model.modes.fullScreen {
@@ -24,6 +40,8 @@ struct TerminalOutput: View {
             rows
             if model.ended { end }
           }
+          // Rows that start over, as after `clear`, would otherwise be left undrawn.
+          .id(model.lines.first?.numbering)
         }
       }
       .padding(.horizontal, TerminalStyle.horizontal)
@@ -36,16 +54,27 @@ struct TerminalOutput: View {
     .defaultScrollAnchor(.bottomLeading, for: .sizeChanges)
     .defaultScrollAnchor(.topLeading, for: .alignment)
     .scrollDismissesKeyboard(.interactively)
-    .messagesScrollEdges()
-    .onScrollPhaseChange { _, phase in moving = phase != .idle }
+    // Colored rows would show through a softer edge, behind the title.
+    .messagesChatScrollEdges(fade: TerminalStyle.top)
+    .onScrollPhaseChange { _, next, context in
+      phase = next
+      if !Place(context.geometry).atEnd { keepAtEnd() }
+    }
     .onScrollGeometryChange(for: Place.self, of: { Place($0) }) { _, place in
-      if place.atEnd {
+      // A program's screen is all there is: nothing to read back to.
+      if place.atEnd || model.modes.fullScreen {
         model.following = true
-      } else if moving {
+      } else if phase.isScrolling, phase != .animating {
         model.following = false
+      } else {
+        keepAtEnd()
       }
       model.readEarlier(!model.following && place.nearStart)
     }
+    .onScrollGeometryChange(
+      for: CGFloat.self,
+      of: { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom }
+    ) { _, height in visible = height }
     .overlay(alignment: .bottomTrailing) {
       if !model.following {
         MessagesJumpToLatest {
@@ -73,6 +102,13 @@ struct TerminalOutput: View {
         onOpen(url)
         return .handled
       })
+  }
+
+  /// Much output at once, or a screen that came back, can leave the end out of view.
+  private func keepAtEnd() {
+    if phase == .idle, model.following, !model.modes.fullScreen {
+      position.scrollTo(edge: .bottom)
+    }
   }
 
   private var rows: some View {
@@ -109,14 +145,15 @@ struct TerminalOutput: View {
       rows: max(Self.fewestRows, Int(height / cell.height)))
   }
   /// Programs draw badly on less; the rows wrap instead.
-  private static let fewestColumns = 40
+  private static let fewestColumns = 32
   private static let fewestRows = 10
 
   private struct Place: Equatable {
+    let below: CGFloat
     let atEnd: Bool
     let nearStart: Bool
     init(_ geometry: ScrollGeometry) {
-      let below =
+      below =
         geometry.contentSize.height + geometry.contentInsets.bottom
         - geometry.contentOffset.y - geometry.containerSize.height
       atEnd = below < TerminalStyle.followDistance

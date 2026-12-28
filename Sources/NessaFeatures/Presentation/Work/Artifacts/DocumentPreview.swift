@@ -24,7 +24,7 @@ struct SharedFile: Identifiable {
       preview.reloadData()
     }
 
-    @MainActor final class Coordinator: NSObject, @preconcurrency QLPreviewControllerDataSource {
+    @MainActor final class Coordinator: NSObject, QLPreviewControllerDataSource {
       var url: URL
       init(_ url: URL) { self.url = url }
       func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }

@@ -12,6 +12,8 @@ import Observation
   private(set) var phase = Phase.opening
   private(set) var lines: [TerminalLine] = []
   private(set) var modes = TerminalModes()
+  /// The line to keep in view where a program's screen is taller than the room for it.
+  private(set) var workedLine: Int?
   private(set) var ended = false
   private(set) var exitStatus: Int?
   private(set) var info: NessaTerminal?
@@ -133,6 +135,7 @@ import Observation
     let shown = following ? newest : lines.keepingPlace(in: newest)
     if shown != lines { lines = shown }
     if modes != display.modes { modes = display.modes }
+    if workedLine != display.workedLine { workedLine = display.workedLine }
     if ended != display.ended { ended = display.ended }
     if exitStatus != display.exitStatus { exitStatus = display.exitStatus }
     if phase != .shown { phase = .shown }

@@ -81,9 +81,13 @@ public struct WorkAlert: Identifiable, Equatable, Sendable {
 
   static func handoff(_ handoff: Handoff, at gateway: GatewayID) -> WorkAlert {
     WorkAlert(
-      id: "handoff/\(gateway.rawValue)/\(handoff.id)", kind: .handoff, gateway: gateway,
+      id: handoffID(handoff.id, at: gateway), kind: .handoff, gateway: gateway,
       chat: handoff.chat, handoff: handoff.id,
       title: "\(handoff.person) hands you a chat", body: handoff.title ?? "")
+  }
+
+  static func handoffID(_ handoff: String, at gateway: GatewayID) -> String {
+    "handoff/\(gateway.rawValue)/\(handoff)"
   }
 
   /// The one line that says what is asked for: the command, or the file it is about.
@@ -95,6 +99,28 @@ public struct WorkAlert: Identifiable, Equatable, Sendable {
     guard let words = json as? [String: Any] else { return nil }
     return ["command", "file_path", "path", "url", "summary"].lazy
       .compactMap { words[$0] as? String }.first { !$0.isEmpty }
+  }
+}
+
+/// What the person did with an alert: opened it, or gave one of its answers.
+public struct AlertTap: Equatable, Sendable {
+  /// The computer's id as the alert carried it.
+  public let gateway: String
+  public let chat: String?
+  public let review: String?
+  /// The invitation of an offered handoff.
+  public let handoff: String?
+  /// The chosen answer's id; nil for a plain tap.
+  public let answer: String?
+  public init(
+    gateway: String, chat: String?, review: String? = nil, handoff: String? = nil,
+    answer: String? = nil
+  ) {
+    self.gateway = gateway
+    self.chat = chat
+    self.review = review
+    self.handoff = handoff
+    self.answer = answer
   }
 }
 

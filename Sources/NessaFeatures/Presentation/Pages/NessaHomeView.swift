@@ -190,7 +190,8 @@ struct NessaHomeView: View {
         ConnectionStatusBanner(
           store: store, desktop: targetDesktop, organization: organization.organization
         )
-        .alignmentGuide(.top) { $0[.bottom] + NessaSpacing.xs }
+        .padding(.bottom, NessaSpacing.xs)
+        .frame(height: 0, alignment: .bottom)
       }
     }
   }

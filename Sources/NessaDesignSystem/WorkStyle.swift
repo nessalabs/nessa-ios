@@ -342,12 +342,12 @@ public enum WorkScreenStyle {
   /// How far down an opened Duo's own clock and battery reach on its right edge, with room for
   /// a card any app may put up there.
   public static let clockHeight: CGFloat = 196
-  /// How far in from the right edge they reach on a Duo held upright.
-  public static let clockWidth: CGFloat = 124
-  public static let clockWidthWithCard: CGFloat = 196
+  /// How far in from the right edge they reach on a Duo held upright, with the same room for a
+  /// card. Always kept: an app is not told when another one has a card up.
+  public static let clockWidth: CGFloat = 196
   /// The room a title beside the right edge's actions leaves for them.
-  public static func titleTrailing(_ insets: EdgeInsets, wide: Bool) -> CGFloat {
-    insets.trailing > 0 ? 0 : (wide ? clockWidthWithCard : clockWidth) - rail
+  public static func titleTrailing(_ insets: EdgeInsets) -> CGFloat {
+    insets.trailing > 0 ? 0 : clockWidth - rail
   }
   /// Where the actions on the right edge start: under the clock, which stands on that edge or,
   /// on a Duo held upright, above everything.

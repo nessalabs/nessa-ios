@@ -67,7 +67,7 @@ private actor Reads {
   let id = SampleWorkChats.all(channel: "any")[1].summary.id
   let permission = try #require(try await repository.read(id).permissions.first)
   let request = ApprovalRequest(permission)
-  #expect(request.title == "Push 3 commits to GitHub?")
+  #expect(request.title == "Push 3 commits to origin?")
   #expect(request.detail == "To the branch split-panes.")
   try await repository.answer(
     permission, option: try #require(request.allow), conversationID: id)

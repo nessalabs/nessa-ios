@@ -1,6 +1,5 @@
 import SwiftUI
 
-private struct NessaClockWideKey: EnvironmentKey { static let defaultValue = false }
 private struct NessaScreenInsetsKey: EnvironmentKey {
   static let defaultValue = EdgeInsets()
 }
@@ -10,11 +9,6 @@ extension EnvironmentValues {
   public var nessaScreenInsets: EdgeInsets {
     get { self[NessaScreenInsetsKey.self] }
     set { self[NessaScreenInsetsKey.self] = newValue }
-  }
-  /// The app has a card up, which an opened Duo draws beside its clock.
-  public var nessaClockWide: Bool {
-    get { self[NessaClockWideKey.self] }
-    set { self[NessaClockWideKey.self] = newValue }
   }
 }
 

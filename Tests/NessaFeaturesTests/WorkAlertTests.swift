@@ -64,6 +64,8 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   private(set) var asked = 0
   private(set) var held = 0
   var tap: (@MainActor (AlertTap) async -> Void)?
+  var wanted: (@MainActor (RemoteAlert) -> Bool)?
+  var found: (@MainActor (AlertAddress) -> Void)?
   private var decided = false
   func permission() -> AlertPermission { decided ? answer : .undecided }
   func ask() -> AlertPermission {
@@ -78,6 +80,8 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   }
   func standing() -> [String] { posted.map(\.id) }
   func onTap(_ take: @escaping @MainActor (AlertTap) async -> Void) { tap = take }
+  func onArrival(_ wanted: @escaping @MainActor (RemoteAlert) -> Bool) { self.wanted = wanted }
+  func findAddress(_ take: @escaping @MainActor (AlertAddress) -> Void) { found = take }
   func hold(_ work: @MainActor () async -> Void) async {
     held += 1
     await work()
@@ -104,7 +108,34 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   func settled() async {}
 }
 
+private actor Computer: PhoneAlertsGateway {
+  private(set) var told: [AlertWish] = []
+  private var failing = 0
+  private var holding = false
+  private var held: CheckedContinuation<Void, Never>?
+  func fail(_ times: Int) { failing = times }
+  /// The next wish stays on its way until it is let through.
+  func hold() { holding = true }
+  var holds: Bool { held != nil }
+  func letThrough() {
+    held?.resume()
+    held = nil
+  }
+  func tell(_ wish: AlertWish) async throws {
+    if failing > 0 {
+      failing -= 1
+      throw WorkRefusal.notOffered
+    }
+    if holding {
+      holding = false
+      await withCheckedContinuation { held = $0 }
+    }
+    told.append(wish)
+  }
+}
+
 @MainActor private struct Desk {
+  let computer = Computer()
   let phone = Phone()
   let preferences = InMemoryChatPreferences()
   let gateways: GatewaysViewModel
@@ -127,7 +158,7 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
       card: WorkCardModel(
         showing: lock, changes: { _ in SampleChanges() }, pace: .init(look: .milliseconds(20))),
       preferences: preferences,
-      handoffPort: { _ in nil },
+      handoffPort: { _ in nil }, remotePort: { [computer] _ in computer },
       pace: .init(
         rest: .milliseconds(20), grace: .seconds(2), reach: .seconds(1), step: .milliseconds(10)))
     await gateways.connectAddress("mock://alerts", credential: "", instance: "test")
@@ -185,6 +216,27 @@ func aChatOnScreenOrAKindTurnedOffIsNotTold(_ looking: Bool) async throws {
   #expect(desk.phone.asked == 0)
 }
 
+@Test @MainActor func anAlertFromAppleAboutTheChatOnScreenStaysQuiet() async throws {
+  let desk = await Desk()
+  desk.alerts.start { _ in }
+  let gateway = try #require(desk.gateways.activeEntries.first).gatewayID
+  desk.alerts.shown = [GatewayItemID(gateway: gateway, raw: "c1")]
+  func shows(_ chat: String?) throws -> Bool? {
+    let named: [String: Any?] = [
+      "kind": "finished", "computer": gateway.rawValue, "thing": "t", "chat": chat,
+    ]
+    return desk.phone.wanted?(try #require(RemoteAlert(named.compactMapValues { $0 })))
+  }
+  #expect(try shows("c1") == false)
+  #expect(try shows("c2") == true)
+  #expect(try shows(nil) == true)
+  await desk.alerts.left()
+  #expect(try shows("c1") == true)
+  // A kind turned off a moment ago may still be on its way.
+  desk.alerts.set(.finished, false)
+  #expect(try shows("c2") == false)
+}
+
 @Test @MainActor func leavingTheAppListensUntilTheChatFinished() async throws {
   let desk = await Desk()
   desk.alerts.start { _ in }
@@ -230,6 +282,112 @@ func aChatOnScreenOrAKindTurnedOffIsNotTold(_ looking: Bool) async throws {
   await desk.phone.tap?(
     AlertTap(gateway: gateway.rawValue, chat: alert.chat, handoff: alert.handoff))
   #expect(opened == [.handoff("h1", on: gateway)])
+}
+
+@Test @MainActor func theComputerHearsWhatThePhoneWantsFromApple() async throws {
+  let desk = await Desk()
+  func told(_ count: Int) async -> [AlertWish] {
+    for _ in 0..<400 where await desk.computer.told.count < count {
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    return await desk.computer.told
+  }
+  desk.alerts.start { _ in }
+  await desk.settle { desk.store.waitingReviews != nil }
+  // Before the person was asked, and before Apple named the phone, there is nothing to tell.
+  #expect(desk.phone.found == nil)
+  await desk.alerts.askPermission()
+  let address = AlertAddress(token: Data([0, 0xAB]), environment: .production)
+  #expect(address.token == "00ab")
+  #expect(await desk.computer.told.isEmpty)
+  desk.phone.found?(address)
+  let all = Set(WorkAlert.Kind.allCases)
+  #expect(await told(1) == [.alerts(at: address, about: all)])
+  // The same again is no news to the computer.
+  desk.phone.found?(address)
+  desk.alerts.set(.finished, false)
+  #expect(await told(2).last == .alerts(at: address, about: all.subtracting([.finished])))
+  for kind in all { desk.alerts.set(kind, false) }
+  #expect(await told(3).last == .nothing)
+  #expect(await desk.computer.told.count == 3)
+}
+
+@Test @MainActor func aComputerThatMissedItIsToldOnTheNextConnection() async throws {
+  let desk = await Desk()
+  await desk.computer.fail(9)
+  desk.alerts.start { _ in }
+  await desk.settle { desk.store.waitingReviews != nil }
+  await desk.alerts.askPermission()
+  desk.phone.found?(AlertAddress(token: Data([1]), environment: .development))
+  try await Task.sleep(for: .milliseconds(50))
+  #expect(await desk.computer.told.isEmpty)
+  await desk.alerts.left()
+  await desk.settle { !desk.store.connected }
+  await desk.computer.fail(0)
+  await desk.alerts.entered()
+  await desk.gateways.connectAddress("mock://alerts", credential: "", instance: "test")
+  for _ in 0..<400 where await desk.computer.told.isEmpty {
+    try? await Task.sleep(for: .milliseconds(5))
+  }
+  #expect(await desk.computer.told.count == 1)
+}
+
+@Test @MainActor func aWishOnItsWayIsNotOvertakenByTheNextConnection() async throws {
+  let desk = await Desk()
+  await desk.computer.hold()
+  desk.alerts.start { _ in }
+  await desk.settle { desk.store.waitingReviews != nil }
+  await desk.alerts.askPermission()
+  let address = AlertAddress(token: Data([1]), environment: .development)
+  desk.phone.found?(address)
+  for _ in 0..<400 where await !desk.computer.holds {
+    try? await Task.sleep(for: .milliseconds(5))
+  }
+  for kind in WorkAlert.Kind.allCases { desk.alerts.set(kind, false) }
+  await desk.alerts.left()
+  await desk.settle { !desk.store.connected }
+  await desk.alerts.entered()
+  await desk.gateways.connectAddress("mock://alerts", credential: "", instance: "test")
+  await desk.settle { desk.store.waitingReviews != nil }
+  try await Task.sleep(for: .milliseconds(50))
+  #expect(await desk.computer.told.isEmpty)
+  await desk.computer.letThrough()
+  for _ in 0..<400 where await desk.computer.told.count < 2 {
+    try? await Task.sleep(for: .milliseconds(5))
+  }
+  #expect(
+    await desk.computer.told == [
+      .alerts(at: address, about: Set(WorkAlert.Kind.allCases)), .nothing,
+    ])
+}
+
+@Test func anAlertThroughAppleStandsForThePhonesOwn() throws {
+  func remote(_ kind: String, chat: String?, thing: String) -> RemoteAlert? {
+    var named: [String: Any] = ["kind": kind, "computer": "mac", "thing": thing, "chat": NSNull()]
+    if let chat { named["chat"] = chat }
+    return RemoteAlert(named)
+  }
+  let asked = remote("needs_you", chat: "c1", thing: "c1/t1/p1")
+  #expect(asked?.id == WorkAlert.reviewID(review("p1"), at: mac))
+  #expect(asked?.kind == .needsYou)
+  #expect(asked?.tap == AlertTap(gateway: "mac", chat: "c1"))
+  #expect(remote("failed", chat: "c1", thing: "c1")?.id == WorkAlert.endedID("c1", at: mac))
+  let offer = Handoff(
+    id: "h1", offered: true, side: .received, stage: .asked, person: "Ada", title: "A chat")
+  let offered = remote("handoff", chat: nil, thing: "h1")
+  #expect(offered?.id == WorkAlert.handoff(offer, at: mac).id)
+  #expect(offered?.tap == AlertTap(gateway: "mac", chat: nil, handoff: "h1"))
+  #expect(remote("something new", chat: "c1", thing: "c1") == nil)
+}
+
+@Test func theProfileSaysWhichWayAppleReachesThePhone() {
+  func profile(_ word: String) -> Data {
+    Data([0x30, 0x82, 0xFF])
+      + Data("<key>aps-environment</key>\n\t\t<string>\(word)</string>".utf8)
+  }
+  #expect(AlertAddress.Environment(profile: profile("development")) == .development)
+  #expect(AlertAddress.Environment(profile: profile("production")) == .production)
+  #expect(AlertAddress.Environment(profile: nil) == .production)
 }
 
 private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
@@ -298,9 +456,7 @@ private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
   desk.alerts.start { _ in }
   _ = try await sends(desk)
   await desk.settle { desk.lock.shown }
-  #expect(desk.alerts.cardUp)
   await desk.settle { !desk.lock.shown }
-  #expect(!desk.alerts.cardUp)
   #expect(desk.lock.card == nil)
 }
 
