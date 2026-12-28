@@ -688,6 +688,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     case "folder_on_other_branch": .folderOnOtherBranch
     case "not_a_repository": .notARepository
     case "environment_unavailable": .copyNotMade
+    case "environment_not_configured": .copiesNotOffered
     default: nil
     }
   }

@@ -1204,7 +1204,7 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
 @Test(arguments: [
   ("branch_not_found", ConversationCommandRefusal.Reason.branchNotFound),
   ("folder_on_other_branch", .folderOnOtherBranch), ("not_a_repository", .notARepository),
-  ("environment_unavailable", .copyNotMade),
+  ("environment_unavailable", .copyNotMade), ("environment_not_configured", .copiesNotOffered),
 ])
 func aRefusedBranchIsSettledAsARefusal(
   code: String, reason: ConversationCommandRefusal.Reason
