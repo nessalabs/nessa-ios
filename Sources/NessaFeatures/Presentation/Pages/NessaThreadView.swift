@@ -11,12 +11,15 @@ struct NessaThreadView: View {
   let autoFocusComposer: Bool
   let titleOverride: String?
   let projectThreads: (count: Int, waiting: Bool, action: () -> Void)?
+  /// Opens what the chat's steps name: its changed files and the places beside it.
+  let work: WorkContext?
   init(
     store: MessagesViewModel, outgoing: OutgoingMessagesViewModel, conversationID: String,
     gatewayEntry: GatewayEntryKey? = nil,
     dictation: DictationViewModel, autoFocusComposer: Bool = false, fadesIn: Bool = false,
     titleOverride: String? = nil,
-    projectThreads: (count: Int, waiting: Bool, action: () -> Void)? = nil
+    projectThreads: (count: Int, waiting: Bool, action: () -> Void)? = nil,
+    work: WorkContext? = nil
   ) {
     self.store = store
     self.outgoing = outgoing
@@ -28,6 +31,7 @@ struct NessaThreadView: View {
     _revealed = State(initialValue: !fadesIn)
     self.titleOverride = titleOverride
     self.projectThreads = projectThreads
+    self.work = work
     _dictation = State(initialValue: dictation)
   }
   @State private var messageContext = MessageContextController()

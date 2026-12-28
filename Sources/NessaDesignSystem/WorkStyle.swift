@@ -120,26 +120,30 @@ public struct WorkRow<Mark: View>: View {
   private let detail: String?
   private let trailing: String?
   private let chosen: Bool
+  private let detailInk: Color
   private let mark: Mark
+  @Environment(\.dynamicTypeSize) private var textSize
   public init(
     _ title: String, detail: String? = nil, trailing: String? = nil, chosen: Bool = false,
-    @ViewBuilder mark: () -> Mark
+    detailInk: Color = WorkStyle.quietInk, @ViewBuilder mark: () -> Mark
   ) {
     self.title = title
     self.detail = detail
     self.trailing = trailing
     self.chosen = chosen
+    self.detailInk = detailInk
     self.mark = mark()
   }
   public var body: some View {
     HStack(spacing: WorkStyle.rowGap) {
       mark.foregroundStyle(WorkStyle.quietInk)
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink).lineLimit(1)
+        Text(title).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink)
         if let detail, !detail.isEmpty {
-          Text(detail).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.quietInk).lineLimit(1)
+          Text(detail).font(WorkStyle.rowDetail).foregroundStyle(detailInk)
         }
       }
+      .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
       .frame(maxWidth: .infinity, alignment: .leading)
       if let trailing {
         Text(trailing).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.faintInk)

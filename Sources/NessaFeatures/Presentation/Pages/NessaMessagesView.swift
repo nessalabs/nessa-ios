@@ -224,7 +224,7 @@ public struct NessaMessagesView: View {
           store: owner.store, outgoing: outgoing, conversationID: id.raw,
           gatewayEntry: owner.entry,
           dictation: dependencies.makeDictationViewModel(), autoFocusComposer: focusComposer,
-          fadesIn: inPlace)
+          fadesIn: inPlace, work: work(at: owner, in: tab))
       }
     case .decisions:
       DecisionsView(
@@ -372,9 +372,17 @@ public struct NessaMessagesView: View {
       gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
       outgoing: outgoing, entry: owner.entry, makeDictation: dependencies.makeDictationViewModel,
       open: { append(.place($0, on: owner.gateway), in: tab) },
-      openChat: {
-        append(
-          .chat(id: GatewayItemID(gateway: owner.gateway, raw: $0), focusComposer: false), in: tab)
+      replace: { place in
+        guard let route else { return }
+        replace(route, with: .place(place, on: owner.gateway), in: tab)
+      },
+      openChat: { id in
+        let chat = GatewayItemID(gateway: owner.gateway, raw: id)
+        if tab == .chat {
+          chatPath = NessaRoute.opening(chat: chat, in: chatPath)
+        } else {
+          projectsPath = NessaRoute.opening(chat: chat, in: projectsPath)
+        }
       },
       close: { if let route { pop(route, in: tab) } })
   }
@@ -570,6 +578,19 @@ public struct NessaMessagesView: View {
       if !chatPath.isEmpty { chatPath.removeLast() }
     } else {
       if !projectsPath.isEmpty { projectsPath.removeLast() }
+    }
+  }
+
+  /// Shows `next` where `route` is on top, without a slide.
+  private func replace(_ route: NessaRoute, with next: NessaRoute, in tab: NessaHomeTab) {
+    var still = Transaction()
+    still.disablesAnimations = true
+    withTransaction(still) {
+      if tab == .chat {
+        if chatPath.last == route { chatPath[chatPath.count - 1] = next }
+      } else {
+        if projectsPath.last == route { projectsPath[projectsPath.count - 1] = next }
+      }
     }
   }
 
