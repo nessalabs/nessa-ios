@@ -84,14 +84,15 @@ private struct Parsed<Value: Sendable, Content: View, Failed: View>: View {
       }
     }
     .task(id: url) {
-      let made = await Self.make(url, read)
-      if !Task.isCancelled { result = made }
+      let read = await made(from: url, read)
+      if !Task.isCancelled { result = read }
     }
   }
+}
 
-  @concurrent nonisolated private static func make(
-    _ url: URL, _ read: @Sendable (Data) throws -> Value
-  ) async -> Result<Value, any Error> {
-    Result { try read(Data(contentsOf: url, options: .mappedIfSafe)) }
-  }
+/// Outside the view, whose own types can't leave the main thread.
+@concurrent nonisolated private func made<Value: Sendable>(
+  from url: URL, _ read: @Sendable (Data) throws -> Value
+) async -> Result<Value, any Error> {
+  Result { try read(Data(contentsOf: url, options: .mappedIfSafe)) }
 }
