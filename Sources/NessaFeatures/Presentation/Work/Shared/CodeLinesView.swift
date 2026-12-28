@@ -159,12 +159,13 @@ private struct CodeLineRow: View, Equatable {
 
   private var colored: AttributedString {
     var result = AttributedString()
-    for piece in pieces() {
+    let drawn = pieces()
+    for piece in drawn {
       var text = AttributedString(piece.text)
       text.foregroundColor = piece.ink.color
       result += text
     }
-    for place in FileFind.places(of: words, in: line.text) {
+    for place in CodeDocument.places(of: words, in: drawn) {
       let start = result.index(result.startIndex, offsetByCharacters: place.lowerBound)
       let end = result.index(start, offsetByCharacters: place.count)
       result[start..<end].backgroundColor = CodeStyle.foundFill

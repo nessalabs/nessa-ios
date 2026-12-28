@@ -52,6 +52,16 @@ import Testing
   #expect(FileFind.places(of: "", in: "a").isEmpty)
 }
 
+@Test func foundWordsAreMarkedWhereTheLineDrawsThem() async throws {
+  let long = String(repeating: "a", count: 2_100) + "let"
+  let document = await CodeDocument.file("\tlet value\n\(long)", path: "a.txt")
+  let lines = document.lines
+  let tabbed = document.pieces(of: lines[0])
+  #expect(CodeDocument.places(of: "let", in: tabbed) == [2..<5])
+  #expect(CodeDocument.places(of: "\tlet", in: tabbed) == [0..<5])
+  #expect(CodeDocument.places(of: "let", in: document.pieces(of: lines[1])).isEmpty)
+}
+
 @Test func aQuestionNamesTheFileAndQuotesFewLines() {
   let lines = CodeLine.file("a\n```\nc")
   var choice = LineChoice(1)

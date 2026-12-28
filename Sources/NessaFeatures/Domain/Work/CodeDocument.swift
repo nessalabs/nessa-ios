@@ -110,9 +110,18 @@ public struct CodeDocument: Sendable {
       }
       let text = piece.text.count > left ? String(piece.text.prefix(left)) + "…" : piece.text
       left -= text.count
-      result.append(CodePiece(piece.ink, text.replacingOccurrences(of: "\t", with: "  ")))
+      result.append(CodePiece(piece.ink, Self.untabbed(text)))
     }
     return result
+  }
+  private static func untabbed(_ text: String) -> String {
+    text.replacingOccurrences(of: "\t", with: "  ")
+  }
+
+  /// Where the words stand in a line as it is drawn, in characters from its start.
+  public static func places(of words: String, in drawn: [CodePiece]) -> [Range<Int>] {
+    guard !words.isEmpty else { return [] }
+    return FileFind.places(of: untabbed(words), in: drawn.map(\.text).joined())
   }
   static let longestLine = 2_000
 }
