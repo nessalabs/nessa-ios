@@ -6,7 +6,18 @@ import NessaWorkCard
 @Observable @MainActor final class WorkAlertsModel {
   /// Where an alert that was tapped leads.
   enum Target: Equatable { case chat(GatewayItemID), handoff(String, on: GatewayID) }
-  private(set) var permission = AlertPermission.undecided
+  private(set) var permission = AlertPermission.undecided {
+    didSet {
+      guard permission != oldValue else { return }
+      if permission == .allowed {
+        alerts.findAddress { [weak self] in
+          self?.address = $0
+          self?.tellWish()
+        }
+      }
+      tellWish()
+    }
+  }
   private(set) var kinds: Set<WorkAlert.Kind>
   /// The chats on screen; there is nothing to tell about what is being looked at.
   @ObservationIgnored var shown: Set<GatewayItemID> = [] {
@@ -20,6 +31,10 @@ import NessaWorkCard
   /// Alerts being put together, so the app stays awake until they are out.
   @ObservationIgnored private var telling = 0
   private var handoffs: [GatewayID: [Handoff]] = [:]
+  @ObservationIgnored private var address: AlertAddress?
+  /// What each computer was told on this connection to send through Apple.
+  @ObservationIgnored private var told: [GatewayID: AlertWish] = [:]
+  @ObservationIgnored private var wishes: [GatewayID: Task<Void, Never>] = [:]
 
   private let gateways: GatewaysViewModel
   private let alerts: any AlertPosting
@@ -27,6 +42,7 @@ import NessaWorkCard
   private let card: WorkCardModel
   private let preferences: any ChatPreferences
   private let handoffPort: (MessagesViewModel) -> (any HandoffsGateway)?
+  private let remotePort: (MessagesViewModel) -> (any PhoneAlertsGateway)?
   private let pace: Pace
 
   struct Pace {
@@ -44,7 +60,9 @@ import NessaWorkCard
   init(
     gateways: GatewaysViewModel, alerts: any AlertPosting, background: any BackgroundHolding,
     card: WorkCardModel, preferences: any ChatPreferences,
-    handoffPort: @escaping (MessagesViewModel) -> (any HandoffsGateway)?, pace: Pace = Pace()
+    handoffPort: @escaping (MessagesViewModel) -> (any HandoffsGateway)?,
+    remotePort: @escaping (MessagesViewModel) -> (any PhoneAlertsGateway)? = { _ in nil },
+    pace: Pace = Pace()
   ) {
     self.gateways = gateways
     self.alerts = alerts
@@ -52,6 +70,7 @@ import NessaWorkCard
     self.card = card
     self.preferences = preferences
     self.handoffPort = handoffPort
+    self.remotePort = remotePort
     self.pace = pace
     let off = Set(preferences.strings(forKey: Self.offKey) ?? [])
     kinds = Set(WorkAlert.Kind.allCases.filter { !off.contains($0.rawValue) })
@@ -70,6 +89,7 @@ import NessaWorkCard
     if on { kinds.insert(kind) } else { kinds.remove(kind) }
     let off = WorkAlert.Kind.allCases.filter { !kinds.contains($0) }.map(\.rawValue)
     preferences.save(off, forKey: Self.offKey)
+    tellWish()
   }
 
   func readPermission() async { permission = await alerts.permission() }
@@ -118,6 +138,7 @@ import NessaWorkCard
       } else {
         moments[gateway] = at.moment
         watchHandoffs(of: at.store, at: gateway)
+        tellWish(to: at.store, at: gateway)
         tidy(at.moment, at: gateway)
       }
     }
@@ -156,6 +177,8 @@ import NessaWorkCard
 
   private func forget(_ gateway: GatewayID) {
     moments[gateway] = nil
+    told[gateway] = nil
+    wishes.removeValue(forKey: gateway)?.cancel()
     handoffWatches.removeValue(forKey: gateway)?.cancel()
     if handoffs[gateway] != nil { handoffs[gateway] = nil }
   }
@@ -185,6 +208,37 @@ import NessaWorkCard
       return
     }
     handoffs[gateway] = read.items
+  }
+
+  // MARK: Alerts through Apple
+
+  /// Nil until it is known: a computer is told nothing before the person was asked.
+  private var wish: AlertWish? {
+    switch permission {
+    case .undecided: nil
+    case .denied: .nothing
+    case .allowed: kinds.isEmpty ? .nothing : address.map { .alerts(at: $0, about: kinds) }
+    }
+  }
+
+  private func tellWish() {
+    for (gateway, store) in gateways.activeEntries where moments[gateway] != nil {
+      tellWish(to: store, at: gateway)
+    }
+  }
+
+  /// One after another, so the last choice is the one the computer keeps. What didn't get there
+  /// is told on the next connection.
+  private func tellWish(to store: MessagesViewModel, at gateway: GatewayID) {
+    guard let port = remotePort(store) else { return }
+    let earlier = wishes[gateway]
+    wishes[gateway] = Task { [weak self] in
+      await earlier?.value
+      guard !Task.isCancelled, let wish = self?.wish, self?.told[gateway] != wish,
+        (try? await port.tell(wish)) != nil, !Task.isCancelled
+      else { return }
+      self?.told[gateway] = wish
+    }
   }
 
   // MARK: Telling

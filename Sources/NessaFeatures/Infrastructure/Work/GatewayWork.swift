@@ -8,7 +8,8 @@ extension NessaGatewayClient {
       changes: GatewayChanges(calls: self), files: GatewayProjectFiles(client: self),
       github: GatewayGitHub(client: self), artifacts: GatewayArtifacts(client: self),
       terminals: GatewayTerminals(client: self), browser: GatewayBrowser(client: self),
-      handoffs: GatewayHandoffs(client: self), starting: GatewayWorkStarting(client: self))
+      handoffs: GatewayHandoffs(client: self), starting: GatewayWorkStarting(client: self),
+      phoneAlerts: GatewayPhoneAlerts(client: self))
   }
 
   /// A request of the work ports: not sent where the session doesn't advertise it, and its

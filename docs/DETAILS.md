@@ -65,6 +65,8 @@ In Agents, swipe a chat left for **Archive** and **Delete**. Each asks in an ale
 
 The phone makes its own alerts from what it hears while connected: with the app open, and for up to 25 seconds after it left the screen while a chat still works. `WorkAlertsModel` compares one moment with the next and tells what changed; a review's own options are the alert's buttons. Each kind can be turned off under **Settings → Alerts**.
 
+While the phone isn't connected, its computer can have an alert sent through Nessa Cloud and Apple (`RemoteAlert`). The phone tells each computer it connects to where Apple finds it and which kinds are on (`phoneAlerts.set`), or to stop. Such an alert is one short line and ids, and stands for the phone's own alert about the same thing: it goes when that one would. Sending needs Apple's key in Nessa Cloud, which isn't set up yet. An app Xcode installed is reached with a development key, one from TestFlight or the App Store with a production key.
+
 `WorkCardModel` keeps a Live Activity of the chats at work. `Sources/NessaWorkCard` holds what the card says and its view, and `App/NessaWork` is the widget that draws it. Once the phone stops listening the card is marked old and shows no running clock.
 
 ## Dependency injection and development

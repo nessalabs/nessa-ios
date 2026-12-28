@@ -30,6 +30,7 @@ import Foundation
     }
 
     func post(_ alert: WorkAlert) async {
+      await withdrawRemote([alert.id])
       let content = UNMutableNotificationContent()
       content.title = alert.title
       content.subtitle = alert.detail
@@ -47,10 +48,34 @@ import Foundation
     func withdraw(_ ids: [String]) {
       center.removePendingNotificationRequests(withIdentifiers: ids)
       center.removeDeliveredNotifications(withIdentifiers: ids)
+      if !ids.isEmpty { Task { await withdrawRemote(ids) } }
+    }
+
+    /// Apple names its alerts by itself, so they are found by what they are about.
+    private func withdrawRemote(_ ids: [String]) async {
+      let about = Set(ids)
+      let gone = await center.deliveredNotifications().map(\.request).filter {
+        Self.remote($0).map { about.contains($0.id) } == true
+      }
+      if !gone.isEmpty {
+        center.removeDeliveredNotifications(withIdentifiers: gone.map(\.identifier))
+      }
     }
 
     func standing() async -> [String] {
-      await center.deliveredNotifications().map(\.request.identifier)
+      await center.deliveredNotifications().map(\.request).map {
+        Self.remote($0)?.id ?? $0.identifier
+      }
+    }
+
+    func findAddress(_ take: @escaping @MainActor (AlertAddress) -> Void) {
+      let environment = AlertAddress.Environment.ofThisApp
+      NessaAppDelegate.took = { take(AlertAddress(token: $0, environment: environment)) }
+      UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    private nonisolated static func remote(_ request: UNNotificationRequest) -> RemoteAlert? {
+      (request.content.userInfo["nessa"] as? [String: Any]).flatMap(RemoteAlert.init)
     }
 
     func onTap(_ take: @escaping @MainActor (AlertTap) async -> Void) {
@@ -86,15 +111,26 @@ import Foundation
 
     nonisolated func userNotificationCenter(
       _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions { [.banner, .list] }
+    ) async -> UNNotificationPresentationOptions {
+      // The phone told it already, in more words.
+      if let remote = Self.remote(notification.request),
+        await center.deliveredNotifications().contains(where: { $0.request.identifier == remote.id })
+      {
+        return []
+      }
+      return [.banner, .list]
+    }
 
     nonisolated func userNotificationCenter(
       _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-      let info = response.notification.request.content.userInfo
-      guard let gateway = info[Key.gateway] as? String else { return }
       let action = response.actionIdentifier
       guard action != UNNotificationDismissActionIdentifier else { return }
+      if let remote = Self.remote(response.notification.request) {
+        return await deliver(remote.tap)
+      }
+      let info = response.notification.request.content.userInfo
+      guard let gateway = info[Key.gateway] as? String else { return }
       await deliver(
         AlertTap(
           gateway: gateway, chat: info[Key.chat] as? String, review: info[Key.review] as? String,
@@ -106,6 +142,15 @@ import Foundation
       if take == nil { await withCheckedContinuation { waiting.append($0) } }
       await take?(tap)
     }
+  }
+
+  /// Hears where Apple finds the phone, which only an app delegate is told.
+  public final class NessaAppDelegate: NSObject, UIApplicationDelegate {
+    @MainActor static var took: ((Data) -> Void)?
+    public func application(
+      _ application: UIApplication,
+      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) { Self.took?(deviceToken) }
   }
 
   struct SystemBackgroundTime: BackgroundHolding {
@@ -138,6 +183,29 @@ import Foundation
   func withdraw(_ ids: [String]) {}
   func standing() async -> [String] { [] }
   func onTap(_ take: @escaping @MainActor (AlertTap) async -> Void) {}
+  func findAddress(_ take: @escaping @MainActor (AlertAddress) -> Void) {}
+}
+
+extension AlertAddress.Environment {
+  static var ofThisApp: Self {
+    #if targetEnvironment(simulator)
+      .development
+    #else
+      Self(
+        profile: Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+          .flatMap { try? Data(contentsOf: $0) })
+    #endif
+  }
+
+  /// The way the app was installed is in its profile: signed data around a readable list. The
+  /// App Store takes the profile away.
+  init(profile: Data?) {
+    let words = profile.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    let after = words.range(of: "<key>aps-environment</key>").map { words[$0.upperBound...] }
+    self =
+      after?.prefix(64).contains("<string>development</string>") == true
+      ? .development : .production
+  }
 }
 
 struct NoBackgroundTime: BackgroundHolding {
