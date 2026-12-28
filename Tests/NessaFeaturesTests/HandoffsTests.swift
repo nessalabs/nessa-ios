@@ -76,6 +76,40 @@ private func handoff(
   #expect(outcome.stays == "mira is busy")
 }
 
+/// What the gateway's own tests are answered, with another name for the person.
+@Test func realHandoffAnswersAreRead() throws {
+  func read<Answer: Decodable>(_ text: String) throws -> Answer {
+    try JSONDecoder().decode(Answer.self, from: Data(text.utf8))
+  }
+  let offers: HandoffOffersDTO = try read(
+    """
+    {"items":[{"invitationId":"invitation_00000000000000010707070707070707","username":"mira",
+    "title":"Fix the sign-in","bytes":370,"askedAtMs":1}],"complete":true,"trouble":null}
+    """)
+  let offer = try #require(offers.items.first?.handoff)
+  #expect(offer.offered && offer.title == "Fix the sign-in" && offer.bytes == 370)
+  let signedOut: HandoffOffersDTO = try read(
+    """
+    {"items":[],"complete":false,
+    "trouble":"Sign in to Nessa on this computer to hand chats over"}
+    """)
+  #expect(signedOut.trouble != nil)
+  let taken: HandoffOutcomeDTO = try read(
+    """
+    {"handover":{"sessionId":"00000000-0000-0001-0707-070707070707","side":"received",
+    "stage":"here","username":"mira","trouble":null,"told":null},"stays":null}
+    """)
+  let handoff = try #require(taken.handover?.handoff)
+  #expect(handoff.side == .received && handoff.stage == .here && handoff.wish == .handBack)
+  #expect(taken.stays == nil)
+  let held: HandoffsDTO = try read(
+    """
+    {"items":[{"sessionId":"00000000-0000-0001-0707-070707070707","side":"received",
+    "stage":"here","username":"mira","trouble":null,"told":null}],"complete":true}
+    """)
+  #expect(held.items.compactMap(\.handoff) == [handoff])
+}
+
 @Test @MainActor func followingHandoffsHearsWhatHappens() async throws {
   let port = SampleHandoffs()
   let model = HandoffsModel()

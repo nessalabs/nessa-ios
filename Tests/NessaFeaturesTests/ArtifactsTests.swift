@@ -150,7 +150,7 @@ func anArtifactsKindFollowsItsMediaType(_ mediaType: String, _ kind: LibraryArti
       """
       {"items":[{"artifactId":"a1","name":"plan.md","title":null,"mediaType":"text/markdown",
       "kind":"hologram","size":4,"version":2,"digest":"sha256:00","recordedAtMs":5,
-      "publisher":{},"reach":{},"revision":9,"sessionId":"s1","sessionTitle":"Plans"}],
+      "publisher":"agent","reach":"own","revision":9,"sessionId":"s1","sessionTitle":"Plans"}],
       "next":{"incarnation":"i","seq":3,"atMs":7},"whole":false,"kinds":["document","hologram"]}
       """.utf8))
   let item = try #require(answer.items.first?.artifact)
@@ -168,6 +168,37 @@ func anArtifactsKindFollowsItsMediaType(_ mediaType: String, _ kind: LibraryArti
   #expect(versions.items.map(\.artifact.kind) == [.document])
   let token = try #require(try answer.next?.token())
   #expect(try ArtifactPlaceDTO(token: token) == ArtifactPlaceDTO(incarnation: "i", seq: 3, atMs: 7))
+}
+
+/// What the gateway's own tests are answered, word for word.
+@Test func realArtifactAnswersAreRead() throws {
+  let digest = "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  let answer = try JSONDecoder().decode(
+    ArtifactListDTO.self,
+    from: Data(
+      """
+      {"items":[{"artifactId":"87524950c6b09d1074194e59b808fcf5","name":"Plan.md",
+      "mediaType":"text/markdown","kind":"document","size":1,"version":1,"digest":"\(digest)",
+      "recordedAtMs":1700000000123,"publisher":"person","reach":"own","place":{},"revision":1}],
+      "whole":true,"kinds":["document"],"plugins":[]}
+      """.utf8))
+  let item = try #require(answer.items.first?.artifact)
+  #expect(item.id == "87524950c6b09d1074194e59b808fcf5")
+  #expect(item.kind == .document)
+  #expect(item.recordedAtMs == 1_700_000_000_123)
+  #expect(item.chat == nil)
+  #expect(answer.next == nil)
+  let versions = try JSONDecoder().decode(
+    ArtifactVersionsDTO.self,
+    from: Data(
+      """
+      {"artifactId":"fc98188b92c8c76487516909806a04d0","items":[
+      {"artifactId":"fc98188b92c8c76487516909806a04d0","version":1,"source":{"kind":"person"},
+      "actor":{"kind":"person","person":"ann","surface":"credential-ann","personName":"Ann of org"},
+      "recordedAtMs":1700000000123,"name":"Plan.md","digest":"\(digest)",
+      "mediaType":"text/markdown","size":1}],"more":false,"revision":1}
+      """.utf8))
+  #expect(versions.items.map(\.artifact.digest) == [digest])
 }
 
 @Test func artifactAgesAreShortAndCountByTheCalendar() throws {
