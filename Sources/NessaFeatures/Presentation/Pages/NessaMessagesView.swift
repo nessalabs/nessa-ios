@@ -37,6 +37,7 @@ public struct NessaMessagesView: View {
   @State private var sidebar = false
   /// What this phone sent that its chat doesn't show yet, including chats still being made.
   @State private var outgoing: OutgoingMessagesViewModel
+  @State private var reviews: ChangeReviews
   /// Home's draft and the computer a new chat goes to, shared with the sidebar's New chat.
   @State private var homeComposer: HomeComposerModel
   @State private var homeDictation: DictationViewModel
@@ -74,6 +75,7 @@ public struct NessaMessagesView: View {
     let outgoing = OutgoingMessagesViewModel()
     _gateways = State(initialValue: gateways)
     _outgoing = State(initialValue: outgoing)
+    _reviews = State(initialValue: ChangeReviews(preferences: dependencies.preferences))
     _homeComposer = State(
       initialValue: HomeComposerModel(gateways: gateways, outgoing: outgoing))
     let linkStore = dependencies.makeDesktopLinkViewModel()
@@ -448,7 +450,8 @@ public struct NessaMessagesView: View {
   ) -> WorkContext {
     WorkContext(
       gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
-      outgoing: outgoing, entry: owner.entry, makeDictation: dependencies.makeDictationViewModel,
+      outgoing: outgoing, entry: owner.entry, reviews: reviews,
+      makeDictation: dependencies.makeDictationViewModel,
       open: { append(.place($0, on: owner.gateway), in: tab, after: base) },
       replace: { place in
         guard let route else { return }
