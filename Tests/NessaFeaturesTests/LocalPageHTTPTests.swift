@@ -65,8 +65,8 @@ private func head(_ headers: [LocalPageHeader], method: String = "GET", target: 
   #expect(request.port == 5173 && request.path == "/a?b=1" && request.body == nil)
   #expect(
     request.headers == [
-      "host": "127.0.0.1:5173", "cookie": "theme=dark", "origin": "http://127.0.0.1:5173",
-      "referer": "http://127.0.0.1:5173/x",
+      "cookie": "theme=dark", "origin": "http://localhost:5173",
+      "referer": "http://localhost:5173/x",
     ])
   #expect(
     relay.request(head([LocalPageHeader("Cookie", "nessa-page=secret")]))?.headers.isEmpty == true)
@@ -92,4 +92,32 @@ private func head(_ headers: [LocalPageHeader], method: String = "GET", target: 
       "Content-Length"))
   let cut = LocalPageAnswer(status: 200, headers: [], body: Data("x".utf8), truncated: true)
   #expect(text(relay.bytes(cut, to: "GET")).contains("X-Nessa-Refusal: local_page_too_large"))
+}
+
+@Test func aServerIsFollowedByAnyNameItGivesItself() {
+  func location(_ sent: String, port: Int = 5173) -> String? {
+    let address = LocalPageAddress(URL(string: "http://127.0.0.1:\(port)/")!)!
+    let relay = LocalPageRelay(address: address, servedPort: 5174, cookie: ("c", "s"))
+    let answer = LocalPageAnswer(
+      status: 302, headers: [LocalPageHeader("Location", sent)], body: Data())
+    return String(decoding: relay.bytes(answer, to: "GET"), as: UTF8.self)
+      .components(separatedBy: "\r\n").first { $0.hasPrefix("Location: ") }
+      .map { String($0.dropFirst(10)) }
+  }
+  #expect(location("http://localhost:5173/a") == "http://localhost:5174/a")
+  #expect(location("http://127.0.0.1:5173?b") == "http://localhost:5174?b")
+  #expect(location("http://localhost/a", port: 80) == "http://localhost:5174/a")
+  #expect(location("http://localhost:51730/a") == "http://localhost:51730/a")
+  #expect(location("/a") == "/a")
+}
+
+@Test func headerBytesOutsideASCIITravelUnchanged() throws {
+  let sent = Data("GET / HTTP/1.1\r\nX-Name: ".utf8) + Data([0xC3, 0xA9]) + Data("\r\n\r\n".utf8)
+  var reader = LocalPageRequestReader()
+  reader.take(sent)
+  let value = try #require(try reader.next()?.headers.first("x-name"))
+  #expect(value.unicodeScalars.map(\.value) == [0xC3, 0xA9])
+  let answer = LocalPageAnswer(
+    status: 200, headers: [LocalPageHeader("X-Name", value)], body: Data())
+  #expect(relay.bytes(answer, to: "GET").range(of: Data([0x20, 0xC3, 0xA9, 0x0D])) != nil)
 }

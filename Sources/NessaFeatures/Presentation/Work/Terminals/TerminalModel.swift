@@ -206,7 +206,7 @@ import Observation
   }
 
   private static func reason(_ error: any Error) -> String {
-    (error as? WorkRefusal)?.code == "terminal_not_found"
+    ["terminal_not_found", "terminal_closing"].contains((error as? WorkRefusal)?.code)
       ? "This terminal is closed." : WorkCopy.reason(error)
   }
 }

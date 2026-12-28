@@ -8,7 +8,8 @@ public struct NessaTerminal: Identifiable, Hashable, Sendable {
   public let project: String?
   public let chat: String?
   public let folder: String
-  public let runsOn: String
+  /// The other machine it runs on; nil on the computer itself.
+  public let runsOn: String?
   public let startedAtMs: Double
   public let running: Bool
   public let exitStatus: Int?
@@ -19,7 +20,7 @@ public struct NessaTerminal: Identifiable, Hashable, Sendable {
   public var changedAtMs: Double { endedAtMs ?? startedAtMs }
   public init(
     id: String, title: String, command: Bool = false, project: String? = nil, chat: String? = nil,
-    folder: String, runsOn: String, startedAtMs: Double, running: Bool = true,
+    folder: String, runsOn: String? = nil, startedAtMs: Double, running: Bool = true,
     exitStatus: Int? = nil, endedAtMs: Double? = nil, status: String? = nil
   ) {
     self.id = id

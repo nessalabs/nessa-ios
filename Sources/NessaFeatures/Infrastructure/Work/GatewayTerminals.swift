@@ -86,7 +86,8 @@ struct GatewayTerminals: TerminalsGateway {
 
   func rename(_ id: String, to title: String) async throws {
     let _: Ignored = try await client.workRequest(
-      "terminals.rename", params: Rename(terminalId: id, title: title))
+      "terminals.rename",
+      params: Rename(terminalId: id, title: String(title.prefix(Self.longestName))))
   }
 
   func close(_ id: String) async throws {
@@ -96,6 +97,7 @@ struct GatewayTerminals: TerminalsGateway {
   /// A new terminal's size until a view shows it.
   private static let newFit = TerminalFit(cols: 80, rows: 24)
   private static let writeBytes = 32 * 1024
+  private static let longestName = 80
 
   private struct Nothing: Encodable {}
   private struct Ignored: Decodable {}
@@ -120,7 +122,8 @@ struct GatewayTerminals: TerminalsGateway {
   private struct Rename: Encodable { let terminalId, title: String }
   private struct Close: Encodable { let terminalId: String }
   private struct Output: Decodable { let terminalId, viewId, message: String }
-  private struct Summary: Decodable {
+  struct Summary: Decodable {
+    private static let computerItself = "here"
     struct Program: Decodable { let msg, title: String? }
     let terminalId, title, kind, folder, runsOn, state: String
     let projectId, sessionId: String?
@@ -131,7 +134,8 @@ struct GatewayTerminals: TerminalsGateway {
     var terminal: NessaTerminal {
       NessaTerminal(
         id: terminalId, title: title, command: kind == "run", project: projectId, chat: sessionId,
-        folder: folder, runsOn: runsOn, startedAtMs: startedAtMs, running: state == "running",
+        folder: folder, runsOn: runsOn == Self.computerItself ? nil : runsOn,
+        startedAtMs: startedAtMs, running: state == "running",
         exitStatus: exitStatus, endedAtMs: endedAtMs,
         status: programStatus?.msg ?? programStatus?.title)
     }
