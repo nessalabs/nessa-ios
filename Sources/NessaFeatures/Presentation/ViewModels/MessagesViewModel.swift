@@ -651,6 +651,11 @@ public final class MessagesViewModel {
     shownCache.removeValue(forKey: id)
     run(request, in: id)
   }
+  /// The reader left the chat, and nothing on the way back shows it.
+  public func readerLeft(_ id: String) {
+    paging[id]?.readerLeft()
+    shownCache.removeValue(forKey: id)
+  }
   private func shown(_ id: String) -> Shown? {
     if let cached = shownCache[id] { return cached }
     guard let base = paging[id]?.shown ?? views[id] else { return nil }

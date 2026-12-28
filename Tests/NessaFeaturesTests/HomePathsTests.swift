@@ -26,4 +26,15 @@ struct HomePathsTests {
     paths.removeLast(in: .chat)
     #expect(paths[.chat].isEmpty)
   }
+
+  @Test func aChatIsHeldWhileEitherTabHasIt() throws {
+    let chat = GatewayItemID(gateway: try #require(GatewayID(rawValue: "mac")), raw: "a")
+    var paths = HomePaths()
+    #expect(!paths.holds(chat: chat))
+    paths[.chat] = [.chat(id: chat, focusComposer: false), .settings]
+    paths.tab = .projects
+    #expect(paths.holds(chat: chat))
+    paths[.chat] = []
+    #expect(!paths.holds(chat: chat))
+  }
 }

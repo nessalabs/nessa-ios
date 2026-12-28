@@ -303,6 +303,13 @@ public struct NessaMessagesView: View {
       }
   }
 
+  /// A screen is gone from view, its way out finished. A chat only covered by another screen,
+  /// or open in the other tab, was not left.
+  private func left(_ route: NessaRoute) {
+    guard let chat = route.shownChat, !paths.holds(chat: chat) else { return }
+    gateways.destination(for: chat.gateway)?.store.readerLeft(chat.raw)
+  }
+
   /// The screen one route shows.
   @ViewBuilder private func destination(
     for route: NessaRoute, in tab: NessaHomeTab, after base: [NessaRoute]? = nil,
@@ -544,6 +551,7 @@ public struct NessaMessagesView: View {
       )
       .navigationDestination(for: NessaRoute.self) { route in
         destination(for: route, in: tab).nessaChevronBackButton()
+          .onDisappear { left(route) }
       }
     }
   }
@@ -565,13 +573,14 @@ public struct NessaMessagesView: View {
     } list: {
       if let list = columns.list.last {
         column(.list, actions: reveal + back(columns.listBack)) {
-          destination(for: list, in: paths.tab, after: columns.list, shown: columns.detail).id(list)
+          destination(for: list, in: paths.tab, after: columns.list, shown: columns.detail)
+            .onDisappear { left(list) }.id(list)
         }
       }
     } detail: {
       if let detail = columns.detail {
         column(.detail, actions: (hasList ? [] : reveal) + back(columns.detailBack)) {
-          destination(for: detail, in: paths.tab).id(detail)
+          destination(for: detail, in: paths.tab).onDisappear { left(detail) }.id(detail)
         }
       } else {
         column(.detail, actions: []) { homeScreen(tab: .chat) }
