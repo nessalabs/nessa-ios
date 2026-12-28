@@ -81,9 +81,13 @@ public struct TerminalRow: Hashable, Sendable {
   public var text: String { runs.map(\.text).joined() }
   public var isEmpty: Bool { runs.isEmpty }
 
+  /// What stands in the row from `column` on.
+  public func text(from column: Int) -> String { String(text.dropFirst(characters(before: column))) }
+  private func characters(before column: Int) -> Int { column - wide.filter { $0 < column }.count }
+
   /// The row with the cell at `column` turned around, where the cursor stands.
   public func showingCursor(at column: Int) -> TerminalRow {
-    var place = column - wide.filter { $0 < column }.count
+    var place = characters(before: column)
     var shown: [TerminalRun] = []
     var placed = false
     for run in runs {

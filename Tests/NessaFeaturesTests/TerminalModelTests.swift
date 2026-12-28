@@ -93,9 +93,11 @@ private func frame(_ texts: [String], above: Int = 0) -> TerminalMessage {
 
 @MainActor @Test func onlyWrittenOutCommandsAreOfferedAgain() async {
   let (model, port, following) = await opened()
+  port.told.yield(frame(["", "Password?"]))
+  await until { model.lines.last?.row.text == "Password?" }
   model.run("make test")
-  model.run("my password")
-  port.told.yield(frame(["$ make test", "password:"]))
+  model.run("Password?")
+  port.told.yield(frame(["make test", "Password?"]))
   await until { !model.commands.history.commands.isEmpty }
   #expect(model.commands.history.commands == ["make test"])
   following.cancel()

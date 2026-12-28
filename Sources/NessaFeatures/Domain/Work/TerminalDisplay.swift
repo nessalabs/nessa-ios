@@ -6,6 +6,12 @@ public struct TerminalLine: Identifiable, Hashable, Sendable {
   public let row: TerminalRow
 }
 
+/// A cell of a terminal, by the name of its line.
+public struct TerminalPlace: Equatable, Sendable {
+  public let line: Int
+  public let column: Int
+}
+
 /// What a phone shows of one terminal, built up from its messages: the rows kept above the
 /// screen as far as they were read, and the screen itself.
 ///
@@ -139,6 +145,29 @@ public struct TerminalDisplay: Equatable, Sendable {
   }
   private func withCursor(_ row: TerminalRow, at place: Int) -> TerminalRow {
     cursorShown && place == cursor.row ? row.showingCursor(at: cursor.column) : row
+  }
+
+  /// Where what is typed now appears, if the terminal writes it out.
+  public var typingPlace: TerminalPlace {
+    TerminalPlace(line: base + above + cursor.row, column: cursor.column)
+  }
+
+  /// Whether the terminal wrote `text` out from `place` on. It doesn't for a password, and one
+  /// that stands elsewhere on the screen, or in what is written below, says nothing.
+  public func wrote(_ text: String, at place: TerminalPlace) -> Bool {
+    let row = place.line - base
+    let rows: ArraySlice<TerminalRow>
+    if row >= above {
+      rows = screen.dropFirst(row - above)
+    } else if row >= pastStart, !modes.fullScreen {
+      rows = past.dropFirst(row - pastStart) + screen
+    } else {
+      return false
+    }
+    guard let start = rows.first?.text(from: place.column), !start.isEmpty else { return false }
+    var written = start
+    for row in rows.dropFirst() where written.count < text.count { written += row.text }
+    return written.hasPrefix(text)
   }
 
   /// Everything shown, as text.

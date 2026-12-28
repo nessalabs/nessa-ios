@@ -32,7 +32,8 @@ import Observation
   @ObservationIgnored private var publishing: Task<Void, Never>?
   @ObservationIgnored private var publishedAt = ContinuousClock.now - .seconds(1)
   @ObservationIgnored private var writing: Task<Void, Never>?
-  @ObservationIgnored private var sent: [(command: String, at: ContinuousClock.Instant)] = []
+  @ObservationIgnored private var sent:
+    [(command: String, place: TerminalPlace, at: ContinuousClock.Instant)] = []
   @ObservationIgnored private var earlierWanted = false
 
   /// The screen is drawn at most this often, however fast a program writes.
@@ -135,13 +136,13 @@ import Observation
     if ended != display.ended { ended = display.ended }
     if exitStatus != display.exitStatus { exitStatus = display.exitStatus }
     if phase != .shown { phase = .shown }
-    keepEchoed(in: newest)
+    keepEchoed()
   }
 
-  private func keepEchoed(in lines: [TerminalLine]) {
+  private func keepEchoed() {
     guard !sent.isEmpty else { return }
     sent.removeAll { item in
-      if CommandHistory.echoed(item.command, in: lines) {
+      if display.wrote(item.command, at: item.place) {
         commands.history.ran(item.command)
         return true
       }
@@ -152,7 +153,7 @@ import Observation
   /// Types `draft` and runs it.
   func run(_ draft: String) {
     let command = TerminalInput.straightened(draft).trimmingCharacters(in: .whitespacesAndNewlines)
-    if !command.isEmpty { sent.append((command, .now)) }
+    if !command.isEmpty { sent.append((command, display.typingPlace, .now)) }
     write(TerminalInput.text(draft, modes: modes) + TerminalInput.enter, from: draft)
   }
 

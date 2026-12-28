@@ -20,9 +20,4 @@ public struct CommandHistory: Equatable, Sendable {
     guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
     return Array(commands.lazy.filter { $0.hasPrefix(typed) && $0 != typed }.prefix(most))
   }
-
-  /// Whether the terminal wrote `command` out. It doesn't for a password, which so is never kept.
-  public static func echoed(_ command: String, in lines: [TerminalLine]) -> Bool {
-    lines.suffix(60).map(\.row.text).joined().contains(command)
-  }
 }

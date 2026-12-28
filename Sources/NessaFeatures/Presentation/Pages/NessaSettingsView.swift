@@ -16,6 +16,7 @@ struct NessaSettingsView: View {
   let onAbout: () -> Void
   /// The page open beside this one on an opened Duo.
   var shown: NessaRoute? = nil
+  @Environment(\.workColumn) private var column
 
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(
@@ -43,7 +44,9 @@ struct NessaSettingsView: View {
       }
       NessaSettingsCard {
         NessaSettingsRow(
-          "Devices", symbol: "laptopcomputer.and.iphone", value: devicesValue,
+          "Devices", symbol: "laptopcomputer.and.iphone",
+          // A column leaves room for a letter or two of the name; its dot stays.
+          value: column == .list ? nil : devicesValue,
           presence: devicesValue == nil ? nil : summary.state, chosen: shown == .devices,
           action: onDevices)
         NessaSettingsDivider()

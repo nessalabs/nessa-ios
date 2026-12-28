@@ -61,14 +61,35 @@ import Testing
   #expect(history.starting(with: " ").isEmpty)
 }
 
-@Test func onlyACommandTheTerminalWroteOutIsKept() {
+private func written(_ texts: [String], cursor: TerminalCursor, above: Int = 0) -> TerminalMessage {
+  .frame(
+    cursor: cursor,
+    rows: Dictionary(
+      uniqueKeysWithValues: texts.enumerated().map { ($0, TerminalRow([TerminalRun($1)])) }),
+    kept: TerminalKept(total: above + texts.count, above: above))
+}
+
+@Test func onlyWhatTheTerminalWroteWhereItWasTypedCounts() {
+  var display = TerminalDisplay()
+  display.take(.ready(TerminalFit(cols: 8, rows: 3)))
+  display.take(written(["$", "", ""], cursor: TerminalCursor(column: 2, row: 0)))
+  let command = display.typingPlace
+  display.take(written(["$ pnpm t", "est", ""], cursor: TerminalCursor(column: 0, row: 2)))
+  #expect(display.wrote("pnpm test", at: command))
+  #expect(!display.wrote("est", at: command))
+
+  // A password that stands on the screen already, and at the start of what is written next.
+  display.take(written(["admin@a", "Code:", ""], cursor: TerminalCursor(column: 6, row: 1)))
+  let password = display.typingPlace
+  display.take(written(["admin@a", "Code:", "admin in"], cursor: TerminalCursor(column: 8, row: 2)))
+  #expect(!display.wrote("admin", at: password))
+}
+
+@Test func whatWasTypedIsFoundAfterItMovedUp() {
   var display = TerminalDisplay()
   display.take(.ready(TerminalFit(cols: 8, rows: 2)))
-  display.take(
-    .frame(
-      cursor: TerminalCursor(column: 0, row: 1, visible: false),
-      rows: [0: TerminalRow([TerminalRun("$ pnpm t")]), 1: TerminalRow([TerminalRun("est")])],
-      kept: TerminalKept(total: 2, above: 0)))
-  #expect(CommandHistory.echoed("pnpm test", in: display.lines()))
-  #expect(!CommandHistory.echoed("secret", in: display.lines()))
+  display.take(written(["a", "$"], cursor: TerminalCursor(column: 2, row: 1)))
+  let place = display.typingPlace
+  display.take(written(["$ ls", "b"], cursor: TerminalCursor(column: 1, row: 1), above: 1))
+  #expect(display.wrote("ls", at: place))
 }
