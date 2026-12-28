@@ -5,7 +5,7 @@ import Foundation
 public struct CodeDocument: Sendable {
   /// The lines to show, folded runs as gaps.
   public private(set) var lines: [CodeLine]
-  /// Every line, folded ones too. A line's id is its index here.
+  /// Every line, folded ones too. A line's id is its index here, except in an excerpt.
   public let whole: [CodeLine]
   /// The largest line number, which the numbers' column is as wide as.
   public let lastNumber: Int
@@ -69,6 +69,23 @@ public struct CodeDocument: Sendable {
   public mutating func reveal(_ id: Int) {
     guard folds, let gap = lines.last(where: { $0.id <= id }), gap.kind == .gap else { return }
     open(gap)
+  }
+
+  /// Part of it: the lines numbered `numbers`, in the new file where it has them, with the
+  /// removed ones among them; at most `limit` lines. `cut` says that some were left out.
+  public func excerpt(_ numbers: ClosedRange<Int>?, limit: Int) -> (code: CodeDocument, cut: Bool) {
+    var part = self
+    if let numbers {
+      let side: CodeLine.Side = whole.contains { $0.new != nil } ? .new : .old
+      let picked = whole.filter { $0.number(on: side).map(numbers.contains) == true }
+      if let first = picked.first, let last = picked.last {
+        part = CodeDocument(
+          Array(whole[first.id...last.id]), folds: false, new: newColors, old: oldColors)
+      }
+    }
+    let cut = part.lines.count > limit
+    if cut { part.lines = Array(part.lines.prefix(limit)) }
+    return (part, cut)
   }
 
   /// A line as drawn: colored, tabs as two spaces, and cut where nobody reads on.
