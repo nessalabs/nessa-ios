@@ -92,6 +92,9 @@ private actor FakeGitHub: GitHubGateway {
   var pages: [WorkPage<GitHubPullFile>] = []
   var refusal: WorkRefusal?
   var said: [GitHubComment] = []
+  /// The commit each read of the files tells, in order; none once they run out.
+  var heads: [String] = []
+  func tell(_ heads: [String]) { self.heads = heads }
   private(set) var merges: [String] = []
   private(set) var fileReads = 0
   init(_ details: [GitHubPullDetail], pages: [WorkPage<GitHubPullFile>] = []) {
@@ -106,10 +109,12 @@ private actor FakeGitHub: GitHubGateway {
   func pull(_ item: GitHubItem) -> GitHubPullDetail {
     details.count > 1 ? details.removeFirst() : details[0]
   }
-  func files(of item: GitHubItem, after: String?) throws -> WorkPage<GitHubPullFile> {
+  func files(of item: GitHubItem, after: String?) throws
+    -> (part: WorkPage<GitHubPullFile>, head: String?)
+  {
     fileReads += 1
     if after != nil, let refusal { throw refusal }
-    return pages[after.flatMap { Int($0) } ?? 0]
+    return (pages[after.flatMap { Int($0) } ?? 0], heads.isEmpty ? nil : heads.removeFirst())
   }
   func description(of item: GitHubItem) -> (text: String, cut: Bool) { ("", false) }
   func comments(on item: GitHubItem) -> (items: [GitHubComment], cut: Bool) { (said, false) }
@@ -200,6 +205,29 @@ private func file(_ path: String) -> GitHubPullFile {
   await model.loadFiles()
   #expect(await port.fileReads == 4, "a newer commit has files of its own")
   #expect(reads.pulls[model.key]?.files?.head == "h2")
+}
+
+@MainActor @Test func filesOfANewerCommitStartThePullRequestAgain() async {
+  let port = FakeGitHub(
+    [detail(head: "h1"), detail(head: "h2")],
+    pages: [WorkPage(items: [file("a")], next: "1"), WorkPage(items: [file("b")])])
+  let reads = GitHubReads()
+  let model = model(port, reads)
+  await port.tell(["h1", "h2", "h2", "h2"])
+  await model.loadFiles()
+  #expect(model.detail.value?.head == "h2")
+  #expect(model.files.value?.map(\.path) == ["a", "b"] && model.filesWhole)
+  #expect(reads.pulls[model.key]?.files?.head == "h2")
+}
+
+@MainActor @Test func aBranchThatKeepsMovingStopsTheReadingAndSaysSo() async {
+  let port = FakeGitHub([detail(head: "h1")], pages: [WorkPage(items: [file("a")])])
+  let model = model(port)
+  await port.tell(["h2", "h3", "h4", "h5"])
+  await model.loadFiles()
+  #expect(await port.fileReads == 3)
+  #expect(!model.filesWhole)
+  #expect(model.filesFailure == GitHubCopy.reason(WorkRefusal(code: "github_head_moved")))
 }
 
 @MainActor @Test func aLaterPartThatFailsKeepsTheFilesAndGoesOnFromThere() async {

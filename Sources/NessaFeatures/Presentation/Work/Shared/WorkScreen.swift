@@ -68,12 +68,18 @@ struct WorkScreen<Content: View, Foot: View>: View {
     .accessibilityAddTraits(.isHeader)
   }
 
+  /// A bar that holds nothing by its type would take the whole height.
+  @ViewBuilder private var overFoot: some View {
+    let filled = content.frame(maxWidth: .infinity, maxHeight: .infinity)
+    if Foot.self == EmptyView.self {
+      filled
+    } else {
+      filled.messagesBar(edge: .bottom) { foot }
+    }
+  }
+
   private var alone: some View {
-    content
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .messagesBar(edge: .bottom) {
-        foot
-      }
+    overFoot
       .navigationTitle(title)
       .nessaInlineNavigationTitle()
       .toolbar {

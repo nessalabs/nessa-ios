@@ -72,7 +72,9 @@ struct GatewayGitHub: GitHubGateway {
       methods: answer.methods.compactMap(GitHubPullDetail.MergeMethod.init))
   }
 
-  func files(of item: GitHubItem, after: String?) async throws -> WorkPage<GitHubPullFile> {
+  func files(of item: GitHubItem, after: String?) async throws
+    -> (part: WorkPage<GitHubPullFile>, head: String?)
+  {
     struct Params: Encodable {
       let repository: GitHubRepository
       let number: Int
@@ -89,17 +91,19 @@ struct GatewayGitHub: GitHubGateway {
       }
       let items: [File]
       let next: Int?
+      let head: String?
     }
     let answer: Answer = try await client.workRequest(
       "github.listPullFiles",
       params: Params(
         repository: item.repository, number: item.number, after: after.flatMap { Int($0) }))
-    return WorkPage(
+    let part = WorkPage(
       items: answer.items.map {
         GitHubPullFile(
           path: $0.path, status: .init(rawValue: $0.status) ?? .modified, additions: $0.additions,
           deletions: $0.deletions, patch: $0.patch, cut: $0.patchTruncated)
       }, next: answer.next.map(String.init))
+    return (part, answer.head)
   }
 
   func description(of item: GitHubItem) async throws -> (text: String, cut: Bool) {

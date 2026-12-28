@@ -1164,7 +1164,8 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
     ready: productReady(adding: startMethods),
     scripted: [
       "projects.listBranches": [
-        answered(#"{"items":["main","next"],"current":"main","truncated":false}"#)
+        answered(#"{"items":["main","next"],"current":"main","truncated":false}"#),
+        answered(#"{"items":["main"],"current":"main","truncated":true}"#),
       ]
     ])
   let client = NessaGatewayClient()
@@ -1173,6 +1174,9 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
   #expect(
     try await starting.branches(of: "default")
       == WorkBranches(names: ["main", "next"], current: "main"))
+  #expect(
+    try await starting.branches(of: "default")
+      == WorkBranches(names: ["main"], current: "main", cut: true))
   try await starting.setModel("opus", agent: "claude", in: waitingChat)
   try await starting.setFreedom(.full, in: waitingChat)
   struct Sent: Decodable {

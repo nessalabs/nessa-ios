@@ -246,7 +246,9 @@ public protocol GitHubGateway: Sendable {
   /// The open issues and pull requests of one repository.
   func feed(of repository: GitHubRepository) async throws -> GitHubFeed
   func pull(_ item: GitHubItem) async throws -> GitHubPullDetail
-  func files(of item: GitHubItem, after: String?) async throws -> WorkPage<GitHubPullFile>
+  /// A part of its files, and the commit they were read at where the part tells it.
+  func files(of item: GitHubItem, after: String?) async throws
+    -> (part: WorkPage<GitHubPullFile>, head: String?)
   /// The text; `cut` where it ends before its end.
   func description(of item: GitHubItem) async throws -> (text: String, cut: Bool)
   /// The comments; `cut` where there are more.

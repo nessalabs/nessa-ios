@@ -139,7 +139,8 @@ import Observation
     await readFiles()
   }
 
-  /// Reads the files, all of their parts, unless they are here for this very commit.
+  /// Reads the files, all of their parts, unless they are here for this very commit. When the
+  /// branch moves meanwhile, the pull request and its files are read again from the start.
   func readFiles() async {
     guard let port, !readingFiles, !filesWhole, let head = detail.value?.head else { return }
     readingFiles = true
@@ -147,17 +148,29 @@ import Observation
     filesFailure = nil
     // Goes on from the parts an earlier read already gave.
     var files = reads.pulls[key]?.files ?? GitHubReads.Files(head: head, items: [], next: nil)
+    var moves = 0
     do {
-      repeat {
-        let page = try await port.files(of: key.item, after: files.next)
-        files.items += page.items
-        files.next = page.next
+      while !Task.isCancelled {
+        let read = try await port.files(of: key.item, after: files.next)
+        if let seen = read.head, seen != files.head {
+          moves += 1
+          guard moves <= Self.movesFollowed else { throw WorkRefusal(code: "github_head_moved") }
+          let now = try await port.pull(key.item)
+          reads.keep(now, for: key)
+          files = GitHubReads.Files(head: now.head, items: [], next: nil)
+          continue
+        }
+        files.items += read.part.items
+        files.next = read.part.next
         reads.keep(files, for: key)
-      } while files.next != nil && !Task.isCancelled
+        if files.next == nil { break }
+      }
     } catch {
       if !Task.isCancelled { filesFailure = GitHubCopy.reason(error) }
     }
   }
+
+  private static let movesFollowed = 2
 
   /// Merges what is on screen, and nothing that came after it.
   func merge(by method: GitHubPullDetail.MergeMethod) async {

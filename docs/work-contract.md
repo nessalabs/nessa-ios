@@ -56,7 +56,7 @@ its target, who asked, and what changed.
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
 | `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, checksComplete, head, body, bodyTruncated, reviews: [{id (text), author, verdict: approved\|changes\|commented, body, bodyTruncated, notes, submittedAtMs}], reviewsTruncated, notesComplete, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
-| `github.listPullFiles` | `issues.manage` | `{repository, number, after?}` (`after` a number) | `{items: [{path, previousPath?, status: added\|modified\|deleted\|renamed, additions, deletions, patch?, patchTruncated}], next?}` | as `getPull` |
+| `github.listPullFiles` | `issues.manage` | `{repository, number, after?}` (`after` a number) | `{items: [{path, previousPath?, status: added\|modified\|deleted\|renamed, additions, deletions, patch?, patchTruncated}], next?, head?}` (`head` is the commit they were read at) | as `getPull` |
 | `github.createIssue` | `issues.manage` | `{requestId, repository, title, body}` | `{issue: GithubFeedIssue}` | as `getPull` |
 | `github.mergePull` | `issues.manage` | `{requestId, repository, number, head, method}` | `{merged: true, commit}` | those, `github_head_moved`, `github_not_mergeable` |
 

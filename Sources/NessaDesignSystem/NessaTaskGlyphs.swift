@@ -258,27 +258,3 @@ public struct NessaUnderlineTabs<ID: Hashable>: View {
     }
   }
 }
-
-/// The round light button floating over a list's corner that starts something new.
-public struct NessaFloatingButton: View {
-  private let icon: NessaIconName
-  private let label: String
-  private let action: () -> Void
-  public init(_ icon: NessaIconName, label: String, action: @escaping () -> Void) {
-    self.icon = icon
-    self.label = label
-    self.action = action
-  }
-  public var body: some View {
-    Button(action: action) {
-      NessaIcon(icon, size: TasksStyle.fabIcon, weight: NessaIconStyle.stroke * 1.3)
-        .foregroundStyle(NessaColor.background)
-        .frame(width: TasksStyle.fab, height: TasksStyle.fab)
-        .background(NessaColor.foreground, in: Circle())
-        .shadow(
-          color: TasksStyle.fabShadow, radius: TasksStyle.fabShadowRadius, y: TasksStyle.fabShadowY)
-    }
-    .buttonStyle(.nessaPress)
-    .accessibilityLabel(label)
-  }
-}

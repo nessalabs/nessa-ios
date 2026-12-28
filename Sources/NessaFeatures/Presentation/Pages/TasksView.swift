@@ -113,7 +113,7 @@ struct TasksView: View {
           }
         }
       }
-      .padding(.bottom, TasksStyle.fab + NessaSpacing.xl)
+      .padding(.bottom, embedded ? 0 : NessaSpacing.xl)
     }
     .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
@@ -124,13 +124,6 @@ struct TasksView: View {
       newTask.target.picked = nil
       if let projectFilter, !newFilter.shows(projectFilter.gateway) {
         self.projectFilter = nil
-      }
-    }
-    .overlay(alignment: .bottomTrailing) {
-      if active, newTask.canCreate {
-        NessaFloatingButton(.compose, label: "New task") { _ = newTask.start() }
-          .padding(.trailing, TasksStyle.fabInset)
-          .padding(.bottom, TasksStyle.fabInset)
       }
     }
     // Asking for a computer or opening the new-task sheet puts the search keyboard away.
@@ -221,6 +214,14 @@ struct TasksView: View {
           .buttonStyle(.nessaPress)
           .accessibilityLabel(searching ? "Close search" : "Search tasks")
           filterMenu(counts: counts)
+          if newTask.canCreate {
+            Button { _ = newTask.start() } label: {
+              NessaIcon(.compose, size: MessagesStyle.rowIcon)
+                .foregroundStyle(MessagesStyle.foreground)
+            }
+            .buttonStyle(.nessaPress)
+            .accessibilityLabel("New task")
+          }
         }
       }
     }
@@ -397,7 +398,7 @@ struct TasksView: View {
       } else if !query.isEmpty {
         emptyText("No tasks match “\(query)”.", nil)
       } else {
-        emptyText(emptyTitle, newTask.canCreate ? "Tap the pencil to add one." : nil)
+        emptyText(emptyTitle, nil)
       }
     }
     .frame(maxWidth: .infinity)

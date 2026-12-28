@@ -138,8 +138,8 @@ struct ProjectThreadsView: View {
         }
       }
       .contentMargins(.top, tab == .tasks ? 0 : NessaSpacing.sm, for: .scrollContent)
-      // The last row ends clear of the fade. Tasks leaves more, for its round button.
-      .contentMargins(.bottom, tab == .tasks ? 0 : NessaSpacing.xl, for: .scrollContent)
+      // The last row ends clear of the fade.
+      .contentMargins(.bottom, NessaSpacing.xl, for: .scrollContent)
       // The pager cuts its pages at the safe area, and in a column no tab bar stands there. The
       // browser's address field has its own ground.
       .messagesFootFade(column != .alone && tab != .browser)

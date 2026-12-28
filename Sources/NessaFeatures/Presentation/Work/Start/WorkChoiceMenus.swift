@@ -119,9 +119,7 @@ struct BranchPicker: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    let names =
-      words.isEmpty
-      ? branches.names : branches.names.filter { $0.localizedCaseInsensitiveContains(words) }
+    let names = branches.found(by: words)
     NavigationStack {
       Group {
         if names.isEmpty {
@@ -139,6 +137,12 @@ struct BranchPicker: View {
                   }
                 }
                 .buttonStyle(.nessaPress)
+              }
+              if branches.cut {
+                Text("Not every branch is listed. Type the whole name of one that’s missing.")
+                  .font(WorkStyle.group)
+                  .foregroundStyle(WorkStyle.faintInk)
+                  .padding(WorkStyle.rowInset)
               }
             }
             .padding(.horizontal, NessaSpacing.xs)

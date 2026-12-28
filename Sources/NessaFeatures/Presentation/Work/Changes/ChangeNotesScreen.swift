@@ -163,7 +163,7 @@ struct ChangeNotesScreen: View {
     if found.item.repository.shortName != repository {
       let changed = Set(list.files.map(\.path))
       guard let files = try? await github.files(of: found.item, after: nil),
-        files.items.contains(where: { changed.contains($0.path) })
+        files.part.items.contains(where: { changed.contains($0.path) })
       else { return }
     }
     pull = found

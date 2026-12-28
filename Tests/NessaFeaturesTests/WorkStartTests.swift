@@ -59,6 +59,22 @@ private func form(_ project: NessaChannel? = nessa, habit: WorkStartHabit = .ini
   #expect(!form.habit.ownCopy)
 }
 
+@Test func aBranchThatWasLeftOutIsFoundByItsWholeName() {
+  let whole = WorkBranches(names: ["main", "next"], current: "main")
+  #expect(whole.found(by: "NEX") == ["next"])
+  #expect(whole.found(by: "older").isEmpty)
+  let cut = WorkBranches(names: ["main", "next"], current: "main", cut: true)
+  #expect(cut.found(by: " older ") == ["older"])
+  #expect(cut.found(by: "next") == ["next"])
+  #expect(cut.found(by: " ") == ["main", "next"])
+  var form = form(habit: WorkStartHabit(ownCopy: true))
+  form.branches = cut
+  form.pick(ownCopyOf: "older")
+  #expect(form.base == WorkBase(branch: "older", ownCopy: true))
+  form.branches = whole
+  #expect(form.base == WorkBase(branch: "main", ownCopy: true))
+}
+
 @Test func aHabitIsReadBackAsItWasKept() {
   let habit = WorkStartHabit(agent: "a", model: "m", freedom: .auto, ownCopy: true)
   #expect(WorkStartHabit(saved: habit.saved) == habit)

@@ -9,10 +9,11 @@ struct GatewayWorkStarting: WorkStarting {
     struct Answer: Decodable {
       let items: [String]
       let current: String?
+      let truncated: Bool
     }
     let answer: Answer = try await client.workRequest(
       "projects.listBranches", params: Words(projectId: project))
-    return WorkBranches(names: answer.items, current: answer.current)
+    return WorkBranches(names: answer.items, current: answer.current, cut: answer.truncated)
   }
 
   func setModel(_ model: String, agent: String?, in chat: String) async throws {

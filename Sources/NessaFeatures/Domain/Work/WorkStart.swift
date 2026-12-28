@@ -53,9 +53,25 @@ public struct WorkStart: Equatable, Sendable {
 public struct WorkBranches: Equatable, Sendable {
   public let names: [String]
   public let current: String?
-  public init(names: [String], current: String? = nil) {
+  /// The project has more branches than are named here.
+  public let cut: Bool
+  public init(names: [String], current: String? = nil, cut: Bool = false) {
     self.names = names
     self.current = current
+    self.cut = cut
+  }
+
+  /// Whether a chat may be asked to start from this branch. Where some are left out the computer
+  /// decides, and refuses a name it doesn't have.
+  public func mayHold(_ name: String) -> Bool { cut || names.contains(name) }
+
+  /// The branches these words find. Where some are left out, the words themselves too: they may
+  /// be the whole name of one of those.
+  public func found(by words: String) -> [String] {
+    let words = words.trimmingCharacters(in: .whitespaces)
+    guard !words.isEmpty else { return names }
+    let found = names.filter { $0.localizedCaseInsensitiveContains(words) }
+    return cut && !names.contains(words) ? found + [words] : found
   }
 }
 

@@ -57,15 +57,6 @@ public enum TasksStyle {
   public static let tabUnderline: CGFloat = 1.5
   public static let tabRule = Color.white.opacity(0.08)
 
-  // MARK: The compose button
-
-  public static let fab: CGFloat = 52
-  public static let fabIcon: CGFloat = 22
-  public static let fabShadow = Color.black.opacity(0.6)
-  public static let fabShadowRadius: CGFloat = 16
-  public static let fabShadowY: CGFloat = 8
-  public static let fabInset: CGFloat = 18
-
   // MARK: Chips
 
   public static let chipHeight: CGFloat = 24
