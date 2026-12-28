@@ -1,6 +1,13 @@
 name: Phone file sending
 on:
   pull_request:
+    paths:
+      - Vendor/NessaNative/**
+      - Sources/NessaFeatures/Infrastructure/**
+      - verification/sync/**
+      - scripts/verify-phone-files-stress.mjs
+      - scripts/generate-gateway-pairing.py
+      - .github/workflows/phone-files-stress.yml
   push:
     branches: [main]
   workflow_dispatch:
