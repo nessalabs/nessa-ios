@@ -420,7 +420,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   public func agents() async throws -> [AgentProfile] {
     try requireConnection()
     let result: GatewayAgentListDTO = try await request("agents.list", params: Empty())
-    return result.items.map(\.profile)
+    return result.profiles
   }
   public func read(_ id: String) async throws -> NessaConversationView {
     try requireConnection()
@@ -593,7 +593,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       "sessions.create",
       params: Create(
         sessionId: intent.conversationID, requestId: intent.requestID,
-        agent: intent.agent, model: intent.model, projectId: intent.channelID))
+        agent: intent.agent, model: intent.model, projectId: intent.channelID,
+        approvalMode: intent.freedom, base: intent.base))
     return intent.conversationID
   }
   public func pendingCommands() async throws -> [PreparedConversationCommand] {
@@ -633,7 +634,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
           "sessions.create",
           params: Create(
             sessionId: value.conversationID, requestId: value.requestID,
-            agent: value.agent, model: value.model, projectId: value.channelID))
+            agent: value.agent, model: value.model, projectId: value.channelID,
+            approvalMode: value.freedom, base: value.base))
         acknowledgment = .created(result.sessionId)
       case .submit(let value):
         struct Submission: Decodable {
@@ -651,6 +653,11 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       }
     } catch {
       let original = error
+      if case .create = command, let code = (error as? GatewayProductRejection)?.code,
+        let reason = Self.baseRefusals[code]
+      {
+        throw ConversationCommandRefusal(command: command, reason: reason)
+      }
       guard let error = (error as? GatewayProductRejection)?.behavior ?? error as? NessaGatewayError
       else { throw original }
       // These codes are audited before effects. The journal additionally proves
@@ -670,6 +677,11 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     guard acknowledgment.validates(command) else { throw NessaGatewayError.invalidFrame }
     return acknowledgment
   }
+  /// Refusals of a creation's `base`, each given before anything is made.
+  private static let baseRefusals: [String: ConversationCommandRefusal.Reason] = [
+    "branch_not_found": .branchNotFound, "folder_on_other_branch": .folderOnOtherBranch,
+    "not_a_repository": .notARepository,
+  ]
   public func receipt(
     _ command: PreparedConversationCommand, connection: GatewayConnectionLease,
     scope: PhoneCacheScope
@@ -689,6 +701,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let model: String?
       /// A lookup repeats what the creation named, its project too.
       let projectId: String?
+      let approvalMode: AgentFreedom?
+      let base: WorkBase?
     }
     let lookup: Lookup
     switch command {
@@ -697,13 +711,14 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         sessionId: value.conversationID, ofRequestId: value.requestID,
         operation: "create", turnId: nil, text: nil, attachments: nil, uploads: nil,
         files: nil,
-        agent: value.agent, model: value.model, projectId: value.channelID)
+        agent: value.agent, model: value.model, projectId: value.channelID,
+        approvalMode: value.freedom, base: value.base)
     case .submit(let value):
       lookup = Lookup(
         sessionId: value.conversationID, ofRequestId: value.requestID,
         operation: "submit", turnId: value.executionID, text: value.text,
         attachments: value.images, uploads: value.uploads, files: [], agent: nil, model: nil,
-        projectId: nil)
+        projectId: nil, approvalMode: nil, base: nil)
     }
     let result: ConversationCommandReceipt = try await request(
       "sessions.getReceipt", params: lookup)
@@ -1481,6 +1496,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     let model: String?
     /// Left out for a chat in no channel.
     let projectId: String?
+    let approvalMode: AgentFreedom?
+    let base: WorkBase?
   }
   private struct Created: Decodable { let sessionId: String }
   private struct Send: Encodable {

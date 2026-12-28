@@ -35,6 +35,8 @@ import Foundation
   private let sampleWork: ProjectWork?
   private let gatewayRepositoryFactory: (@MainActor (GatewaySource) -> any MessagingRepository)?
   let launchConnection: (address: String, credential: String)?
+  private var alerts: any AlertPosting
+  private var background: any BackgroundHolding
   public init(
     mode: Mode, repository: any MessagingRepository, directory: (any AgentDirectory)? = nil,
     credentials: any NessaCredentialStoring, preferences: any ChatPreferences,
@@ -51,6 +53,8 @@ import Foundation
     gatewayRepositoryFactory: (@MainActor (GatewaySource) -> any MessagingRepository)? = nil
   ) {
     self.mode = mode
+    self.alerts = SilentAlerts()
+    self.background = NoBackgroundTime()
     self.sampleWork = mode == .development ? .sample() : nil
     self.phoneOutboxRoot = phoneOutboxRoot
     self.shareIntents = shareIntents
@@ -191,11 +195,13 @@ import Foundation
           // The `nessa-cloud.json` of a Nessa Cloud other than the released one.
           nessaCloud: environment["NESSA_TEST_CLOUD"].map {
             NativeNessaCloudAccount(configJson: $0)
-          })
+          }
+        ).alertingOnPhone()
       }
-      return .development(repository: MockRepository(richDecisions: true))
+      return .development(repository: MockRepository(agents: SampleWorkStarting.agents, richDecisions: true))
+        .alertingOnPhone()
     #else
-      return .live()
+      return .live().alertingOnPhone()
     #endif
   }
   public func makeMessagesViewModel() -> MessagesViewModel {
@@ -300,6 +306,22 @@ import Foundation
   /// What `store`'s computer offers around its chats.
   func work(for store: MessagesViewModel) -> ProjectWork {
     sampleWork ?? (store.service.repository as? NessaGatewayClient)?.work ?? ProjectWork()
+  }
+
+  func makeWorkAlerts(for gateways: GatewaysViewModel) -> WorkAlertsModel {
+    WorkAlertsModel(
+      gateways: gateways, alerts: alerts, background: background, preferences: preferences,
+      handoffPort: { [self] in work(for: $0).handoffs })
+  }
+
+  /// The same with the phone's own alerts, which only a running app may use.
+  private func alertingOnPhone() -> Self {
+    var copy = self
+    #if os(iOS)
+      copy.alerts = SystemAlerts()
+      copy.background = SystemBackgroundTime()
+    #endif
+    return copy
   }
 
   public func makeTasksViewModel(for store: MessagesViewModel) -> TasksViewModel {

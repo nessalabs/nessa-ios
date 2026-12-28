@@ -29,12 +29,6 @@ import Foundation
     /// With the reason in plain words, when there is one.
     case failed(String?)
   }
-  /// Chats started here that the gateway hasn't made yet, with the channel each goes in.
-  private struct Unmade: Equatable {
-    let channel: String?
-    var agent: String? = nil
-  }
-
   private struct ScopeKey: Hashable {
     let entry: GatewayEntryKey?
     let conversationID: String
@@ -46,7 +40,8 @@ import Foundation
   }
 
   private(set) var messages: [Message] = []
-  private var unmade: [ScopeKey: Unmade] = [:]
+  /// Chats started here that the gateway hasn't made yet, with how each starts.
+  private var unmade: [ScopeKey: WorkStart] = [:]
   /// The turn each delivered message became, so its row in the chat keeps one identity as the
   /// transcript takes it over and doesn't rise in a second time.
   private(set) var delivered: [String: UUID] = [:]
@@ -68,9 +63,20 @@ import Foundation
     agent: String? = nil, entry: GatewayEntryKey? = nil, store: MessagesViewModel,
     onMade: (@MainActor () -> Void)? = nil
   ) -> String {
+    start(
+      first, as: WorkStart(project: channel, agent: agent), conversationID: conversationID,
+      entry: entry, store: store, onMade: onMade)
+  }
+
+  /// The same for a chat whose agent, model, freedom or branch was chosen.
+  func start(
+    _ first: HomeFirstMessage, as start: WorkStart, conversationID: String? = nil,
+    entry: GatewayEntryKey? = nil, store: MessagesViewModel,
+    onMade: (@MainActor () -> Void)? = nil
+  ) -> String {
     let conversationID = conversationID ?? UUID().uuidString.lowercased()
     let key = ScopeKey(entry: entry, conversationID: conversationID)
-    unmade[key] = Unmade(channel: channel, agent: agent)
+    unmade[key] = start
     madeHandlers[key] = onMade
     enqueue(
       Message(
@@ -202,7 +208,7 @@ import Foundation
 
   /// Makes a chat started here, or finishes making one whose first try may have landed.
   private func make(
-    _ conversationID: String, _ chat: Unmade, store: MessagesViewModel, report: SendFailureReport
+    _ conversationID: String, _ chat: WorkStart, store: MessagesViewModel, report: SendFailureReport
   ) async -> Bool {
     // An earlier try that landed after all: the chat is already listed.
     if store.views[conversationID] != nil
@@ -214,8 +220,7 @@ import Foundation
       return await store.recoverCommand(pending.requestID, retry: true, report: report)
         == conversationID
     }
-    return await store.create(
-      agent: chat.agent, channel: chat.channel, conversationID: conversationID, report: report)
+    return await store.create(chat, conversationID: conversationID, report: report)
       == conversationID
   }
 
@@ -233,7 +238,7 @@ import Foundation
     }
     unmade[key] = nil
     madeHandlers[key] = nil
-    returned[ReturnedKey(entry: key.entry, channel: chat.channel ?? "")] = HomeFirstMessage(
+    returned[ReturnedKey(entry: key.entry, channel: chat.project ?? "")] = HomeFirstMessage(
       text: message.text, attachments: message.attachments)
   }
 
