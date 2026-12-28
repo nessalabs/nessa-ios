@@ -617,7 +617,7 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
     return asked
   }
   public func answer(
-    _ question: NessaQuestion, choices: [NessaQuestionChoice]?, conversationID: String
+    _ question: NessaQuestion, choices: [NessaQuestionChoice], conversationID: String
   ) throws {
     var view = try read(conversationID)
     guard view.asked.contains(question) else {

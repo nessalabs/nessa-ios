@@ -19,14 +19,14 @@ extension NessaGatewayClient: QuestionAnswering {
   }
 
   public func answer(
-    _ question: NessaQuestion, choices: [NessaQuestionChoice]?, conversationID: String
+    _ question: NessaQuestion, choices: [NessaQuestionChoice], conversationID: String
   ) async throws {
     struct Answer: Encodable {
       let sessionId: String
       let turnId: String
       let questionSetId: String
       let questionId: String
-      let choices: [NessaQuestionChoice]?
+      let choices: [NessaQuestionChoice]
       var requestId: String?
     }
     struct Taken: Decodable {}

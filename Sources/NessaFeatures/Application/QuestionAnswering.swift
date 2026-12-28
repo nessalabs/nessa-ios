@@ -3,8 +3,8 @@
 public protocol QuestionAnswering: Sendable {
   /// The question `question` waiting in `conversationID`. Throws once it no longer waits.
   func question(_ question: String, conversationID: String) async throws -> NessaQuestion
-  /// Sends what was chosen; nil declines, which the agent is told.
+  /// Sends what was chosen.
   func answer(
-    _ question: NessaQuestion, choices: [NessaQuestionChoice]?, conversationID: String
+    _ question: NessaQuestion, choices: [NessaQuestionChoice], conversationID: String
   ) async throws
 }

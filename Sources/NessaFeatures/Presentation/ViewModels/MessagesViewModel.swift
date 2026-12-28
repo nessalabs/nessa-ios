@@ -2904,8 +2904,8 @@ public final class MessagesViewModel {
       try await $0.answer(permission, option: option, conversationID: id)
     }
   }
-  /// The same for what an agent asked; nil choices decline to answer.
-  public func answer(_ question: NessaQuestion, choices: [NessaQuestionChoice]?, in id: String)
+  /// The same for what an agent asked.
+  public func answer(_ question: NessaQuestion, choices: [NessaQuestionChoice], in id: String)
     async -> DecisionAnswer
   {
     await settle(in: id, waits: { $0.questions.contains { $0.question == question.question } }) {

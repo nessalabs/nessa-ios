@@ -236,7 +236,7 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
     try await repository.answer(permission, option: option, conversationID: conversationID)
   }
   public func answer(
-    _ question: NessaQuestion, choices: [NessaQuestionChoice]?, conversationID: String
+    _ question: NessaQuestion, choices: [NessaQuestionChoice], conversationID: String
   ) async throws {
     guard let port = repository as? any QuestionAnswering else {
       throw NessaGatewayError.incompatibleProtocol

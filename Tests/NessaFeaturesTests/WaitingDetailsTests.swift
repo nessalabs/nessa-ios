@@ -57,7 +57,7 @@ private actor Reads {
   #expect(answered.asked.isEmpty && answered.questions.isEmpty)
   #expect(!steps.isEmpty && answered.messages.flatMap(\.runs) == steps)
   await #expect(throws: (any Error).self) {
-    try await service.answer(question, choices: nil, conversationID: chats[2])
+    try await service.answer(question, choices: [], conversationID: chats[2])
   }
 }
 
