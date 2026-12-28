@@ -44,9 +44,11 @@ indirect enum GatewayWireRule: Sendable {
       if let pattern {
         let regex = try NSRegularExpression(pattern: pattern)
         let range = NSRange(value.startIndex..<value.endIndex, in: value)
-        guard regex.firstMatch(in: value, range: range)?.range == range else {
-          throw NessaGatewayError.invalidFrame
-        }
+        // A pattern with no end of its own, such as "^/", says only how the text starts. `$` also
+        // matches before a last line break, which the gateway's does not.
+        guard let match = regex.firstMatch(in: value, range: range),
+          !pattern.hasSuffix("$") || NSMaxRange(match.range) == NSMaxRange(range)
+        else { throw NessaGatewayError.invalidFrame }
       }
     case .integer(let minimum, let maximum):
       let value = try decoder.singleValueContainer().decode(UInt64.self)
