@@ -73,8 +73,6 @@ struct ProjectThreadsView: View {
           }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
-        // The pager ends its pages at the safe area; in a column nothing stands below them.
-        .ignoresSafeArea(.container, edges: column == .alone ? [] : .bottom)
         .simultaneousGesture(
           DragGesture(minimumDistance: 24, coordinateSpace: .local)
             .onEnded { value in
@@ -140,6 +138,9 @@ struct ProjectThreadsView: View {
         }
       }
       .contentMargins(.top, tab == .tasks ? 0 : NessaSpacing.sm, for: .scrollContent)
+      // The pager cuts its pages at the safe area, and in a column no tab bar stands there. The
+      // browser's address field has its own ground.
+      .messagesFootFade(column != .alone && tab != .browser)
     } else {
       Color.clear
     }
