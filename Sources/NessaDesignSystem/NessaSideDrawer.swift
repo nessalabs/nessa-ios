@@ -39,6 +39,8 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   /// Whether a drag from the edge may open it. Off where the edge drag means something
   /// else, such as going back in a navigation stack.
   let edgeDragEnabled: Bool
+  /// How wide the sidebar opens; nil leaves only a strip of the content in view.
+  let openWidth: CGFloat?
   let sidebar: Sidebar
   let content: Content
   /// How far the finger has moved the drawer while it is down. Let go without crossing
@@ -56,13 +58,14 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   @Environment(\.layoutDirection) private var layoutDirection
 
   public init(
-    isOpen: Binding<Bool>, edgeDragEnabled: Bool = true,
+    isOpen: Binding<Bool>, edgeDragEnabled: Bool = true, openWidth: CGFloat? = nil,
     @ViewBuilder sidebar: () -> Sidebar, @ViewBuilder content: () -> Content
   ) {
     _isOpen = isOpen
     _settled = State(initialValue: isOpen.wrappedValue ? 1 : 0)
     _live = State(initialValue: isOpen.wrappedValue)
     self.edgeDragEnabled = edgeDragEnabled
+    self.openWidth = openWidth
     self.sidebar = sidebar()
     self.content = content()
   }
@@ -75,7 +78,7 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       let full = CGSize(
         width: outer.size.width + insets.leading + insets.trailing,
         height: outer.size.height + insets.top + insets.bottom)
-      let width = max(full.width - NessaDrawerStyle.peek, 1)
+      let width = openWidth ?? max(full.width - NessaDrawerStyle.peek, 1)
       let progress = progress(width: width)
       ZStack(alignment: .leading) {
         if live {

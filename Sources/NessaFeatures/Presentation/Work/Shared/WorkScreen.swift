@@ -37,6 +37,8 @@ struct WorkScreen<Content: View, Foot: View>: View {
   @ViewBuilder let content: Content
   @ViewBuilder let foot: Foot
   @Environment(\.workColumn) private var column
+  @Environment(\.columnActions) private var columnActions
+  @Environment(\.nessaScreenInsets) private var screenInsets
 
   var body: some View {
     Group {
@@ -65,7 +67,7 @@ struct WorkScreen<Content: View, Foot: View>: View {
           .accessibilityElement(children: .combine)
           .accessibilityAddTraits(.isHeader)
         }
-        ToolbarItemGroup(placement: .automatic) { buttons }
+        ToolbarItemGroup(placement: .automatic) { buttons(actions) }
       }
   }
 
@@ -87,16 +89,21 @@ struct WorkScreen<Content: View, Foot: View>: View {
         foot
       }
       VStack(spacing: WorkScreenStyle.railGap) {
-        buttons
+        buttons(columnActions + actions)
         Spacer(minLength: 0)
       }
       .padding(.top, WorkScreenStyle.titleHeight)
-      .frame(width: WorkScreenStyle.rail)
+      // The phone keeps a strip of the right edge for the clock; the actions stand under it.
+      .frame(width: max(WorkScreenStyle.rail, screenInsets.trailing))
     }
+    .ignoresSafeArea(.container, edges: .trailing)
     .navigationTitle("")
+    #if os(iOS)
+      .toolbar(.hidden, for: .navigationBar)
+    #endif
   }
 
-  private var buttons: some View {
+  private func buttons(_ actions: [WorkAction]) -> some View {
     ForEach(actions) { action in
       Group {
         if action.menu.isEmpty {

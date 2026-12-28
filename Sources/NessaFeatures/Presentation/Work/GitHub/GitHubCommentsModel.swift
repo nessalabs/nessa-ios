@@ -1,0 +1,52 @@
+import Foundation
+import Observation
+
+/// The comments on one issue or pull request, and writing one.
+@MainActor @Observable final class GitHubCommentsModel {
+  private(set) var comments: Loaded<[GitHubComment]> = .loading
+  private(set) var sending = false
+  var draft = ""
+  var failure: String?
+  private let port: (any GitHubGateway)?
+  private let item: GitHubItem
+
+  init(port: (any GitHubGateway)?, item: GitHubItem) {
+    self.port = port
+    self.item = item
+  }
+
+  func load() async {
+    guard let port else {
+      comments = .failed(WorkCopy.notOffered)
+      return
+    }
+    do { comments = .ready(try await port.comments(on: item)) } catch {
+      if !Task.isCancelled, comments.value == nil { comments = .failed(GitHubCopy.reason(error)) }
+    }
+  }
+
+  /// Sends the draft, which stays until GitHub has it. A lost answer doesn't mean a lost
+  /// comment, so the comments are read again before saying it failed.
+  func send() async {
+    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let port, !text.isEmpty, !sending else { return }
+    sending = true
+    defer { sending = false }
+    let known = comments.value.map { Set($0.map(\.id)) }
+    do {
+      let made = try await port.comment(text, on: item)
+      comments = .ready((comments.value ?? []).filter { $0.id != made.id } + [made])
+      draft = ""
+    } catch {
+      let reason = GitHubCopy.reason(error)
+      if let known, let now = try? await port.comments(on: item) {
+        comments = .ready(now)
+        if now.contains(where: { !known.contains($0.id) && $0.body == text }) {
+          draft = ""
+          return
+        }
+      }
+      failure = reason
+    }
+  }
+}
