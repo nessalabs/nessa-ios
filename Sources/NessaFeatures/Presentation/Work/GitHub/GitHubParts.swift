@@ -69,6 +69,20 @@ struct GitHubLine<End: View>: View {
   }
 }
 
+/// What couldn't be read, among things that could. A tap reads it again.
+struct GitHubRetryLine: View {
+  let reason: String
+  let retry: () async -> Void
+
+  var body: some View {
+    Button { Task { await retry() } } label: {
+      GitHubLine(icon: .reload, ink: WorkStyle.quietInk, text: reason) { EmptyView() }
+    }
+    .buttonStyle(.nessaPress)
+    .accessibilityHint("Tries again")
+  }
+}
+
 /// A pull request's checks: the ones that need looking at, then the ones that passed, folded
 /// into one line while there are many.
 struct GitHubChecks: View {

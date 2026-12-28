@@ -47,6 +47,12 @@ struct PullFilesScreen: View {
           .buttonStyle(.nessaPress)
           .accessibilityAddTraits(context.shown == place ? .isSelected : [])
         }
+        if let reason = model.restFailure {
+          GitHubRetryLine(reason: reason) { await model.loadFiles() }
+            .padding(.horizontal, WorkStyle.rowInset)
+        } else if !model.filesWhole {
+          ProgressView().tint(WorkStyle.quietInk).frame(minHeight: GitHubStyle.lineHeight)
+        }
       }
       .padding(.horizontal, NessaSpacing.xs)
       .padding(.bottom, NessaSpacing.md)

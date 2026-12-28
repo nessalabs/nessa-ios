@@ -26,6 +26,8 @@ struct MessageComposer: View {
   let sending: Bool
   let connected: Bool
   let attachmentPolicy: AttachmentPolicy
+  /// Whether what is sent can carry photos and files. Where only words go, none are offered.
+  var takesAttachments = true
   var submissionAllowed = true
   var submissionUnavailableReason: String? = nil
   var placeholder: String? = nil
@@ -256,24 +258,26 @@ struct MessageComposer: View {
       .focused($focused)
       .disabled(dictation.active)
   }
-  private func attach(@ViewBuilder _ label: () -> some View) -> some View {
-    Menu {
-      #if os(iOS)
-        Button("Camera", systemImage: "camera") {
-          if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            cameraPresented = true
-          } else {
-            pickerError =
-              "Camera is unavailable on this device. Choose Photos or Add Files instead."
+  @ViewBuilder private func attach(@ViewBuilder _ label: () -> some View) -> some View {
+    if takesAttachments {
+      Menu {
+        #if os(iOS)
+          Button("Camera", systemImage: "camera") {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+              cameraPresented = true
+            } else {
+              pickerError =
+                "Camera is unavailable on this device. Choose Photos or Add Files instead."
+            }
           }
-        }
-        Button("Photos", systemImage: "photo.on.rectangle") { photosPresented = true }
-      #endif
-      Button("Add Files", systemImage: "doc") { filesPresented = true }
-    } label: {
-      label()
-    }.buttonStyle(.nessaPress)
-      .disabled(sending || dictation.active || preparing).accessibilityLabel("Message actions")
+          Button("Photos", systemImage: "photo.on.rectangle") { photosPresented = true }
+        #endif
+        Button("Add Files", systemImage: "doc") { filesPresented = true }
+      } label: {
+        label()
+      }.buttonStyle(.nessaPress)
+        .disabled(sending || dictation.active || preparing).accessibilityLabel("Message actions")
+    }
   }
   private var busyMark: some View {
     ProgressView().accessibilityLabel(preparing ? "Preparing photos" : "Finishing dictation")
