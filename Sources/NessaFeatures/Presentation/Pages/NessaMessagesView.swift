@@ -633,6 +633,7 @@ public struct NessaMessagesView: View {
           ? MessagesStyle.listTitleMaxWidth : MessagesStyle.wideListTitleMaxWidth
         : nil)
     .environment(\.columnActions, actions)
+    .environment(\.nessaClockWide, alerts.cardUp)
   }
 
   private var stack: some View {

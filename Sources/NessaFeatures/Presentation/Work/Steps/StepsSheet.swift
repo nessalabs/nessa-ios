@@ -6,6 +6,7 @@ struct StepsSheetFrame<Rows: View>: View {
   let title: String
   @ViewBuilder let rows: Rows
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     ScrollView {
@@ -16,7 +17,8 @@ struct StepsSheetFrame<Rows: View>: View {
     .messagesScrollEdges()
     .safeAreaInset(edge: .top, spacing: 0) {
       HStack(spacing: StepsStyle.stepGap) {
-        Text(title).font(StepsStyle.sheetTitle).lineLimit(1)
+        Text(title).font(StepsStyle.sheetTitle)
+          .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityAddTraits(.isHeader)
         Button { dismiss() } label: {

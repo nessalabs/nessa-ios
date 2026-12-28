@@ -158,9 +158,6 @@ struct NessaHomeView: View {
     VStack(spacing: NessaSpacing.xs) {
       if let reason = composer.blockedReason {
         MessagesStatusPill(reason, working: false)
-      } else if composer.destination != nil || !showsChooser {
-        ConnectionStatusBanner(
-          store: store, desktop: targetDesktop, organization: organization.organization)
       }
       if showsChooser {
         HStack(spacing: TasksStyle.chipSpacing) {
@@ -186,6 +183,15 @@ struct NessaHomeView: View {
         endsEditingOnSend: !keyboardUp,
         keyboardUp: $keyboardUp,
         onSend: { open(composer.send(), keyboardUp: keyboardUp) })
+    }
+    // Over the stack rather than in it, so the greeting stays where it is.
+    .overlay(alignment: .top) {
+      if composer.blockedReason == nil, composer.destination != nil || !showsChooser {
+        ConnectionStatusBanner(
+          store: store, desktop: targetDesktop, organization: organization.organization
+        )
+        .alignmentGuide(.top) { $0[.bottom] + NessaSpacing.xs }
+      }
     }
   }
 
