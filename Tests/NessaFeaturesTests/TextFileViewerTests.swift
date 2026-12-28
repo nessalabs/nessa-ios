@@ -102,7 +102,7 @@ import Testing
   #expect(content.lines.count == TextFileContent.maximumLines)
   #expect(content.lines.last == "line \(TextFileContent.maximumLines)")
   #expect(content.truncation == .lines(TextFileContent.maximumLines))
-  #expect(TextFileViewer.note(.lines(5_000)).hasPrefix("Showing the first 5,000 lines"))
+  #expect(TextFileReader.note(.lines(5_000)).hasPrefix("Showing the first 5,000 lines"))
 
   let exact = (1...TextFileContent.maximumLines).map { "\($0)" }.joined(separator: "\n") + "\n"
   #expect(try TextFileContent.make(Data(exact.utf8), as: .plain).truncation == nil)
@@ -182,7 +182,7 @@ import Testing
     .appendingPathComponent(UUID().uuidString).appendingPathExtension("md")
   try Data(markdown.utf8).write(to: url)
   defer { try? FileManager.default.removeItem(at: url) }
-  let loaded = await TextFileViewer.load(
+  let loaded = await TextFileReader.load(
     TextFilePreview(url: url, name: "Ideas.md", kind: .markdown))
   guard case .markdown(let blocks, let truncation) = loaded else {
     Issue.record("expected markdown, got \(String(describing: loaded))")
@@ -204,18 +204,18 @@ import Testing
   let file = TextFilePreview(url: url, name: "a.txt", kind: .plain)
   let cancelled = Task {
     withUnsafeCurrentTask { $0?.cancel() }
-    return await TextFileViewer.load(file)
+    return await TextFileReader.load(file)
   }
   #expect(await cancelled.value == nil)
 
   try Data().write(to: url)
-  guard case .empty = await TextFileViewer.load(file) else {
+  guard case .empty = await TextFileReader.load(file) else {
     Issue.record("expected empty")
     return
   }
   let missing = url.appendingPathExtension("gone")
   guard
-    case .failed = await TextFileViewer.load(
+    case .failed = await TextFileReader.load(
       TextFilePreview(url: missing, name: "a", kind: .plain))
   else {
     Issue.record("expected failure")
