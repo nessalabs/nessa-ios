@@ -30,7 +30,8 @@ import Observation
   private(set) var issues: [Key: GitHubIssue] = [:]
   /// Issues made here that no list has yet, newest first.
   private(set) var made: [Home: [GitHubIssue]] = [:]
-  var drafts: [Home: NewIssueModel.Draft] = [:]
+  /// The issue being written in each repository, shared by every screen that writes it.
+  var writing: [Home: NewIssueModel.Writing] = [:]
   @ObservationIgnored private var recent: [Key] = []
   private static let kept = 12
 

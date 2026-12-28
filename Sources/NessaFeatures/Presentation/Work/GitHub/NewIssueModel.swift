@@ -9,8 +9,12 @@ import Observation
     var text = ""
   }
 
-  private(set) var creating = false
-  private(set) var failure: String?
+  struct Writing {
+    var draft = Draft()
+    var creating = false
+    var failure: String?
+  }
+
   private let port: (any GitHubGateway)?
   private let key: GitHubReads.Home
   private let reads: GitHubReads
@@ -21,26 +25,32 @@ import Observation
     self.reads = reads
   }
 
-  var draft: Draft {
-    get { reads.drafts[key] ?? Draft() }
-    set { reads.drafts[key] = newValue }
+  private var writing: Writing {
+    get { reads.writing[key] ?? Writing() }
+    set { reads.writing[key] = newValue }
   }
+  var draft: Draft {
+    get { writing.draft }
+    set { writing.draft = newValue }
+  }
+  var creating: Bool { writing.creating }
+  var failure: String? { writing.failure }
   var ready: Bool { !creating && !Self.trimmed(draft.title).isEmpty }
 
   func create() async -> GitHubIssue? {
     guard ready else { return nil }
-    creating = true
-    failure = nil
-    defer { creating = false }
+    writing.creating = true
+    writing.failure = nil
     do {
       guard let port else { throw WorkRefusal.notOffered }
       let made = try await port.openIssue(
         Self.trimmed(draft.title), body: Self.trimmed(draft.text), in: key.repository)
       reads.keep(made: made, in: key)
-      reads.drafts[key] = nil
+      reads.writing[key] = nil
       return made
     } catch {
-      failure = GitHubCopy.reason(error)
+      writing.creating = false
+      writing.failure = GitHubCopy.reason(error)
       return nil
     }
   }

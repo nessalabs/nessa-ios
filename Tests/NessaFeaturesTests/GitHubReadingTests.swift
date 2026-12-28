@@ -89,7 +89,7 @@ private actor FakeGitHub: GitHubGateway {
     self.details = details
     self.pages = pages
   }
-  /// Runs while a comment is on its way.
+  /// Runs while a comment or a new issue is on its way.
   private var meanwhile: (@MainActor @Sendable () -> Void)?
   func meanwhile(_ run: @escaping @MainActor @Sendable () -> Void) { meanwhile = run }
   func refuse(_ code: String?) { refusal = code.map { WorkRefusal(code: $0) } }
@@ -114,9 +114,10 @@ private actor FakeGitHub: GitHubGateway {
     said.append(made)
     return made
   }
-  func openIssue(_ title: String, body: String, in repository: GitHubRepository) throws
+  func openIssue(_ title: String, body: String, in repository: GitHubRepository) async throws
     -> GitHubIssue
   {
+    await meanwhile?()
     if let refusal { throw refusal }
     return GitHubIssue(item: item, title: title, author: "me", updatedAtMs: 0)
   }
@@ -229,6 +230,22 @@ private func file(_ path: String) -> GitHubPullFile {
   #expect(reads.made[home]?.map(\.title) == ["Jumps"])
   reads.keep([], in: home)
   #expect(reads.made[home] == nil, "the list says what is there")
+}
+
+@MainActor @Test func anIssueOnItsWayIsTheSameOneOnEveryScreen() async {
+  let port = FakeGitHub([detail()])
+  let reads = GitHubReads()
+  let home = GitHubReads.Home(gateway: GatewayID(rawValue: "mac")!, repository: item.repository)
+  let first = NewIssueModel(port: port, key: home, reads: reads)
+  let reopened = NewIssueModel(port: port, key: home, reads: reads)
+  first.draft.title = "Jumps"
+  await port.meanwhile { #expect(reopened.creating && !reopened.ready) }
+  await port.refuse("github_unreachable")
+  #expect(await first.create() == nil)
+  #expect(reopened.ready && reopened.failure != nil, "it says what went wrong, and can try again")
+  await port.refuse(nil)
+  #expect(await reopened.create() != nil)
+  #expect(first.draft == .init() && !first.creating && first.failure == nil)
 }
 
 @MainActor @Test func aCommentThatGotThroughIsNotCalledFailed() async {
