@@ -13,7 +13,10 @@ extension BrowserGateway {
 /// server on the computer, so a page keeps its address, its cookies and its links; each request
 /// is carried to the computer and answered from there.
 final class LocalPageServer: LocalPageSite {
-  let cookie: (name: String, value: String)
+  /// One for every server while the app runs: cookies don't tell ports or screens apart, so
+  /// servers with cookies of their own would overwrite each other's.
+  var cookie: (name: String, value: String) { Self.cookie }
+  private static let cookie = (name: "nessa-page", value: UUID().uuidString)
   private let address: LocalPageAddress
   private let load: @Sendable (LocalPageRequest) async throws -> LocalPageAnswer
   private let listening = LocalPageListening()
@@ -24,8 +27,6 @@ final class LocalPageServer: LocalPageSite {
   ) {
     self.address = address
     self.load = load
-    // Cookies don't tell ports apart, so each server's has a name of its own.
-    cookie = ("nessa-page-\(address.port)", UUID().uuidString)
   }
 
   var url: URL {
