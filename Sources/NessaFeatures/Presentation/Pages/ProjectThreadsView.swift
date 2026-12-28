@@ -28,6 +28,9 @@ struct ProjectThreadsView: View {
   var tasks: TasksTab? = nil
   /// The chosen tab, kept by the navigation owner so it knows when tasks are on screen.
   @Binding var tab: ProjectPageTab
+  /// The chat, and the task, open beside the page on an opened Duo.
+  var shownChat: String? = nil
+  var shownTask: GatewayItemID? = nil
   @State private var searching = false
   @State private var query = ""
   @State private var collapsed: Set<SectionKind> = []
@@ -121,7 +124,7 @@ struct ProjectThreadsView: View {
         if let tasks {
           TasksView(
             gateways: tasks.gateways, project: tasks.project, embedded: true,
-            active: active, onOpen: tasks.onOpen)
+            active: active, shown: shownTask, onOpen: tasks.onOpen)
         }
       case .files: FilesPage(context: context)
       case .github: GitHubPage(context: context)
@@ -291,7 +294,8 @@ struct ProjectThreadsView: View {
         preview: preview,
         updatedAtMs: conversation.updatedAtMs,
         status: status,
-        unread: store.unreadChats.contains(conversation.id)
+        unread: store.unreadChats.contains(conversation.id),
+        chosen: conversation.id == shownChat
       )
     }
     .buttonStyle(.nessaPress)

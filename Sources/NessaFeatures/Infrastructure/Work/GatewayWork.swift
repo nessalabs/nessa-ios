@@ -4,7 +4,10 @@ extension NessaGatewayClient {
   /// The work ports this connection carries. Each one says itself what the connected computer
   /// doesn't offer, by refusing with `WorkRefusal.notOffered`.
   nonisolated var work: ProjectWork {
-    ProjectWork(terminals: GatewayTerminals(client: self), browser: GatewayBrowser(client: self))
+    ProjectWork(
+      changes: GatewayChanges(calls: self), files: GatewayProjectFiles(client: self),
+      github: GatewayGitHub(client: self), terminals: GatewayTerminals(client: self),
+      browser: GatewayBrowser(client: self))
   }
 
   /// A request of the work ports: not sent where the session doesn't advertise it, and its

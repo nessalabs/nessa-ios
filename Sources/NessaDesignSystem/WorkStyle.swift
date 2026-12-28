@@ -163,6 +163,20 @@ public struct WorkRow<Mark: View>: View {
   }
 }
 
+extension View {
+  /// Lights the row of the thing open beside its list, a little past the row's own sides.
+  public func workChosen(_ chosen: Bool) -> some View {
+    background {
+      if chosen {
+        RoundedRectangle(cornerRadius: WorkStyle.rowRadius, style: .continuous)
+          .fill(WorkStyle.chosenFill)
+          .padding(.horizontal, -NessaSpacing.xs)
+      }
+    }
+    .accessibilityAddTraits(chosen ? .isSelected : [])
+  }
+}
+
 /// A screen's one or two large actions, side by side at one size; `primary` is the light one.
 public struct WorkButtonStyle: ButtonStyle {
   private let primary: Bool

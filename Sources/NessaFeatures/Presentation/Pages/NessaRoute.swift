@@ -51,6 +51,16 @@ enum NessaRoute: Hashable {
     return nil
   }
 
+  var taskID: GatewayItemID? {
+    if case .task(let id) = self { return id }
+    return nil
+  }
+
+  var place: ProjectPlace? {
+    if case .place(let place, _) = self { return place }
+    return nil
+  }
+
   /// Whether this route shows a Tasks screen (list or task detail), during which every live
   /// computer's task feed is followed.
   var isTasksScreen: Bool {

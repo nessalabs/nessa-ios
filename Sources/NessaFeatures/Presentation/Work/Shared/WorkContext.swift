@@ -9,6 +9,8 @@ import SwiftUI
   let work: ProjectWork
   let outgoing: OutgoingMessagesViewModel
   let entry: GatewayEntryKey?
+  /// The reviews of its chats' changes, which the list, a file and the notes share.
+  let reviews: ChangeReviews
   let makeDictation: () -> DictationViewModel
   let open: (ProjectPlace) -> Void
   /// Shows a place instead of the open one, such as the next file; Back still leads to the list.
@@ -36,6 +38,19 @@ extension EnvironmentValues {
   var workColumn: WorkColumn {
     get { self[WorkColumnKey.self] }
     set { self[WorkColumnKey.self] = newValue }
+  }
+}
+
+private struct ColumnActionsKey: EnvironmentKey {
+  static var defaultValue: [WorkAction] { [] }
+}
+extension EnvironmentValues {
+  /// What an opened Duo's column adds to the screen in it: one step back, and showing the
+  /// sidebar. A `WorkScreen` in the detail column puts them first on its right edge; every other
+  /// screen has them in its bar.
+  var columnActions: [WorkAction] {
+    get { self[ColumnActionsKey.self] }
+    set { self[ColumnActionsKey.self] = newValue }
   }
 }
 
