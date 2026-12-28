@@ -75,6 +75,23 @@ private func ask(_ more: String = "") -> String {
   #expect(read.map(\.address) == ["a", "b", "c", "d"] && read[0].title == "T\n2")
 }
 
+@MainActor @Test func aPageOpenedOnOneComputerIsNotListedOnAnother() async {
+  let preferences = InMemoryChatPreferences()
+  func computer(_ address: String) async -> MessagesViewModel {
+    let model = MessagesViewModel(
+      service: MessagingService(repository: MockRepository()),
+      credentials: InMemoryCredentialStore(), preferences: preferences)
+    await model.connect(address: address, credential: "", instance: "phone")
+    return model
+  }
+  let one = await computer("mock://one")
+  let two = await computer("mock://two")
+  one.visited("http://localhost:5173", title: "Shop", in: "default")
+  #expect(one.visitedPages(in: "default").map(\.title) == ["Shop"])
+  #expect(two.visitedPages(in: "default").isEmpty)
+  #expect(await computer("mock://one").visitedPages(in: "default").count == 1)
+}
+
 @MainActor private func sample() async throws -> (MessagesViewModel, [String]) {
   let model = MessagesViewModel(
     service: MessagingService(
