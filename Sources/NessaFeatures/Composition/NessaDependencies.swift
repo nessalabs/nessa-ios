@@ -31,6 +31,8 @@ import Foundation
   private let shareIntents: (any PhoneConversationShareIntentStoring)?
   private let injectedPhoneSync: (any PhoneSyncRunning)?
   private let injectedTaskGateway: (any NessaTaskGateway)?
+  /// Sample work for development builds, one copy for the run so what is done stays done.
+  private let sampleWork: ProjectWork?
   private let gatewayRepositoryFactory: (@MainActor (GatewaySource) -> any MessagingRepository)?
   let launchConnection: (address: String, credential: String)?
   public init(
@@ -49,6 +51,7 @@ import Foundation
     gatewayRepositoryFactory: (@MainActor (GatewaySource) -> any MessagingRepository)? = nil
   ) {
     self.mode = mode
+    self.sampleWork = mode == .development ? .sample() : nil
     self.phoneOutboxRoot = phoneOutboxRoot
     self.shareIntents = shareIntents
     self.injectedPhoneSync = phoneSync
@@ -292,6 +295,11 @@ import Foundation
       snapshots: gatewaySnapshots, recovery: recovery, phoneSync: gatewayPhoneSync,
       conversationSharing: gatewayConversationSharing, phoneChat: gatewayPhoneChat,
       admit: admit, onConnectionRetired: onRetire)
+  }
+
+  /// What `store`'s computer offers around its chats.
+  func work(for store: MessagesViewModel) -> ProjectWork {
+    sampleWork ?? (store.service.repository as? NessaGatewayClient)?.work ?? ProjectWork()
   }
 
   public func makeTasksViewModel(for store: MessagesViewModel) -> TasksViewModel {

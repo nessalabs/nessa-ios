@@ -261,6 +261,10 @@ public struct NessaMessagesView: View {
           tasks: owner.tasks, store: owner.store, taskID: id.raw,
           computerLabel: gateways.showsComputerSwitcher ? gateways.label(for: id.gateway) : nil)
       }
+    case .place(let place, let gateway):
+      GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
+        ProjectPlaceView(place: place, context: work(at: owner, in: tab, showing: route))
+      }
     case .channel(let item):
       GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
         let channel = item.value
@@ -298,6 +302,7 @@ public struct NessaMessagesView: View {
           onStart: {
             start($0, channel: channel.channelId, at: owner, in: tab)
           },
+          work: work(at: owner, in: tab),
           tasks: owner.tasks.available
             ? ProjectThreadsView.TasksTab(
               gateways: gateways,
@@ -357,6 +362,21 @@ public struct NessaMessagesView: View {
     case .linkedChat(let desktopID, let id):
       LinkedDesktopThreadView(desktopID: desktopID, store: linkStore, conversationID: id)
     }
+  }
+
+  /// What the work screens of one computer get.
+  private func work(
+    at owner: GatewaysViewModel.Destination, in tab: NessaHomeTab, showing route: NessaRoute? = nil
+  ) -> WorkContext {
+    WorkContext(
+      gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
+      outgoing: outgoing, entry: owner.entry, makeDictation: dependencies.makeDictationViewModel,
+      open: { append(.place($0, on: owner.gateway), in: tab) },
+      openChat: {
+        append(
+          .chat(id: GatewayItemID(gateway: owner.gateway, raw: $0), focusComposer: false), in: tab)
+      },
+      close: { if let route { pop(route, in: tab) } })
   }
 
   private var needsPairing: Bool {

@@ -121,6 +121,8 @@ public enum MessagesStyle {
   public static let control = NessaColor.muted
   /// How far the header's dither reaches down before it is gone.
   public static let ditherHeight: CGFloat = 150
+  /// The chat header's ground takes this much below the bar to be gone.
+  public static let headerFade: CGFloat = 24
   /// The bottom bar's ground reaches this far above the bar.
   public static let footerRise: CGFloat = 40
   public static let rowSeparator = NessaColor.hairline
@@ -336,20 +338,23 @@ extension View {
   }
 
   /// Chat-thread scroll treatment: replaces iOS 26's delayed top scroll-edge blur pop-in
-  /// (which triggers after a bottom-anchored push transition settles) with an immediate
-  /// top gradient scrim rendered from frame 0.
+  /// (which triggers after a bottom-anchored push transition settles) with a ground drawn from
+  /// the first frame: solid behind the navigation bar, whatever its height, so no message reads
+  /// through its title, then fading out under it.
   @ViewBuilder public func messagesChatScrollEdges() -> some View {
-    let topFade = LinearGradient(
-      stops: [
-        .init(color: MessagesStyle.background, location: 0),
-        .init(color: MessagesStyle.background.opacity(0.88), location: 0.55),
-        .init(color: MessagesStyle.background.opacity(0), location: 1),
-      ],
-      startPoint: .top,
-      endPoint: .bottom
-    )
-    .frame(height: 112)
-    .ignoresSafeArea(edges: .top)
+    let topFade = GeometryReader { geometry in
+      let bar = geometry.safeAreaInsets.top
+      let height = bar + MessagesStyle.headerFade
+      LinearGradient(
+        stops: [
+          .init(color: MessagesStyle.background, location: 0),
+          .init(color: MessagesStyle.background, location: bar / height),
+          .init(color: MessagesStyle.background.opacity(0), location: 1),
+        ], startPoint: .top, endPoint: .bottom
+      )
+      .frame(height: height)
+      .offset(y: -bar)
+    }
     .allowsHitTesting(false)
 
     if #available(iOS 26.0, macOS 26.0, *) {

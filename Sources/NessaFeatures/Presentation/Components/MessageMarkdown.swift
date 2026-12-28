@@ -173,7 +173,7 @@ struct MessageSideScroll<Content: View>: View {
 
   var body: some View {
     if snapshot {
-      content.frame(maxWidth: .infinity, alignment: .leading).clipped()
+      content.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped()
     } else {
       ScrollView(.horizontal, showsIndicators: false) { content }
     }

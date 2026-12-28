@@ -172,10 +172,10 @@ struct NessaSidebar: View {
           .unreadEmphasis(unread: unread)
           .lineLimit(1)
           .truncationMode(.tail)
-          // A long name gives way before the Mac label (priority -1) and "Waiting" do; the
-          // spacer shares its priority so it never starves the name.
+          // The name takes all the free width, and gives way before the Mac label (priority -1)
+          // and "Waiting" do.
+          .frame(maxWidth: .infinity, alignment: .leading)
           .layoutPriority(-2)
-        Spacer(minLength: 0).layoutPriority(-2)
         if let macLabel {
           MacSourceLabel(name: macLabel)
         }

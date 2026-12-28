@@ -150,13 +150,17 @@ private struct SourceLines: View {
   let lines: [String]
 
   var body: some View {
-    let gutter = CGFloat(String(lines.count).count) * TextFileStyle.gutterDigit
+    // As wide as the last number, in the text size the reader chose.
+    let widest = String(lines.count)
     LazyVStack(alignment: .leading, spacing: TextFileStyle.sourceLineSpacing) {
       ForEach(lines.indices, id: \.self) { index in
         HStack(alignment: .firstTextBaseline, spacing: TextFileStyle.gutterGap) {
-          Text("\(index + 1)")
+          Text(widest)
+            .hidden()
+            .overlay(alignment: .trailing) { Text(String(index + 1)) }
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(TextFileStyle.gutterInk)
-            .frame(width: gutter, alignment: .trailing)
             .accessibilityHidden(true)
           Text(lines[index].isEmpty ? " " : lines[index])
             .foregroundStyle(TextFileStyle.ink)

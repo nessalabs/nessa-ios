@@ -1,0 +1,237 @@
+import SwiftUI
+
+/// The measures every work screen shares (changes, files, GitHub, artifacts, terminals, the
+/// browser, handoffs): plain gray grounds, no outlines, one row size, one button size.
+public enum WorkStyle {
+  public static let horizontal: CGFloat = NessaSpacing.md
+  /// A row's text starts this far in, and its lit ground reaches the same distance out.
+  public static let rowInset: CGFloat = 10
+  public static let rowHeight: CGFloat = 56
+  public static let rowGap: CGFloat = NessaSpacing.sm
+  public static let rowRadius: CGFloat = 14
+  public static let rowIcon: CGFloat = 20
+  public static let rowTitle = Font.system(.subheadline, weight: .medium)
+  public static let rowDetail = Font.system(.footnote)
+  public static let group = Font.system(.footnote)
+  public static let body = Font.system(.subheadline)
+  public static let heading = Font.system(.title3, weight: .semibold)
+  public static let ink = NessaColor.foreground
+  public static let quietInk = NessaColor.mutedForeground
+  /// Ages, counts and group names.
+  public static let faintInk = Color(hex: 0x8E8E93)
+  /// The row whose thing is open beside the list, on an opened Duo.
+  public static let chosenFill = Color(hex: 0x232325)
+  /// A card, a field or a message on the ground.
+  public static let cardFill = NessaColor.card
+  public static let fieldFill = Color(hex: 0x1C1C1E)
+  public static let cardRadius: CGFloat = 18
+  public static let fieldRadius: CGFloat = 14
+  public static let fieldHeight: CGFloat = 44
+  public static let buttonHeight: CGFloat = 50
+  public static let button = Font.system(.callout, weight: .semibold)
+  public static let addedInk = Color(hex: 0x57C27A)
+  public static let removedInk = Color(hex: 0xF0716B)
+  public static let addedFill = addedInk.opacity(0.13)
+  public static let removedFill = removedInk.opacity(0.13)
+  public static let chosenLineFill = NessaColor.accent.opacity(0.22)
+  public static let tabHeight: CGFloat = 44
+  public static let tabIcon: CGFloat = 21
+  public static let tabGap: CGFloat = 14
+  public static let tabTitle = Font.system(.callout, weight: .semibold)
+}
+
+/// A project's pages as icons, only the open one with its name. It scrolls where the column is
+/// narrower than the row, and keeps the open one in view.
+public struct NessaIconTabs<ID: Hashable>: View {
+  public struct Item: Identifiable {
+    public let id: ID
+    public let icon: NessaIconName
+    public let title: String
+    public init(id: ID, icon: NessaIconName, title: String) {
+      self.id = id
+      self.icon = icon
+      self.title = title
+    }
+  }
+  private let items: [Item]
+  @Binding private var selection: ID
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(_ items: [Item], selection: Binding<ID>) {
+    self.items = items
+    _selection = selection
+  }
+
+  public var body: some View {
+    ScrollViewReader { reader in
+      ScrollView(.horizontal) {
+        HStack(spacing: 0) {
+          ForEach(items) { item in
+            let chosen = item.id == selection
+            Button {
+              withAnimation(reduceMotion ? nil : NessaMotion.morph) { selection = item.id }
+            } label: {
+              HStack(spacing: NessaSpacing.xs) {
+                NessaIcon(item.icon, size: WorkStyle.tabIcon)
+                if chosen { Text(item.title).font(WorkStyle.tabTitle).lineLimit(1).fixedSize() }
+              }
+              .foregroundStyle(chosen ? WorkStyle.ink : WorkStyle.quietInk)
+              .padding(.horizontal, WorkStyle.tabGap / 2)
+              .frame(minHeight: WorkStyle.tabHeight)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.nessaPress)
+            .accessibilityLabel(item.title)
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+            .id(item.id)
+          }
+        }
+        .padding(.horizontal, WorkStyle.horizontal - WorkStyle.tabGap / 2)
+      }
+      .scrollIndicators(.hidden)
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      .onChange(of: selection, initial: true) { _, chosen in
+        withAnimation(reduceMotion ? nil : NessaMotion.standard()) { reader.scrollTo(chosen) }
+      }
+    }
+    .sensoryFeedback(.selection, trigger: selection)
+  }
+}
+
+/// A list's quiet group name.
+public struct WorkGroupTitle: View {
+  private let text: String
+  public init(_ text: String) { self.text = text }
+  public var body: some View {
+    Text(text)
+      .font(WorkStyle.group)
+      .foregroundStyle(WorkStyle.faintInk)
+      .padding(.horizontal, WorkStyle.rowInset)
+      .padding(.top, NessaSpacing.sm)
+      .padding(.bottom, NessaSpacing.xxs)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// One thing in a work list: a leading mark, a title, one quiet line and a quiet trailing word.
+public struct WorkRow<Mark: View>: View {
+  private let title: String
+  private let detail: String?
+  private let trailing: String?
+  private let chosen: Bool
+  private let mark: Mark
+  public init(
+    _ title: String, detail: String? = nil, trailing: String? = nil, chosen: Bool = false,
+    @ViewBuilder mark: () -> Mark
+  ) {
+    self.title = title
+    self.detail = detail
+    self.trailing = trailing
+    self.chosen = chosen
+    self.mark = mark()
+  }
+  public var body: some View {
+    HStack(spacing: WorkStyle.rowGap) {
+      mark.foregroundStyle(WorkStyle.quietInk)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink).lineLimit(1)
+        if let detail, !detail.isEmpty {
+          Text(detail).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.quietInk).lineLimit(1)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let trailing {
+        Text(trailing).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.faintInk)
+          .lineLimit(1).fixedSize()
+      }
+    }
+    .padding(.horizontal, WorkStyle.rowInset)
+    .padding(.vertical, 6)
+    .frame(minHeight: WorkStyle.rowHeight)
+    .background(
+      chosen ? WorkStyle.chosenFill : .clear,
+      in: RoundedRectangle(cornerRadius: WorkStyle.rowRadius, style: .continuous)
+    )
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(chosen ? .isSelected : [])
+  }
+}
+
+/// A screen's one or two large actions, side by side at one size; `primary` is the light one.
+public struct WorkButtonStyle: ButtonStyle {
+  private let primary: Bool
+  @Environment(\.isEnabled) private var enabled
+  public init(primary: Bool = false) { self.primary = primary }
+  public func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(WorkStyle.button)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+      .foregroundStyle(primary ? NessaColor.background : WorkStyle.ink)
+      .padding(.horizontal, NessaSpacing.md)
+      .frame(maxWidth: .infinity, minHeight: WorkStyle.buttonHeight)
+      .background(primary ? NessaColor.foreground : NessaColor.muted, in: Capsule())
+      .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+      .animation(NessaMotion.press, value: configuration.isPressed)
+  }
+}
+
+/// The plus and minus counts of a change.
+public struct WorkCounts: View {
+  private let additions: Int
+  private let deletions: Int
+  public init(additions: Int, deletions: Int) {
+    self.additions = additions
+    self.deletions = deletions
+  }
+  public var body: some View {
+    HStack(spacing: NessaSpacing.xxs) {
+      if additions > 0 { Text(verbatim: "+\(additions)").foregroundStyle(WorkStyle.addedInk) }
+      if deletions > 0 { Text(verbatim: "−\(deletions)").foregroundStyle(WorkStyle.removedInk) }
+    }
+    .font(WorkStyle.rowDetail.monospacedDigit())
+    .fixedSize()
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("\(additions) added, \(deletions) removed")
+  }
+}
+
+/// What a screen says when it has nothing to show, with one way on.
+public struct WorkNotice: View {
+  private let title: String
+  private let detail: String?
+  private let action: (title: String, run: () -> Void)?
+  public init(_ title: String, detail: String? = nil, action: (title: String, run: () -> Void)? = nil)
+  {
+    self.title = title
+    self.detail = detail
+    self.action = action
+  }
+  public var body: some View {
+    VStack(spacing: NessaSpacing.xs) {
+      Text(title).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink)
+      if let detail {
+        Text(detail).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.quietInk)
+      }
+      if let action {
+        Button(action.title, action: action.run)
+          .font(WorkStyle.rowTitle)
+          .foregroundStyle(WorkStyle.ink)
+          .frame(minHeight: WorkStyle.fieldHeight)
+      }
+    }
+    .multilineTextAlignment(.center)
+    .padding(.horizontal, NessaSpacing.xl)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+/// A work screen beside a list on an opened Duo: its title's line, and the edge its actions
+/// stand on.
+public enum WorkScreenStyle {
+  public static let titleHeight: CGFloat = 52
+  public static let rail: CGFloat = 60
+  public static let railGap: CGFloat = 10
+}

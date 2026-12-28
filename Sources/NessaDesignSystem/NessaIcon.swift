@@ -33,6 +33,36 @@ public enum NessaIconName: Sendable {
   case close
   /// An arrow pointing up: send.
   case send
+  /// One speech bubble: a chat, or a project's chats.
+  case chat
+  /// A pull request, and a project's GitHub page.
+  case pull
+  /// A dot in a circle: an issue.
+  case issue
+  /// A picture in a frame: artifacts.
+  case artifact
+  case terminal
+  /// A globe: a web page.
+  case site
+  /// An arrow turning away: work handed to someone.
+  case handoff
+  /// A plus over a minus: changed code.
+  case diff
+  case file
+  case branch
+  case copy
+  /// An arrow leaving a box: opens outside the app.
+  case link
+  case more
+  case check
+  case chevronRight
+  /// A window with its side column: show or hide the sidebar.
+  case sidebar
+  /// A window in two halves: two things beside each other.
+  case split
+  case laptop
+  /// Three stacked sheets: the steps of one piece of work.
+  case layers
 }
 
 public struct NessaIcon: View {
@@ -75,6 +105,19 @@ struct NessaIconShape: Shape {
       p.addLine(to: pt(b.0, b.1))
     }
     let unit = rect.width / 24
+    func circle(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) {
+      p.addEllipse(
+        in: CGRect(
+          origin: pt(x - radius, y - radius),
+          size: CGSize(width: radius * 2 * unit, height: radius * 2 * unit)))
+    }
+    func box(
+      _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ radius: CGFloat
+    ) {
+      p.addRoundedRect(
+        in: CGRect(origin: pt(x, y), size: CGSize(width: width * unit, height: height * unit)),
+        cornerSize: CGSize(width: radius * unit, height: radius * unit))
+    }
     switch name {
     case .menu:
       line((4.5, 9), (19.5, 9))
@@ -191,6 +234,135 @@ struct NessaIconShape: Shape {
       p.move(to: pt(6.5, 11))
       p.addLine(to: pt(12, 5.5))
       p.addLine(to: pt(17.5, 11))
+    case .chat:
+      p.move(to: pt(12, 4.5))
+      p.addCurve(to: pt(20.5, 11.7), control1: pt(16.7, 4.5), control2: pt(20.5, 7.7))
+      p.addCurve(to: pt(12, 18.9), control1: pt(20.5, 15.7), control2: pt(16.7, 18.9))
+      p.addCurve(to: pt(9.1, 18.5), control1: pt(11, 18.9), control2: pt(10, 18.75))
+      p.addLine(to: pt(5, 20))
+      p.addLine(to: pt(5.9, 16.6))
+      p.addCurve(to: pt(3.5, 11.7), control1: pt(4.4, 15.3), control2: pt(3.5, 13.6))
+      p.addCurve(to: pt(12, 4.5), control1: pt(3.5, 7.7), control2: pt(7.3, 4.5))
+      p.closeSubpath()
+    case .pull:
+      circle(7, 6, 2.2)
+      circle(7, 18, 2.2)
+      circle(17, 18, 2.2)
+      line((7, 8.2), (7, 15.8))
+      p.move(to: pt(17, 15.8))
+      p.addLine(to: pt(17, 9.5))
+      p.addQuadCurve(to: pt(13.5, 6), control: pt(17, 6))
+      p.addLine(to: pt(12, 6))
+      p.move(to: pt(14, 3.6))
+      p.addLine(to: pt(11.6, 6))
+      p.addLine(to: pt(14, 8.4))
+    case .issue:
+      circle(12, 12, 8)
+      circle(12, 12, 0.8)
+    case .artifact:
+      box(4, 4.5, 16, 15, 3.5)
+      p.move(to: pt(4.5, 15.5))
+      p.addLine(to: pt(8.5, 11.7))
+      p.addLine(to: pt(12, 15))
+      p.addLine(to: pt(14.5, 12.8))
+      p.addLine(to: pt(19.5, 17))
+      circle(15, 9, 1.3)
+    case .terminal:
+      box(3.5, 5, 17, 14, 3.5)
+      p.move(to: pt(7.5, 9.5))
+      p.addLine(to: pt(10.5, 12))
+      p.addLine(to: pt(7.5, 14.5))
+      line((12.5, 15), (16.5, 15))
+    case .site:
+      circle(12, 12, 8)
+      line((4, 12), (20, 12))
+      p.move(to: pt(12, 4))
+      p.addCurve(to: pt(12, 20), control1: pt(7.6, 8.4), control2: pt(7.6, 15.6))
+      p.move(to: pt(12, 4))
+      p.addCurve(to: pt(12, 20), control1: pt(16.4, 8.4), control2: pt(16.4, 15.6))
+    case .handoff:
+      p.move(to: pt(15, 5.5))
+      p.addLine(to: pt(20, 10.5))
+      p.addLine(to: pt(15, 15.5))
+      p.move(to: pt(20, 10.5))
+      p.addLine(to: pt(9.5, 10.5))
+      p.addCurve(to: pt(4, 16), control1: pt(6.46, 10.5), control2: pt(4, 12.96))
+      p.addLine(to: pt(4, 18.5))
+    case .diff:
+      line((12, 4.5), (12, 13.5))
+      line((7.5, 9), (16.5, 9))
+      line((7.5, 18.5), (16.5, 18.5))
+    case .file:
+      p.move(to: pt(13.5, 4))
+      p.addLine(to: pt(7.5, 4))
+      p.addQuadCurve(to: pt(5.5, 6), control: pt(5.5, 4))
+      p.addLine(to: pt(5.5, 18))
+      p.addQuadCurve(to: pt(7.5, 20), control: pt(5.5, 20))
+      p.addLine(to: pt(16.5, 20))
+      p.addQuadCurve(to: pt(18.5, 18), control: pt(18.5, 20))
+      p.addLine(to: pt(18.5, 9))
+      p.closeSubpath()
+      p.move(to: pt(13.5, 4))
+      p.addLine(to: pt(13.5, 7.5))
+      p.addQuadCurve(to: pt(15, 9), control: pt(13.5, 9))
+      p.addLine(to: pt(18.5, 9))
+    case .branch:
+      circle(7, 6, 2.2)
+      circle(7, 18, 2.2)
+      circle(17, 8, 2.2)
+      line((7, 8.2), (7, 15.8))
+      p.move(to: pt(17, 10.2))
+      p.addQuadCurve(to: pt(12, 14.2), control: pt(17, 14.2))
+      p.addQuadCurve(to: pt(7, 15.8), control: pt(7, 14.2))
+    case .copy:
+      box(8, 4, 12, 12, 3)
+      p.move(to: pt(4, 8.5))
+      p.addLine(to: pt(4, 17))
+      p.addQuadCurve(to: pt(7, 20), control: pt(4, 20))
+      p.addLine(to: pt(15.5, 20))
+    case .link:
+      p.move(to: pt(13, 5))
+      p.addLine(to: pt(19, 5))
+      p.addLine(to: pt(19, 11))
+      line((19, 5), (10.5, 13.5))
+      p.move(to: pt(10, 6))
+      p.addLine(to: pt(7, 6))
+      p.addQuadCurve(to: pt(5, 8), control: pt(5, 6))
+      p.addLine(to: pt(5, 17))
+      p.addQuadCurve(to: pt(7, 19), control: pt(5, 19))
+      p.addLine(to: pt(16, 19))
+      p.addQuadCurve(to: pt(18, 17), control: pt(18, 19))
+      p.addLine(to: pt(18, 14))
+    case .more:
+      for x: CGFloat in [6, 12, 18] { circle(x, 12, 0.8) }
+    case .check:
+      p.move(to: pt(5.5, 12.5))
+      p.addLine(to: pt(9.7, 16.8))
+      p.addLine(to: pt(18.5, 7.2))
+    case .chevronRight:
+      p.move(to: pt(9.5, 6.5))
+      p.addLine(to: pt(15, 12))
+      p.addLine(to: pt(9.5, 17.5))
+    case .sidebar:
+      box(3.5, 5, 17, 14, 3.5)
+      line((9.5, 5), (9.5, 19))
+    case .split:
+      box(3.5, 5, 17, 14, 3.5)
+      line((12, 5), (12, 19))
+    case .laptop:
+      box(4.5, 5, 15, 10.5, 2.2)
+      line((2.5, 19), (21.5, 19))
+    case .layers:
+      p.move(to: pt(12, 4))
+      p.addLine(to: pt(20.5, 8))
+      p.addLine(to: pt(12, 12))
+      p.addLine(to: pt(3.5, 8))
+      p.closeSubpath()
+      for y: CGFloat in [12, 16] {
+        p.move(to: pt(3.5, y))
+        p.addLine(to: pt(12, y + 4))
+        p.addLine(to: pt(20.5, y))
+      }
     }
     return p
   }

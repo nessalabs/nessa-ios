@@ -152,11 +152,13 @@ private struct MessageContextStage<Palette: View, Actions: View, Selector: View>
           - MessagesStyle.messageContextBottomInset - topRoom - bottomRoom)
       let height = min(selected.imageSize.height, maxHeight)
       let width = min(selected.frame.width, geometry.size.width - inset * 2)
-      let originalTop = selected.frame.minY - geometry.frame(in: .global).minY
+      let sourceTop = selected.frame.minY - geometry.frame(in: .global).minY
       let originalX = selected.frame.midX - geometry.frame(in: .global).minX
       let top = min(
-        max(originalTop, topInset + topRoom),
+        max(sourceTop, topInset + topRoom),
         geometry.size.height - MessagesStyle.messageContextBottomInset - height - bottomRoom)
+      // One longer than its preview has no whole shape on screen to glide from.
+      let originalTop = height < selected.frame.height ? top : sourceTop
       let x = min(max(originalX, inset + width / 2), geometry.size.width - inset - width / 2)
       // As wide as a whole number of reactions, so none rests cut in half at the edge.
       let paletteItem = MessagesStyle.reactionPaletteControl + MessagesStyle.reactionPaletteSpacing
