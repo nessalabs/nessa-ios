@@ -14,13 +14,6 @@ public struct BrowserPageEntry: Identifiable, Hashable, Sendable {
     self.open = open
     self.visitedAtMs = visitedAtMs
   }
-
-  /// Whether `address` is served by the computer itself, which only it can reach.
-  public static func isLocal(_ address: String) -> Bool {
-    let text = address.contains("://") ? address : "http://\(address)"
-    guard let host = URLComponents(string: text)?.host?.lowercased() else { return false }
-    return ["localhost", "127.0.0.1", "[::1]", "::1"].contains(host) || host.hasSuffix(".localhost")
-  }
 }
 
 /// One request the phone's web view makes to a server on the computer, and its answer.
@@ -42,15 +35,36 @@ public struct LocalPageRequest: Equatable, Sendable {
     self.body = body
   }
 }
+public struct LocalPageHeader: Equatable, Sendable {
+  public let name: String
+  public let value: String
+  public init(_ name: String, _ value: String) {
+    self.name = name
+    self.value = value
+  }
+}
 public struct LocalPageAnswer: Equatable, Sendable {
   public let status: Int
-  public let headers: [String: String]
+  public let headers: [LocalPageHeader]
   public let body: Data
-  public init(status: Int, headers: [String: String], body: Data) {
+  /// The computer gave only the body's start, because all of it is too large to carry.
+  public let truncated: Bool
+  public init(status: Int, headers: [LocalPageHeader], body: Data, truncated: Bool = false) {
     self.status = status
     self.headers = headers
     self.body = body
+    self.truncated = truncated
   }
+}
+
+/// A server on the computer, reachable from this phone's web view at `url` for as long as it is
+/// held. Only a request carrying the cookie is passed on, so no other app on the phone gets
+/// through.
+public protocol LocalPageSite: Sendable {
+  var url: URL { get }
+  var cookie: (name: String, value: String) { get }
+  /// Listens again after the phone slept, at the same address.
+  func resume() async throws
 }
 
 /// `browserPages.*` and `localPages.*`: the computer's pages, and its local servers.
@@ -58,4 +72,6 @@ public protocol BrowserGateway: Sendable {
   func pages(of project: String) async throws -> [BrowserPageEntry]
   /// Asks a server listening on the computer's own loopback.
   func load(_ request: LocalPageRequest, for project: String) async throws -> LocalPageAnswer
+  /// Makes such a server reachable from this phone's web view.
+  func serve(_ address: LocalPageAddress, of project: String) async throws -> any LocalPageSite
 }

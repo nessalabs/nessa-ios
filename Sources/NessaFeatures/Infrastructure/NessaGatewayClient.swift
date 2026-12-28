@@ -30,10 +30,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   }
   private var pending: [String: PendingRequest] = [:]
   private var timeouts: [String: Task<Void, Never>] = [:]
+  private var eventListeners = GatewayEvents()
   /// The last waiting-reviews announcement on this connection, and who is listening for the
   /// next. Both end with the connection.
   private var latestReviews: WaitingReviews?
-  private var eventListeners = GatewayEvents()
   private var reviewListeners: [UUID: AsyncStream<WaitingReviews>.Continuation] = [:]
   /// Set once this connection sent a review notice this build cannot read; its feed stays
   /// ended until the next connection.
