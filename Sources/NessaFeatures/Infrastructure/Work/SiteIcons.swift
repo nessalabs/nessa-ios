@@ -26,7 +26,13 @@ actor SiteIcons {
 
   private let folder: URL
   private let session: URLSession
-  private var found: [String: Task<SiteIcon?, Never>] = [:]
+  /// A web site is the same from everywhere; a computer's own server only within its project.
+  private struct Key: Hashable {
+    let site: URL
+    let gateway: GatewayID?
+    let project: String?
+  }
+  private var found: [Key: Task<SiteIcon?, Never>] = [:]
 
   init(folder: URL) {
     self.folder = folder
@@ -40,13 +46,14 @@ actor SiteIcons {
   /// The icon of the site `address` is on; nil where it has none this phone can get. One asked
   /// for already is not asked for again.
   func icon(
-    for address: String, project: String, browser: (any BrowserGateway)?
+    for address: String, gateway: GatewayID, project: String, browser: (any BrowserGateway)?
   ) async -> SiteIcon? {
     guard let page = URL(string: address), BrowserAddress.isWeb(page),
       let site = URL(string: "/", relativeTo: page)?.absoluteURL
     else { return nil }
     let local = LocalPageAddress(site)
-    let key = local == nil ? site.absoluteString : "\(project) \(site.absoluteString)"
+    let key = Key(
+      site: site, gateway: local == nil ? nil : gateway, project: local == nil ? nil : project)
     if let known = found[key] { return await known.value }
     let task = Task { await self.read(site, local: local, project: project, browser: browser) }
     found[key] = task
