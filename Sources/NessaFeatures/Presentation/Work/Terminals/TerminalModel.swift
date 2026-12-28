@@ -69,6 +69,7 @@ import Observation
         let shown = try await port.show(id, fit: fit)
         (view, viewID, display) = (shown, UUID(), TerminalDisplay())
         for try await message in shown.messages {
+          rest = .seconds(1)
           display.take(message)
           read(earlier: earlierWanted)
           schedule()
