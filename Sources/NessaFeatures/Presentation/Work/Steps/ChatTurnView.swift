@@ -1,0 +1,82 @@
+import NessaDesignSystem
+import SwiftUI
+
+/// One turn of a chat: the person's message, then what the agent said and did in the order it
+/// happened, and what it does now.
+struct ChatTurnView<Foot: View>: View {
+  let turn: NessaTurn
+  let conversationID: String
+  let store: MessagesViewModel
+  let replies: ConversationReplies
+  /// It goes on only once the person answers, so nothing is being done now.
+  let waiting: Bool
+  let reply: (MessageReply) -> Void
+  let open: (StepRun) -> Void
+  /// What stands between the turn's last words and what the agent does now.
+  @ViewBuilder let foot: Foot
+
+  var body: some View {
+    let entries = turn.entries
+    VStack(spacing: StepsStyle.gap) {
+      if let caption = store.retryCaption(turn.id, in: conversationID) {
+        RetryCaptionLine(caption: caption)
+      }
+      ForEach(replies.messages(in: turn.id).filter(\.outgoing)) { message($0) }
+      ForEach(entries) { entry in
+        switch entry {
+        case .message(let fragment):
+          if let said = replies.message(fragment.id) { message(said) }
+        case .steps(let run):
+          if let summary = run.summary ?? (turn.awaitsReply ? nil : run.running?.words) {
+            StepRunLine(summary: summary) { open(run) }.transition(.opacity)
+          }
+        }
+      }
+      foot
+      if turn.awaitsReply, !waiting {
+        if let (run, step) = Self.now(entries) {
+          StepNowLine(
+            words: step.words,
+            since: step.startedAtMs.flatMap { store.phoneTime($0, in: conversationID) }
+          ) { open(run) }
+          .id(step.id)
+          .transition(.opacity)
+        } else {
+          // A new typing bubble per reply: it steps aside as the reply lands with its text
+          // already in it, never as an empty bubble waiting for its words, and the next one
+          // grows in beneath it.
+          TypingIndicator()
+            .id("\(turn.id)#\(entries.count)")
+            .transition(MessagesStyle.typingTransition)
+        }
+      }
+      if let error = turn.error {
+        Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.danger)
+      }
+    }
+  }
+
+  private func message(_ message: ConversationMessage) -> some View {
+    ConversationMessageView(
+      message: message, conversationID: conversationID, store: store,
+      parent: replies.parent(of: message), replyCount: replies.count(for: message.id),
+      arrivesWithTurn: true, onReply: reply, onOpenThread: reply)
+  }
+
+  /// The step being taken now, and the run it is in.
+  static func now(_ entries: [TurnEntry]) -> (run: StepRun, step: ChatStep)? {
+    for entry in entries.reversed() {
+      if case .steps(let run) = entry, let step = run.running { return (run, step) }
+    }
+    return nil
+  }
+
+  /// What the turn shows, by name: a change in it is something arriving or leaving, while text
+  /// that only grows changes nothing.
+  static func shape(_ turn: NessaTurn) -> [String] {
+    let entries = turn.entries
+    var names = entries.map(\.id)
+    if turn.awaitsReply { names.append(now(entries)?.step.id ?? turn.id + ":typing") }
+    return names
+  }
+}

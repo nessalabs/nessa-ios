@@ -6,16 +6,28 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
 {
   let repository: any MessagingRepository
   private let directory: (any AgentDirectory)?
-  private let reviews = ReviewDetails()
+  private let reviews = WaitingDetails<NessaPermission>()
+  private let questions = WaitingDetails<NessaQuestion>()
   public init(repository: any MessagingRepository, directory: (any AgentDirectory)? = nil) {
     self.repository = repository
     self.directory = directory
   }
-  /// `view` with what each review it lists asks, where the repository reads reviews on
+  /// `view` with what each review and question it lists asks, where the repository reads those on
   /// their own; otherwise as the repository gave it.
-  private func withReviews(_ view: NessaConversationView) async -> NessaConversationView {
-    guard let reader = repository as? any PermissionReviewReading else { return view }
-    return await reviews.resolve(view, with: reader)
+  private func withDetails(_ view: NessaConversationView) async -> NessaConversationView {
+    let chat = view.conversationId
+    var result = view
+    if let reader = repository as? any PermissionReviewReading {
+      result.permissions = await reviews.resolve(view.reviews.map(\.review), in: chat) {
+        try await reader.permissionReview($0, conversationID: chat)
+      }
+    }
+    if let reader = repository as? any QuestionAnswering {
+      result.asked = await questions.resolve(view.questions.map(\.question), in: chat) {
+        try await reader.question($0, conversationID: chat)
+      }
+    }
+    return result
   }
   public func imageData(for attachment: NessaStoredAttachment) async throws -> Data? {
     try await repository.imageData(for: attachment)
@@ -153,7 +165,7 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
           continue
         }
         cursor = next
-        try await apply(.view(next, await withReviews(view)))
+        try await apply(.view(next, await withDetails(view)))
       }
     }
   }
@@ -165,7 +177,7 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
     try await repository.setArchived(archived, conversationID: conversationID)
   }
   public func read(_ id: String) async throws -> NessaConversationView {
-    await withReviews(try await repository.read(id))
+    await withDetails(try await repository.read(id))
   }
   public func create(agent: String?, model: String? = nil) async throws -> String {
     try await create(
@@ -222,6 +234,14 @@ public struct MessagingService: Sendable, GatewayConversationSharingProviding,
       throw NessaGatewayError.rejected("Choose one of the offered permission options.")
     }
     try await repository.answer(permission, option: option, conversationID: conversationID)
+  }
+  public func answer(
+    _ question: NessaQuestion, choices: [NessaQuestionChoice]?, conversationID: String
+  ) async throws {
+    guard let port = repository as? any QuestionAnswering else {
+      throw NessaGatewayError.incompatibleProtocol
+    }
+    try await port.answer(question, choices: choices, conversationID: conversationID)
   }
   public func disconnect() async { await repository.disconnect() }
 }

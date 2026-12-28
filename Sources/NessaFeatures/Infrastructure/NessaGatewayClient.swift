@@ -446,7 +446,6 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       return nil
     }
   }
-  /// Reads the review in ranges, as the gateway hands it out, and decodes the whole.
   public func permissionReview(_ review: String, conversationID: String) async throws
     -> NessaPermission
   {
@@ -457,30 +456,38 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let offset: Int
       let maxBytes: Int
     }
-    struct Piece: Decodable {
-      let offset: Int
-      let totalBytes: Int
-      let data: String
+    let permission: NessaPermission = try await readWaiting { offset, maxBytes in
+      try await self.request(
+        "reviews.read",
+        params: Range(
+          sessionId: conversationID, reviewId: review, offset: offset, maxBytes: maxBytes))
     }
+    guard permission.review == review else { throw NessaGatewayError.invalidFrame }
+    return permission
+  }
+  /// One range of what a waiting review or question asks.
+  struct WaitingPiece: Decodable, Sendable {
+    let offset: Int
+    let totalBytes: Int
+    let data: String
+  }
+  /// Reads what waits in ranges, as the gateway hands it out, and decodes the whole.
+  func readWaiting<Detail: Decodable>(
+    _ piece: (_ offset: Int, _ maxBytes: Int) async throws -> WaitingPiece
+  ) async throws -> Detail {
     var whole = Data()
     var total: Int?
     repeat {
-      let piece: Piece = try await request(
-        "reviews.read",
-        params: Range(
-          sessionId: conversationID, reviewId: review, offset: whole.count,
-          maxBytes: Self.reviewPieceBytes))
+      let piece = try await piece(whole.count, Self.waitingPieceBytes)
       guard piece.offset == whole.count, total == nil || total == piece.totalBytes,
-        piece.totalBytes <= Self.reviewMaxBytes, let bytes = Data(base64Encoded: piece.data),
-        bytes.count <= Self.reviewPieceBytes, whole.count + bytes.count <= piece.totalBytes,
+        piece.totalBytes <= Self.waitingMaxBytes, let bytes = Data(base64Encoded: piece.data),
+        bytes.count <= Self.waitingPieceBytes, whole.count + bytes.count <= piece.totalBytes,
         !bytes.isEmpty || whole.count == piece.totalBytes
       else { throw NessaGatewayError.invalidFrame }
       total = piece.totalBytes
       whole.append(bytes)
     } while whole.count < total ?? 0
-    let permission = try JSONDecoder().decode(NessaPermission.self, from: whole)
-    guard permission.review == review else { throw NessaGatewayError.invalidFrame }
-    return permission
+    return try JSONDecoder().decode(Detail.self, from: whole)
   }
   /// Reads a held file range by range (`artifacts.read`), handing each range to `sink` as it
   /// arrives and hashing as it goes, so the whole file is never held; once every range is in,
@@ -561,10 +568,10 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
   /// The waits before asking a busy range again, as the gateway's own client waits.
   static let heldFileBusyDelays: [Duration] = [.milliseconds(250), .milliseconds(500), .seconds(1)]
   /// The most one range read asks for, which is the gateway's own limit.
-  private static let reviewPieceBytes = 32 * 1024
+  private static let waitingPieceBytes = 32 * 1024
   /// The largest review read in full here. One past it (a tool input of many megabytes)
   /// shows no card on the phone and is answered on the Mac.
-  private static let reviewMaxBytes = 4 * 1024 * 1024
+  private static let waitingMaxBytes = 4 * 1024 * 1024
   public func create(agent: String? = nil, model: String? = nil) async throws -> String {
     try await create(agent: agent, model: model, channel: nil)
   }
