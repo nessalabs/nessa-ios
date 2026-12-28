@@ -34,10 +34,14 @@ import Foundation
   @ObservationIgnored private var active: Set<String> = []
   @ObservationIgnored private var home: (shelf: DraftShelf, id: String)?
   /// Takes up the draft `shelf` holds for `id` and keeps it there from now on. Anything already
-  /// typed here stays.
+  /// typed here stays, unless another composer has changed the same draft since.
   func live(on shelf: DraftShelf, as id: String) {
-    guard home?.shelf !== shelf || home?.id != id else { return }
     let kept = shelf.draft(id)
+    if home?.shelf === shelf, home?.id == id {
+      if text != kept.text { text = kept.text }
+      if attachments != kept.attachments { attachments = kept.attachments }
+      return
+    }
     home = nil
     if text.isEmpty && attachments.isEmpty {
       text = kept.text

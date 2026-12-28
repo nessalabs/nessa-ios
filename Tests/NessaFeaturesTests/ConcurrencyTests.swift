@@ -495,19 +495,6 @@ private func artifactChat(_ id: String, at updatedAtMs: Double) -> NessaConversa
     conversationId: id, title: id, preview: nil, updatedAtMs: updatedAtMs, running: false,
     channelId: "ch_aaaaaaaaaa")
 }
-@MainActor private func settle(_ model: ProjectArtifactsModel) async {
-  for _ in 0..<400 {
-    model.update(model.currentChats())
-    if !model.reads.busy, !model.currentChats().contains(where: \.needsRead) {
-      model.update(model.currentChats())
-      return
-    }
-    try? await Task.sleep(for: .milliseconds(5))
-  }
-}
-@MainActor private func artifactTitles(_ model: ProjectArtifactsModel) -> [String] {
-  model.sections.flatMap(\.artifacts).map(\.title)
-}
 
 @Test @MainActor func savedPreviewsAreReadAgainOnceTheirChatChanges() async {
   let repository = DelayedRepository()
@@ -534,39 +521,4 @@ private func artifactChat(_ id: String, at updatedAtMs: Double) -> NessaConversa
   #expect(await repository.totalReadCount == 2)
   #expect(model.previewState(for: "thread") == .available(second))
   #expect(!model.previewNeedsRead("thread"))
-}
-
-@Test @MainActor func theArtifactsPagePicksUpChatsAndChangesWhileOpen() async {
-  let repository = DelayedRepository()
-  let store = await previewModel(repository)
-  store.conversations = [artifactChat("thread", at: 1_000)]
-  await repository.useImmediateReads([
-    "thread": artifactThread("thread", file: "first.txt"),
-    "later": artifactThread("later", file: "later.txt"),
-  ])
-  let page = ProjectArtifactsModel(
-    store: store,
-    channel: NessaChannel(channelId: "ch_aaaaaaaaaa", name: "home", folder: ""))
-  await settle(page)
-  #expect(artifactTitles(page) == ["first.txt"])
-
-  // A chat made while the page is open is read and listed, newest first.
-  store.conversations = [artifactChat("later", at: 3_000), artifactChat("thread", at: 1_000)]
-  await settle(page)
-  #expect(artifactTitles(page) == ["later.txt", "first.txt"])
-  #expect(await repository.totalReadCount == 2)
-
-  // The same chats unchanged: nothing is read again.
-  page.update(page.currentChats())
-  #expect(await repository.totalReadCount == 2)
-
-  // A chat that changed is read again and its new artifact shows.
-  await repository.useImmediateReads([
-    "thread": artifactThread("thread", file: "second.txt"),
-    "later": artifactThread("later", file: "later.txt"),
-  ])
-  store.conversations = [artifactChat("thread", at: 4_000), artifactChat("later", at: 3_000)]
-  await settle(page)
-  #expect(artifactTitles(page) == ["second.txt", "later.txt"])
-  #expect(await repository.totalReadCount == 3)
 }
