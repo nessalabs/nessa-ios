@@ -75,7 +75,6 @@ struct ArtifactsPage: View {
       searching.toggle()
       if !searching { wanted.words = "" }
     }
-    typing = searching
   }
 
   private var search: some View {
@@ -85,6 +84,7 @@ struct ArtifactsPage: View {
         .font(WorkStyle.body)
         .foregroundStyle(WorkStyle.ink)
         .focused($typing)
+        .onAppear { typing = true }
         .submitLabel(.search)
         .autocorrectionDisabled()
     }

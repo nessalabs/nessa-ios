@@ -39,7 +39,7 @@ struct DashboardView: View {
       .padding(.bottom, NessaSpacing.xl)
     }
     .messagesScrollEdges()
-    .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
   }
 }
 
@@ -71,7 +71,7 @@ private struct DashboardBlock: View {
       DashboardPart(id: id, reading: reading) { DashboardBars(value: $1) }
     case .table(let id):
       DashboardPart(id: id, reading: reading) { metric, value in
-        if case .rows(let rows) = value {
+        if let rows = value.rows {
           DashboardRows(
             rows: rows,
             source: reading.dashboard.sources.first { $0.id == metric.source }?.rows ?? [])
@@ -90,8 +90,7 @@ private struct DashboardPart<Content: View>: View {
   var body: some View {
     if let metric = reading.dashboard.metric(id), let value = reading.results[id] {
       VStack(alignment: .leading, spacing: DashboardStyle.partGap) {
-        DashboardHeading(
-          metric.label, count: { if case .rows(let rows) = value { rows.count } else { nil } }())
+        DashboardHeading(metric.label, count: value.rows?.count)
         if case .problem(let reason) = value {
           Text(reason).font(DashboardStyle.row).foregroundStyle(WorkStyle.quietInk)
         } else {
@@ -252,36 +251,30 @@ private struct DashboardDonut: View {
 private struct DashboardTrend: View {
   let name: String
   let weeks: [DashboardResults.Part]
-  @State private var held: Int?
+  @State private var held: String?
 
-  private var shown: Int? {
-    guard !weeks.isEmpty else { return nil }
-    return held.map { min(max($0, 0), weeks.count - 1) }
-  }
+  private var shown: DashboardResults.Part? { held.flatMap { key in weeks.first { $0.key == key } } }
 
   var body: some View {
     VStack(alignment: .leading, spacing: DashboardStyle.partGap) {
-      Chart(weeks.indices, id: \.self) { index in
-        BarMark(
-          x: .value("Week", index), y: .value(name, weeks[index].value), width: .ratio(0.66)
-        )
-        .cornerRadius(DashboardStyle.barRadius)
-        .foregroundStyle(
-          shown == nil || shown == index ? DashboardStyle.inks[0] : DashboardStyle.restInk
-        )
-        .accessibilityLabel("Week of \(DashboardCopy.day(weeks[index].key))")
-        .accessibilityValue(weeks[index].value.formatted())
+      Chart(weeks) { week in
+        BarMark(x: .value("Week", week.key), y: .value(name, week.value), width: .ratio(0.66))
+          .cornerRadius(DashboardStyle.barRadius)
+          .foregroundStyle(
+            held == nil || held == week.key ? DashboardStyle.inks[0] : DashboardStyle.restInk
+          )
+          .accessibilityLabel("Week of \(DashboardCopy.day(week.key))")
+          .accessibilityValue(week.value.formatted())
       }
-      .chartXScale(domain: -0.5...(Double(max(weeks.count, 1)) - 0.5))
       .chartXAxis(.hidden)
       .chartYAxis(.hidden)
       .chartXSelection(value: $held)
       .frame(height: DashboardStyle.chart)
       HStack {
         if let shown {
-          Text("Week of \(DashboardCopy.day(weeks[shown].key))")
+          Text("Week of \(DashboardCopy.day(shown.key))")
           Spacer(minLength: NessaSpacing.xs)
-          Text(weeks[shown].value, format: .number)
+          Text(shown.value, format: .number)
             .font(DashboardStyle.rowNumber).foregroundStyle(WorkStyle.ink)
         } else {
           Text(weeks.first.map { DashboardCopy.day($0.key) } ?? "")
@@ -293,17 +286,20 @@ private struct DashboardTrend: View {
       .foregroundStyle(WorkStyle.quietInk)
       .accessibilityHidden(true)
     }
-    .sensoryFeedback(.selection, trigger: shown)
+    .sensoryFeedback(.selection, trigger: held)
   }
 }
 
 private struct DashboardBars: View {
   let value: DashboardResults.Value
+  private var dated: Bool {
+    if case .weeks = value { return true }
+    return false
+  }
 
   var body: some View {
     let parts = value.parts
     let most = Double(max(parts.map(\.value).max() ?? 1, 1))
-    let dated = if case .weeks = value { true } else { false }
     LazyVStack(spacing: DashboardStyle.partGap) {
       ForEach(parts) { part in
         VStack(spacing: NessaSpacing.xxs + 2) {

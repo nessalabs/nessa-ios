@@ -54,7 +54,7 @@ struct HandoffsPage: View {
         let place = ProjectPlace.handoff(handoff.id, project: context.project.channelId)
         Button { context.place.open(place) } label: {
           WorkRow(
-            HandoffCopy.title(handoff, chatName: context.place.handoffName),
+            context.place.title(handoff),
             detail: HandoffCopy.detail(handoff),
             trailing: handoff.atMs.map { RelativeAge.short(sinceMs: $0) },
             chosen: context.place.shown == place
@@ -69,8 +69,9 @@ struct HandoffsPage: View {
 }
 
 extension WorkContext {
-  /// A chat's own title; `nil` for one that isn't listed or has none yet.
-  func handoffName(_ chat: String) -> String? {
-    store.conversations.first { $0.id == chat }?.title
+  func title(_ handoff: Handoff) -> String {
+    HandoffCopy.title(
+      handoff,
+      chatName: store.conversations.first { $0.id == handoff.chat }?.title)
   }
 }

@@ -2,9 +2,10 @@ import Foundation
 
 /// What is said about a handoff.
 enum HandoffCopy {
-  /// The chat's name: the offer's own, what this computer calls the chat, or whom it is from.
-  static func title(_ handoff: Handoff, chatName: (String) -> String?) -> String {
-    handoff.title ?? handoff.chat.flatMap(chatName) ?? "Chat from \(handoff.person)"
+  /// The offer's own title, what this computer calls the chat, or whom it is shared with.
+  static func title(_ handoff: Handoff, chatName: String?) -> String {
+    handoff.title ?? chatName
+      ?? "Chat \(handoff.side == .given ? "with" : "from") \(handoff.person)"
   }
 
   /// One line under the name in the list.

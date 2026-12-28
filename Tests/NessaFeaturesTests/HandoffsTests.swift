@@ -51,10 +51,8 @@ private func handoff(
   #expect(HandoffCopy.sentence("mira is offline", about: "mira") == "mira is offline.")
   #expect(HandoffCopy.sentence("Try again!", about: "mira") == "Try again!")
   #expect(HandoffCopy.sentence("", about: "mira") == "")
-  #expect(HandoffCopy.title(handoff("a", .given, .asked), chatName: { _ in nil }) == "Chat from mira")
-  #expect(
-    HandoffCopy.title(handoff("a", .given, .asked, chat: "c"), chatName: { _ in "Signing" })
-      == "Signing")
+  #expect(HandoffCopy.title(handoff("a", .given, .asked), chatName: nil) == "Chat with mira")
+  #expect(HandoffCopy.title(handoff("a", .given, .asked), chatName: "Signing") == "Signing")
 }
 
 @Test func handoffAnswersAreReadAsTheGatewaySendsThem() throws {

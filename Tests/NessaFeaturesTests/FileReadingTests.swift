@@ -1,0 +1,145 @@
+import Foundation
+import Testing
+
+@testable import NessaFeatures
+
+@Test func matchesAreGroupedByFileInTheOrderFound() {
+  let groups = FileMatchGroup.groups([
+    FileMatch(path: "b.ts"), FileMatch(path: "a.ts", line: 3, text: "x"),
+    FileMatch(path: "b.ts", line: 1, text: "y"), FileMatch(path: "a.ts", line: 9, text: "z"),
+  ])
+  #expect(groups.map(\.path) == ["b.ts", "a.ts"])
+  #expect(groups.map { $0.lines.compactMap(\.line) } == [[1], [3, 9]])
+}
+
+@Test func aSecondTapStretchesTheChoiceAndOneInsideStartsOver() {
+  var choice = LineChoice()
+  choice.tap(9)
+  #expect(choice.name == "line 9")
+  choice.tap(14)
+  #expect(choice.name == "lines 9 to 14")
+  choice.tap(5)
+  #expect(choice.lines == 5...14)
+  choice.tap(8)
+  #expect(choice.lines == 8...8)
+  choice.tap(8)
+  #expect(choice.lines == nil && choice.lit == nil)
+}
+
+@Test func theLitLinesAreTheOnesPicked() {
+  var choice = LineChoice(2)
+  choice.tap(3)
+  let lines = CodeLine.file("a\nb\nc\nd")
+  #expect(lines.filter { choice.lit?.contains($0) == true }.map(\.text) == ["b", "c"])
+}
+
+@Test func findingStartsWhereTheReaderIsAndGoesRoundTheEnds() {
+  let lines = CodeLine.file("Pane\nx\npane\ny\npäne")
+  var find = FileFind("pane", in: lines, near: 1)
+  #expect(find.found == [0, 2, 4])
+  #expect(find.line == 2)
+  find.move(1)
+  find.move(1)
+  #expect(find.line == 0)
+  find.move(-1)
+  #expect(find.line == 4)
+  var none = FileFind("zebra", in: lines)
+  none.move(1)
+  #expect(none.line == nil)
+  #expect(FileFind("", in: lines).found.isEmpty)
+}
+
+@Test func aQuestionNamesTheFileAndQuotesFewLines() {
+  let lines = CodeLine.file("a\n```\nc")
+  var choice = LineChoice(1)
+  choice.tap(2)
+  #expect(
+    FileQuestion.text("Why?", path: "x.md", choice: choice, lines: lines)
+      == "In `x.md`, lines 1 to 2:\n\n````\na\n```\n````\n\nWhy?")
+  #expect(FileQuestion.text("Why?", path: "x.md") == "In `x.md`:\n\nWhy?")
+  var many = LineChoice(1)
+  many.tap(200)
+  let long = CodeLine.file((1...200).map(String.init).joined(separator: "\n"))
+  #expect(
+    FileQuestion.text("Why?", path: "x", choice: many, lines: long)
+      == "In `x`, lines 1 to 200:\n\nWhy?")
+}
+
+/// Gives a file in parts of `part` bytes, and changes it before the reads in `changes`.
+private actor PartedFile: ProjectFilesGateway {
+  private var text: String
+  private let part: Int
+  private var changes: [Int: String]
+  private var version = 1
+  private(set) var reads = 0
+  init(_ text: String, part: Int, changes: [Int: String] = [:]) {
+    self.text = text
+    self.part = part
+    self.changes = changes
+  }
+  func read(_ path: String, in project: String, from offset: Int) -> ProjectFilePart {
+    reads += 1
+    if let change = changes.removeValue(forKey: reads) {
+      text = change
+      version += 1
+    }
+    let data = Data(text.utf8)
+    return .bytes(
+      Data(data.dropFirst(offset).prefix(part)), size: data.count, version: String(version))
+  }
+  func files(in project: String, at path: String, after: String?) -> WorkPage<ProjectFile> {
+    WorkPage(items: [])
+  }
+  func search(_ words: String, in project: String) -> (matches: [FileMatch], cut: Bool) {
+    ([], false)
+  }
+  func repository(of project: String) -> ProjectRepository {
+    ProjectRepository(branch: nil, name: nil)
+  }
+}
+
+@Test func aFileInPartsIsPutTogetherInOrder() async throws {
+  let text = (0..<900).map { "line \($0) ü\n" }.joined()
+  let port = PartedFile(text, part: 100)
+  let outcome = try await ProjectFileReader(port: port, project: "p").read("a")
+  #expect(outcome == .text(text, cut: false))
+  #expect(await port.reads == (text.utf8.count + 99) / 100)
+}
+
+@Test func aFileChangedWhileItIsReadIsReadAgainWhole() async throws {
+  let old = String(repeating: "a", count: 250)
+  let new = String(repeating: "b", count: 330)
+  let port = PartedFile(old, part: 100, changes: [2: new])
+  let outcome = try await ProjectFileReader(port: port, project: "p").read("a")
+  #expect(outcome == .text(new, cut: false))
+}
+
+@Test func aFileThatNeverStandsStillIsGivenUpOn() async {
+  let texts = Dictionary(
+    uniqueKeysWithValues: (1...40).map { ($0, String(repeating: "\($0 % 10)", count: 250)) })
+  let port = PartedFile("", part: 100, changes: texts)
+  await #expect(throws: WorkRefusal(code: "file_keeps_changing")) {
+    try await ProjectFileReader(port: port, project: "p").read("a")
+  }
+}
+
+@Test func aVeryLongFileIsCutAtALineEndAndNoFurtherRead() async throws {
+  let line = String(repeating: "x", count: 1023) + "\n"
+  let text = String(repeating: line, count: 1100) + "end"
+  let port = PartedFile(text, part: 32 * 1024)
+  guard
+    case .text(let shown, cut: true) = try await ProjectFileReader(port: port, project: "p").read("a")
+  else {
+    Issue.record("not cut")
+    return
+  }
+  #expect(shown.utf8.count == ProjectFileReader.maximumBytes - 1)
+  #expect(await port.reads == 32)
+}
+
+@Test func bytesThatAreNoTextAreSaidToBeBinary() async throws {
+  let port = PartedFile(String(repeating: "\0", count: 50), part: 100)
+  #expect(try await ProjectFileReader(port: port, project: "p").read("a") == .binary(size: 50))
+  let empty = PartedFile("", part: 100)
+  #expect(try await ProjectFileReader(port: empty, project: "p").read("a") == .text("", cut: false))
+}

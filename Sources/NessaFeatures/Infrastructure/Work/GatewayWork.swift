@@ -5,7 +5,8 @@ extension NessaGatewayClient {
   /// doesn't offer, by refusing with `WorkRefusal.notOffered`.
   nonisolated var work: ProjectWork {
     ProjectWork(
-      changes: GatewayChanges(calls: self), artifacts: GatewayArtifacts(client: self),
+      changes: GatewayChanges(calls: self), files: GatewayProjectFiles(client: self),
+      github: GatewayGitHub(client: self), artifacts: GatewayArtifacts(client: self),
       handoffs: GatewayHandoffs(client: self))
   }
 

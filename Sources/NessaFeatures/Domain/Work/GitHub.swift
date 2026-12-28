@@ -43,11 +43,16 @@ public struct GitHubCheck: Identifiable, Hashable, Sendable {
   public let name: String
   public let state: State
   public let detail: String
+  /// How long it ran, once it is over.
+  public let seconds: Int?
   public let url: URL?
-  public init(name: String, state: State, detail: String = "", url: URL? = nil) {
+  public init(
+    name: String, state: State, detail: String = "", seconds: Int? = nil, url: URL? = nil
+  ) {
     self.name = name
     self.state = state
     self.detail = detail
+    self.seconds = seconds
     self.url = url
   }
 }
@@ -147,7 +152,7 @@ public struct GitHubPullFile: Identifiable, Hashable, Sendable {
   }
 }
 
-/// A pull request read whole. `head` is the commit everything here was read at.
+/// A pull request read whole, but for its files. `head` is the commit it was read at.
 public struct GitHubPullDetail: Equatable, Sendable {
   public enum MergeMethod: String, CaseIterable, Sendable { case squash, merge, rebase }
   public enum Mergeable: String, Sendable { case ready, blocked, conflicts, checking }
@@ -155,21 +160,18 @@ public struct GitHubPullDetail: Equatable, Sendable {
   public let head: String
   public let body: String
   public let reviews: [GitHubReview]
-  public let files: [GitHubPullFile]
-  public let filesCut: Bool
   public let mergeable: Mergeable
-  /// The ways the repository lets a pull request be merged, its own preference first.
+  /// The ways this person may merge it, the repository's own preference first; none where they
+  /// may not.
   public let methods: [MergeMethod]
   public init(
-    pull: GitHubPull, head: String, body: String, reviews: [GitHubReview],
-    files: [GitHubPullFile], filesCut: Bool = false, mergeable: Mergeable, methods: [MergeMethod]
+    pull: GitHubPull, head: String, body: String, reviews: [GitHubReview], mergeable: Mergeable,
+    methods: [MergeMethod]
   ) {
     self.pull = pull
     self.head = head
     self.body = body
     self.reviews = reviews
-    self.files = files
-    self.filesCut = filesCut
     self.mergeable = mergeable
     self.methods = methods
   }
@@ -188,14 +190,14 @@ public struct GitHubFeed: Equatable, Sendable {
 
 /// `github.*`: the account connected on the computer.
 public protocol GitHubGateway: Sendable {
-  /// Whether an account is connected there; without one there is nothing to read.
-  func connected() async throws -> Bool
-  /// The issues and pull requests of `project`'s repositories.
-  func feed(of project: String) async throws -> GitHubFeed
+  /// The open issues and pull requests of one repository.
+  func feed(of repository: String) async throws -> GitHubFeed
   func pull(_ item: GitHubItem) async throws -> GitHubPullDetail
+  func files(of item: GitHubItem, after: String?) async throws -> WorkPage<GitHubPullFile>
   func description(of item: GitHubItem) async throws -> String
   func comments(on item: GitHubItem) async throws -> [GitHubComment]
   func comment(_ body: String, on item: GitHubItem) async throws -> GitHubComment
+  func openIssue(_ title: String, body: String, in repository: String) async throws -> GitHubIssue
   /// Merges only what was read: refused with `github_head_moved` once the branch moved on.
   func merge(_ item: GitHubItem, head: String, by method: GitHubPullDetail.MergeMethod)
     async throws

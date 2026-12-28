@@ -26,6 +26,10 @@ struct DashboardResults: Sendable, Equatable {
       default: nil
       }
     }
+    var rows: [Int]? {
+      if case .rows(let rows) = self { return rows }
+      return nil
+    }
     var parts: [Part] {
       switch self {
       case .groups(let parts), .weeks(let parts): parts

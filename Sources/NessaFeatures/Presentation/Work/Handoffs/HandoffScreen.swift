@@ -11,6 +11,7 @@ struct HandoffScreen: View {
   /// The project an accepted chat goes into; `nil` for none.
   @State private var goesInto: String?
   @State private var busy: Doing?
+  @State private var answering: Handoff?
   /// Why the last answer changed nothing.
   @State private var said: String?
   @State private var asking = false
@@ -24,7 +25,10 @@ struct HandoffScreen: View {
   }
 
   private var port: (any HandoffsGateway)? { context.work.handoffs }
-  private var handoff: Handoff? { model.list.value?.items.first { $0.id == id } }
+  /// While it is being answered it may leave the list, and still stands here.
+  private var handoff: Handoff? {
+    model.list.value?.items.first { $0.id == id } ?? (busy == nil ? nil : answering)
+  }
   private var projects: [NessaChannel] {
     context.store.channels.filter { $0.channelId != NessaChannel.defaultID }
   }
@@ -52,7 +56,8 @@ struct HandoffScreen: View {
   }
 
   private func actions(_ handoff: Handoff) -> [WorkAction] {
-    guard let chat = handoff.chat, context.handoffName(chat) != nil else { return [] }
+    guard let chat = handoff.chat, context.store.conversations.contains(where: { $0.id == chat })
+    else { return [] }
     return [WorkAction("Open the chat", icon: .chat) { context.openChat(chat) }]
   }
 
@@ -64,7 +69,7 @@ struct HandoffScreen: View {
         HStack(spacing: NessaSpacing.sm) {
           PersonDisc(handoff.person, size: HandoffsStyle.largePerson)
           VStack(alignment: .leading, spacing: 2) {
-            Text(HandoffCopy.title(handoff, chatName: context.handoffName))
+            Text(context.title(handoff))
               .font(HandoffsStyle.title).foregroundStyle(WorkStyle.ink)
               .fixedSize(horizontal: false, vertical: true)
               .accessibilityAddTraits(.isHeader)
@@ -175,6 +180,7 @@ struct HandoffScreen: View {
     then: @escaping @MainActor (HandoffOutcome) async -> Void
   ) {
     guard busy == nil, let port else { return }
+    answering = handoff
     busy = doing
     said = nil
     Task {
