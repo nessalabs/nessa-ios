@@ -223,6 +223,7 @@ extension View {
   /// The space around buttons at a work screen's foot. A message box brings its own.
   func workFoot() -> some View {
     padding(.horizontal, WorkStyle.horizontal).padding(.vertical, NessaSpacing.xs)
+      .messagesBarGround()
   }
 }
 

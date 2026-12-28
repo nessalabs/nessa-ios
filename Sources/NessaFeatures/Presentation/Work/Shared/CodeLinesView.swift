@@ -10,6 +10,8 @@ struct CodeLinesView<Head: View, Under: View>: View {
   /// Lines that something is written about, lit as the chosen ones are.
   var noted: [CodeLineChoice] = []
   var target: Int? = nil
+  /// What `under` or `head` drew that is being written in: it stays whole above the keyboard.
+  var writing: UUID? = nil
   var onTap: ((CodeLine) -> Void)? = nil
   @ViewBuilder let head: Head
   @ViewBuilder let under: (CodeLine) -> Under
@@ -25,6 +27,11 @@ struct CodeLinesView<Head: View, Under: View>: View {
         .padding(.vertical, NessaSpacing.xs)
       }
       .messagesScrollEdges()
+      .onGeometryChange(for: CGFloat.self) { $0.size.height - $0.safeAreaInsets.bottom } action: {
+        before, room in
+        guard let writing, room < before else { return }
+        withAnimation(reduceMotion ? nil : NessaMotion.standard()) { reader.scrollTo(writing) }
+      }
       .onChange(of: target, initial: true) { before, target in
         guard let target else { return }
         code.reveal(target)
