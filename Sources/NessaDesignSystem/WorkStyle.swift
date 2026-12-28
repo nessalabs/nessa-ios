@@ -37,6 +37,7 @@ public enum WorkStyle {
   public static let tabHeight: CGFloat = 44
   public static let tabIcon: CGFloat = 21
   public static let tabGap: CGFloat = 14
+  public static let tabFade: CGFloat = 28
   public static let tabTitle = Font.system(.callout, weight: .semibold)
 }
 
@@ -55,6 +56,7 @@ public struct NessaIconTabs<ID: Hashable>: View {
   }
   private let items: [Item]
   @Binding private var selection: ID
+  @State private var more = (before: false, after: false)
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(_ items: [Item], selection: Binding<ID>) {
@@ -90,11 +92,35 @@ public struct NessaIconTabs<ID: Hashable>: View {
       }
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      .onScrollGeometryChange(for: [Bool].self) { geometry in
+        [
+          geometry.visibleRect.minX > 1,
+          geometry.visibleRect.maxX < geometry.contentSize.width - 1,
+        ]
+      } action: { _, hidden in
+        more = (hidden[0], hidden[1])
+      }
+      // Icons past an edge fade there, so the row reads as one that goes on.
+      .mask {
+        HStack(spacing: 0) {
+          fade(more.before, from: .leading)
+          Rectangle()
+          fade(more.after, from: .trailing)
+        }
+      }
       .onChange(of: selection, initial: true) { _, chosen in
         withAnimation(reduceMotion ? nil : NessaMotion.standard()) { reader.scrollTo(chosen) }
       }
     }
     .sensoryFeedback(.selection, trigger: selection)
+  }
+
+  private func fade(_ on: Bool, from edge: UnitPoint) -> some View {
+    LinearGradient(
+      colors: [.black.opacity(on ? 0 : 1), .black], startPoint: edge,
+      endPoint: edge == .leading ? .trailing : .leading
+    )
+    .frame(width: WorkStyle.tabFade)
   }
 }
 
@@ -249,7 +275,11 @@ public struct WorkNotice: View {
 /// A work screen beside a list on an opened Duo: its title's line, and the edge its actions
 /// stand on.
 public enum WorkScreenStyle {
-  public static let titleHeight: CGFloat = 52
+  public static let titleHeight: CGFloat = 60
   public static let rail: CGFloat = 60
+  /// How far down an opened Duo's own clock and battery reach on its right edge.
+  public static let clockHeight: CGFloat = 104
+  /// Where the actions on the right edge start: under the clock, where `edge` is kept for it.
+  public static func railTop(edge: CGFloat) -> CGFloat { edge > 0 ? clockHeight : titleHeight }
   public static let railGap: CGFloat = 10
 }

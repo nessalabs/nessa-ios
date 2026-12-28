@@ -63,7 +63,7 @@ struct ProjectThreadRow: View {
     case .idle:
       Image(systemName: "circle.dotted")
         .font(MessagesStyle.smallIcon)
-        .foregroundStyle(MessagesStyle.separator)
+        .foregroundStyle(chosen ? MessagesStyle.secondary : MessagesStyle.separator)
     }
   }
 }

@@ -230,10 +230,10 @@ struct NessaSidebar: View {
       Button(action: onNewChat) {
         HStack(spacing: NessaSpacing.xs) {
           NessaIcon(.plus, size: MessagesStyle.newChatIcon, weight: MessagesStyle.newChatIconWeight)
-          Text("New chat")
+          Text("New chat").lineLimit(1).fixedSize()
         }
           .font(MessagesStyle.sidebarRow.weight(.medium))
-          .padding(.horizontal, NessaSpacing.lg)
+          .padding(.horizontal, NessaSpacing.md)
           .frame(minHeight: MessagesStyle.homeButton)
           .foregroundStyle(MessagesStyle.background)
           .background(MessagesStyle.foreground, in: Capsule())
@@ -289,6 +289,8 @@ struct NessaSidebar: View {
           Text(trailing)
             .font(MessagesStyle.preview)
             .unreadEmphasis(unread: highlight)
+            .lineLimit(1)
+            .fixedSize()
         }
       }
       .font(MessagesStyle.sidebarRow).foregroundStyle(MessagesStyle.foreground)

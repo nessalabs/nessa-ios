@@ -207,7 +207,7 @@ struct ProjectThreadsView: View {
       ProjectComposerBar(
         store: store, channel: channel, gatewayEntry: gatewayEntry, dictation: dictation,
         outgoing: outgoing,
-        placeholder: "Start a new thread", onStart: onStart)
+        placeholder: "New thread", onStart: onStart)
     }
     .toolbar {
       if active {

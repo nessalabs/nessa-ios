@@ -27,9 +27,8 @@ struct WorkAction: Identifiable {
 }
 
 /// The frame every opened thing stands in: its name, one quiet line, up to three actions, the
-/// content and an optional bar at the foot (buttons there use `workFoot()`). Alone it uses the phone's own bar; beside a list on
-/// an opened Duo it draws the title itself and keeps the actions on the right edge, where the
-/// thumb is.
+/// content and an optional bar at the foot (buttons there use `workFoot()`). Alone it uses the
+/// phone's own bar; in a column of an opened Duo it draws its own.
 struct WorkScreen<Content: View, Foot: View>: View {
   let title: String
   var detail: String? = nil
@@ -38,13 +37,35 @@ struct WorkScreen<Content: View, Foot: View>: View {
   @ViewBuilder let foot: Foot
   @Environment(\.workColumn) private var column
   @Environment(\.columnActions) private var columnActions
-  @Environment(\.nessaScreenInsets) private var screenInsets
 
   var body: some View {
     Group {
-      if column == .detail { beside } else { alone }
+      switch column {
+      case .detail: DetailColumn(actions: actions) { name } content: { framed }
+      case .list: inList
+      case .alone: alone
+      }
     }
     .background(NessaColor.background)
+  }
+
+  private var framed: some View {
+    VStack(spacing: 0) {
+      content.frame(maxWidth: .infinity, maxHeight: .infinity)
+      foot
+    }
+  }
+
+  private var name: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title).font(MessagesStyle.title).foregroundStyle(WorkStyle.ink)
+      if let detail {
+        Text(detail).font(MessagesStyle.caption).foregroundStyle(WorkStyle.quietInk)
+      }
+    }
+    .lineLimit(1)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
   }
 
   private var alone: some View {
@@ -59,43 +80,78 @@ struct WorkScreen<Content: View, Foot: View>: View {
         BarTitle(
           title, detail: detail,
           maxWidth: actions.count > 1 ? StepsStyle.titleWidthCrowded : StepsStyle.titleWidth)
-        ToolbarItemGroup(placement: .automatic) { buttons(actions, inBar: true) }
+        ToolbarItemGroup(placement: .automatic) { WorkActionButtons(actions, inBar: true) }
       }
   }
 
-  private var beside: some View {
+  /// The system's bar moves a title it can't fit into a menu; this one shortens it instead.
+  private var inList: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 0) {
+        WorkActionButtons(columnActions)
+        name
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.leading, columnActions.isEmpty ? WorkStyle.horizontal : NessaSpacing.xxs)
+        WorkActionButtons(actions)
+      }
+      .frame(height: WorkScreenStyle.titleHeight)
+      framed
+    }
+    .columnBarHidden()
+  }
+}
+
+/// The right column of an opened Duo: the title line, the thing under it, and the actions on
+/// the right edge, where the thumb is.
+struct DetailColumn<Title: View, Content: View>: View {
+  let actions: [WorkAction]
+  /// Steps aside while a message's menu covers the column.
+  var hidden = false
+  @ViewBuilder let title: Title
+  @ViewBuilder let content: Content
+  @Environment(\.columnActions) private var columnActions
+  @Environment(\.nessaScreenInsets) private var screenInsets
+
+  var body: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 0) {
-          Text(title).font(MessagesStyle.title).foregroundStyle(WorkStyle.ink)
-          if let detail {
-            Text(detail).font(MessagesStyle.caption).foregroundStyle(WorkStyle.quietInk)
-          }
-        }
-        .lineLimit(1)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .padding(.horizontal, WorkStyle.horizontal)
-        .frame(height: WorkScreenStyle.titleHeight)
-        content.frame(maxWidth: .infinity, maxHeight: .infinity)
-        foot
+        title
+          .padding(.horizontal, WorkStyle.horizontal)
+          .frame(height: WorkScreenStyle.titleHeight)
+          .modifier(Aside(hidden: hidden))
+        content
       }
+      // Exactly the column's width, whatever the content asks for.
+      .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       VStack(spacing: WorkScreenStyle.railGap) {
-        buttons(columnActions + actions)
+        WorkActionButtons(columnActions + actions)
         Spacer(minLength: 0)
       }
-      .padding(.top, WorkScreenStyle.titleHeight)
-      // The phone keeps a strip of the right edge for the clock; the actions stand under it.
+      .padding(.top, WorkScreenStyle.railTop(edge: screenInsets.trailing))
       .frame(width: max(WorkScreenStyle.rail, screenInsets.trailing))
+      .modifier(Aside(hidden: hidden))
     }
     .ignoresSafeArea(.container, edges: .trailing)
-    .navigationTitle("")
-    #if os(iOS)
-      .toolbar(.hidden, for: .navigationBar)
-    #endif
+    .columnBarHidden()
   }
 
-  private func buttons(_ actions: [WorkAction], inBar: Bool = false) -> some View {
+  private struct Aside: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+      content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
+    }
+  }
+}
+
+struct WorkActionButtons: View {
+  private let actions: [WorkAction]
+  private let inBar: Bool
+  init(_ actions: [WorkAction], inBar: Bool = false) {
+    self.actions = actions
+    self.inBar = inBar
+  }
+
+  var body: some View {
     ForEach(actions) { action in
       Group {
         if action.menu.isEmpty {
@@ -130,6 +186,16 @@ struct WorkScreen<Content: View, Foot: View>: View {
     icon(action)
       .frame(width: WorkStyle.tabHeight, height: WorkStyle.tabHeight)
       .contentShape(Rectangle())
+  }
+}
+
+extension View {
+  /// For a screen that draws its own bar in its column.
+  fileprivate func columnBarHidden() -> some View {
+    navigationTitle("")
+      #if os(iOS)
+        .toolbar(.hidden, for: .navigationBar)
+      #endif
   }
 }
 
