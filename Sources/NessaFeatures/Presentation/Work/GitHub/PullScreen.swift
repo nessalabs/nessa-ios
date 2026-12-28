@@ -55,7 +55,7 @@ struct PullScreen: View {
   private func read() async {
     async let said: Void = comments.load()
     await model.load()
-    await model.loadFiles()
+    await model.readFiles()
     await said
   }
 

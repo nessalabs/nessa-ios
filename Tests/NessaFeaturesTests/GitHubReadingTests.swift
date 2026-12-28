@@ -186,13 +186,11 @@ private func file(_ path: String) -> GitHubPullFile {
   let model = model(port, reads)
   await model.loadFiles()
   #expect(model.files.value?.map(\.path) == ["a", "b"] && model.filesWhole)
-  await model.load()
   await model.loadFiles()
   #expect(await port.fileReads == 2, "the same commit has the same files")
-  await model.load()
-  #expect(!model.filesWhole)
   await model.loadFiles()
-  #expect(await port.fileReads == 4)
+  #expect(await port.fileReads == 4, "a newer commit has files of its own")
+  #expect(reads.pulls[model.key]?.files?.head == "h2")
 }
 
 @MainActor @Test func aLaterPartThatFailsKeepsTheFilesAndGoesOnFromThere() async {

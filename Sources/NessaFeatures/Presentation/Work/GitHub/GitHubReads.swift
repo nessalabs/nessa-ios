@@ -125,16 +125,23 @@ import Observation
     }
   }
 
-  /// Reads the files, all of their parts, unless they are here for this very commit.
+  /// The files as the pull request stands now: it is asked for its commit first, so files of an
+  /// older one never stay.
   func loadFiles() async {
-    guard let port, !readingFiles, !filesWhole else { return }
-    if detail.value == nil {
-      do { reads.keep(try await port.pull(key.item), for: key) } catch {
-        if !Task.isCancelled { filesFailure = GitHubCopy.reason(error) }
-        return
-      }
+    guard let port else {
+      filesFailure = WorkCopy.notOffered
+      return
     }
-    guard let head = detail.value?.head else { return }
+    do { reads.keep(try await port.pull(key.item), for: key) } catch {
+      if !Task.isCancelled, !filesWhole { filesFailure = GitHubCopy.reason(error) }
+      return
+    }
+    await readFiles()
+  }
+
+  /// Reads the files, all of their parts, unless they are here for this very commit.
+  func readFiles() async {
+    guard let port, !readingFiles, !filesWhole, let head = detail.value?.head else { return }
     readingFiles = true
     defer { readingFiles = false }
     filesFailure = nil
