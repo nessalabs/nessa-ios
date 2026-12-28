@@ -117,7 +117,7 @@ saved; when one changes, the cost is a redraw.
   failed gap, and a view that never asks for its gap.
 - **Swift.** `EarlierPagingTests` runs 400 random histories with multi-byte text,
   cut anywhere a gateway may cut, while the view moves on, the reader leaves and
-  comes back, and answers arrive late, fail or are refused. Whenever what was read
+  comes back, and answers arrive late or fail; a refusal has a test of its own. Whenever what was read
   meets the view, the reader sees exactly one stretch of history; a hole nobody reads is said; and once reads get
   through, scrolling back reaches the first turn. `RetryFoldTests` covers every
   chain of up to four tries with every ending, and checks that a bubble that

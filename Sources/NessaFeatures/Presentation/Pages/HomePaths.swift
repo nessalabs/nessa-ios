@@ -15,8 +15,8 @@ struct HomePaths: Equatable {
   /// Every screen open in either tab.
   var all: [NessaRoute] { chat + projects }
 
-  /// Whether a screen open in either tab shows the chat `id`.
-  func holds(chat id: GatewayItemID) -> Bool { all.contains { $0.shownChat == id } }
+  /// Whether a screen open in either tab shows the chat `id`, or would once it is come back to.
+  func holds(chat id: GatewayItemID) -> Bool { all.contains { $0.mayShow(chat: id) } }
 
   mutating func removeLast(in tab: NessaHomeTab) {
     if !self[tab].isEmpty { self[tab].removeLast() }

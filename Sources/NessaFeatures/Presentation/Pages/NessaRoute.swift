@@ -60,6 +60,23 @@ enum NessaRoute: Hashable {
     return conversationID
   }
 
+  /// The chat this route keeps open: the one it shows, or the one a project's list has beside it.
+  var keptChat: GatewayItemID? {
+    if case .projectThreads(let project) = self { return NessaRoute.channel(project).shownChat }
+    return shownChat
+  }
+
+  /// Whether the chat `id` can be on this screen, or beside it on an opened Duo. A project whose
+  /// computer names no coordinator shows one of its chats, which only its screen knows.
+  func mayShow(chat id: GatewayItemID) -> Bool {
+    switch self {
+    case .channel(let project), .projectThreads(let project):
+      guard project.gateway == id.gateway else { return false }
+      return project.value.coordinatorConversationId == nil || project.value.coordinator == id.raw
+    default: return shownChat == id
+    }
+  }
+
   var taskID: GatewayItemID? {
     if case .task(let id) = self { return id }
     return nil

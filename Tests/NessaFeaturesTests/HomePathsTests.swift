@@ -37,4 +37,25 @@ struct HomePathsTests {
     paths[.chat] = []
     #expect(!paths.holds(chat: chat))
   }
+
+  @Test func aProjectHoldsTheChatItOpensAt() throws {
+    let mac = try #require(GatewayID(rawValue: "mac"))
+    let chat = GatewayItemID(gateway: mac, raw: "lead")
+    func project(coordinator: String?) -> GatewayItem<NessaChannel> {
+      GatewayItem(
+        gateway: mac,
+        value: NessaChannel(
+          channelId: "p", name: "App", folder: "/app", coordinatorConversationId: coordinator,
+          coordinatorOn: coordinator != nil))
+    }
+    var paths = HomePaths()
+    // An opened Duo has the coordinator's chat beside the list, though no route names it.
+    paths[.projects] = [.projectThreads(project(coordinator: "lead"))]
+    #expect(paths.holds(chat: chat) && paths.all.compactMap(\.keptChat) == [chat])
+    paths[.projects] = [.channel(project(coordinator: "other"))]
+    #expect(!paths.holds(chat: chat))
+    // Only the screen knows which chat it shows for a project that names none.
+    paths[.projects] = [.channel(project(coordinator: nil))]
+    #expect(paths.holds(chat: chat))
+  }
 }

@@ -74,7 +74,7 @@ struct ProjectThreadsView: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         // The pager ends its pages at the safe area; in a column nothing stands below them.
-        .ignoresSafeArea(.container, edges: column == nil ? [] : .bottom)
+        .ignoresSafeArea(.container, edges: column == .alone ? [] : .bottom)
         .simultaneousGesture(
           DragGesture(minimumDistance: 24, coordinateSpace: .local)
             .onEnded { value in

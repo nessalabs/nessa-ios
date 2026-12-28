@@ -51,7 +51,8 @@ public struct NessaMessagesView: View {
   @State private var sidebarBeside = true
   private var wide: Bool { WorkspaceStyle.fits(window) }
   private var sidebarFits: Bool { window.width >= WorkspaceStyle.besideMinimum }
-  private var columns: WorkspaceColumns? {
+  private var columns: WorkspaceColumns? { columns(for: paths) }
+  private func columns(for paths: HomePaths) -> WorkspaceColumns? {
     wide ? WorkspaceColumns(paths.active, project: project(of:)) : nil
   }
   /// The project a chat belongs to, by its computer's own list.
@@ -268,9 +269,16 @@ public struct NessaMessagesView: View {
       .onAppear { alerts.start(open: showAlerted) }
       .onOpenURL { alerts.open($0) }
       .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
+      // A chat that was covered when its screen was taken away has no way out to finish; one in
+      // view is let go once it is gone (`left`).
+      .onChange(of: paths) { old, _ in
+        let seen = chatsOnScreen(in: old)
+        for chat in old.all.compactMap(\.keptChat) where !seen.contains(chat) { letGo(chat) }
+      }
   }
-  private var chatsOnScreen: Set<GatewayItemID> {
-    Set([paths.active.last, columns?.detail].compactMap(\.self).compactMap(\.shownChat))
+  private var chatsOnScreen: Set<GatewayItemID> { chatsOnScreen(in: paths) }
+  private func chatsOnScreen(in paths: HomePaths) -> Set<GatewayItemID> {
+    Set([paths.active.last, columns(for: paths)?.detail].compactMap(\.self).compactMap(\.shownChat))
   }
 
   /// The same, with each computer told what is on screen.
@@ -306,7 +314,10 @@ public struct NessaMessagesView: View {
   /// A screen is gone from view, its way out finished. A chat only covered by another screen,
   /// or open in the other tab, was not left.
   private func left(_ route: NessaRoute) {
-    guard let chat = route.shownChat, !paths.holds(chat: chat) else { return }
+    if let chat = route.shownChat { letGo(chat) }
+  }
+  private func letGo(_ chat: GatewayItemID) {
+    guard !paths.holds(chat: chat) else { return }
     gateways.destination(for: chat.gateway)?.store.readerLeft(chat.raw)
   }
 

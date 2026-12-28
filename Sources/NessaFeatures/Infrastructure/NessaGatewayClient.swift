@@ -635,7 +635,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
           params: Create(
             sessionId: value.conversationID, requestId: value.requestID,
             agent: value.agent, model: value.model, projectId: value.channelID,
-            approvalMode: value.freedom, base: value.base))
+            approvalMode: value.freedom, base: value.base),
+          preserveRefusal: true)
         acknowledgment = .created(result.sessionId)
       case .submit(let value):
         struct Submission: Decodable {
