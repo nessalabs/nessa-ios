@@ -385,7 +385,9 @@ public struct NessaMessagesView: View {
           projectsPath = NessaRoute.opening(chat: chat, in: projectsPath)
         }
       },
-      close: { if let route { pop(route, in: tab) } })
+      close: { if let route { pop(route, in: tab) } },
+      computers: { gateways.computers },
+      on: { id in gateways.destination(for: id).map { work(at: $0, in: tab, showing: route) } })
   }
 
   private var needsPairing: Bool {

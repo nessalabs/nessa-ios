@@ -121,6 +121,7 @@ public final class MessagesViewModel {
   private let preferences: any ChatPreferences
   /// What the person has typed on this computer and not sent, by chat.
   @ObservationIgnored let drafts: DraftShelf
+  @ObservationIgnored let startHabits: WorkStartHabits
   private var conversationAgents: [String: String] = [:]
   @ObservationIgnored private var identityKey = ""
   private var agentThreads: [String: String] = [:]
@@ -321,6 +322,7 @@ public final class MessagesViewModel {
     self.service = service
     self.preferences = preferences
     self.drafts = DraftShelf(preferences: preferences)
+    self.startHabits = WorkStartHabits(preferences: preferences)
     let preference = preferences.strings(forKey: Self.automaticConnectionKey)
     automaticConnectionEnabled = preference == nil || preference == ["enabled"]
     self.snapshots = snapshots
@@ -1926,6 +1928,7 @@ public final class MessagesViewModel {
     }
     currentPreferenceScope = scope
     drafts.open(scope.draftKey)
+    startHabits.open(scope.startKey)
     pinKey = scope.pinKey
     pinnedProjectsKey = scope.pinnedProjectsKey
     threadKey = scope.threadKey
@@ -2511,6 +2514,16 @@ public final class MessagesViewModel {
     agent: String? = nil, channel: String? = nil,
     conversationID: String = UUID().uuidString.lowercased(), report: SendFailureReport? = nil
   ) async -> String? {
+    await create(
+      WorkStart(project: channel, agent: agent), conversationID: conversationID, report: report)
+  }
+  /// Makes the chat `start` describes, under an id the caller may already show it by.
+  public func create(
+    _ start: WorkStart, conversationID: String = UUID().uuidString.lowercased(),
+    report: SendFailureReport? = nil
+  ) async -> String? {
+    let agent = start.agent
+    let channel = start.project
     guard canCreateChat else { return nil }
     let currentGeneration = generation
     let originalProfile = profile
@@ -2523,8 +2536,9 @@ public final class MessagesViewModel {
         ?? (agent == nil && agentProfiles.count == 1 ? agentProfiles.first : nil)
       let intent = PreparedConversationCommand.Creation(
         requestID: UUID().uuidString.lowercased(),
-        conversationID: conversationID, agent: agent, model: profile?.phoneModel,
-        channelID: channel)
+        conversationID: conversationID, agent: agent,
+        model: start.model ?? profile?.phoneModel, channelID: channel, freedom: start.freedom,
+        base: start.base)
       let id: String
       do { id = try await service.create(intent) } catch {
         if let failure = error as? CommandDeliveryFailure, let accepted = failure.acknowledgment,

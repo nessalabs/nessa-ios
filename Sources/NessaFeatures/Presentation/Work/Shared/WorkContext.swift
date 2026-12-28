@@ -19,6 +19,9 @@ import SwiftUI
   let close: () -> Void
   /// The place open beside a list on an opened Duo, so the list lights its row.
   var shown: ProjectPlace? = nil
+  /// The computers this phone knows, and the same place on another of them.
+  var computers: () -> [Computer] = { [] }
+  var on: (GatewayID) -> WorkContext? = { _ in nil }
 }
 
 /// What one of a project's pages gets. `active` is false while another page is shown: a page

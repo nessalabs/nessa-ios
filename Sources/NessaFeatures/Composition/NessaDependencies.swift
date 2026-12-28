@@ -193,7 +193,7 @@ import Foundation
             NativeNessaCloudAccount(configJson: $0)
           })
       }
-      return .development(repository: MockRepository(richDecisions: true))
+      return .development(repository: MockRepository(agents: SampleWorkStarting.agents, richDecisions: true))
     #else
       return .live()
     #endif
