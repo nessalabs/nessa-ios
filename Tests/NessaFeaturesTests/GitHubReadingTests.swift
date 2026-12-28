@@ -23,11 +23,12 @@ private func detail(
     pull: pull, head: head, body: "", reviews: reviews, mergeable: mergeable, methods: methods)
 }
 private func review(
-  _ id: Int, _ author: String, _ verdict: GitHubReview.Verdict, _ body: String = "", notes: Int = 0
+  _ id: Int, _ author: String, _ verdict: GitHubReview.Verdict, _ body: String = "", notes: Int = 0,
+  notesWhole: Bool = true
 ) -> GitHubReview {
   GitHubReview(
     id: "\(id)", author: author, verdict: verdict, body: body, notes: notes,
-    submittedAtMs: Double(id))
+    notesWhole: notesWhole, submittedAtMs: Double(id))
 }
 
 @Test func aPullRequestSaysWhatStandsInItsWay() {
@@ -65,6 +66,10 @@ private func review(
   #expect(rows.map(\.author) == ["jo", "mira", "codex[bot]"])
   #expect(rows.map(\.line) == ["jo asked for changes", "mira approved", "Codex left 1 note"])
   #expect(rows[1].body == "Thanks")
+  let partly = GitHubReviewer.all(in: [
+    review(1, "jo", .commented, notes: 3, notesWhole: false), review(2, "mira", .commented),
+  ])
+  #expect(partly.map(\.line) == ["mira commented", "jo left notes"])
 }
 
 @Test func whatGitHubHidesIsHiddenAndCodeStaysAsItIs() {

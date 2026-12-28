@@ -157,10 +157,12 @@ public struct GitHubReview: Identifiable, Hashable, Sendable {
   /// `body` ends before its end.
   public let cut: Bool
   public let notes: Int
+  /// False where there may be more notes than `notes` counts.
+  public let notesWhole: Bool
   public let submittedAtMs: Double
   public init(
     id: String, author: String, verdict: Verdict, body: String = "", cut: Bool = false, notes: Int = 0,
-    submittedAtMs: Double
+    notesWhole: Bool = true, submittedAtMs: Double
   ) {
     self.id = id
     self.author = author
@@ -168,6 +170,7 @@ public struct GitHubReview: Identifiable, Hashable, Sendable {
     self.body = body
     self.cut = cut
     self.notes = notes
+    self.notesWhole = notesWhole
     self.submittedAtMs = submittedAtMs
   }
 }

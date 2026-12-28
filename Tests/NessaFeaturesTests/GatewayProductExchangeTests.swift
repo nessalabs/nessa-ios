@@ -1267,6 +1267,12 @@ func aRefusedBranchIsSettledAsARefusal(
   await ask { _ = try await github.comments(on: item) }
   await ask { _ = try await github.comment("Looks right.", on: item) }
   await ask { _ = try await github.openIssue("A title", body: "What happens.", in: repository) }
+  await #expect(throws: WorkRefusal(code: "github_too_long")) {
+    try await github.comment(String(repeating: "a", count: 8_193), on: item)
+  }
+  await #expect(throws: WorkRefusal(code: "github_too_long")) {
+    try await github.openIssue(String(repeating: "a", count: 257), body: "", in: repository)
+  }
   await ask { _ = try await github.merge(item, head: hex + "01234567", by: .squash) }
 
   let artifacts = try #require(work.artifacts)

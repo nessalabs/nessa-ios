@@ -55,13 +55,15 @@ its target, who asked, and what changed.
 
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
-| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, checksComplete, head, body, bodyTruncated, reviews: [{id (text), author, verdict: approved\|changes\|commented, body, bodyTruncated, notes, submittedAtMs}], reviewsTruncated, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
+| `github.getPull` | `issues.manage` | `{repository, number}` | `{pull: GithubFeedPull, checksComplete, head, body, bodyTruncated, reviews: [{id (text), author, verdict: approved\|changes\|commented, body, bodyTruncated, notes, submittedAtMs}], reviewsTruncated, notesComplete, mergeable: ready\|blocked\|conflicts\|checking, methods: [squash\|merge\|rebase]}` | `github_not_connected`, `github_not_found`, `github_unreachable`, `github_rejected` |
 | `github.listPullFiles` | `issues.manage` | `{repository, number, after?}` (`after` a number) | `{items: [{path, previousPath?, status: added\|modified\|deleted\|renamed, additions, deletions, patch?, patchTruncated}], next?}` | as `getPull` |
 | `github.createIssue` | `issues.manage` | `{requestId, repository, title, body}` | `{issue: GithubFeedIssue}` | as `getPull` |
 | `github.mergePull` | `issues.manage` | `{requestId, repository, number, head, method}` | `{merged: true, commit}` | those, `github_head_moved`, `github_not_mergeable` |
 
 - `checksComplete` is false where not every check could be told. `checks` is then never `pass` on
   an open pull request whose checks could not all be read.
+- `notesComplete` is false on a pull request with more than 1000 notes on lines. A review's `notes`
+  may then be too low, so the phone says no number.
 - `mergePull` and `createIssue` also refuse with `audit_unavailable`, when the computer can't keep its
   record of it. GitHub may have done it by then, so read again before asking again.
 - `head` is the commit that was read. A merge names it, and GitHub refuses it once the branch has
