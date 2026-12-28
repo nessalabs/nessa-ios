@@ -247,7 +247,7 @@ import NessaWorkCard
     guard let chat = store.conversations.first(where: { $0.id == id }), !chat.running else {
       return nil
     }
-    let turn = try? await store.service.read(id).messages.last
+    let turn = try? await store.service.read(id).latestTurn
     guard let turn else { return .ended(chat, failed: nil, at: gateway) }
     guard let failed = turn.outcome else { return nil }
     return .ended(chat, failed: failed ? turn.error ?? "" : nil, at: gateway)
