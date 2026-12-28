@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// Every task across filtered computers, or one project's: a stage chosen in the filter menu
-/// (Active, Backlog, Done, All, with counts), rows grouped by
+/// (Active, Backlog, Done, All, with counts), cards grouped by
 /// computer (when showing All across 2+ computers) and status, search and filters in the bar,
 /// and a round button to add one.
 struct TasksView: View {
@@ -94,20 +94,22 @@ struct TasksView: View {
         } else {
           ForEach(sections) { section in
             if section.headed, let computer = section.computer {
-              MacGroupHeader(computer: computer, horizontalPadding: TasksStyle.gutter)
+              MacGroupHeader(computer: computer, horizontalPadding: TasksStyle.headerInset)
             }
             ForEach(section.groups) { group in
               TaskGroupHeader(status: group.status, count: group.tasks.count)
               ForEach(group.tasks) { item in
                 Button { onOpen(item.id) } label: {
-                  TaskRow(
+                  TaskCard(
                     task: item.value,
-                    computerLabel: showComputerInReference ? gateways.label(for: item.gateway) : nil)
-                    .workChosen(item.id == shown, outset: -NessaSpacing.xs)
+                    computerLabel: showComputerInReference ? gateways.label(for: item.gateway) : nil,
+                    projectName: projectName(of: item), chosen: item.id == shown)
                 }
-                .buttonStyle(NessaSettingsRowStyle())
+                .buttonStyle(NessaPressStyle(scale: MessagesStyle.headerPressScale))
                 .disabled(item.value.number == 0)
                 .contextMenu { quickActions(item) }
+                .padding(.horizontal, TasksStyle.gutter)
+                .padding(.bottom, TasksStyle.cardSpacing)
               }
             }
           }
@@ -225,6 +227,15 @@ struct TasksView: View {
         }
       }
     }
+  }
+
+  /// The project a card names, where the list shows more than one.
+  private func projectName(of item: GatewayItem<NessaTask>) -> String? {
+    guard effectiveProjectID == nil, item.value.projectID != NessaChannel.defaultID else {
+      return nil
+    }
+    return gateways.store(for: item.gateway)?.channels
+      .first { $0.channelId == item.value.projectID }?.name
   }
 
   private func projects(for destination: GatewaysViewModel.Destination) -> [NessaChannel] {

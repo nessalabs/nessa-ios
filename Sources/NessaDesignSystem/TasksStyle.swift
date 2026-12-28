@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tasks: a dense, quiet list in the manner of an issue tracker. Status and priority glyphs
+/// Tasks: quiet cards under the status they are in. Status and priority glyphs
 /// carry the only colour; everything else is graphite ink on the ground.
 public enum TasksStyle {
   // MARK: Glyph inks
@@ -26,15 +26,21 @@ public enum TasksStyle {
 
   // MARK: The list
 
-  public static let rowHeight: CGFloat = 44
-  public static let rowGap: CGFloat = 10
-  public static let gutter: CGFloat = 18
-  public static let number = Font.system(.caption2, design: .monospaced, weight: .medium)
-  public static let numberInk = Color(hex: 0x5C5C62)
-  public static let numberWidth: CGFloat = 36
-  public static let rowTitle = Font.system(.subheadline)
-  public static let rowTitleTracking: CGFloat = -0.15
-  public static let rowTitleInk = Color(hex: 0xECECEE)
+  /// From the screen's side to a card's.
+  public static let gutter: CGFloat = 12
+  public static let cardHorizontal: CGFloat = 14
+  public static let cardVertical: CGFloat = 12
+  /// A group's name stands over its cards' words.
+  public static let headerInset = gutter + cardHorizontal
+  public static let cardGap: CGFloat = 8
+  public static let cardSpacing: CGFloat = 8
+  public static let cardRadius: CGFloat = 18
+  public static let cardFill = NessaColor.card
+  public static let cardChosenFill = StepsStyle.chosenFill
+  public static let cardTitle = Font.system(.callout, weight: .medium)
+  public static let cardTitleInk = Color(hex: 0xECECEE)
+  public static let cardFacts = Font.system(.footnote)
+  public static let cardFactsInk = NessaColor.mutedForeground
   public static let trailingGap: CGFloat = 8
   public static let avatar: CGFloat = 18
   public static let groupTitle = Font.system(.caption, weight: .medium)

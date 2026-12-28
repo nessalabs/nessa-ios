@@ -86,44 +86,61 @@ enum TaskReference {
   }
 }
 
-/// One dense line of the list: `#n` (or `Studio · #n` with 2+ computers), the title, then priority and lead.
-struct TaskRow: View {
+/// One task of the list: its whole title, and under it what tells it apart and who leads it.
+struct TaskCard: View {
   let task: NessaTask
   /// Owning computer label when 2 or more computers are present; `nil` otherwise.
   var computerLabel: String? = nil
-  @ScaledMetric(relativeTo: .caption2) private var numberWidth = TasksStyle.numberWidth
+  /// Named where the list holds more than one project.
+  var projectName: String? = nil
+  /// The task is open beside the list.
+  var chosen = false
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    let pending = task.number == 0
-    let reference = TaskReference.text(for: task, computerLabel: computerLabel)
-    HStack(spacing: TasksStyle.rowGap) {
-      // `#n` keeps its column, which follows the text size; a longer reference grows past it.
-      Text(reference)
-        .font(TasksStyle.number)
-        .foregroundStyle(TasksStyle.numberInk)
-        .lineLimit(1)
-        .fixedSize()
-        .frame(minWidth: numberWidth, alignment: .leading)
+    VStack(alignment: .leading, spacing: TasksStyle.cardGap) {
       Text(task.title)
-        .font(TasksStyle.rowTitle)
-        .tracking(TasksStyle.rowTitleTracking)
-        .foregroundStyle(TasksStyle.rowTitleInk)
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(TasksStyle.cardTitle)
+        .foregroundStyle(TasksStyle.cardTitleInk)
+        .multilineTextAlignment(.leading)
+        .lineLimit(textSize.isAccessibilitySize ? 6 : 3)
       HStack(spacing: TasksStyle.trailingGap) {
+        Text(facts.joined(separator: ", "))
+          .font(TasksStyle.cardFacts)
+          .foregroundStyle(TasksStyle.cardFactsInk)
+          .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
         if task.priority != .none { NessaPriorityGlyph(task.priority.glyph) }
         if let lead = task.leadThreadID {
           TaskActorAvatar(actor: .init(kind: .thread, id: lead), size: TasksStyle.avatar)
         }
       }
+      // With a lead or without, every card's last line has one height.
+      .frame(minHeight: TasksStyle.avatar)
     }
-    .padding(.horizontal, TasksStyle.gutter)
-    .frame(minHeight: TasksStyle.rowHeight)
-    .contentShape(Rectangle())
-    .opacity(pending ? TasksStyle.pendingOpacity : 1)
+    .padding(.horizontal, TasksStyle.cardHorizontal)
+    .padding(.vertical, TasksStyle.cardVertical)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(chosen ? TasksStyle.cardChosenFill : TasksStyle.cardFill, in: shape)
+    .contentShape(shape)
+    #if os(iOS)
+      .contentShape(.contextMenuPreview, shape)
+    #endif
+    .opacity(task.number == 0 ? TasksStyle.pendingOpacity : 1)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityText)
+    .accessibilityAddTraits(chosen ? .isSelected : [])
+  }
+
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: TasksStyle.cardRadius, style: .continuous)
+  }
+
+  private var facts: [String] {
+    [TaskReference.text(for: task, computerLabel: computerLabel)]
+      + [projectName].compactMap(\.self) + task.labels
+      + [RelativeAge.short(sinceMs: task.updatedAtMs)]
   }
 
   private var accessibilityText: String {
@@ -131,8 +148,10 @@ struct TaskRow: View {
     if let computerLabel { parts.append(computerLabel) }
     parts.append(task.number == 0 ? "New" : "Task \(task.number)")
     parts.append(task.title)
+    if let projectName { parts.append(projectName) }
     parts.append(task.status.title)
     if task.priority != .none { parts.append(task.priority.title) }
+    parts += task.labels
     return parts.joined(separator: ", ")
   }
 }
@@ -150,7 +169,7 @@ struct TaskGroupHeader: View {
       Spacer(minLength: 0)
     }
     .font(TasksStyle.groupTitle)
-    .padding(.horizontal, TasksStyle.gutter)
+    .padding(.horizontal, TasksStyle.headerInset)
     .padding(.top, TasksStyle.groupTop)
     .padding(.bottom, TasksStyle.groupBottom)
     .accessibilityElement(children: .combine)
