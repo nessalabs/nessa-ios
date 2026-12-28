@@ -540,7 +540,7 @@ public struct NessaMessagesView: View {
       organization: organizationStore,
       dictation: homeDictation,
       tab: .constant(tab),
-      onMenu: showsSidebarBeside ? nil : openSidebar,
+      onMenu: showsSidebarBeside ? nil : { openSidebar() },
       onPair: pair,
       onSignIn: signIn,
       onCompose: compose(at:),
