@@ -1171,10 +1171,10 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
   try await connectLinked(client, exchange)
   let starting = try #require(client.work.starting)
   #expect(
-    try await starting.branches(of: "p1")
+    try await starting.branches(of: "default")
       == WorkBranches(names: ["main", "next"], current: "main"))
-  try await starting.setModel("opus", agent: "claude", in: "s1")
-  try await starting.setFreedom(.full, in: "s1")
+  try await starting.setModel("opus", agent: "claude", in: waitingChat)
+  try await starting.setFreedom(.full, in: waitingChat)
   struct Sent: Decodable {
     let sessionId, requestId: String
     let model, agent, mode: String?
@@ -1183,9 +1183,9 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
     try JSONDecoder().decode(Sent.self, from: #require(await exchange.parameters(method)))
   }
   let model = try await sent("sessions.setModel")
-  #expect([model.sessionId, model.model, model.agent] == ["s1", "opus", "claude"])
+  #expect([model.sessionId, model.model, model.agent] == [waitingChat, "opus", "claude"])
   let freedom = try await sent("sessions.setApprovalMode")
-  #expect([freedom.sessionId, freedom.mode] == ["s1", "full"])
+  #expect([freedom.sessionId, freedom.mode] == [waitingChat, "full"])
   #expect(!model.requestId.isEmpty && model.requestId != freedom.requestId)
   await client.disconnect()
 }
@@ -1218,3 +1218,106 @@ func aRefusedBranchIsSettledAsARefusal(
   // Without a branch the same code says nothing about what was already made.
   #expect(NessaGatewayClient.baseRefusal(code, of: creation(nil)) == nil)
 }
+
+/// Asks everything the work screens ask, with ids shaped as the gateway's; the exchange fails the
+/// test for any request the gateway would refuse as invalid.
+@Test func everyWorkRequestIsShapedAsTheGatewayTakesIt() async throws {
+  let hex = "0123456789abcdef0123456789abcdef"
+  let digest = "sha256:" + hex + hex
+  let terminal = "t_" + hex
+  let methods = GatewayWireContract.params.keys.filter { method in
+    [
+      "changes.", "projectFiles.", "github.", "artifacts.", "terminals.", "browserPages.",
+      "localPages.", "handovers.", "projects.listBranches", "sessions.set",
+    ].contains { method.hasPrefix($0) }
+  }
+  let exchange = ProductExchangeFixture(ready: productReady(adding: Array(methods)))
+  let client = NessaGatewayClient()
+  _ = try await connect(client, exchange)
+  let work = client.work
+
+  let changes = try #require(work.changes)
+  let changed = ChangedFile(
+    path: "Sources/App.swift", status: .modified, additions: 1, deletions: 1,
+    oldBlob: hex + "01234567", newBlob: hex + "89abcdef")
+  _ = try? await changes.changes(in: waitingChat)
+  _ = try? await changes.guide(in: waitingChat)
+  _ = try? await changes.contents(of: changed, in: waitingChat, version: hex + hex)
+
+  let files = try #require(work.files)
+  _ = try? await files.files(in: "default", at: "", after: nil)
+  _ = try? await files.files(in: "default", at: "Sources", after: "App.swift")
+  _ = try? await files.search("app", in: "default")
+  _ = try? await files.read("Sources/App.swift", in: "default", from: 0)
+  _ = try? await files.repository(of: "default")
+
+  let github = try #require(work.github)
+  let repository = try #require(GitHubRepository("nessalabs/nessa-ios"))
+  let item = GitHubItem(repository: repository, number: 64)
+  _ = try? await github.feed(of: repository)
+  _ = try? await github.pull(item)
+  _ = try? await github.files(of: item, after: nil)
+  _ = try? await github.description(of: item)
+  _ = try? await github.comments(on: item)
+  _ = try? await github.comment("Looks right.", on: item)
+  _ = try? await github.openIssue("A title", body: "What happens.", in: repository)
+  _ = try? await github.merge(item, head: hex + "01234567", by: .squash)
+
+  let artifacts = try #require(work.artifacts)
+  let artifact = LibraryArtifact(
+    id: hex, name: "notes.md", kind: .document, mediaType: "text/markdown", size: 12,
+    digest: digest, recordedAtMs: 0)
+  for kind in [nil] + LibraryArtifact.Kind.allCases.map(Optional.some) {
+    for sort in ArtifactSort.allCases {
+      _ = try? await artifacts.artifacts(
+        in: "default", matching: .init(kind: kind, sort: sort, words: "notes"), after: nil)
+    }
+  }
+  _ = try? await artifacts.versions(of: hex)
+  _ = try? await artifacts.read(artifact) { _ in }
+  try? await artifacts.markOpened(hex)
+
+  let terminals = try #require(work.terminals)
+  let fit = TerminalFit(cols: 48, rows: 30)
+  _ = try? await terminals.open(in: "default")
+  _ = try? await terminals.open(in: nil)
+  let shown = try? await terminals.show(terminal, fit: fit)
+  try? await shown?.fit(fit)
+  try? await terminals.write("ls\r", to: terminal)
+  try? await terminals.rename(terminal, to: "Build")
+  try? await terminals.close(terminal)
+
+  let browser = try #require(work.browser)
+  _ = try? await browser.pages(of: "default")
+  _ = try? await browser.load(
+    .init(
+      port: 5173, method: "POST", path: "/save?now=1", headers: ["Accept": "*/*"],
+      body: Data("{}".utf8)), for: "default")
+
+  let handoffs = try #require(work.handoffs)
+  let invitation = "invitation_" + hex
+  _ = try? await handoffs.handoffs()
+  _ = try? await handoffs.accept(invitation, into: nil)
+  _ = try? await handoffs.accept(invitation, into: "default")
+  _ = try? await handoffs.decline(invitation)
+  _ = try? await handoffs.start(chat: waitingChat, to: "alice")
+  for wish in [HandoffWish.cancel, .takeBack, .handBack] {
+    _ = try? await handoffs.end(chat: waitingChat, by: wish)
+  }
+
+  let starting = try #require(work.starting)
+  _ = try? await starting.branches(of: "default")
+  try? await starting.setModel("opus", agent: nil, in: waitingChat)
+  for freedom in AgentFreedom.allCases {
+    try? await starting.setFreedom(freedom, in: waitingChat)
+  }
+
+  for method in methods where !askedElsewhere.contains(method) {
+    #expect(await exchange.callCount(method) > 0, "\(method) was never asked")
+  }
+  await client.disconnect()
+}
+/// Asked only once something was answered: the rest of a page, and the terminals' own follow.
+private let askedElsewhere: Set = [
+  "localPages.read", "terminals.list", "terminals.detach", "terminals.getHistory",
+]

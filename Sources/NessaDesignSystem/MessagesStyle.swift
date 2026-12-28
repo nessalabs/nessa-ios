@@ -329,7 +329,7 @@ extension View {
           MessagesStyle.background
         }
         .padding(.top, -MessagesStyle.headerFade)
-        .ignoresSafeArea(edges: .bottom)
+        .ignoresSafeArea(edges: [.horizontal, .bottom])
         .allowsHitTesting(false)
       }
   }
