@@ -69,11 +69,13 @@ struct StepsOpenRow<Trailing: View>: View {
     Button(action: open) {
       HStack(spacing: StepsStyle.titleGap) {
         NessaIcon(icon, size: WorkStyle.rowIcon).foregroundStyle(WorkStyle.quietInk)
-        Text(title).font(StepsStyle.lineStrong).foregroundStyle(WorkStyle.ink)
-          .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
-          .multilineTextAlignment(.leading)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        trailing
+        NessaNameAndEnd(gap: StepsStyle.titleGap) {
+          Text(title).font(StepsStyle.lineStrong).foregroundStyle(WorkStyle.ink)
+            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          trailing
+        }
         NessaIcon(.chevronRight, size: StepsStyle.lineChevron)
           .foregroundStyle(WorkStyle.faintInk)
       }

@@ -155,12 +155,15 @@ private struct PullContent: View {
   private func files(_ pull: GitHubPull) -> some View {
     HStack(spacing: NessaSpacing.xs) {
       NessaIcon(.diff, size: WorkStyle.rowIcon).foregroundStyle(WorkStyle.quietInk)
-      Text(count).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      WorkCounts(additions: pull.additions, deletions: pull.deletions)
+      NessaNameAndEnd(gap: NessaSpacing.xs) {
+        Text(count).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        WorkCounts(additions: pull.additions, deletions: pull.deletions)
+      }
       NessaIcon(.chevronRight, size: GitHubStyle.disclosure).foregroundStyle(WorkStyle.faintInk)
     }
     .padding(.horizontal, NessaSpacing.md)
+    .padding(.vertical, NessaSpacing.xs)
     .frame(minHeight: GitHubStyle.card)
     .background(
       WorkStyle.cardFill,

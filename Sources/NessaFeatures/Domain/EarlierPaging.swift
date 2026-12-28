@@ -141,6 +141,14 @@ public struct EarlierPaging: Sendable, Equatable {
     return next_()
   }
 
+  /// The reader left the chat: it opens again at its view, so a chat scrolled far back does not
+  /// lay all of that out before it shows. A read under way answers nothing.
+  public mutating func readerLeft() {
+    wanted = false
+    pageFailed = false
+    if held != nil || reading != nil { setHeld(nil) }
+  }
+
   /// The chat was let go (closed, deleted, signed out): nothing read is kept.
   public mutating func reset() {
     let tokens = tokens

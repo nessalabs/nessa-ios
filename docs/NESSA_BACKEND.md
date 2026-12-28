@@ -58,7 +58,7 @@ without TLS. No server network configuration was changed by this work.
 - `crates/nessa-server/src/server/entrypoint/http.rs`: `/session` route.
 - `packages/nessa-client/src/application/product-connect-flow.ts`: handshake.
 - `packages/nessa-client/src/application/resolve-options.ts`: TLS policy.
-- `protocol/product/v1.json` and `manifest.json`: product RPC contract.
+- `protocol/product/areas/*/schema.json` and `manifest.json`: product RPC contract.
 - `packages/nessa-client/src/generated/product.ts`: conversation projections.
 - `docs/guides/local-auth.md`: issuance and principal ownership.
 - `src-tauri/src/stage_port.rs`: default ports.

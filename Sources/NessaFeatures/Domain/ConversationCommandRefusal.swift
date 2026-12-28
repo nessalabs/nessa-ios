@@ -4,7 +4,7 @@ import Foundation
 public struct ConversationCommandRefusal: LocalizedError, Sendable, Equatable {
   public enum Reason: String, Sendable {
     case modelUnavailable, agentNotConfigured, imagesUnsupported
-    case branchNotFound, folderOnOtherBranch, notARepository, copyNotMade
+    case branchNotFound, folderOnOtherBranch, notARepository, copyNotMade, copiesNotOffered
   }
   public let command: PreparedConversationCommand
   public let reason: Reason
@@ -16,7 +16,7 @@ public struct ConversationCommandRefusal: LocalizedError, Sendable, Equatable {
     switch (command, reason) {
     case (.create, .modelUnavailable), (.create, .agentNotConfigured),
       (.create, .branchNotFound), (.create, .folderOnOtherBranch), (.create, .notARepository),
-      (.create, .copyNotMade),
+      (.create, .copyNotMade), (.create, .copiesNotOffered),
       (.submit, .imagesUnsupported):
       true
     default: false
@@ -27,8 +27,9 @@ public struct ConversationCommandRefusal: LocalizedError, Sendable, Equatable {
     case .modelUnavailable: "This model is no longer available. Choose another model."
     case .agentNotConfigured: "This agent is no longer available on the gateway."
     case .imagesUnsupported: "This chat’s model cannot receive photos. Start an image-capable chat."
-    case .branchNotFound: "This branch is gone. Choose another one."
+    case .branchNotFound: "This branch is gone, or doesn’t have the project’s folder. Choose another one."
     case .folderOnOtherBranch: "The project’s folder is on another branch now. Choose again."
+    case .copiesNotOffered: "This computer can’t give a chat its own copy. Start in the project’s folder."
     case .copyNotMade: "Your computer couldn’t make this chat’s own copy. Try again, or start in the project’s folder."
     case .notARepository: "This project’s folder has no branches to start from."
     }

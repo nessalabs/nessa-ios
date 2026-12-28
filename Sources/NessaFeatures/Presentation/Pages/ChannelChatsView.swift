@@ -17,6 +17,8 @@ struct ChannelChatsView: View {
   let onStart: (HomeFirstMessage, _ conversationID: String?) -> String
   /// Pushes the project's thread list.
   let onShowThreads: () -> Void
+  /// Says which chat the project opened at.
+  let onShown: (String) -> Void
   var work: WorkContext? = nil
   /// The coordinator chat, kept once chosen so new activity in another thread
   /// never swaps the chat out from under the reader.
@@ -54,6 +56,7 @@ struct ChannelChatsView: View {
     }
     .onChange(of: coordinator, initial: true) { _, id in
       if coordinatorID == nil, let id { coordinatorID = id }
+      if let id { onShown(id) }
     }
     .nessaTrailingEdgePull(icon: .chats, action: onShowThreads)
   }

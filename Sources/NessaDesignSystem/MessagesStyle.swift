@@ -329,9 +329,22 @@ extension View {
           MessagesStyle.background
         }
         .padding(.top, -MessagesStyle.headerFade)
-        .ignoresSafeArea(edges: .bottom)
+        .ignoresSafeArea(edges: [.horizontal, .bottom])
         .allowsHitTesting(false)
       }
+  }
+  /// Fades rows out where their view ends with nothing below it.
+  public func messagesFootFade(_ shown: Bool) -> some View {
+    overlay(alignment: .bottom) {
+      if shown {
+        LinearGradient(
+          colors: [MessagesStyle.background.opacity(0), MessagesStyle.background],
+          startPoint: .top, endPoint: .bottom
+        )
+        .frame(height: MessagesStyle.headerFade)
+        .allowsHitTesting(false)
+      }
+    }
   }
   /// The app's scroll treatment: no indicator bar along the side, and on iOS 26 content that
   /// fades out under the header and composer instead of being cut along a hard line.

@@ -38,6 +38,7 @@ struct ProjectThreadsView: View {
   @State private var opened: Set<ProjectPageTab> = []
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.workColumn) private var column
 
   private enum SectionKind: Hashable {
     case waiting, pinned, working, recent
@@ -137,6 +138,9 @@ struct ProjectThreadsView: View {
         }
       }
       .contentMargins(.top, tab == .tasks ? 0 : NessaSpacing.sm, for: .scrollContent)
+      // The pager cuts its pages at the safe area, and in a column no tab bar stands there. The
+      // browser's address field has its own ground.
+      .messagesFootFade(column != .alone && tab != .browser)
     } else {
       Color.clear
     }

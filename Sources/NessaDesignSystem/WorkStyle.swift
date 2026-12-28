@@ -163,17 +163,19 @@ public struct WorkRow<Mark: View>: View {
   public var body: some View {
     HStack(spacing: WorkStyle.rowGap) {
       mark.foregroundStyle(WorkStyle.quietInk)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink)
-        if let detail, !detail.isEmpty {
-          Text(detail).font(WorkStyle.rowDetail).foregroundStyle(detailInk)
+      NessaNameAndEnd(gap: WorkStyle.rowGap) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title).font(WorkStyle.rowTitle).foregroundStyle(WorkStyle.ink)
+          if let detail, !detail.isEmpty {
+            Text(detail).font(WorkStyle.rowDetail).foregroundStyle(detailInk)
+          }
         }
-      }
-      .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if let trailing {
-        Text(trailing).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.faintInk)
-          .lineLimit(1).fixedSize()
+        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let trailing {
+          Text(trailing).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.faintInk)
+            .lineLimit(1).fixedSize()
+        }
       }
     }
     .padding(.horizontal, WorkStyle.rowInset)

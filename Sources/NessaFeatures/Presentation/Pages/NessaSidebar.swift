@@ -155,16 +155,18 @@ struct NessaSidebar: View {
         NessaIcon(.folder)
           .frame(width: MessagesStyle.sidebarIcon)
           .foregroundStyle(MessagesStyle.secondary)
-        Text(channel.name)
-          .font(MessagesStyle.sidebarRow)
-          .unreadEmphasis(unread: unread)
-          .lineLimit(1)
-          .truncationMode(.tail)
-        Spacer(minLength: 0)
-        StatusAccessory(waiting: waiting)
+        NessaNameAndEnd {
+          Text(channel.name)
+            .font(MessagesStyle.sidebarRow)
+            .unreadEmphasis(unread: unread)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          StatusAccessory(waiting: waiting)
+        }
       }
       .foregroundStyle(MessagesStyle.foreground)
-      .padding(.horizontal, NessaSpacing.sm)
+      .padding(.horizontal, NessaSpacing.sm).padding(.vertical, NessaSpacing.xxs)
       .frame(minHeight: MessagesStyle.sidebarRowHeight)
       .contentShape(Rectangle())
     }
@@ -188,7 +190,7 @@ struct NessaSidebar: View {
     let unread = owner?.unreadChats.contains(conversation.id) == true
     let name = owner?.chatName(conversation.id) ?? conversation.title ?? "New conversation"
     return Button { onOpenChat(item.id) } label: {
-      HStack(spacing: NessaSpacing.xs) {
+      NessaNameAndEnd {
         Text(name)
           .font(MessagesStyle.sidebarRow)
           .unreadEmphasis(unread: unread)
@@ -203,7 +205,7 @@ struct NessaSidebar: View {
         }
         StatusAccessory(waiting: waiting)
       }
-      .padding(.horizontal, NessaSpacing.sm)
+      .padding(.horizontal, NessaSpacing.sm).padding(.vertical, NessaSpacing.xxs)
       .frame(minHeight: MessagesStyle.sidebarRowHeight)
       .contentShape(Rectangle())
     }
@@ -230,17 +232,22 @@ struct NessaSidebar: View {
       .accessibilityLabel("Settings")
       Spacer()
       Button(action: onNewChat) {
-        HStack(spacing: NessaSpacing.xs) {
-          NessaIcon(.plus, size: MessagesStyle.newChatIcon, weight: MessagesStyle.newChatIconWeight)
-          Text("New chat").lineLimit(1).fixedSize()
-        }
-          .font(MessagesStyle.sidebarRow.weight(.medium))
+        // Large text in a narrow sidebar leaves room for the plus alone.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: NessaSpacing.xs) {
+            newChatIcon
+            Text("New chat").lineLimit(1).fixedSize()
+          }
           .padding(.horizontal, NessaSpacing.md)
-          .frame(minHeight: MessagesStyle.homeButton)
-          .foregroundStyle(MessagesStyle.background)
-          .background(MessagesStyle.foreground, in: Capsule())
+          newChatIcon.frame(minWidth: MessagesStyle.homeButton)
+        }
+        .font(MessagesStyle.sidebarRow.weight(.medium))
+        .frame(minHeight: MessagesStyle.homeButton)
+        .foregroundStyle(MessagesStyle.background)
+        .background(MessagesStyle.foreground, in: Capsule())
       }
       .buttonStyle(.nessaPress)
+      .accessibilityLabel("New chat")
       .disabled(!canStartNewChat)
     }
     .padding(.horizontal, NessaSpacing.md)
@@ -257,6 +264,10 @@ struct NessaSidebar: View {
       .padding(.top, -MessagesStyle.footerRise)
       .ignoresSafeArea(edges: .bottom)
     }
+  }
+
+  private var newChatIcon: some View {
+    NessaIcon(.plus, size: MessagesStyle.newChatIcon, weight: MessagesStyle.newChatIconWeight)
   }
 
   private func section(_ title: String) -> some View {

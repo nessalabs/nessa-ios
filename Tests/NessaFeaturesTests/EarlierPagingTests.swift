@@ -187,7 +187,7 @@ struct EarlierPagingTests {
 
     take(paging.viewArrived(history.view(from: start)))
     for _ in 0..<40 {
-      switch random.next(9) {
+      switch random.next(10) {
       case 0, 1:
         // The agent answers: a turn is added and the view's start may move on.
         history.turns.append(newTurn(history.turns.count, &random))
@@ -211,6 +211,9 @@ struct EarlierPagingTests {
           take(paging.viewArrived(history.view(from: start)))
           take(paging.answered(request.token, answer(request)))
         }
+      case 8:
+        paging.readerLeft()
+        #expect(paging.shown == paging.view || paging.unpageable, "seed \(seed)")
       default:
         // An answer to a read that is no longer asked for changes nothing.
         if let old = stale.last {
@@ -268,6 +271,33 @@ struct EarlierPagingTests {
     let askedAgain = paging.wantEarlier()
     let again = try #require(askedAgain)
     #expect(again.read == first.read && again.token != first.token)
+  }
+
+  @Test func leavingTheChatOpensItAgainAtItsView() throws {
+    var history = History()
+    var random = Generator(state: 5)
+    for index in 0..<4 { history.turns.append(newTurn(index, &random)) }
+    let view = history.view(from: .init(executionId: "t3"))
+    var paging = EarlierPaging()
+    _ = paging.viewArrived(view)
+    func page(_ request: EarlierPaging.Request) -> EarlierPaging.Answer {
+      guard case .page(let before, _) = request.read else { return .failed }
+      return .pages([history.page(before: before, after: nil, size: 3)])
+    }
+    let firstAsked = paging.wantEarlier()
+    let first = try #require(firstAsked)
+    _ = paging.answered(first.token, page(first))
+    #expect(paging.held != nil)
+    let secondAsked = paging.wantEarlier()
+    let second = try #require(secondAsked)
+    paging.readerLeft()
+    #expect(paging.shown == view)
+    // The page still under way when the reader left is not put back.
+    #expect(paging.answered(second.token, page(second)) == nil)
+    #expect(paging.shown == view)
+    let againAsked = paging.wantEarlier()
+    let again = try #require(againAsked)
+    #expect(again.read == first.read)
   }
 
   @Test func letGoDropsWhatWasReadAndLateAnswers() throws {

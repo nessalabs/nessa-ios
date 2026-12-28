@@ -1171,10 +1171,10 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
   try await connectLinked(client, exchange)
   let starting = try #require(client.work.starting)
   #expect(
-    try await starting.branches(of: "p1")
+    try await starting.branches(of: "default")
       == WorkBranches(names: ["main", "next"], current: "main"))
-  try await starting.setModel("opus", agent: "claude", in: "s1")
-  try await starting.setFreedom(.full, in: "s1")
+  try await starting.setModel("opus", agent: "claude", in: waitingChat)
+  try await starting.setFreedom(.full, in: waitingChat)
   struct Sent: Decodable {
     let sessionId, requestId: String
     let model, agent, mode: String?
@@ -1183,9 +1183,9 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
     try JSONDecoder().decode(Sent.self, from: #require(await exchange.parameters(method)))
   }
   let model = try await sent("sessions.setModel")
-  #expect([model.sessionId, model.model, model.agent] == ["s1", "opus", "claude"])
+  #expect([model.sessionId, model.model, model.agent] == [waitingChat, "opus", "claude"])
   let freedom = try await sent("sessions.setApprovalMode")
-  #expect([freedom.sessionId, freedom.mode] == ["s1", "full"])
+  #expect([freedom.sessionId, freedom.mode] == [waitingChat, "full"])
   #expect(!model.requestId.isEmpty && model.requestId != freedom.requestId)
   await client.disconnect()
 }
@@ -1204,7 +1204,7 @@ private let startMethods = ["projects.listBranches", "sessions.setModel", "sessi
 @Test(arguments: [
   ("branch_not_found", ConversationCommandRefusal.Reason.branchNotFound),
   ("folder_on_other_branch", .folderOnOtherBranch), ("not_a_repository", .notARepository),
-  ("environment_unavailable", .copyNotMade),
+  ("environment_unavailable", .copyNotMade), ("environment_not_configured", .copiesNotOffered),
 ])
 func aRefusedBranchIsSettledAsARefusal(
   code: String, reason: ConversationCommandRefusal.Reason

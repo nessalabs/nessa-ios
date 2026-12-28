@@ -52,14 +52,6 @@ enum NessaRoute: Hashable {
     return nil
   }
 
-  /// The chat this route shows: its own, or the one a project opens at.
-  var shownChat: GatewayItemID? {
-    if case .channel(let project) = self {
-      return project.value.coordinator.map { GatewayItemID(gateway: project.gateway, raw: $0) }
-    }
-    return conversationID
-  }
-
   var taskID: GatewayItemID? {
     if case .task(let id) = self { return id }
     return nil

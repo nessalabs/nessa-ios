@@ -17,7 +17,7 @@ sources:
     "Tests/NessaFeaturesTests/EarlierPagingTests.swift",
     "Tests/NessaFeaturesTests/RetryFoldTests.swift",
   ]
-sourceRevision: "e09a62a55bc257a97cf392ac82df1b5d14e76941"
+sourceRevision: "49fa83cebe738d6278b995a550927bf3d484a9e4"
 diagramLinks: {}
 model:
   {
@@ -61,7 +61,13 @@ stateDiagram-v2
   Reading --> Unpageable: gateway refuses the point
   Unpageable --> Recent: a view that lists everything
   Held --> Complete: no more before
+  Held --> Recent: reader leaves the chat
 ```
+
+Leaving the chat lets go of what was read before its view, so it opens again at
+its newest turns and lays out only those. A chat covered by another screen, or
+still open in the other tab, was not left. The pages go once the screen is out of
+sight, not while it slides away.
 
 Pieces of one turn join at their seam. When the newer piece starts partway
 through a part (`startsAt.byte > 0`), its first part continues the older piece's
@@ -104,14 +110,15 @@ saved; when one changes, the cost is a redraw.
 ## How it was checked
 
 - **Model.** `EarlierPaging.tla` (history positions, a moving view, one read at a
-  time, stale, failed and refused answers) holds `HeldBeforeView`,
-  `HoleReadOrSaid` and `HeldOnlyGrows` over 303 states at `Max = 6, Page = 2`.
+  time, stale, failed and refused answers, a reader who leaves) holds `HeldBeforeView`,
+  `HoleReadOrSaid` and `HeldOnlyGrows` over 4,454 states at
+  `Max = 6, Page = 2, Leaves = 8`.
   Three negative controls each break their rule: taking stale answers, not saying a
   failed gap, and a view that never asks for its gap.
 - **Swift.** `EarlierPagingTests` runs 400 random histories with multi-byte text,
-  cut anywhere a gateway may cut, while the view moves on and answers arrive late,
-  fail or are refused. Whenever what was read meets the view, the reader sees
-  exactly one stretch of history; a hole nobody reads is said; and once reads get
+  cut anywhere a gateway may cut, while the view moves on, the reader leaves and
+  comes back, and answers arrive late or fail; a refusal has a test of its own. Whenever what was read
+  meets the view, the reader sees exactly one stretch of history; a hole nobody reads is said; and once reads get
   through, scrolling back reaches the first turn. `RetryFoldTests` covers every
   chain of up to four tries with every ending, and checks that a bubble that
   gains earlier parts, and a person's message folded under an earlier try, are

@@ -635,7 +635,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
           params: Create(
             sessionId: value.conversationID, requestId: value.requestID,
             agent: value.agent, model: value.model, projectId: value.channelID,
-            approvalMode: value.freedom, base: value.base))
+            approvalMode: value.freedom, base: value.base),
+          preserveRefusal: true)
         acknowledgment = .created(result.sessionId)
       case .submit(let value):
         struct Submission: Decodable {
@@ -688,6 +689,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     case "folder_on_other_branch": .folderOnOtherBranch
     case "not_a_repository": .notARepository
     case "environment_unavailable": .copyNotMade
+    case "environment_not_configured": .copiesNotOffered
     default: nil
     }
   }

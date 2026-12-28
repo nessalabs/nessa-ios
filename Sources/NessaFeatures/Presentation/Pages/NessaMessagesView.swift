@@ -51,7 +51,8 @@ public struct NessaMessagesView: View {
   @State private var sidebarBeside = true
   private var wide: Bool { WorkspaceStyle.fits(window) }
   private var sidebarFits: Bool { window.width >= WorkspaceStyle.besideMinimum }
-  private var columns: WorkspaceColumns? {
+  private var columns: WorkspaceColumns? { columns(for: paths) }
+  private func columns(for paths: HomePaths) -> WorkspaceColumns? {
     wide ? WorkspaceColumns(paths.active, project: project(of:)) : nil
   }
   /// The project a chat belongs to, by its computer's own list.
@@ -268,9 +269,17 @@ public struct NessaMessagesView: View {
       .onAppear { alerts.start(open: showAlerted) }
       .onOpenURL { alerts.open($0) }
       .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
+      // A chat that was covered when its screen was taken away has no way out to finish; one in
+      // view is let go once it is gone (`left`).
+      .onChange(of: paths) { old, _ in
+        let seen = chatsOnScreen(in: old)
+        for chat in old.all.compactMap(old.keptChat(of:)) where !seen.contains(chat) { letGo(chat) }
+      }
   }
-  private var chatsOnScreen: Set<GatewayItemID> {
-    Set([paths.active.last, columns?.detail].compactMap(\.self).compactMap(\.shownChat))
+  private var chatsOnScreen: Set<GatewayItemID> { chatsOnScreen(in: paths) }
+  private func chatsOnScreen(in paths: HomePaths) -> Set<GatewayItemID> {
+    Set([paths.active.last, columns(for: paths)?.detail].compactMap(\.self)
+      .compactMap(paths.shownChat(of:)))
   }
 
   /// The same, with each computer told what is on screen.
@@ -301,6 +310,16 @@ public struct NessaMessagesView: View {
         paths.prune(removing: affected)
         gateways.noteScopeChange()
       }
+  }
+
+  /// A screen is gone from view, its way out finished. A chat only covered by another screen,
+  /// or open in the other tab, was not left.
+  private func left(_ route: NessaRoute) {
+    if let chat = paths.keptChat(of: route) { letGo(chat) }
+  }
+  private func letGo(_ chat: GatewayItemID) {
+    guard !paths.holds(chat: chat) else { return }
+    gateways.destination(for: chat.gateway)?.store.readerLeft(chat.raw)
   }
 
   /// The screen one route shows.
@@ -378,6 +397,10 @@ public struct NessaMessagesView: View {
               entry: owner.entry, store: owner.store)
           },
           onShowThreads: { append(.projectThreads(item), in: tab, after: base) },
+          onShown: { rawID in
+            paths.note(
+              project: item.id, opensAt: GatewayItemID(gateway: item.gateway, raw: rawID))
+          },
           work: work(at: owner, in: tab, after: base, shown: shown))
       }
     case .projectThreads(let item):
@@ -544,6 +567,7 @@ public struct NessaMessagesView: View {
       )
       .navigationDestination(for: NessaRoute.self) { route in
         destination(for: route, in: tab).nessaChevronBackButton()
+          .onDisappear { left(route) }
       }
     }
   }
@@ -565,13 +589,14 @@ public struct NessaMessagesView: View {
     } list: {
       if let list = columns.list.last {
         column(.list, actions: reveal + back(columns.listBack)) {
-          destination(for: list, in: paths.tab, after: columns.list, shown: columns.detail).id(list)
+          destination(for: list, in: paths.tab, after: columns.list, shown: columns.detail)
+            .onDisappear { left(list) }.id(list)
         }
       }
     } detail: {
       if let detail = columns.detail {
         column(.detail, actions: (hasList ? [] : reveal) + back(columns.detailBack)) {
-          destination(for: detail, in: paths.tab).id(detail)
+          destination(for: detail, in: paths.tab).onDisappear { left(detail) }.id(detail)
         }
       } else {
         column(.detail, actions: []) { homeScreen(tab: .chat) }

@@ -7,7 +7,8 @@
 \* hi and its new start when it can (drawn), else that gap is read.
 EXTENDS Naturals
 
-CONSTANTS Max, Page
+\* Leaves bounds only how long the reader may go on leaving, so the check ends.
+CONSTANTS Max, Page, Leaves
 
 VARIABLES len, vs, held, version, reading, lost, gapFailed, unpageable
 vars == <<len, vs, held, version, reading, lost, gapFailed, unpageable>>
@@ -74,7 +75,14 @@ Refuse == /\ reading.kind /= "none" /\ reading.ver = version
           /\ reading' = NoRead /\ unpageable' = TRUE /\ SetHeld(None)
           /\ UNCHANGED <<len, vs, lost, gapFailed>>
 
-Next == View \/ AskPage \/ Answer \/ Fail \/ Refuse
+\* The reader leaves the chat: what was read is let go, the view stays, and a
+\* read under way is answered under a version that moved on.
+Leave == /\ version < Leaves
+         /\ (~held.none \/ reading.kind /= "none")
+         /\ SetHeld(None) /\ lost' = FALSE
+         /\ UNCHANGED <<len, vs, reading, gapFailed, unpageable>>
+
+Next == View \/ AskPage \/ Answer \/ Fail \/ Refuse \/ Leave
 Spec == Init /\ [][Next]_vars
 
 \* What was read never runs into or past the view.
