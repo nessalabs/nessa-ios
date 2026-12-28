@@ -284,7 +284,8 @@ public struct NessaMessagesView: View {
               conversationID: coordinator, agent: channel.agent,
               entry: owner.entry, store: owner.store)
           },
-          onShowThreads: { append(.projectThreads(item), in: tab) })
+          onShowThreads: { append(.projectThreads(item), in: tab) },
+          work: work(at: owner, in: tab))
       }
     case .projectThreads(let item):
       GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
