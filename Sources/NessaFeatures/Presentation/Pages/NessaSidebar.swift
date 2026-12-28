@@ -17,6 +17,8 @@ struct NessaSidebar: View {
   let canStartNewChat: Bool
   let onNewChat: () -> Void
   let onSettings: () -> Void
+  /// Puts the sidebar away where it stands beside the columns; nil where it slides over them.
+  var onHide: (() -> Void)? = nil
 
   private var store: MessagesViewModel { gateways.current }
 
@@ -42,7 +44,8 @@ struct NessaSidebar: View {
       guard !pinned.isEmpty else { return nil }
       return ProjectGroup(computer: group.computer, headed: group.headed, channels: pinned)
     }
-    let activity = gateways.projectActivity(on: pinnedProjectGroups)
+    let activity = gateways.projectActivity(
+      on: onHide == nil ? pinnedProjectGroups : gateways.projects)
     let showMacLabel = gateways.showsComputerLabels
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -59,7 +62,12 @@ struct NessaSidebar: View {
             action: tasks.action)
         }
 
-        if !pinnedProjectGroups.isEmpty {
+        if onHide != nil {
+          section("Projects")
+          ForEach(gateways.projects.flatMap(\.channels)) { item in
+            projectRow(item, activity: activity[item.id] ?? ProjectActivity())
+          }
+        } else if !pinnedProjectGroups.isEmpty {
           section("Pinned")
           ForEach(Array(pinnedProjectGroups.enumerated()), id: \.offset) { _, group in
             if group.headed, let computer = group.computer {
@@ -114,6 +122,16 @@ struct NessaSidebar: View {
           .buttonStyle(.nessaPress)
           .accessibilityLabel("Connection status: \(summary.label)")
         }
+      }
+    }
+    .overlay(alignment: .trailing) {
+      if let onHide {
+        Button(action: onHide) {
+          NessaIcon(.sidebar).foregroundStyle(MessagesStyle.secondary)
+            .frame(width: WorkStyle.tabHeight, height: WorkStyle.tabHeight)
+        }
+        .buttonStyle(.nessaPress)
+        .accessibilityLabel("Hide sidebar")
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
