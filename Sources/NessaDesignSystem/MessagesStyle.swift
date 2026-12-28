@@ -79,6 +79,10 @@ public enum MessagesStyle {
   public static let followSettleTime: TimeInterval = 1.2
   /// How long after a layout change a scroll coming to rest is still the system's.
   public static let layoutSettleWindow: TimeInterval = 0.6
+  /// A newly opened chat draws the turns above its first screenful after this, once its slide in
+  /// is over, and then rests this long between them.
+  public static let openFillDelay: TimeInterval = 0.5
+  public static let openFillPause: TimeInterval = 0.05
   /// How long a newly opened thread spends settling before growth counts as new messages.
   public static let openSettleTime: TimeInterval = 1
   public static let typingDotSize: CGFloat = 8

@@ -45,6 +45,10 @@ struct NessaThreadView: View {
   @State private var changes: ChangeList?
   @State private var activeDecision: NessaPermission?
   @State private var hasLoadedHistory = false
+  /// How many rows at the start still wait to be drawn; nil until the chat has any.
+  @State private var undrawn: Int?
+  /// Those rows are joining, above what is on screen.
+  @State private var filling = false
   /// Until the reader scrolls away from the newest message, the thread stays pinned there
   /// as late layout (photos, the composer's height, streamed text) grows the content.
   @State private var readerScrolled = false
@@ -91,6 +95,30 @@ struct NessaThreadView: View {
     }
       + outgoing.messages(in: conversationID, entry: gatewayEntry, shown: shown)
       .map(ThreadRow.outgoing)
+  }
+  private func undrawnRows(of rows: [ThreadRow]) -> Int {
+    min(undrawn ?? OpeningTurns.undrawn(lines: rows.map(\.leastLines)), rows.count)
+  }
+  /// Draws the rows that wait, a few at a time so none holds up a touch: once the chat is open
+  /// and still, or at once where the reader comes near them.
+  private func drawOlder() async {
+    guard current != nil else { return }
+    if undrawn == nil {
+      undrawn = undrawnRows(of: rows)
+      filling = undrawn != 0
+    }
+    guard filling else { return }
+    try? await Task.sleep(for: .seconds(MessagesStyle.openFillDelay))
+    while let left = undrawn, left > 0, !Task.isCancelled {
+      if !layoutClock.readerDriving || layoutClock.offset < MessagesStyle.earlierReach {
+        undrawn = max(0, left - OpeningTurns.step)
+      }
+      try? await Task.sleep(for: .seconds(MessagesStyle.openFillPause))
+    }
+    // Left halfway, it goes on when the chat is back on screen.
+    guard !Task.isCancelled else { return }
+    filling = false
+    if layoutClock.offset < MessagesStyle.earlierReach { readEarlier() }
   }
   private func shows(_ turn: NessaTurn, _ replies: ConversationReplies) -> Bool {
     turn.showsSomething(
@@ -254,6 +282,7 @@ struct NessaThreadView: View {
       }
     }
     .task(id: changesKey) { await readChanges() }
+    .task(id: current != nil) { await drawOlder() }
     .sheet(isPresented: $details) {
       AgentDetailsView(
         name: name, conversationID: conversationID, store: store, work: work)
@@ -292,7 +321,8 @@ struct NessaThreadView: View {
 
   private var unmade: Bool { outgoing.isUnmade(conversationID, entry: gatewayEntry) }
   private func readEarlier() {
-    guard current?.earlier == true, !store.loadingEarlier(conversationID),
+    guard current?.earlier == true, !filling, undrawnRows(of: rows) == 0,
+      !store.loadingEarlier(conversationID),
       !store.earlierFailed(conversationID)
     else { return }
     store.loadEarlier(conversationID)
@@ -309,21 +339,23 @@ struct NessaThreadView: View {
       ScrollView {
         // Eager, not lazy: a lazy stack guesses the height of rows off screen, so a scroll to
         // the newest message landed in one frame and came to rest a few points off. The
-        // gateway sends at most the 24 most recent turns, so laying them all out is cheap.
+        // gateway sends at most the 24 most recent turns, and `undrawn` spreads them over the
+        // first moments.
         VStack(spacing: StepsStyle.gap) {
           let shownRows = rows
           if current?.messages.isEmpty == true && shownRows.isEmpty {
             Text("Message \(name) to get started.").font(MessagesStyle.caption).foregroundStyle(
               MessagesStyle.secondary)
           }
-          if let current {
+          let undrawn = undrawnRows(of: shownRows)
+          if undrawn == 0, let current {
             EarlierMessagesRow(
               earlier: current.earlier, missing: current.truncated, connected: store.connected,
               loading: store.loadingEarlier(conversationID),
               failed: store.earlierFailed(conversationID)
             ) { store.loadEarlier(conversationID) }
           }
-          ForEach(shownRows) { row in
+          ForEach(shownRows.dropFirst(undrawn)) { row in
             // A container, not a Group: a Group hands its transition to each branch, so the
             // transcript taking over a sent message (outgoing → turn, one row id) removed the
             // sent bubble and rose the turn's in a second time. The row rises once; the
@@ -366,6 +398,8 @@ struct NessaThreadView: View {
         }
       }.scrollPosition($position, anchor: .bottom)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        // Rows that waited join above: what is on screen stays where it is.
+        .defaultScrollAnchor(filling ? .bottom : nil, for: .sizeChanges)
         // The keyboard goes as soon as the reader drags the thread or taps it. Interactive
         // dismissal waited for a drag to reach the keyboard itself, which the composer between
         // them kept a drag in the thread from ever doing.
@@ -425,6 +459,10 @@ struct NessaThreadView: View {
           // Shrinking never hides the newest message, so it needs nothing.
           guard new > old else { return }
           layoutClock.settlesAt = Date().addingTimeInterval(MessagesStyle.layoutSettleWindow)
+          guard !filling else {
+            if !readerScrolled && composer.reply == nil { follow(animated: false) }
+            return
+          }
           guard !readerScrolled && composer.reply == nil else { return }
           follow(animated: followAnimates)
         }
@@ -636,5 +674,8 @@ private enum ThreadRow: Identifiable {
     case .turn(let turn, let adopted): adopted.map { "sent:" + $0.uuidString } ?? turn.id
     case .outgoing(let message): "sent:" + message.id.uuidString
     }
+  }
+  var leastLines: Int {
+    if case .turn(let turn, _) = self { turn.leastLines } else { 1 }
   }
 }
