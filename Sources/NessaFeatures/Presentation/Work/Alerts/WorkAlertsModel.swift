@@ -155,8 +155,10 @@ import Foundation
   }
 
   private func readHandoffs(from port: any HandoffsGateway, at gateway: GatewayID) async {
-    guard let read = try? await port.handoffs(), !Task.isCancelled else { return }
-    handoffs[gateway] = read
+    guard let read = try? await port.handoffs(), read.trouble == nil, !Task.isCancelled else {
+      return
+    }
+    handoffs[gateway] = read.items
   }
 
   // MARK: Telling

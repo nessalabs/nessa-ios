@@ -5,7 +5,8 @@ struct AgentDetailsView: View {
   let name: String
   let conversationID: String
   var store: MessagesViewModel
-  /// The chat's computer and its ports; without them the chat can't be handed off.
+  /// The chat's computer and its ports; without them the chat can't be handed off
+  /// or run differently.
   var work: WorkContext? = nil
   @State private var handingOff = false
   @Environment(\.dismiss) private var dismiss
@@ -75,7 +76,12 @@ struct AgentDetailsView: View {
       if let error = conversation?.interactionViewError {
         AgentDetailsSection(title: "Conversation unavailable", text: error)
       }
-      AgentOverview(profile: profile, model: conversation?.runtime?.model)
+      if let starting = work?.work.starting, let profile, let run = conversation?.run {
+        WorkRunChoices(chat: conversationID, run: run, agent: profile, starting: starting)
+      } else {
+        AgentModelSection(profile: profile, model: conversation?.runtime?.model)
+      }
+      AgentOverview(profile: profile)
       if let work, canHandOff {
         Button { handingOff = true } label: {
           HStack(spacing: NessaSpacing.sm) {

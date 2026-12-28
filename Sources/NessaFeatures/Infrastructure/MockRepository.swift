@@ -483,8 +483,14 @@ public actor MockRepository: MessagingRepository, AgentDirectory, ChannelDirecto
   }
   public func read(_ id: String) throws -> NessaConversationView {
     try requireConnection()
-    guard let view = threads[id] else {
+    guard var view = threads[id] else {
       throw NessaGatewayError.conversationNotFound
+    }
+    if let agent = profiles.first(where: { $0.id == view.runtime?.agent }) {
+      let id = view.runtime?.model ?? agent.defaultModel
+      view.run = agent.models.first { $0.id == id }.map {
+        ChatRun(agent: agent.id, model: $0.id, freedom: .ask, freedoms: $0.freedoms)
+      }
     }
     return view
   }

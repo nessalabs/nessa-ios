@@ -44,6 +44,8 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   public var hasUndisplayedContent: Bool { truncated || earlier }
   public let interactionViewError: String?
   public let runtime: NessaRuntime?
+  /// How the chat runs and may be changed to run; nil when the gateway doesn't say.
+  public var run: ChatRun? = nil
   /// The gateway's clock when it made this view, which a retry's due time is measured against.
   public var serverNowMs: Double? = nil
 
@@ -81,6 +83,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
       String.self, forKey: .interactionViewError)
     runtime = try container.decodeIfPresent(NessaRuntime.self, forKey: .runtime)
     serverNowMs = try container.decodeIfPresent(Double.self, forKey: .serverNowMs)
+    run = try? ChatRun(from: decoder)
     plan = try container.decodeIfPresent(NessaPlan.self, forKey: .plan)
     questions = try container.decodeIfPresent([NessaQuestionEntry].self, forKey: .questions) ?? []
     let tools = try container.decodeIfPresent([NessaTool].self, forKey: .tools) ?? []
@@ -98,6 +101,7 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
     try container.encodeIfPresent(interactionViewError, forKey: .interactionViewError)
     try container.encodeIfPresent(runtime, forKey: .runtime)
     try container.encodeIfPresent(serverNowMs, forKey: .serverNowMs)
+    try run?.encode(to: encoder)
     try container.encodeIfPresent(plan, forKey: .plan)
     try container.encode(questions, forKey: .questions)
     try container.encode(messages.flatMap { $0.tools ?? [] }, forKey: .tools)
