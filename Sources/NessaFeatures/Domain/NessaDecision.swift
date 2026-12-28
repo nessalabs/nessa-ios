@@ -106,7 +106,7 @@ public struct NessaDecision: Equatable, Sendable {
         )
       }
       return NessaDecision(
-        question: ask.question ?? permission.title,
+        question: ask.question ?? permission.headline,
         summary: ask.summary,
         background: ask.background ?? fallbackBackground,
         steps: ask.steps ?? [],
