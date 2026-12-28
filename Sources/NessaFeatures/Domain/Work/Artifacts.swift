@@ -41,7 +41,7 @@ public struct LibraryArtifact: Identifiable, Hashable, Sendable {
   public let version: Int
   /// The version's exact content, which a read names.
   public let digest: String
-  /// The chat that shows it, while one does.
+  /// The chat that shows it, while one does; only the list tells it.
   public let chat: String?
   public let chatTitle: String?
   public let recordedAtMs: Double
@@ -102,7 +102,7 @@ public struct ArtifactPage: Equatable, Sendable {
 public protocol ArtifactsGateway: Sendable {
   func artifacts(in project: String, matching filter: ArtifactFilter, after: String?) async throws
     -> ArtifactPage
-  /// Every version of one artifact with the chat that shows it, the newest first and never empty.
+  /// Every version of one artifact, the newest first and never empty.
   func versions(of id: String) async throws -> [LibraryArtifact]
   /// Hands a version's bytes to `sink` in order; throws unless they are exactly the ones named.
   func read(_ artifact: LibraryArtifact, into sink: @escaping @Sendable (Data) throws -> Void)

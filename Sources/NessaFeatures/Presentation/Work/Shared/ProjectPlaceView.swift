@@ -19,7 +19,7 @@ struct ProjectPlaceView: View {
     case .pullFile(let item, let path): PullFileScreen(context: context, item: item, path: path)
     case .issue(let item, let project):
       IssueScreen(context: context, item: item, project: project)
-    case .artifact(let id): ArtifactScreen(context: context, id: id)
+    case .artifact(let id, let chat): ArtifactScreen(context: context, id: id, chat: chat)
     case .terminal(let id): TerminalScreen(context: context, id: id)
     case .page(let project, let address):
       BrowserScreen(context: context, project: project, address: address)

@@ -5,6 +5,8 @@ import SwiftUI
 struct ArtifactScreen: View {
   let context: WorkContext
   let id: String
+  /// The chat it came from, which a change is asked of.
+  let chat: String?
   /// Newest first.
   @State private var versions: Loaded<[LibraryArtifact]> = .loading
   /// An older version being looked at; the newest otherwise, also once a newer one arrives.
@@ -35,7 +37,7 @@ struct ArtifactScreen: View {
         }
       }
     } foot: {
-      if let artifact, let chat = artifact.chat {
+      if let artifact, let chat {
         WorkAskBar(
           context: context, chat: chat, placeholder: "Ask for a change",
           lead: ArtifactCopy.lead(artifact))
@@ -91,7 +93,7 @@ struct ArtifactScreen: View {
   // MARK: - Actions
 
   private func actions(_ artifact: LibraryArtifact) -> [WorkAction] {
-    let chat = artifact.chat.map { chat in
+    let chat = chat.map { chat in
       WorkAction("Open the chat", icon: .chat) { context.openChat(chat) }
     }
     let share = WorkAction("Share", icon: .link, enabled: files.preview != nil) {

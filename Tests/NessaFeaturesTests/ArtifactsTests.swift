@@ -134,6 +134,15 @@ func anArtifactsKindFollowsItsMediaType(_ mediaType: String, _ kind: LibraryArti
   #expect(item.title == "plan.md")
   #expect(item.kind == .other)
   #expect(item.chat == "s1")
+  let versions = try JSONDecoder().decode(
+    ArtifactVersionsDTO.self,
+    from: Data(
+      """
+      {"artifactId":"a1","items":[{"artifactId":"a1","version":1,"source":{"kind":"agent"},
+      "actor":{"kind":"agent","person":"p","surface":"s"},"recordedAtMs":4,"name":"plan.md",
+      "digest":"sha256:00","mediaType":"text/markdown","size":4}],"more":false,"revision":9}
+      """.utf8))
+  #expect(versions.items.map(\.artifact.kind) == [.document])
   let token = try #require(try answer.next?.token())
   #expect(try ArtifactPlaceDTO(token: token) == ArtifactPlaceDTO(incarnation: "i", seq: 3, atMs: 7))
 }

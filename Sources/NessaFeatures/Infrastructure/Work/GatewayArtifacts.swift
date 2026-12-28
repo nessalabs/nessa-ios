@@ -21,12 +21,10 @@ struct GatewayArtifacts: ArtifactsGateway {
       kinds: answer.kinds?.compactMap(LibraryArtifact.Kind.init(rawValue:)))
   }
 
-  /// The versions say nothing about the chat, so the artifact itself is asked for beside them.
   /// O(versions), of which there are at most 200.
   func versions(of id: String) async throws -> [LibraryArtifact] {
-    async let whole: ArtifactDTO = client.workRequest("artifacts.get", params: ArtifactAsk(id))
     var ask = ArtifactAsk(id)
-    var versions: [ArtifactVersionsDTO.Version] = []
+    var versions: [LibraryArtifact] = []
     var more = true
     while more {
       let page: ArtifactVersionsDTO = try await client.workRequest(
@@ -34,12 +32,11 @@ struct GatewayArtifacts: ArtifactsGateway {
       guard page.artifactId == id, let last = page.items.last,
         last.version > versions.last?.version ?? 0
       else { throw NessaGatewayError.invalidFrame }
-      versions += page.items
+      versions += page.items.map(\.artifact)
       ask.after = last.version
       more = page.more
     }
-    let artifact = try await whole.artifact
-    return versions.reversed().map { $0.artifact(in: artifact.sessionId, titled: artifact.sessionTitle) }
+    return versions.reversed()
   }
 
   func read(_ artifact: LibraryArtifact, into sink: @escaping @Sendable (Data) throws -> Void)
@@ -63,8 +60,6 @@ private struct ArtifactAsk: Encodable, Sendable {
   var after: Int?
   init(_ id: String) { artifactId = id }
 }
-
-struct ArtifactDTO: Decodable, Sendable { let artifact: ArtifactListDTO.Row }
 
 struct ArtifactListAsk: Encodable, Sendable {
   let sort: String
@@ -131,11 +126,11 @@ struct ArtifactVersionsDTO: Decodable, Sendable {
     let digest: String
     let recordedAtMs: Double
 
-    func artifact(in chat: String?, titled chatTitle: String?) -> LibraryArtifact {
+    var artifact: LibraryArtifact {
       LibraryArtifact(
         id: artifactId, name: name, title: title, kind: .init(mediaType: mediaType),
-        mediaType: mediaType, size: size, version: version, digest: digest, chat: chat,
-        chatTitle: chatTitle, recordedAtMs: recordedAtMs)
+        mediaType: mediaType, size: size, version: version, digest: digest,
+        recordedAtMs: recordedAtMs)
     }
   }
   let artifactId: String

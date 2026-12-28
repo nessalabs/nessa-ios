@@ -23,7 +23,7 @@ screens and the gateway are built against at the same time.
 |---|---|
 | Changes | `changes.list`, `changes.readFile`, `changes.getGuide` |
 | GitHub | `github.getStatus`, `github.getFeed`, `github.getDescription`, `github.listComments`, `github.addComment` |
-| Artifacts | `artifacts.list`, `artifacts.get`, `artifacts.listVersions`, `artifacts.read`, `artifacts.markOpened` |
+| Artifacts | `artifacts.list`, `artifacts.listVersions`, `artifacts.read`, `artifacts.markOpened` |
 | Terminals | `terminals.list`, `terminals.listChanged`, `terminals.open`, `terminals.attach`, `terminals.detach`, `terminals.getHistory` and the event `terminals.outputAdded` (colored rows, live; the phone never asks for focus, so it never resizes a terminal a window is sizing), `terminals.write`, `terminals.rename`, `terminals.close` |
 | Handoffs | `handovers.list`, `handovers.listAsks`, `handovers.listChanged`, `handovers.start`, `handovers.accept`, `handovers.decline`, `handovers.end` |
 | Starting | `sessions.create`, `sessions.setModel`, `sessions.setApprovalMode`, `agents.listRuntimes` |

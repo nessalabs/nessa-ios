@@ -133,10 +133,11 @@ struct ArtifactsPage: View {
       } else {
         LazyVGrid(columns: columns, spacing: ArtifactsStyle.rowGap) {
           ForEach(items) { item in
-            Button { context.place.open(.artifact(item.id)) } label: {
+            let place = ProjectPlace.artifact(item.id, chat: item.chat)
+            Button { context.place.open(place) } label: {
               ArtifactTile(
                 artifact: item, port: port, height: height,
-                chosen: context.place.shown == .artifact(item.id))
+                chosen: context.place.shown == place)
             }
             .buttonStyle(.nessaPress)
             .onAppear { if item.id == items.last?.id { readMore() } }
