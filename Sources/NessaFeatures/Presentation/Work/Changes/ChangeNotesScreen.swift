@@ -149,9 +149,10 @@ struct ChangeNotesScreen: View {
   /// The open pull request of the branch the changes are on. Without one nothing is offered.
   private func findPull() async {
     if review.list == nil { await review.refresh() }
-    guard let github = context.work.github, let project, let list = review.list,
-      let branch = list.branch, let repository = list.repository,
-      (try? await github.connected()) == true, let feed = try? await github.feed(of: project)
+    guard let github = context.work.github, let files = context.work.files, let project,
+      let list = review.list, let branch = list.branch, let repository = list.repository,
+      let name = try? await files.repository(of: project).name,
+      let feed = try? await github.feed(of: name)
     else { return }
     pull = feed.pulls.first {
       $0.branch == branch && ($0.state == .open || $0.state == .draft)

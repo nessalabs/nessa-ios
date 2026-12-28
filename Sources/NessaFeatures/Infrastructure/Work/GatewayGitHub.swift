@@ -16,7 +16,7 @@ struct GatewayGitHub: GitHubGateway {
   func feed(of repository: String) async throws -> GitHubFeed {
     struct Params: Encodable { let repositories: [String] }
     struct Answer: Decodable {
-      let issues: [IssueDTO]
+      let issues: [GitHubIssueDTO]
       let pullRequests: [PullDTO]
       let moreIssuesIn: [String]
       let morePullRequestsIn: [String]
@@ -123,7 +123,7 @@ struct GatewayGitHub: GitHubGateway {
       let title: String
       let body: String
     }
-    struct Answer: Decodable { let issue: IssueDTO }
+    struct Answer: Decodable { let issue: GitHubIssueDTO }
     let answer: Answer = try await client.workAction(
       "github.createIssue", Params(repository: repository, title: title, body: body)
     ) { $0.requestId = $1 }
@@ -149,7 +149,7 @@ struct GatewayGitHub: GitHubGateway {
   }
 }
 
-private struct IssueDTO: Decodable {
+private struct GitHubIssueDTO: Decodable {
   let number: Int
   let repository: String
   let title: String
