@@ -6,6 +6,30 @@ public struct LibraryArtifact: Identifiable, Hashable, Sendable {
   public enum Kind: String, CaseIterable, Sendable {
     case document, page, dashboard, text, word, spreadsheet, slides, pdf, image, video, audio
     case code, data, archive, other
+
+    /// The computer's own rule, for a version, which it tells without a kind.
+    public init(mediaType: String) {
+      let essence = mediaType.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
+      let office = "application/vnd.openxmlformats-officedocument."
+      self =
+        switch essence {
+        case "text/markdown": .document
+        case "text/html", "application/xhtml+xml": .page
+        case "application/vnd.nessa.dashboard+json": .dashboard
+        case "text/plain": .text
+        case office + "wordprocessingml.document": .word
+        case "text/csv", office + "spreadsheetml.sheet": .spreadsheet
+        case office + "presentationml.presentation": .slides
+        case "application/pdf": .pdf
+        case "text/css", "text/javascript": .code
+        case "application/json", "application/xml": .data
+        case "application/zip": .archive
+        case _ where essence.hasPrefix("image/"): .image
+        case _ where essence.hasPrefix("video/"): .video
+        case _ where essence.hasPrefix("audio/"): .audio
+        default: .other
+        }
+    }
   }
   public let id: String
   /// The file's name, whose ending says how it is read.
@@ -78,7 +102,7 @@ public struct ArtifactPage: Equatable, Sendable {
 public protocol ArtifactsGateway: Sendable {
   func artifacts(in project: String, matching filter: ArtifactFilter, after: String?) async throws
     -> ArtifactPage
-  /// Every version of one artifact, the newest first and never empty.
+  /// Every version of one artifact with the chat that shows it, the newest first and never empty.
   func versions(of id: String) async throws -> [LibraryArtifact]
   /// Hands a version's bytes to `sink` in order; throws unless they are exactly the ones named.
   func read(_ artifact: LibraryArtifact, into sink: @escaping @Sendable (Data) throws -> Void)

@@ -117,7 +117,7 @@ that owns the base.
 | Steps and approvals | `Work/Steps`, `Pages/NessaThreadView`, `Composites/PermissionCard`, `Domain/Work/Steps*`, tools and plan in `Domain/NessaConversation` | Main, Steps, Approve, Question |
 | Review | `Work/Changes`, `Work/Shared/CodeLinesView`, `Domain/Work/{Changes,CodeLine}` | Changes, Guide, File, Notes, DuoChanges, DuoBeside |
 | Files and GitHub | `Work/Files`, `Work/GitHub`, `Domain/Work/{ProjectFiles,GitHub}` | Files, Code, GitHub, Pull, DuoFiles, DuoPull |
-| Artifacts and handoffs | `Work/Artifacts`, `Work/Handoffs`, `Pages/ProjectArtifactsView`, their domain files | Artifacts, Artifact, Handoffs, Handoff, and the Duo ones |
+| Artifacts and handoffs | `Work/Artifacts`, `Work/Handoffs`, their domain files | Artifacts, Artifact, Handoffs, Handoff, and the Duo ones |
 | Terminals and browser | `Work/Terminals`, `Work/Browser`, their domain files | Terminals, Terminal, Browser, Page, and the Duo ones |
 | Starting work and alerts | `Work/Start`, `Domain/Work/WorkStart`, alerts | New, Lock |
 | Server calls | nessa-agent only | none |

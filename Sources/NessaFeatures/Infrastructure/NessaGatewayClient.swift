@@ -490,12 +490,21 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     _ file: NessaUploadedFile, conversationID: String,
     into sink: @escaping @Sendable (Data) throws -> Void
   ) async throws {
+    try await readHeldFile(file, by: .chat(conversationID), into: sink)
+  }
+  /// Who names a held file to the gateway: a chat it is in, or an artifact it is a version of.
+  enum FileHolder: Sendable { case chat(String), artifact(String) }
+  func readHeldFile(
+    _ file: NessaUploadedFile, by holder: FileHolder,
+    into sink: @escaping @Sendable (Data) throws -> Void
+  ) async throws {
     try requireConnection()
     guard file.size >= 0, file.size <= AttachmentReferences.maximumFileBytes,
       AttachmentReferences.digest(file.digest)
     else { throw HeldFileError.unavailable }
     struct Range: Encodable {
-      let sessionId: String
+      var sessionId: String?
+      var artifactId: String?
       let digest: String
       let mediaType: String
       let size: Int
@@ -506,6 +515,11 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let offset: Int
       let data: String
     }
+    let (chat, artifact): (String?, String?) =
+      switch holder {
+      case .chat(let id): (id, nil)
+      case .artifact(let id): (nil, id)
+      }
     var hasher = SHA256()
     var received = 0
     var busy = 0
@@ -516,7 +530,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         piece = try await request(
           "artifacts.read",
           params: Range(
-            sessionId: conversationID, digest: file.digest, mediaType: file.mimeType,
+            sessionId: chat, artifactId: artifact, digest: file.digest, mediaType: file.mimeType,
             size: file.size, offset: received, maxBytes: Self.heldFilePieceBytes),
           preserveRefusal: true)
       } catch let refusal as GatewayProductRejection {
@@ -526,7 +540,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
           try await Task.sleep(for: Self.heldFileBusyDelays[busy])
           busy += 1
           continue
-        case "attachment_not_found": throw HeldFileError.notHeld
+        case "attachment_not_found", "artifact_not_found": throw HeldFileError.notHeld
         default: throw refusal
         }
       }

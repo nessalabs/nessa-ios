@@ -21,27 +21,25 @@ struct GatewayArtifacts: ArtifactsGateway {
       kinds: answer.kinds?.compactMap(LibraryArtifact.Kind.init(rawValue:)))
   }
 
+  /// The versions say nothing about the chat, so the artifact itself is asked for beside them.
   /// O(versions), of which there are at most 200.
   func versions(of id: String) async throws -> [LibraryArtifact] {
-    struct Ask: Encodable, Sendable {
-      let artifactId: String
-      var after: Int?
-    }
-    var ask = Ask(artifactId: id)
-    var versions: [LibraryArtifact] = []
-    while true {
+    async let whole: ArtifactDTO = client.workRequest("artifacts.get", params: ArtifactAsk(id))
+    var ask = ArtifactAsk(id)
+    var versions: [ArtifactVersionsDTO.Version] = []
+    var more = true
+    while more {
       let page: ArtifactVersionsDTO = try await client.workRequest(
         "artifacts.listVersions", params: ask)
       guard page.artifactId == id, let last = page.items.last,
         last.version > versions.last?.version ?? 0
-      else {
-        if !page.more, !versions.isEmpty { return versions.reversed() }
-        throw NessaGatewayError.invalidFrame
-      }
-      versions += page.items.map(\.artifact)
-      guard page.more else { return versions.reversed() }
+      else { throw NessaGatewayError.invalidFrame }
+      versions += page.items
       ask.after = last.version
+      more = page.more
     }
+    let artifact = try await whole.artifact
+    return versions.reversed().map { $0.artifact(in: artifact.sessionId, titled: artifact.sessionTitle) }
   }
 
   func read(_ artifact: LibraryArtifact, into sink: @escaping @Sendable (Data) throws -> Void)
@@ -51,16 +49,22 @@ struct GatewayArtifacts: ArtifactsGateway {
       NessaUploadedFile(
         digest: artifact.digest, mimeType: artifact.mediaType, size: artifact.size,
         name: artifact.name),
-      heldBy: .artifact(artifact.id), into: sink)
+      by: .artifact(artifact.id), into: sink)
   }
 
   func markOpened(_ id: String) async throws {
-    struct Ask: Encodable, Sendable { let artifactId: String }
-    let _: Ignored = try await client.workRequest(
-      "artifacts.markOpened", params: Ask(artifactId: id))
+    let _: Ignored = try await client.workRequest("artifacts.markOpened", params: ArtifactAsk(id))
   }
   private struct Ignored: Decodable, Sendable {}
 }
+
+private struct ArtifactAsk: Encodable, Sendable {
+  let artifactId: String
+  var after: Int?
+  init(_ id: String) { artifactId = id }
+}
+
+struct ArtifactDTO: Decodable, Sendable { let artifact: ArtifactListDTO.Row }
 
 struct ArtifactListAsk: Encodable, Sendable {
   let sort: String
@@ -127,11 +131,11 @@ struct ArtifactVersionsDTO: Decodable, Sendable {
     let digest: String
     let recordedAtMs: Double
 
-    var artifact: LibraryArtifact {
+    func artifact(in chat: String?, titled chatTitle: String?) -> LibraryArtifact {
       LibraryArtifact(
-        id: artifactId, name: name, title: title, kind: .init(mediaType: mediaType, name: name),
-        mediaType: mediaType, size: size, version: version, digest: digest,
-        recordedAtMs: recordedAtMs)
+        id: artifactId, name: name, title: title, kind: .init(mediaType: mediaType),
+        mediaType: mediaType, size: size, version: version, digest: digest, chat: chat,
+        chatTitle: chatTitle, recordedAtMs: recordedAtMs)
     }
   }
   let artifactId: String

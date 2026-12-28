@@ -23,7 +23,8 @@ struct ProjectPlaceView: View {
     case .terminal(let id): TerminalScreen(context: context, id: id)
     case .page(let project, let address):
       BrowserScreen(context: context, project: project, address: address)
-    case .handoff(let id): HandoffScreen(context: context, id: id)
+    case .handoff(let id, let project):
+      HandoffScreen(context: context, id: id, project: project)
     case .newChat(let project, let draft):
       NewChatScreen(context: context, project: project, draft: draft)
     }

@@ -17,7 +17,8 @@ public enum ProjectPlace: Hashable, Sendable {
   case artifact(String)
   case terminal(String)
   case page(project: String, address: String)
-  case handoff(String)
+  /// `project` is the one it was opened from: a received chat goes there unless told otherwise.
+  case handoff(String, project: String? = nil)
   case newChat(project: String?, draft: String? = nil)
 
   public enum Column: Sendable { case list, detail }
