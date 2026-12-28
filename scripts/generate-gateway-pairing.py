@@ -17,6 +17,7 @@ CALLED = {
     'agents': ['list'],
     'artifacts': ['list', 'listVersions', 'markOpened', 'read'],
     'attachments': ['beginUpload', 'writeUpload'],
+    'browserPages': ['list'],
     'changes': ['getGuide', 'list', 'readFile'],
     'connection': ['refresh'],
     'follows': ['stop'],

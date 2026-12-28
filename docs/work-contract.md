@@ -73,7 +73,7 @@ its target, who asked, and what changed.
 
 | Call | Right | Params | Result | Errors |
 |---|---|---|---|---|
-| `browserPages.list` | `projects.read` | `{projectId}` | `{items: [{pageId, title, address, open, visitedAtMs}]}` (200 at most, open ones first) | `project_not_found` |
+| `browserPages.list` | `projects.read` | `{projectId}` | `{items: [{pageId, title, address, open, visitedAtMs}], complete}` (200 at most, open ones first) | `project_not_found` |
 | `localPages.request` | `terminals.manage` | `{requestId, projectId, port, method, path, headers, body?}` | `{status, headers: [{name, value}], size, truncated, body, answerId?}` (bodies base64) | `project_not_found`, `local_page_unreachable`, `local_page_timeout`, `local_page_port_refused` |
 | `localPages.read` | `terminals.manage` | `{answerId, offset}` | `{body}` | `local_page_answer_gone` |
 | `browserPages.publish` | the computer's own window only | its open and visited pages | `{}` | |
