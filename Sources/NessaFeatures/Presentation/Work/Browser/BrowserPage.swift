@@ -100,7 +100,9 @@ struct BrowserPage: View {
             trailing: timed ? Self.time(item.visitedAtMs) : nil,
             chosen: context.place.shown == place
           ) {
-            SiteMarkView(title: item.title, address: item.address)
+            SiteMarkView(
+              title: item.title, address: item.address, project: context.project.channelId,
+              browser: context.place.work.browser)
           }
         }
         .buttonStyle(.nessaPress)
@@ -140,15 +142,34 @@ struct BrowserPage: View {
   }
 }
 
-/// A site's letter on its color.
+/// A site's own icon, or its letter on its color until there is one.
 struct SiteMarkView: View {
   let title: String
   let address: String
+  let project: String
+  let browser: (any BrowserGateway)?
+  @State private var icon: SiteIcon?
+
   var body: some View {
-    let mark = SiteMark(title: title, address: address, colors: BrowserStyle.marks.count)
-    WorkMark(fill: mark.color.map { BrowserStyle.marks[$0] } ?? BrowserStyle.localMark) {
-      Text(mark.letter).font(BrowserStyle.markLetter).foregroundStyle(BrowserStyle.markInk)
+    WorkMark(fill: fill) {
+      if let icon {
+        icon.image.resizable().scaledToFit()
+          .scaleEffect(icon.fills ? 1 : BrowserStyle.markShare)
+      } else {
+        Text(mark.letter).font(BrowserStyle.markLetter).foregroundStyle(BrowserStyle.markInk)
+      }
     }
+    .task(id: address) {
+      icon = await SiteIcons.shared.icon(for: address, project: project, browser: browser)
+    }
+  }
+
+  private var mark: SiteMark {
+    SiteMark(title: title, address: address, colors: BrowserStyle.marks.count)
+  }
+  private var fill: Color {
+    if icon != nil { return BrowserStyle.iconGround }
+    return mark.color.map { BrowserStyle.marks[$0] } ?? BrowserStyle.localMark
   }
 }
 

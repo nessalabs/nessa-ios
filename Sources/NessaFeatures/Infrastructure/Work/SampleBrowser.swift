@@ -30,14 +30,29 @@ actor SampleBrowser: BrowserGateway {
   func load(_ request: LocalPageRequest, for project: String) throws -> LocalPageAnswer {
     guard request.port == 5173 else { throw WorkRefusal(code: "local_page_unreachable") }
     let html = LocalPageHeader("Content-Type", "text/html; charset=utf-8")
+    if request.path == "/icon.svg" {
+      return LocalPageAnswer(
+        status: 200, headers: [LocalPageHeader("Content-Type", "image/svg+xml")],
+        body: Data(Self.icon.utf8))
+    }
     guard request.path == "/" else {
       return LocalPageAnswer(status: 404, headers: [html], body: Data("Not found".utf8))
     }
     return LocalPageAnswer(status: 200, headers: [html], body: Data(Self.home.utf8))
   }
 
+  private static let icon = """
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs>
+    <linearGradient id="g" x2="0" y2="1"><stop stop-color="#f9a86a"/>
+    <stop offset="1" stop-color="#e6b6d2"/></linearGradient></defs>
+    <rect width="32" height="32" rx="8" fill="url(#g)"/>
+    <path d="M10.5 22V10l11 12V10" fill="none" stroke="#fff" stroke-width="3"
+    stroke-linecap="round" stroke-linejoin="round"/></svg>
+    """
+
   private static let home = """
     <!doctype html><html lang="en"><head><title>Nessa</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <meta name="viewport" content="width=device-width">
     <meta name="theme-color" content="#0b0b0c"><style>
     body{margin:0;background:#0b0b0c;color:#fafafa;font:15px -apple-system;padding:12px}

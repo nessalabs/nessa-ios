@@ -13,9 +13,9 @@ public struct WorkMark<Content: View>: View {
     let side = min(side, WorkMarkStyle.largestSide)
     content
       .frame(width: side, height: side)
-      .background(
-        fill,
-        in: RoundedRectangle(cornerRadius: side * WorkMarkStyle.roundness, style: .continuous)
+      .background(fill)
+      .clipShape(
+        RoundedRectangle(cornerRadius: side * WorkMarkStyle.roundness, style: .continuous)
       )
       .accessibilityHidden(true)
   }
