@@ -27,6 +27,7 @@ CALLED = {
     'handovers': ['accept', 'decline', 'end', 'list', 'listAsks', 'start'],
     'issues': ['addComment', 'create', 'follow', 'get', 'setLead', 'setStatus', 'update'],
     'localPages': ['read', 'request'],
+    'phoneAlerts': ['remove', 'set'],
     'pairings': ['approve', 'cancel', 'create', 'get', 'list'],
     'projectFiles': ['getBranch', 'list', 'read', 'search'],
     'projects': ['list', 'listBranches'],

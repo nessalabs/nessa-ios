@@ -1295,7 +1295,7 @@ func aRefusedBranchIsSettledAsARefusal(
   let methods = GatewayWireContract.params.keys.filter { method in
     [
       "changes.", "projectFiles.", "github.", "artifacts.", "terminals.", "browserPages.",
-      "localPages.", "handovers.", "projects.listBranches", "sessions.set",
+      "localPages.", "handovers.", "phoneAlerts.", "projects.listBranches", "sessions.set",
     ].contains { method.hasPrefix($0) }
   }
   let takingNothing = ["handovers.list", "handovers.listAsks", "terminals.list"]
@@ -1395,6 +1395,13 @@ func aRefusedBranchIsSettledAsARefusal(
   for freedom in AgentFreedom.allCases {
     await ask { try await starting.setFreedom(freedom, in: waitingChat) }
   }
+
+  let alerts = try #require(work.phoneAlerts)
+  let address = AlertAddress(token: Data(repeating: 0xa7, count: 32), environment: .development)
+  await ask {
+    try await alerts.tell(.alerts(at: address, about: Set(WorkAlert.Kind.allCases)))
+  }
+  await ask { try await alerts.tell(.nothing) }
 
   for method in methods where !askedElsewhere.contains(method) {
     #expect(await exchange.callCount(method) > 0, "\(method) was never asked")
