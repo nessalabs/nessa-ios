@@ -349,7 +349,11 @@ struct NessaThreadView: View {
 
   @ViewBuilder
   private func transcript(replies: ConversationReplies) -> some View {
-    let animateMessages = hasLoadedHistory && !reduceMotion
+    let shownRows = rows
+    // The oldest turn leaves as a new one arrives, and the scroll is put right at once: rows
+    // still easing from where they stood would be drawn too low meanwhile.
+    let sameTop = layoutClock.firstRow == nil || layoutClock.firstRow == shownRows.first?.id
+    let animateMessages = hasLoadedHistory && !reduceMotion && sameTop
     Group {
       ScrollView {
         // Eager, not lazy: a lazy stack guesses the height of rows off screen, so a scroll to
@@ -357,7 +361,6 @@ struct NessaThreadView: View {
         // gateway sends at most the 24 most recent turns, and `undrawn` spreads them over the
         // first moments.
         VStack(spacing: StepsStyle.gap) {
-          let shownRows = rows
           let undrawn = undrawnRows(of: shownRows)
           let answering = current?.answering
           if undrawn == 0, let current {
@@ -464,7 +467,13 @@ struct NessaThreadView: View {
           // Coming near the top reads the messages before it.
           if readerScrolled && offset < MessagesStyle.earlierReach { readEarlier() }
         }
-        .onScrollGeometryChange(for: CGFloat.self, of: Self.scrollRange) { old, new in
+        .onChange(of: shownRows.first?.id, initial: true) { _, first in
+          layoutClock.firstRow = first
+        }
+        .onScrollGeometryChange(for: ScrollSpan.self) { geometry in
+          ScrollSpan(range: Self.scrollRange(geometry), container: geometry.containerSize.height)
+        } action: { was, now in
+          let (old, new) = (was.range, now.range)
           // Messages before the top arrived above the reader: what they were reading
           // stays where it was.
           if layoutClock.prepended {
@@ -485,7 +494,16 @@ struct NessaThreadView: View {
           guard new > old else { return }
           layoutClock.settlesAt = Date().addingTimeInterval(MessagesStyle.layoutSettleWindow)
           guard !readerScrolled && composer.reply == nil else { return }
-          follow(animated: followAnimates)
+          if was.container == now.container {
+            follow(animated: followAnimates)
+          } else {
+            // The keyboard resizes the list before it insets it, and a scroll asked for in
+            // between stops where the list ended before.
+            Task {
+              guard !readerScrolled else { return }
+              follow(animated: followAnimates)
+            }
+          }
         }
         .onChange(of: current != nil, initial: true) { _, loaded in
           hasLoadedHistory = loaded
@@ -670,12 +688,20 @@ private final class LayoutSettleClock {
   var offset: CGFloat = 0
   /// What the header covers of it, which a scroll to a point counts from.
   var topInset: CGFloat = 0
+  /// The first row last drawn.
+  var firstRow: String?
   /// Messages before the top were just put above; the next growth is theirs.
   var prepended = false
   /// Until then, a scroll that comes to rest is the thread's own animated follow. A deadline,
   /// not a flag, because a follow with nowhere to go reports no phases and would leave a flag
   /// set, turning the reader's next status-bar tap into "ours".
   var followUntil = Date.distantPast
+}
+
+/// How far the list scrolls, and the height it is seen through.
+private struct ScrollSpan: Equatable {
+  let range: CGFloat
+  let container: CGFloat
 }
 
 /// One row of a chat: a turn of its transcript, or a message this phone sent that the
