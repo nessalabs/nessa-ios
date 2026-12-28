@@ -9,7 +9,7 @@ struct AgentChoiceMenu: View {
   let onPick: (_ agent: String, _ model: String?) -> Void
 
   var body: some View {
-    let opens = agents.count > 1 || agent.models.count > 1
+    let opens = agents.count > 1 || offered(by: agent).count > 1
     let row = WorkChoiceRow("Agent", value: agent.label(with: model), icon: .layers, opens: opens)
     if opens {
       Menu {
@@ -17,14 +17,14 @@ struct AgentChoiceMenu: View {
           models(of: agent)
         } else {
           ForEach(agents) { option in
-            if option.models.count > 1 {
+            if offered(by: option).count > 1 {
               Menu {
                 models(of: option)
               } label: {
                 MenuChoice(option.displayName, chosen: option.id == agent.id)
               }
             } else {
-              Button { onPick(option.id, option.models.first?.id) } label: {
+              Button { onPick(option.id, offered(by: option).first?.id) } label: {
                 MenuChoice(option.displayName, chosen: option.id == agent.id)
               }
             }
@@ -39,8 +39,12 @@ struct AgentChoiceMenu: View {
     }
   }
 
+  private func offered(by option: AgentProfile) -> [AgentModel] {
+    option.offered(using: option.id == agent.id ? model?.id : nil)
+  }
+
   private func models(of option: AgentProfile) -> some View {
-    ForEach(option.models) { choice in
+    ForEach(offered(by: option)) { choice in
       Button { onPick(option.id, choice.id) } label: {
         MenuChoice(choice.displayName, chosen: option.id == agent.id && choice.id == model?.id)
       }
