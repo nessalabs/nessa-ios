@@ -118,10 +118,13 @@ public struct StepRun: Identifiable, Sendable, Equatable {
 public enum TurnEntry: Identifiable, Sendable, Equatable {
   case message(MessageFragment)
   case steps(StepRun)
+  /// A message of the person's that joined the turn here.
+  case joined(NessaTurn)
   public var id: String {
     switch self {
     case .message(let fragment): fragment.id
     case .steps(let run): "steps:" + run.id
+    case .joined(let turn): "joined:" + turn.id
     }
   }
 }
@@ -136,18 +139,22 @@ extension NessaTurn {
   }
 
   /// The agent's side of the turn: its text, joined where adjacent text parts of one try carry
-  /// the same provider message, and the steps between. Each fragment is named by its parts'
-  /// anchors, which no reading renames.
+  /// the same provider message, the steps between, and each message that joined it where it
+  /// joined. Each fragment is named by its parts' anchors, which no reading renames.
   public var entries: [TurnEntry] {
     var order: [String: Int] = [:]
-    for part in parts where order[part.execution ?? executionId] == nil {
-      order[part.execution ?? executionId] = order.count
+    for execution in executions + parts.map({ $0.execution ?? executionId })
+    where order[execution] == nil {
+      order[execution] = order.count
     }
-    let sorted = parts.sorted {
-      let left = order[$0.execution ?? executionId] ?? 0
-      let right = order[$1.execution ?? executionId] ?? 0
-      return left != right ? left < right : $0.offset < $1.offset
+    func place(_ part: NessaPart) -> (Int, Int) {
+      (order[part.execution ?? executionId] ?? 0, part.offset)
     }
+    func place(_ message: NessaTurn) -> (Int, Int) {
+      (message.steeringTarget.flatMap { order[$0] } ?? 0, message.steeringOffset ?? 0)
+    }
+    let sorted = parts.sorted { place($0) < place($1) }
+    var joining = joined.filter(\.hasPersonContent).sorted { place($0) < place($1) }[...]
     let byID = Dictionary((tools ?? []).map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
     let ended = !awaitsReply
     var result: [TurnEntry] = []
@@ -169,15 +176,27 @@ extension NessaTurn {
       fragment = nil
     }
     var previous: NessaPart?
+    func join(_ message: NessaTurn) {
+      closeFragment()
+      closeRun()
+      previous = nil
+      result.append(.joined(message))
+    }
     for part in sorted {
       let execution = part.execution ?? executionId
+      let continues =
+        part.kind == "text" && part.messageId != nil && fragment != nil
+        && previous?.kind == "text" && previous?.messageId == part.messageId
+        && (previous?.execution ?? executionId) == execution
+      // What the agent was saying as the message joined is said to its end first.
+      while !continues, let message = joining.first, place(message) <= place(part) {
+        join(message)
+        joining = joining.dropFirst()
+      }
       let anchor = MessageFragment.anchor(execution: execution, offset: part.offset)
       switch part.kind {
       case "text", "local_notice":
-        if part.kind == "text", let identity = part.messageId, let before = previous,
-          before.messageId == identity, before.kind == "text",
-          (before.execution ?? executionId) == execution, fragment != nil
-        {
+        if continues {
           fragment?.text += part.text
           fragment?.anchors.append(anchor)
         } else {
@@ -199,6 +218,7 @@ extension NessaTurn {
     }
     closeFragment()
     closeRun()
+    joining.forEach(join)
     return result
   }
 }

@@ -36,7 +36,7 @@ enum SampleWorkChats {
     return (
       NessaConversation(
         conversationId: id, title: title,
-        preview: view.messages.last?.displayBubbles.last?.text,
+        preview: view.messages.compactMap(\.displayBubbles.last).last?.text,
         updatedAtMs: sampleTime(minutesAgo: Double(number)),
         running: view.messages.contains { $0.status == "running" }, channelId: channel, ask: ask),
       view
@@ -67,8 +67,13 @@ enum SampleWorkChats {
         .call(
           Call("edit", input: #"{"file_path":"src/desktop/workspace/model/pane-layout.test.ts"}"#)),
       ], running: true)
+    var also = NessaTurn(
+      executionId: id + "-3", userText: "And keep the widths when one closes.", status: "injected",
+      error: nil, parts: [])
+    also.steeringTarget = second.id
+    also.steeringOffset = capping.count
     var view = NessaConversationView(
-      conversationId: id, messages: [first, second], permissions: [], truncated: false,
+      conversationId: id, messages: [first, second, also], permissions: [], truncated: false,
       interactionViewError: nil, runtime: NessaRuntime(agent: "claude", workspace: "/sample/nessa-agent"))
     view.plan = NessaPlan(
       version: id + "-2/plan", executionId: id + "-2",

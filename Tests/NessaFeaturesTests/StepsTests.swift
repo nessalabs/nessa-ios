@@ -39,6 +39,7 @@ private func turn(_ parts: [NessaPart], _ tools: [NessaTool], status: String = "
     switch entry {
     case .message(let fragment): fragment.text
     case .steps(let run): run.summary
+    case .joined(let message): message.userText
     }
   }
   #expect(shape == ["Looking.", "Ran 2 tools", "Done.", "Edited panes.css"])

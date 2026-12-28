@@ -53,7 +53,9 @@ public struct ConversationReplies: Sendable {
     var messages: [ConversationMessage] = []
     // What each shown row replies to, read under any of its tries.
     var targets: [String: String] = [:]
-    for turn in turns {
+    // A message that joined a turn is still replied to, and replies, as itself.
+    let said = turns.flatMap { [$0] + $0.joined }
+    for turn in said {
       if let target = turn.executions.lazy.compactMap({ savedTargets[$0] }).first {
         targets[turn.id] = target
       }
@@ -65,7 +67,7 @@ public struct ConversationReplies: Sendable {
         id: turn.id + suffix, anchors: turn.executions.map { $0 + suffix }, turnID: turn.id,
         author: "You", outgoing: true, content: content)
     }
-    for turn in turns {
+    func addPerson(_ turn: NessaTurn) {
       var userText = turn.userText
       if let context = MessageReply.splitContext(userText) {
         if targets[turn.id] == nil {
@@ -88,11 +90,19 @@ public struct ConversationReplies: Sendable {
             .file(NessaFileAttachment(held: file))))
       }
       if !userText.isEmpty { messages.append(person(":user", turn, .text(userText))) }
-      for fragment in turn.displayBubbles {
-        messages.append(
-          ConversationMessage(
-            id: fragment.id, anchors: fragment.anchors, turnID: turn.id, author: agentName,
-            outgoing: false, content: .text(fragment.text)))
+    }
+    for turn in turns {
+      addPerson(turn)
+      for entry in turn.entries {
+        switch entry {
+        case .message(let fragment):
+          messages.append(
+            ConversationMessage(
+              id: fragment.id, anchors: fragment.anchors, turnID: turn.id, author: agentName,
+              outgoing: false, content: .text(fragment.text)))
+        case .joined(let message): addPerson(message)
+        case .steps: break
+        }
       }
     }
     // Every anchor finds the message showing it; the oldest message wins a shared anchor.
@@ -102,7 +112,7 @@ public struct ConversationReplies: Sendable {
         byID[anchor] = message
       }
     }
-    for turn in turns {
+    for turn in said {
       if let target = targets[turn.id], byID[target] == nil,
         let context = MessageReply.splitContext(turn.userText)
       {

@@ -21,7 +21,7 @@ struct ChatTurnView<Foot: View>: View {
       if let caption = store.retryCaption(turn.id, in: conversationID) {
         RetryCaptionLine(caption: caption)
       }
-      ForEach(replies.messages(in: turn.id).filter(\.outgoing)) { message($0) }
+      said(by: turn)
       ForEach(entries) { entry in
         switch entry {
         case .message(let fragment):
@@ -30,6 +30,10 @@ struct ChatTurnView<Foot: View>: View {
           if let summary = run.summary ?? (turn.awaitsReply ? nil : run.running?.words) {
             StepRunLine(summary: summary) { open(run) }.transition(.opacity)
           }
+        case .joined(let turn):
+          // It was in the chat already, below what the agent does now: it moves, it doesn't
+          // arrive.
+          said(by: turn).transition(.offset(y: StepsStyle.gap))
         }
       }
       foot
@@ -58,6 +62,11 @@ struct ChatTurnView<Foot: View>: View {
         Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.danger)
       }
     }
+  }
+
+  /// The person's side of a turn.
+  private func said(by turn: NessaTurn) -> some View {
+    ForEach(replies.messages(in: turn.id).filter(\.outgoing)) { message($0) }
   }
 
   private func message(_ message: ConversationMessage) -> some View {

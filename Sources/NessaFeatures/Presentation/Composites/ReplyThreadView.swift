@@ -29,7 +29,9 @@ struct ReplyThreadView: View {
             MessageBubble(text: selection.text, outgoing: selection.author == "You")
           }
           ForEach(thread) { message($0) }
-          if let lastTurn = thread.last?.turnID,
+          if let lastTurn = thread.last.map({
+            store.shownTurn(of: $0.turnID, in: conversationID)
+          }),
             store.shownView(conversationID)?.messages.first(where: { $0.id == lastTurn })?.awaitsReply
               == true
           {
