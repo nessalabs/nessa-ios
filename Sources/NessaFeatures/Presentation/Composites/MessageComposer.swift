@@ -328,6 +328,8 @@ struct MessageComposer: View {
     let ready = ready && sendAvailable
     return Button(action: send) {
       Image(systemName: "arrow.up").font(MessagesStyle.title)
+        // Its circle keeps one size.
+        .dynamicTypeSize(.large)
         .frame(width: size, height: size)
         .background(
           ready ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(MessagesStyle.control),

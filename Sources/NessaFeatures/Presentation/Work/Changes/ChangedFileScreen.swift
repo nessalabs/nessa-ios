@@ -96,7 +96,7 @@ private struct ChangedFileReader: View {
         by: { review.places[$0.id]?.ids.upperBound ?? 0 })
       CodeLinesView(
         code: Binding(get: { review.code(of: path) ?? code }, set: { review.setCode($0, of: path) }),
-        noted: notes.compactMap { review.places[$0.id] }, onTap: tap
+        noted: notes.compactMap { review.places[$0.id] }, writing: editing, onTap: tap
       ) {
         VStack(alignment: .leading, spacing: 0) {
           if let old = file?.oldPath {
@@ -128,7 +128,9 @@ private struct ChangedFileReader: View {
           if editing == note.id { editing = nil }
           review.remove(note.id)
         }
-      })
+      }
+    )
+    .id(note.id)
   }
 
   private func tap(_ line: CodeLine) {

@@ -81,6 +81,7 @@ struct BrowserPage: View {
     .messagesComposerSurface()
     .padding(.horizontal, MessagesStyle.horizontal)
     .padding(.bottom, MessagesStyle.bottomInset)
+    .messagesBarGround()
   }
 
   @ViewBuilder private func group(_ name: String, _ items: [BrowserPageEntry], timed: Bool)

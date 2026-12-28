@@ -315,6 +315,24 @@ extension View {
       self.safeAreaInset(edge: edge, spacing: 0, content: content)
     }
   }
+  /// The ground of a bar at the foot whose words stand on no surface of their own: nothing reads
+  /// through it, and what scrolls under it fades out just above.
+  public func messagesBarGround() -> some View {
+    frame(maxWidth: .infinity)
+      .background {
+        VStack(spacing: 0) {
+          LinearGradient(
+            colors: [MessagesStyle.background.opacity(0), MessagesStyle.background],
+            startPoint: .top, endPoint: .bottom
+          )
+          .frame(height: MessagesStyle.headerFade)
+          MessagesStyle.background
+        }
+        .padding(.top, -MessagesStyle.headerFade)
+        .ignoresSafeArea(edges: .bottom)
+        .allowsHitTesting(false)
+      }
+  }
   /// The app's scroll treatment: no indicator bar along the side, and on iOS 26 content that
   /// fades out under the header and composer instead of being cut along a hard line.
   @ViewBuilder public func messagesScrollEdges() -> some View {
