@@ -45,7 +45,6 @@ struct ProjectComposerBar: View {
         endsEditingOnSend: true,
         onSend: start)
     }
-    .padding(.bottom, MessagesStyle.bottomInset)
     .onAppear {
       composer.live(on: store.drafts, as: DraftShelf.newChat(in: channel.channelId))
       takeReturned()

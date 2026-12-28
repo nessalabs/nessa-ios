@@ -68,7 +68,6 @@ struct GitHubPage: View {
         }
       }
       .padding(.horizontal, NessaSpacing.xs)
-      .padding(.bottom, NessaSpacing.md)
     }
     .refreshable { await model.load() }
     .messagesScrollEdges()
