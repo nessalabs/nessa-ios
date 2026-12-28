@@ -128,6 +128,9 @@ private let sectioned: [String] = [
   "~~~\n```\n\nStill code\n\n~~~\n\nOut\n\n    indented\n\nLast",
   "Title\n===\n\nText\r\n\r\nWindows lines\r\n\r\nEnd",
   "\n\nStarts blank\n\n\n\nTwo gaps",
+  "See [docs][d].\n\nMore words.\n\n<!-- note -->\n\n[d]: https://example.com",
+  "See [docs][d].\n\nMore words.\n\n- list\n  ```\n  code\n  ```\n\n[d]: https://example.com",
+  "See [docs][d].\n\nMore words.\n\n> [d]: https://example.com",
 ]
 
 @Test func readingInSectionsGivesTheSameBlocksAsReadingWhole() {

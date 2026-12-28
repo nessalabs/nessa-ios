@@ -4,8 +4,8 @@ import Foundation
 ///
 /// The one safe place is a blank line followed by plain words at the very start of a line: that
 /// ends every list, quote and table before it. Code fences are followed so none is cut in two,
-/// and text whose meaning can reach across a cut (link definitions, HTML, a fence inside a list
-/// or quote) is left whole from there on.
+/// text with a link definition isn't cut at all, and text from HTML or a fence inside a list or
+/// quote on is left whole.
 enum MarkdownSections {
   static func split(_ markdown: String) -> [String] {
     var sections: [String] = []
@@ -14,7 +14,7 @@ enum MarkdownSections {
     var afterBlank = false
     var hasText = false
     var line = markdown.startIndex
-    while line < markdown.endIndex {
+    lines: while line < markdown.endIndex {
       let end = markdown[line...].firstIndex(where: \.isNewline) ?? markdown.endIndex
       let text = markdown[line..<end]
       let next = end < markdown.endIndex ? markdown.index(after: end) : end
@@ -30,14 +30,14 @@ enum MarkdownSections {
       }
       let indented = text.first == " " || text.first == "\t"
       // Link definitions name links anywhere in the text, so it can't be cut at all.
-      if first == "[", definesLink(text) { return [markdown] }
-      if first == "<" { break }
+      if definesLink(text) { return [markdown] }
+      if first == "<" { break lines }
       if let opened = fenceMark(text) {
-        if indented { break }
+        if indented { break lines }
         fence = opened
       } else if text.contains("```") || text.contains("~~~") {
         // Inside a list item or a quote, where its end depends on what holds it.
-        break
+        break lines
       } else if afterBlank, hasText, !indented, first.isLetter {
         sections.append(String(markdown[start..<line]))
         start = line
@@ -45,6 +45,8 @@ enum MarkdownSections {
       afterBlank = false
       hasText = true
     }
+    // Unread text may still define a link that the sections before it use.
+    if definesLink(markdown[line...]) { return [markdown] }
     sections.append(String(markdown[start...]))
     return sections
   }
