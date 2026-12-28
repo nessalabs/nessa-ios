@@ -1,12 +1,15 @@
 import Foundation
 
-/// One artifact in the computer's library.
+/// One version of an artifact in the computer's library; the list gives each one's newest.
 public struct LibraryArtifact: Identifiable, Hashable, Sendable {
-  public enum Kind: String, Sendable {
+  /// What the computer says it is, by its media type.
+  public enum Kind: String, CaseIterable, Sendable {
     case document, page, dashboard, text, word, spreadsheet, slides, pdf, image, video, audio
     case code, data, archive, other
   }
   public let id: String
+  /// The file's name, whose ending says how it is read.
+  public let name: String
   public let title: String
   public let kind: Kind
   public let mediaType: String
@@ -14,15 +17,18 @@ public struct LibraryArtifact: Identifiable, Hashable, Sendable {
   public let version: Int
   /// The version's exact content, which a read names.
   public let digest: String
+  /// The chat that shows it, while one does.
   public let chat: String?
   public let chatTitle: String?
   public let recordedAtMs: Double
   public init(
-    id: String, title: String, kind: Kind, mediaType: String, size: Int, version: Int = 1,
-    digest: String, chat: String? = nil, chatTitle: String? = nil, recordedAtMs: Double
+    id: String, name: String, title: String? = nil, kind: Kind, mediaType: String, size: Int,
+    version: Int = 1, digest: String, chat: String? = nil, chatTitle: String? = nil,
+    recordedAtMs: Double
   ) {
     self.id = id
-    self.title = title
+    self.name = name
+    self.title = title ?? name
     self.kind = kind
     self.mediaType = mediaType
     self.size = size
@@ -36,13 +42,47 @@ public struct LibraryArtifact: Identifiable, Hashable, Sendable {
 
 public enum ArtifactSort: String, CaseIterable, Sendable { case newest, recent }
 
+/// Which of a project's artifacts are listed, and in what order.
+public struct ArtifactFilter: Hashable, Sendable {
+  public var kind: LibraryArtifact.Kind?
+  public var sort: ArtifactSort
+  /// Words the name holds; empty lists all.
+  public var words: String
+  public init(kind: LibraryArtifact.Kind? = nil, sort: ArtifactSort = .newest, words: String = "") {
+    self.kind = kind
+    self.sort = sort
+    self.words = words
+  }
+  /// The words as the computer takes them: trimmed, at most 128 characters, `nil` for none.
+  public var query: String? {
+    let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : String(trimmed.prefix(128))
+  }
+  public var narrows: Bool { kind != nil || query != nil }
+}
+
+public struct ArtifactPage: Equatable, Sendable {
+  public var items: [LibraryArtifact]
+  /// Where the next page starts; `nil` after the last.
+  public var next: String?
+  /// The kinds there are to choose from, on a first page that knows them.
+  public var kinds: [LibraryArtifact.Kind]?
+  public init(items: [LibraryArtifact], next: String? = nil, kinds: [LibraryArtifact.Kind]? = nil) {
+    self.items = items
+    self.next = next
+    self.kinds = kinds
+  }
+}
+
 /// `artifacts.*`: what chats and people made, kept by the computer.
 public protocol ArtifactsGateway: Sendable {
-  func artifacts(
-    in project: String, kind: LibraryArtifact.Kind?, sort: ArtifactSort, after: String?
-  ) async throws -> WorkPage<LibraryArtifact>
-  func artifact(_ id: String) async throws -> LibraryArtifact
+  func artifacts(in project: String, matching filter: ArtifactFilter, after: String?) async throws
+    -> ArtifactPage
+  /// Every version of one artifact, the newest first and never empty.
   func versions(of id: String) async throws -> [LibraryArtifact]
-  func bytes(of artifact: LibraryArtifact) async throws -> Data
+  /// Hands a version's bytes to `sink` in order; throws unless they are exactly the ones named.
+  func read(_ artifact: LibraryArtifact, into sink: @escaping @Sendable (Data) throws -> Void)
+    async throws
+  /// Puts it first in the recent order.
   func markOpened(_ id: String) async throws
 }
