@@ -26,7 +26,12 @@ import Observation
       return pull.isOpen && reads.pulls[key]?.detail?.pull.isOpen != false
     }
   }
-  var issues: [GitHubIssue] { (feed.value?.issues ?? []).filter(\.open) }
+  var issues: [GitHubIssue] {
+    let made = repository.flatMap {
+      reads.made[GitHubReads.Home(gateway: gateway, repository: $0)]
+    }
+    return (made ?? []) + (feed.value?.issues ?? []).filter(\.open)
+  }
 
   func load() async {
     guard let github, let files else {
@@ -40,21 +45,10 @@ import Observation
       }
       repository = name
       let read = try await github.feed(of: name)
-      reads.keep(read.issues, of: gateway)
+      reads.keep(read.issues, in: GitHubReads.Home(gateway: gateway, repository: name))
       feed = .ready(read)
     } catch {
       if !Task.isCancelled, feed.value == nil { feed = .failed(GitHubCopy.reason(error)) }
     }
-  }
-
-  func open(_ title: String, body: String) async throws -> GitHubIssue {
-    guard let github, let repository else { throw WorkRefusal.notOffered }
-    let made = try await github.openIssue(title, body: body, in: repository)
-    reads.keep([made], of: gateway)
-    if let feed = feed.value {
-      self.feed = .ready(
-        GitHubFeed(issues: [made] + feed.issues, pulls: feed.pulls, truncated: feed.truncated))
-    }
-    return made
   }
 }

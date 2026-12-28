@@ -5,7 +5,6 @@ import SwiftUI
 struct GitHubPage: View {
   let context: ProjectPageContext
   @State private var model: GitHubPageModel
-  @State private var writing = false
 
   init(context: ProjectPageContext) {
     self.context = context
@@ -20,13 +19,7 @@ struct GitHubPage: View {
         list(cut: feed.truncated)
       }
     }
-    .toolbar { if context.active, model.repository != nil { newIssue } }
-    .sheet(isPresented: $writing) {
-      NewIssueSheet { title, body in
-        let made = try await model.open(title, body: body)
-        context.place.open(.issue(made.item, project: context.project.channelId))
-      }
-    }
+    .toolbar { if context.active, let repository = model.repository { newIssue(in: repository) } }
     .task(id: Reading(active: context.active, connected: context.place.store.connected)) {
       if context.active { await model.load() }
     }
@@ -87,9 +80,11 @@ struct GitHubPage: View {
       + [RelativeAge.short(sinceMs: issue.updatedAtMs)]).joined(separator: ", ")
   }
 
-  private var newIssue: some ToolbarContent {
+  private func newIssue(in repository: GitHubRepository) -> some ToolbarContent {
     ToolbarItem(placement: .automatic) {
-      Button { writing = true } label: {
+      Button {
+        context.place.open(.newIssue(repository, project: context.project.channelId))
+      } label: {
         NessaIcon(.plus, size: WorkStyle.rowIcon).foregroundStyle(WorkStyle.ink)
       }
       .buttonStyle(.nessaPress)

@@ -15,7 +15,10 @@ struct FilesPage: View {
   }
 
   var body: some View {
-    Group {
+    VStack(spacing: 0) {
+      WorkField("Search files and code", text: $model.words)
+        .padding(.horizontal, NessaSpacing.xs)
+        .padding(.vertical, NessaSpacing.xs)
       if model.searching {
         FileResultsView(model: model, shown: shown, open: open)
       } else {
@@ -33,11 +36,6 @@ struct FilesPage: View {
             refresh: model.refresh)
         }
       }
-    }
-    .messagesBar(edge: .top) {
-      WorkField("Search files and code", text: $model.words)
-        .padding(.horizontal, NessaSpacing.xs)
-        .padding(.bottom, NessaSpacing.xs)
     }
     .toolbar { if context.active, let branch = model.branch { branchMenu(branch) } }
     .task(id: Reading(active: context.active, connected: context.place.store.connected)) {

@@ -10,6 +10,11 @@ import Observation
     let gateway: GatewayID
     let item: GitHubItem
   }
+  /// One repository, as one computer reads it.
+  struct Home: Hashable {
+    let gateway: GatewayID
+    let repository: GitHubRepository
+  }
   struct Pull {
     var detail: GitHubPullDetail?
     /// Files are read at a head, and dropped once the pull request moved on.
@@ -23,6 +28,9 @@ import Observation
 
   private(set) var pulls: [Key: Pull] = [:]
   private(set) var issues: [Key: GitHubIssue] = [:]
+  /// Issues made here that no list has yet, newest first.
+  private(set) var made: [Home: [GitHubIssue]] = [:]
+  var drafts: [Home: NewIssueModel.Draft] = [:]
   @ObservationIgnored private var recent: [Key] = []
   private static let kept = 12
 
@@ -41,9 +49,15 @@ import Observation
     pulls[key]?.files = files
   }
 
-  /// A computer's lists, whole: an issue opened from one is shown by what the list said.
-  func keep(_ issues: [GitHubIssue], of gateway: GatewayID) {
-    for issue in issues { self.issues[Key(gateway: gateway, item: issue.item)] = issue }
+  /// A repository's list, whole: an issue opened from it is shown by what the list said.
+  func keep(_ issues: [GitHubIssue], in home: Home) {
+    for issue in issues { self.issues[Key(gateway: home.gateway, item: issue.item)] = issue }
+    made[home] = nil
+  }
+
+  func keep(made issue: GitHubIssue, in home: Home) {
+    issues[Key(gateway: home.gateway, item: issue.item)] = issue
+    made[home, default: []].insert(issue, at: 0)
   }
 }
 

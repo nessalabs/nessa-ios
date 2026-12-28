@@ -35,18 +35,6 @@ struct PullScreen: View {
     } foot: {
       if let detail = model.detail.value { foot(detail) }
     }
-    .confirmationDialog(
-      "Merge #\(String(item.number)) into \(model.detail.value?.pull.base ?? "main")?",
-      isPresented: $confirming, titleVisibility: .visible
-    ) {
-      ForEach(model.detail.value?.methods ?? [], id: \.self) { method in
-        Button(method.name) { Task { await model.merge(by: method) } }
-      }
-    } message: {
-      if let line = model.detail.value?.pull.checksLine, line.tone == .bad || line.tone == .waiting {
-        Text(line.text)
-      }
-    }
     .alert(
       "Not merged",
       isPresented: Binding(
@@ -104,6 +92,18 @@ struct PullScreen: View {
           }
           .buttonStyle(WorkButtonStyle(primary: true))
           .disabled(state != .ready || model.merging || !context.store.connected)
+          .confirmationDialog(
+            "Merge #\(String(item.number)) into \(detail.pull.base)?",
+            isPresented: $confirming, titleVisibility: .visible
+          ) {
+            ForEach(detail.methods, id: \.self) { method in
+              Button(method.name) { Task { await model.merge(by: method) } }
+            }
+          } message: {
+            if let line = detail.pull.checksLine, line.tone == .bad || line.tone == .waiting {
+              Text(line.text)
+            }
+          }
         }
       }
     }

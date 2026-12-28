@@ -9,13 +9,17 @@ struct FileAskBar: View {
   let path: String
   let model: FileModel
   @State private var dictation: DictationViewModel
-  @State private var composer = ComposerDraftViewModel()
+  @Bindable var composer: ComposerDraftViewModel
 
-  init(context: WorkContext, project: String, path: String, model: FileModel) {
+  init(
+    context: WorkContext, project: String, path: String, model: FileModel,
+    composer: ComposerDraftViewModel
+  ) {
     self.context = context
     self.project = project
     self.path = path
     self.model = model
+    self.composer = composer
     _dictation = State(initialValue: context.makeDictation())
   }
 

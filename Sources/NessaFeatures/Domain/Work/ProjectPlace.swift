@@ -14,6 +14,7 @@ public enum ProjectPlace: Hashable, Sendable {
   case pullFiles(GitHubItem)
   case pullFile(GitHubItem, path: String)
   case issue(GitHubItem, project: String? = nil)
+  case newIssue(GitHubRepository, project: String? = nil)
   /// `chat` is the one that shows it, which only the library's list tells.
   case artifact(String, chat: String? = nil)
   case terminal(String)

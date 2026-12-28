@@ -8,6 +8,8 @@ struct FileScreen: View {
   let path: String
   let line: Int?
   @State private var model: FileModel
+  /// Kept here, as the box it is typed in makes room while finding.
+  @State private var composer = ComposerDraftViewModel()
   @State private var copies = 0
   /// For a moment after copying, so the button shows it was done.
   @State private var copied = false
@@ -34,8 +36,9 @@ struct FileScreen: View {
         }
       }
     } foot: {
-      if model.code != nil {
-        FileAskBar(context: context, project: project, path: path, model: model)
+      if model.code != nil, !model.finding {
+        FileAskBar(
+          context: context, project: project, path: path, model: model, composer: composer)
       }
     }
     .sensoryFeedback(.success, trigger: copies)

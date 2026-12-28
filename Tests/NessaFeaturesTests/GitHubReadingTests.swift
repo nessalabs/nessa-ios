@@ -110,8 +110,11 @@ private actor FakeGitHub: GitHubGateway {
     said.append(made)
     return made
   }
-  func openIssue(_ title: String, body: String, in repository: GitHubRepository) -> GitHubIssue {
-    GitHubIssue(item: item, title: title, author: "me", updatedAtMs: 0)
+  func openIssue(_ title: String, body: String, in repository: GitHubRepository) throws
+    -> GitHubIssue
+  {
+    if let refusal { throw refusal }
+    return GitHubIssue(item: item, title: title, author: "me", updatedAtMs: 0)
   }
   func merge(_ item: GitHubItem, head: String, by method: GitHubPullDetail.MergeMethod) throws {
     if let refusal { throw refusal }
@@ -201,6 +204,27 @@ private func file(_ path: String) -> GitHubPullFile {
   #expect(model.files.value?.map(\.path) == ["a", "b"] && model.filesWhole)
   #expect(model.restFailure == nil)
   #expect(await port.fileReads == 3)
+}
+
+@MainActor @Test func aNewIssueIsKeptUntilGitHubHasItAndThenListed() async {
+  let port = FakeGitHub([detail()])
+  let reads = GitHubReads()
+  let home = GitHubReads.Home(gateway: GatewayID(rawValue: "mac")!, repository: item.repository)
+  let first = NewIssueModel(port: port, key: home, reads: reads)
+  first.draft.text = "Why"
+  #expect(!first.ready, "an issue needs a title")
+  first.draft.title = " Jumps "
+  await port.refuse("github_unreachable")
+  #expect(await first.create() == nil)
+  #expect(first.failure != nil)
+  await port.refuse(nil)
+  let again = NewIssueModel(port: port, key: home, reads: reads)
+  #expect(again.draft == .init(title: " Jumps ", text: "Why"), "leaving the screen loses nothing")
+  #expect(await again.create()?.title == "Jumps")
+  #expect(again.draft == .init())
+  #expect(reads.made[home]?.map(\.title) == ["Jumps"])
+  reads.keep([], in: home)
+  #expect(reads.made[home] == nil, "the list says what is there")
 }
 
 @MainActor @Test func aCommentThatGotThroughIsNotCalledFailed() async {
