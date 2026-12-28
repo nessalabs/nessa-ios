@@ -32,10 +32,22 @@ public struct FileMatch: Identifiable, Hashable, Sendable {
   }
 }
 
-public enum ProjectFileText: Equatable, Sendable {
-  /// The file's text; `cut` when only its start was read.
-  case text(String, cut: Bool)
+/// One stretch of a file's bytes. `version` differs once the file was changed between two reads.
+public enum ProjectFilePart: Equatable, Sendable {
+  case bytes(Data, size: Int, version: String)
   case binary(size: Int)
+  case missing
+}
+
+/// Where a project's folder stands in version control: its branch, and its repository on GitHub
+/// ("owner/name"); each nil where there is none.
+public struct ProjectRepository: Equatable, Sendable {
+  public let branch: String?
+  public let name: String?
+  public init(branch: String?, name: String?) {
+    self.branch = branch
+    self.name = name
+  }
 }
 
 /// `projectFiles.*`: reading a project's folder. Nothing here writes: an agent does.
@@ -44,7 +56,7 @@ public protocol ProjectFilesGateway: Sendable {
   func files(in project: String, at path: String, after: String?) async throws
     -> WorkPage<ProjectFile>
   func search(_ words: String, in project: String) async throws -> (matches: [FileMatch], cut: Bool)
-  func read(_ path: String, in project: String) async throws -> ProjectFileText
-  /// The branch checked out in the project's folder; nil outside a repository.
-  func branch(of project: String) async throws -> String?
+  /// The file's bytes from `offset`, as many as one answer carries.
+  func read(_ path: String, in project: String, from offset: Int) async throws -> ProjectFilePart
+  func repository(of project: String) async throws -> ProjectRepository
 }
