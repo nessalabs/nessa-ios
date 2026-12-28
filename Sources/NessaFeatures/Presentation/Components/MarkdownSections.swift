@@ -12,6 +12,7 @@ enum MarkdownSections {
     var start = markdown.startIndex
     var fence: (mark: Character, length: Int)?
     var afterBlank = false
+    var hasText = false
     var line = markdown.startIndex
     while line < markdown.endIndex {
       let end = markdown[line...].firstIndex(where: \.isNewline) ?? markdown.endIndex
@@ -37,11 +38,12 @@ enum MarkdownSections {
       } else if text.contains("```") || text.contains("~~~") {
         // Inside a list item or a quote, where its end depends on what holds it.
         break
-      } else if afterBlank, !indented, first.isLetter, line > start {
+      } else if afterBlank, hasText, !indented, first.isLetter {
         sections.append(String(markdown[start..<line]))
         start = line
       }
       afterBlank = false
+      hasText = true
     }
     sections.append(String(markdown[start...]))
     return sections
