@@ -76,7 +76,9 @@ private struct Parsed<Value: Sendable, Content: View, Failed: View>: View {
   var body: some View {
     Group {
       switch result {
-      case nil: Color.clear
+      case nil:
+        FileOpeningIndicator().nessaEntrance(delay: NessaMotion.slow)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       case .success(let value): content(value)
       case .failure: failed
       }

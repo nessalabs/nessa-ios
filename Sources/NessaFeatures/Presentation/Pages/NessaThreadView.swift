@@ -136,7 +136,7 @@ struct NessaThreadView: View {
       names += replies.messages(in: turn.id).filter(\.outgoing).map(\.id)
       names += ChatTurnView<EmptyView>.shape(turn)
     }
-    names += current?.permissions.map(\.id) ?? []
+    names += reviews.map(\.id)
     names += current?.asked.map(\.id) ?? []
     if shownChanges != nil { names.append("changes") }
     if shownPlan != nil { names.append("plan") }
@@ -152,6 +152,10 @@ struct NessaThreadView: View {
   private var shownChanges: ChangeList? {
     guard let changes, changes.state == .ready, changes.count > 0 else { return nil }
     return changes
+  }
+  /// What waits for leave or a decision. The agent's own ask holds up no turn of it.
+  private var reviews: [NessaPermission] {
+    (current?.permissions ?? []) + [store.ask(in: conversationID)].compactMap(\.self)
   }
   /// The agent stands still until the person answers.
   private var waiting: Bool {
@@ -271,7 +275,8 @@ struct NessaThreadView: View {
       ChatHeader(
         title: ThreadTitle(
           title: titleOverride ?? store.chatName(conversationID), detail: headerDetail,
-          agent: current?.runtime?.agent ?? store.agentID(for: conversationID),
+          agent: current?.runtime?.agent ?? current?.run?.agent
+            ?? store.agentID(for: conversationID),
           onDetails: { details = true }),
         actions: headerActions, hidden: messageContext.selection != nil))
     .sheet(item: $opened) { opened in
@@ -580,7 +585,7 @@ struct NessaThreadView: View {
 
   /// Everything that waits on the person, answered in place.
   @ViewBuilder private var asks: some View {
-    ForEach(current?.permissions ?? []) { permission in
+    ForEach(reviews) { permission in
       ReviewCard(
         permission: permission,
         changes: work == nil ? nil : shownChanges, openChanges: openChanges,

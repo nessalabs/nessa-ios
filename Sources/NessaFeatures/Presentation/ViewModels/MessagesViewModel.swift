@@ -4,7 +4,27 @@ import Foundation
 @MainActor
 @Observable
 public final class MessagesViewModel {
-  public var conversations: [NessaConversation] = []
+  public var conversations: [NessaConversation] = [] {
+    didSet { waitsChanged() }
+  }
+  /// What the chats' rows say waits on the person, and the asks among it as reviews, by chat.
+  public private(set) var listedWaits: [WaitingReviews.Review] = []
+  private var asks: [String: NessaPermission] = [:]
+  private func waitsChanged() {
+    let waits = conversations.flatMap(\.waits)
+    guard waits != listedWaits else { return }
+    listedWaits = waits
+    asks = conversations.reduce(into: [:]) { $0[$1.id] = $1.ask?.permission }
+  }
+  /// Everything known to wait, for what tells the person of it; nil until the connection said.
+  var announcedWaits: [WaitingReviews.Review]? {
+    let archived = Set(archivedChats)
+    return waitingReviews.map {
+      $0.reviews + listedWaits.filter { !archived.contains($0.conversationId) }
+    }
+  }
+  /// What the chat's agent put to the person, as the card asks it.
+  func ask(in id: String) -> NessaPermission? { asks[id] }
   /// Each chat's view as the gateway last gave it. What the reader sees is `shownView`.
   public private(set) var views: [String: NessaConversationView] = [:] {
     didSet { viewsChanged(from: oldValue) }
@@ -81,17 +101,24 @@ public final class MessagesViewModel {
     let read = Set(views.filter { !$0.value.reviews.isEmpty }.keys)
     return AgentsGlance(
       conversations: visibleConversations.filter { !archived.contains($0.id) },
-      waiting: read.union(waitingReviews?.conversationIDs ?? []), unread: Set(unreadChats))
+      waiting: read.union(waitingReviews?.conversationIDs ?? [])
+        .union(listedWaits.map(\.conversationId)),
+      unread: Set(unreadChats))
   }
   /// The review a chat's card asks about: the oldest one the gateway announced, when the
-  /// view read here holds it, otherwise the oldest the view holds.
+  /// view read here holds it, otherwise the oldest the view holds. Without any, what the agent
+  /// put to the person.
   public func waitingPermission(in id: String) -> NessaPermission? {
-    guard let permissions = views[id]?.permissions, !permissions.isEmpty else { return nil }
+    guard let permissions = views[id]?.permissions, !permissions.isEmpty else { return asks[id] }
     let announced = waitingReviews?.reviews.filter { $0.conversationId == id } ?? []
     for review in announced {
       if let permission = permissions.first(where: { review.matches($0) }) { return permission }
     }
     return permissions.first
+  }
+  /// Whether the chat's agent waits on the person, for an answer of any kind.
+  public func waits(in id: String) -> Bool {
+    waitingPermission(in: id) != nil || listedWaits.contains { $0.conversationId == id }
   }
   /// A project's threads: its chats without the coordinator chat the project opens at.
   public func threads(in channel: NessaChannel) -> [NessaConversation] {
@@ -118,7 +145,7 @@ public final class MessagesViewModel {
   @ObservationIgnored private var previewReads: [String: PreviewRead] = [:]
   private var loadingPreviews: Set<String> = []
   @ObservationIgnored private var statusKey = ""
-  private let preferences: any ChatPreferences
+  let preferences: any ChatPreferences
   /// What the person has typed on this computer and not sent, by chat.
   @ObservationIgnored let drafts: DraftShelf
   @ObservationIgnored let startHabits: WorkStartHabits
@@ -2898,7 +2925,8 @@ public final class MessagesViewModel {
   public func answer(_ permission: NessaPermission, option: NessaPermission.Option, in id: String)
     async -> DecisionAnswer
   {
-    await settle(in: id, waits: { $0.reviews.contains { $0.review == permission.review } }) {
+    if let ask = permission.owner { return await answer(ask, option: option, in: id) }
+    return await settle(in: id, waits: { $0.reviews.contains { $0.review == permission.review } }) {
       try await $0.answer(permission, option: option, conversationID: id)
     }
   }
@@ -2910,8 +2938,50 @@ public final class MessagesViewModel {
       try await $0.answer(question, choices: choices, conversationID: id)
     }
   }
+  private func answer(_ ask: OwnerAsk, option: NessaPermission.Option, in id: String) async
+    -> DecisionAnswer
+  {
+    if let freedom = ask.freedom(for: option) {
+      guard connected else { return .failed(DecisionAnswer.notConnected) }
+      let current = generation
+      do {
+        // Given only for an ask that still waits: another device may have said no.
+        try await refreshList()
+        guard asks[id]?.review == ask.askId else { return .taken }
+        guard try await give(freedom, in: id) else {
+          return .failed("The agent’s access didn’t change. Try again once it has stopped.")
+        }
+      } catch { return .failed(error.localizedDescription) }
+      guard generation == current else { return .failed(DecisionAnswer.notConnected) }
+    }
+    let answer = await settle(
+      in: id, waits: { _ in asks[id]?.review == ask.askId },
+      refreshing: { try? await refreshList() }
+    ) {
+      try await $0.answer(ask, label: option.label, conversationID: id)
+    }
+    if answer == .taken, asks[id]?.review == ask.askId { asks[id] = nil }
+    return answer
+  }
+  /// Gives the chat's agent `freedom` unless it has as much, and says whether it then has it.
+  private func give(_ freedom: AgentFreedom, in id: String) async throws -> Bool {
+    func has() async -> Bool {
+      await refresh(id)
+      return (views[id]?.run?.freedom).map { $0 >= freedom } ?? false
+    }
+    if await has() { return true }
+    try await service.give(freedom, conversationID: id)
+    // The agent starts anew with it, which takes a moment.
+    for _ in 0..<20 {
+      if await has() { return true }
+      if conversations.first(where: { $0.id == id })?.running == true { return false }
+      try await Task.sleep(for: .milliseconds(500))
+    }
+    return false
+  }
   private func settle(
     in id: String, waits: (NessaConversationView) -> Bool,
+    refreshing: () async -> Void = {},
     send: (MessagingService) async throws -> Void
   ) async -> DecisionAnswer {
     guard connected, conversationAuthorityReady, !unavailableNativeIDs.contains(id) else {
@@ -2923,13 +2993,17 @@ public final class MessagesViewModel {
     }
     do {
       try await send(service)
-      if generation == currentGeneration { await refresh(id) }
+      if generation == currentGeneration {
+        await refresh(id)
+        await refreshing()
+      }
       return .taken
     } catch {
       // The answer may have landed though its reply was lost, or another device answered
       // first. Either way the chat's own view says whether it still waits.
       if generation == currentGeneration, connected {
         await refresh(id)
+        await refreshing()
         if generation == currentGeneration, connected, let view = views[id], !waits(view) {
           return .taken
         }

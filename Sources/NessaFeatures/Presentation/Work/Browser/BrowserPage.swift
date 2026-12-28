@@ -130,7 +130,10 @@ struct BrowserPage: View {
   private func read() async {
     do {
       guard let port = context.place.work.browser else { throw WorkRefusal.notOffered }
-      pages = .ready(try await port.pages(of: context.project.channelId))
+      let project = context.project.channelId
+      pages = .ready(
+        BrowserPageEntry.joined(
+          try await port.pages(of: project), context.place.store.visitedPages(in: project)))
     } catch {
       if !Task.isCancelled, pages.value == nil { pages = .failed(WorkCopy.reason(error)) }
     }

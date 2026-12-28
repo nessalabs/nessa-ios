@@ -16,6 +16,37 @@ public struct BrowserPageEntry: Identifiable, Hashable, Sendable {
   }
 }
 
+extension BrowserPageEntry {
+  /// The computer's pages with those visited on the phone, each address once: as it is open on
+  /// the computer, or else as it was last visited.
+  static func joined(_ computer: [BrowserPageEntry], _ phone: [BrowserPageEntry])
+    -> [BrowserPageEntry]
+  {
+    var latest = Dictionary(phone.map { ($0.address, $0) }, uniquingKeysWith: { one, _ in one })
+    var kept: [BrowserPageEntry] = []
+    for page in computer {
+      if let visit = latest[page.address], !page.open, visit.visitedAtMs > page.visitedAtMs {
+        continue
+      }
+      latest[page.address] = nil
+      kept.append(page)
+    }
+    return kept + phone.filter { latest[$0.address] == $0 }
+  }
+
+  /// How a visit is kept on the phone.
+  var savedLine: String { "\(visitedAtMs)\n\(address)\n\(title)" }
+  static func saved(_ lines: [String]) -> [BrowserPageEntry] {
+    lines.compactMap { line in
+      let parts = line.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
+      guard parts.count == 3, let time = Double(parts[0]) else { return nil }
+      return BrowserPageEntry(
+        id: "phone:" + parts[1], title: String(parts[2]), address: String(parts[1]), open: false,
+        visitedAtMs: time)
+    }
+  }
+}
+
 /// One request the phone's web view makes to a server on the computer, and its answer.
 public struct LocalPageRequest: Equatable, Sendable {
   public let port: Int

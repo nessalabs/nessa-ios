@@ -134,3 +134,12 @@ that owns the base.
 A piece is done when its screens match the mock at the default and at the largest text size, on
 an iPhone and in both Duo columns; its adapter answers from a real gateway for the calls that
 exist; its pure rules have tests; and `scripts/verify.sh` passes.
+
+## An agent's ask on the chat's row
+
+`sessions.list` and the followed list carry `ask` (`OwnerAsk`) and `questions` (by key) on a row.
+An ask is answered with `sessions.send`: the text is the label of the choice and `ifAskId` its
+`askId`, so one that no longer waits is refused. For an ask with `access`, the first choice first
+sets the chat's freedom with `sessions.setApprovalMode`, and is said once the chat has it. An ask
+with `screeningDeadlineMs` and no `shownAtMs` is not shown yet, and choices with `picks` are left
+out on the phone.

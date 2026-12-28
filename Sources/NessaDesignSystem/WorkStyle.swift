@@ -100,6 +100,10 @@ public struct NessaIconTabs<ID: Hashable>: View {
       } action: { _, hidden in
         more = (hidden[0], hidden[1])
       }
+      // The open tab's name makes it wider once it is chosen.
+      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, _ in
+        reader.scrollTo(selection)
+      }
       // Icons past an edge fade there, so the row reads as one that goes on.
       .mask {
         HStack(spacing: 0) {

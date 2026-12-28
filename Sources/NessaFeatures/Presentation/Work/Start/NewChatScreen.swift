@@ -41,7 +41,10 @@ struct NewChatScreen: View {
           .padding(.horizontal, WorkStyle.horizontal)
           .padding(.vertical, NessaSpacing.xs)
       }
-      .defaultScrollAnchor(.bottom)
+      // Beside the message when there is room, from the first choice when there isn't.
+      .defaultScrollAnchor(.bottom, for: .alignment)
+      .defaultScrollAnchor(.top, for: .initialOffset)
+      .defaultScrollAnchor(.top, for: .sizeChanges)
       .scrollBounceBehavior(.basedOnSize)
       .scrollDismissesKeyboard(.interactively)
       .messagesScrollEdges()

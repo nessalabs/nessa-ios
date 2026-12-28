@@ -10,6 +10,19 @@ public enum AgentFreedom: String, CaseIterable, Codable, Sendable {
   case full
 }
 
+extension AgentFreedom: Comparable {
+  public static func < (one: AgentFreedom, other: AgentFreedom) -> Bool {
+    one.rank < other.rank
+  }
+  private var rank: Int {
+    switch self {
+    case .ask: 0
+    case .auto: 1
+    case .full: 2
+    }
+  }
+}
+
 /// A freedom one model offers, with what it means for that agent.
 public struct FreedomChoice: Identifiable, Hashable, Codable, Sendable {
   public let id: AgentFreedom
@@ -59,6 +72,13 @@ public struct WorkBranches: Equatable, Sendable {
     self.names = names
     self.current = current
     self.cut = cut
+  }
+
+  /// Without the copies the computer made for its chats, which nobody starts from.
+  func withoutChatCopies() -> WorkBranches {
+    WorkBranches(
+      names: names.filter { $0 == current || !$0.hasPrefix("nessa/chat-") }, current: current,
+      cut: cut)
   }
 
   /// Whether a chat may be asked to start from this branch. Where some are left out the computer

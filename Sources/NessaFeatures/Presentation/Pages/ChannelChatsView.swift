@@ -27,7 +27,7 @@ struct ChannelChatsView: View {
   var body: some View {
     let allChats = store.conversations(inChannel: channel.id)
     let threads = store.threads(in: channel)
-    let hasWaiting = threads.contains { store.waitingPermission(in: $0.id) != nil }
+    let hasWaiting = threads.contains { store.waits(in: $0.id) }
     // The gateway's coordinator once it exists; a chat just started here before the
     // project's list has it; a guess only from a gateway that names none.
     let named = channel.coordinator
@@ -51,7 +51,7 @@ struct ChannelChatsView: View {
         )
         .id(coordinator)
       } else {
-        emptyCoordinatorView
+        emptyCoordinatorView(threads: threads.count, waiting: hasWaiting)
       }
     }
     .onChange(of: coordinator, initial: true) { _, id in
@@ -74,7 +74,7 @@ struct ChannelChatsView: View {
     return chats.first
   }
 
-  private var emptyCoordinatorView: some View {
+  private func emptyCoordinatorView(threads: Int, waiting: Bool) -> some View {
     VStack(spacing: NessaSpacing.md) {
       Spacer(minLength: 0)
       NessaIcon(.folder, size: MessagesStyle.homeButton)
@@ -95,7 +95,7 @@ struct ChannelChatsView: View {
       ProjectComposerBar(
         store: store, channel: channel, gatewayEntry: gatewayEntry, dictation: dictation,
         outgoing: outgoing,
-        placeholder: "Message \(channel.name) coordinator",
+        placeholder: "Message \(channel.name)",
         onStart: { coordinatorID = onStart($0, channel.coordinator) })
     }
     .navigationTitle(channel.name)
@@ -103,7 +103,7 @@ struct ChannelChatsView: View {
     .toolbar {
       BarTitle(channel.name)
       ToolbarItem(placement: .automatic) {
-        ProjectThreadsButton(count: 0, waiting: false, action: onShowThreads)
+        ProjectThreadsButton(count: threads, waiting: waiting, action: onShowThreads)
       }
     }
   }

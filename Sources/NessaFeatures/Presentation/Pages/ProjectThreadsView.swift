@@ -293,7 +293,7 @@ struct ProjectThreadsView: View {
   private func threadRow(_ conversation: NessaConversation, kind: SectionKind) -> some View {
     let permission = kind == .waiting ? store.waitingPermission(in: conversation.id) : nil
     let status: ProjectThreadRow.Status =
-      permission != nil ? .waiting : (conversation.running ? .working : .idle)
+      kind == .waiting ? .waiting : (conversation.running ? .working : .idle)
     let preview: String =
       if let permission {
         permission.title
@@ -334,7 +334,7 @@ struct ProjectThreadsView: View {
     var recent: [NessaConversation] = []
 
     for chat in chats {
-      if store.waitingPermission(in: chat.id) != nil {
+      if store.waits(in: chat.id) {
         waiting.append(chat)
       } else if store.isPinned(chat.id) {
         pinned.append(chat)

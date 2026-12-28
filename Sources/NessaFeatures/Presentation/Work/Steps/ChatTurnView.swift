@@ -50,6 +50,10 @@ struct ChatTurnView<Foot: View>: View {
             .transition(MessagesStyle.typingTransition)
         }
       }
+      if turn.stopped {
+        Text("Stopped").font(MessagesStyle.caption).foregroundStyle(WorkStyle.quietInk)
+          .transition(.opacity)
+      }
       if let error = turn.error {
         Text(error).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.danger)
       }
@@ -76,6 +80,7 @@ struct ChatTurnView<Foot: View>: View {
   static func shape(_ turn: NessaTurn) -> [String] {
     let entries = turn.entries
     var names = entries.map(\.id)
+    if turn.stopped { names.append(turn.id + ":stopped") }
     if turn.awaitsReply { names.append(now(entries)?.step.id ?? turn.id + ":typing") }
     return names
   }

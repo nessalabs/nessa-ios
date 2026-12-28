@@ -1,7 +1,8 @@
 import Foundation
 
 /// Chats of an agent at work, for development builds: one it is working in, with a plan and
-/// steps, one waiting to push, and one waiting for an answer.
+/// steps, one waiting to push, one waiting for an answer, one that left a decision, and one that
+/// asks for more freedom.
 enum SampleWorkChats {
   typealias Chat = (summary: NessaConversation, view: NessaConversationView)
 
@@ -10,11 +11,14 @@ enum SampleWorkChats {
       chat(1, "Split panes for the chat", working, channel: channel),
       chat(2, "Push the split panes", pushing, channel: channel),
       chat(3, "What a fifth chat does", asking, channel: channel),
+      chat(4, "Where panes are kept", deciding, ask: decision, channel: channel),
+      chat(5, "Update the packages", wishing, ask: wish, channel: channel),
     ]
   }
 
   private static func chat(
-    _ number: Int, _ title: String, _ view: (String) -> NessaConversationView, channel: String
+    _ number: Int, _ title: String, _ view: (String) -> NessaConversationView,
+    ask: OwnerAsk? = nil, channel: String
   ) -> Chat {
     let id = String(format: "00000000-0000-4000-9000-%012d", number)
     var view = view(id)
@@ -24,7 +28,8 @@ enum SampleWorkChats {
         conversationId: id, title: title,
         preview: view.messages.last?.displayBubbles.last?.text,
         updatedAtMs: sampleTime(minutesAgo: Double(number)),
-        running: view.messages.contains { $0.status == "running" }, channelId: channel), view
+        running: view.messages.contains { $0.status == "running" }, channelId: channel, ask: ask),
+      view
     )
   }
 
@@ -122,6 +127,55 @@ enum SampleWorkChats {
     view.questions = [NessaQuestionEntry(question: question.question, message: "")]
     view.asked = [question]
     return view
+  }
+
+  private static func deciding(_ id: String) -> NessaConversationView {
+    rested(
+      id, "Keep the panes where I left them when I open the app again.",
+      "The panes can be kept in two places. I’ve put the choice to you and wait for it.")
+  }
+  private static let decision = OwnerAsk(
+    askId: String(repeating: "4", count: 32), question: "Where should the panes be kept?",
+    choices: [
+      .init(
+        label: "With the window", consequence: "Each window opens as it was left.", undo: .easy,
+        effort: .small, pros: ["Works offline"], cons: ["Not shared between computers"]),
+      .init(
+        label: "With the account", consequence: "Every computer opens the same panes.",
+        undo: .costly, effort: .large, pros: ["The same everywhere"],
+        cons: ["Two computers can overwrite each other"]),
+    ], recommended: 0, reason: "Panes fit one screen, and screens differ.",
+    summary: "Today they are gone once the app closes.",
+    background: """
+      A pane’s share of the width is kept as a fraction, so it fits any window.
+
+      Kept with the account, a laptop would open the four panes of a wide screen.
+      """)
+
+  private static func wishing(_ id: String) -> NessaConversationView {
+    rested(
+      id, "Update every package and fix what breaks.",
+      "This takes many small commands. I’ve asked you for more freedom in this chat.")
+  }
+  private static let wish = OwnerAsk(
+    askId: String(repeating: "5", count: 32), question: "Let me work without asking?",
+    choices: [
+      .init(label: "Approve", consequence: "I start at once."),
+      .init(label: "Not now", consequence: "I ask before each command."),
+    ], recommended: 0, reason: "About forty commands would each stop to ask.",
+    access: .init(
+      mode: .auto,
+      grants: [
+        "Changes files in this project", "Runs commands in this project",
+        "Still asks before anything risky",
+      ]))
+
+  private static func rested(_ id: String, _ asked: String, _ answer: String)
+    -> NessaConversationView
+  {
+    NessaConversationView(
+      conversationId: id, messages: [said(id + "-1", asked, [.say(answer)])], permissions: [],
+      truncated: false, interactionViewError: nil, runtime: NessaRuntime(agent: "claude"))
   }
 
   private static let capping: [Piece] = {

@@ -845,6 +845,28 @@ private func reviewPieces() throws -> (answers: [Data], split: Int) {
   await client.disconnect()
 }
 
+@Test func anAgentsAskIsAnsweredInItsChatByName() async throws {
+  let key = String(repeating: "d", count: 32)
+  let exchange = ProductExchangeFixture(
+    ready: productReady(adding: ["sessions.send"]), scripted: ["sessions.send": [answered("{}")]])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let ask = OwnerAsk(
+    askId: key, question: "Which?", choices: [.init(label: "This one", consequence: "Now")],
+    recommended: 0, reason: "Fast")
+  try await MessagingService(repository: client)
+    .answer(ask, label: "This one", conversationID: waitingChat)
+  let sent = try #require(
+    try await exchange.parameters("sessions.send").flatMap {
+      try JSONSerialization.jsonObject(with: $0) as? [String: Any]
+    })
+  #expect(sent["ifAskId"] as? String == key && sent["text"] as? String == "This one")
+  #expect(sent["sessionId"] as? String == waitingChat)
+  #expect(sent["turnId"] is String && sent["requestId"] is String)
+  #expect(sent["attachments"] is [Any] && sent["files"] is [Any])
+  await client.disconnect()
+}
+
 private func issueCard(_ number: Int, status: String, seq: Int) -> String {
   "{\"issueId\":\"iss_\(String(repeating: "0", count: 30))\(String(format: "%02d", number))\",\"number\":\(number),\"projectId\":\"default\",\"title\":\"Task \(number)\",\"descriptionBytes\":0,\"status\":\"\(status)\",\"priority\":\"none\",\"labels\":[],\"external\":[],\"createdBy\":{\"kind\":\"person\",\"id\":\"p\"},\"createdAtMs\":1,\"updatedAtMs\":2,\"revision\":1,\"changeSeq\":\(seq),\"helpers\":[],\"childCount\":0,\"doneChildren\":0,\"helperCount\":0,\"entryCount\":0,\"lastEntryAtMs\":0}"
 }

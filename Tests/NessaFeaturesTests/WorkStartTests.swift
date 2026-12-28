@@ -63,6 +63,8 @@ private func form(_ project: NessaChannel? = nessa, habit: WorkStartHabit = .ini
   let whole = WorkBranches(names: ["main", "next"], current: "main")
   #expect(whole.found(by: "NEX") == ["next"])
   #expect(whole.found(by: "older").isEmpty)
+  let copies = WorkBranches(names: ["main", "nessa/chat-ab12", "nessa/icons"], current: "main")
+  #expect(copies.withoutChatCopies().names == ["main", "nessa/icons"])
   let cut = WorkBranches(names: ["main", "next"], current: "main", cut: true)
   #expect(cut.found(by: " older ") == ["older"])
   #expect(cut.found(by: "next") == ["next"])

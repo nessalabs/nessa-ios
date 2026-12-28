@@ -7,4 +7,8 @@ public protocol QuestionAnswering: Sendable {
   func answer(
     _ question: NessaQuestion, choices: [NessaQuestionChoice], conversationID: String
   ) async throws
+  /// Says `label` in the chat as the answer to `ask`. Refused once it no longer waits.
+  func answer(_ ask: OwnerAsk, label: String, conversationID: String) async throws
+  /// Asks for the chat's agent to be given `freedom`. The chat's view says when it has it.
+  func give(_ freedom: AgentFreedom, conversationID: String) async throws
 }

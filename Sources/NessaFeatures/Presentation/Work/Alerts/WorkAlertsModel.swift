@@ -146,7 +146,7 @@ import NessaWorkCard
       now[gateway] = (
         store,
         WorkMoment(
-          reviews: store.waitingReviews?.reviews,
+          reviews: store.announcedWaits,
           running: Set(store.conversations.lazy.filter(\.running).map(\.id)),
           handoffs: handoffs[gateway])
       )
@@ -198,7 +198,7 @@ import NessaWorkCard
       tell {
         let chat = review.conversationId
         let asks = await self.permission(of: review, in: store)
-        guard store.waitingReviews?.reviews.contains(review) == true else { return nil }
+        guard store.announcedWaits?.contains(review) == true else { return nil }
         return .review(
           review, asks: asks,
           in: store.conversations.first { $0.id == chat }?.title ?? review.title, at: gateway)
@@ -234,6 +234,7 @@ import NessaWorkCard
     -> NessaPermission?
   {
     let chat = review.conversationId
+    if let ask = store.ask(in: chat), review.matches(ask) { return ask }
     if let known = store.views[chat]?.permissions.first(where: review.matches) { return known }
     return try? await store.service.read(chat).permissions.first(where: review.matches)
   }
@@ -244,9 +245,8 @@ import NessaWorkCard
     -> WorkAlert?
   {
     try? await Task.sleep(for: pace.rest)
-    guard let chat = store.conversations.first(where: { $0.id == id }), !chat.running else {
-      return nil
-    }
+    guard let chat = store.conversations.first(where: { $0.id == id }), !chat.running, chat.waits.isEmpty
+    else { return nil }
     let turn = try? await store.service.read(id).latestTurn
     guard let turn else { return .ended(chat, failed: nil, at: gateway) }
     guard let failed = turn.outcome else { return nil }
@@ -293,7 +293,10 @@ import NessaWorkCard
     guard let store = await reach(gateway)?.store else { return "Open Nessa to answer." }
     guard let view = try? await store.service.read(chat) else { return "Open Nessa to answer." }
     // Answered elsewhere in the meantime: nothing waits any more.
-    guard let permission = view.permissions.first(where: { $0.review == review }) else {
+    // An ask stands on the list, which a phone just woken may not have read yet.
+    if !view.reviews.contains(where: { $0.review == review }) { try? await store.refreshList() }
+    let asks = view.permissions + [store.ask(in: chat)].compactMap(\.self)
+    guard let permission = asks.first(where: { $0.review == review }) else {
       return view.reviews.contains { $0.review == review } ? "Open Nessa to answer." : nil
     }
     guard let option = permission.options.first(where: { $0.id == answer }) else {

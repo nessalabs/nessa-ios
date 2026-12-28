@@ -14,6 +14,7 @@ struct GatewayWorkStarting: WorkStarting {
     let answer: Answer = try await client.workRequest(
       "projects.listBranches", params: Words(projectId: project))
     return WorkBranches(names: answer.items, current: answer.current, cut: answer.truncated)
+      .withoutChatCopies()
   }
 
   func setModel(_ model: String, agent: String?, in chat: String) async throws {

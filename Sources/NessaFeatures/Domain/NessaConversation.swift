@@ -10,9 +10,39 @@ public struct NessaConversation: Codable, Identifiable, Sendable, Equatable {
   /// The channel the conversation belongs to; none for one in no channel or from a
   /// gateway that lists no channels.
   public var channelId: String? = nil
+  /// What the agent put to the person and still waits for.
+  public var ask: OwnerAsk? = nil
+  /// The questions that hold up its turn, by key alone.
+  public var questions: [NessaQuestionEntry]? = nil
   private enum CodingKeys: String, CodingKey {
-    case conversationId = "sessionId", title, preview, updatedAtMs, running
+    case conversationId = "sessionId", title, preview, updatedAtMs, running, ask, questions
     case channelId = "projectId"
+  }
+}
+
+extension NessaConversation {
+  /// An ask this build can't read leaves the chat listed without it.
+  public init(from decoder: any Decoder) throws {
+    let row = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      conversationId: try row.decode(String.self, forKey: .conversationId),
+      title: try row.decodeIfPresent(String.self, forKey: .title),
+      preview: try row.decodeIfPresent(String.self, forKey: .preview),
+      updatedAtMs: try row.decode(Double.self, forKey: .updatedAtMs),
+      running: try row.decode(Bool.self, forKey: .running),
+      channelId: try row.decodeIfPresent(String.self, forKey: .channelId),
+      ask: try? row.decodeIfPresent(OwnerAsk.self, forKey: .ask),
+      questions: try? row.decodeIfPresent([NessaQuestionEntry].self, forKey: .questions))
+  }
+  /// Saved without what waits: it may be answered by the time the list is read again.
+  public func encode(to encoder: any Encoder) throws {
+    var row = encoder.container(keyedBy: CodingKeys.self)
+    try row.encode(conversationId, forKey: .conversationId)
+    try row.encodeIfPresent(title, forKey: .title)
+    try row.encodeIfPresent(preview, forKey: .preview)
+    try row.encode(updatedAtMs, forKey: .updatedAtMs)
+    try row.encode(running, forKey: .running)
+    try row.encodeIfPresent(channelId, forKey: .channelId)
   }
 }
 
@@ -170,10 +200,12 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   /// Whether the agent's reply is still to come: the turn runs, or waits for the agent to
   /// start (a cold start can take a while), so the chat shows it typing either way.
   public var awaitsReply: Bool { status == "running" || status == "queued" }
+  /// The person stopped it.
+  public var stopped: Bool { status == "cancelled" && error == nil }
   /// Whether the turn has anything to draw: a message of its own, a step its agent took, a reply
   /// still to come, or what went wrong with it.
   public func showsSomething(messages: Int, retrying: Bool) -> Bool {
-    messages > 0 || awaitsReply || error != nil || retrying || !runs.isEmpty
+    messages > 0 || awaitsReply || stopped || error != nil || retrying || !runs.isEmpty
   }
   /// The tries this turn shows, oldest first: more than one when the gateway's tries of one
   /// message are folded into it.
@@ -218,6 +250,8 @@ public struct NessaPermission: Codable, Identifiable, Sendable, Equatable, Hasha
   public var browser: Browser? = nil
   public var publish: Publish? = nil
   public var push: Push? = nil
+  /// The agent's own question this stands for, which no review of the gateway is.
+  public var owner: OwnerAsk? = nil
   private enum CodingKeys: String, CodingKey {
     case review = "reviewId", executionId = "turnId", permissionId, title, toolName
     case argumentsJson, options, ask, deadline, browser, publish, push

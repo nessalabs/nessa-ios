@@ -94,13 +94,20 @@ struct DecisionCard: View {
     self.onAnswer = onAnswer
     let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
     self.decision = decision
-    _chosen = State(initialValue: decision.recommendedChoice?.id)
+    _chosen = State(initialValue: decision.grants.isEmpty ? decision.recommendedChoice?.id : nil)
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: StepsStyle.stepGap) {
       if let source { source }
-      AskTitle(title: decision.question, detail: decision.summary)
+      AskTitle(title: decision.question, detail: decision.summary ?? (decision.grants.isEmpty ? nil : decision.reason))
+      if !decision.grants.isEmpty {
+        VStack(alignment: .leading, spacing: MessagesStyle.rowLineGap) {
+          ForEach(decision.grants, id: \.self) { Text($0) }
+        }
+        .font(StepsStyle.step).foregroundStyle(WorkStyle.ink)
+        .fixedSize(horizontal: false, vertical: true)
+      }
       ForEach(decision.choices) { choice in
         AskChoice(title: choice.label, detail: choice.consequence, chosen: chosen == choice.id) {
           chosen = choice.id
@@ -110,7 +117,8 @@ struct DecisionCard: View {
         .buttonStyle(WorkButtonStyle(primary: true))
         .disabled(chosen == nil)
       if let onRead,
-        decision.background != nil || decision.reason != nil || !decision.steps.isEmpty
+        decision.background != nil || (decision.reason != nil && decision.grants.isEmpty)
+          || !decision.steps.isEmpty
       {
         AskQuietButton(title: "Read more", action: onRead)
       }

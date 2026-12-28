@@ -55,7 +55,8 @@ public struct WorkAlert: Identifiable, Equatable, Sendable {
       chat: review.conversationId, review: permission?.review,
       title: decision?.question ?? "Your answer is needed", detail: chat ?? "",
       body: permission.flatMap(asked) ?? review.tool,
-      answers: (decision?.choices ?? []).map {
+      // What an agent would get is read before it is given.
+      answers: (decision?.grants.isEmpty == false ? [] : decision?.choices ?? []).map {
         Answer(id: $0.id, label: $0.label, allows: $0.option.effect == "allow")
       })
   }

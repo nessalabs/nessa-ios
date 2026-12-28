@@ -186,7 +186,7 @@ struct NessaSidebar: View {
   private func recentRow(_ item: GatewayItem<NessaConversation>, macLabel: String?) -> some View {
     let conversation = item.value
     let owner = gateways.store(for: item.gateway)
-    let waiting = owner?.waitingPermission(in: conversation.id) != nil
+    let waiting = owner?.waits(in: conversation.id) == true
     let unread = owner?.unreadChats.contains(conversation.id) == true
     let name = owner?.chatName(conversation.id) ?? conversation.title ?? "New conversation"
     return Button { onOpenChat(item.id) } label: {
