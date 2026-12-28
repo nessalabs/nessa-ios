@@ -209,7 +209,9 @@ struct MessageComposer: View {
         .frame(height: MessagesStyle.composerHeight)
         .animation(reduceMotion ? nil : NessaMotion.morph, value: trailing)
         .animation(reduceMotion ? nil : NessaMotion.standard(), value: sendAvailable)
-      }.padding(.horizontal, NessaSpacing.md)
+      }
+        // The button at the end brings its own room.
+        .padding(.leading, NessaSpacing.md).padding(.trailing, NessaSpacing.xs)
         .frame(minHeight: MessagesStyle.composerHeight).messagesComposerSurface()
     }
   }

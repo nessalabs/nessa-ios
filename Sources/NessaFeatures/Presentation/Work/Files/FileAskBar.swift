@@ -29,7 +29,7 @@ struct FileAskBar: View {
       recipient: "a new chat", dictation: dictation, sending: context.store.busy,
       connected: context.store.connected, attachmentPolicy: context.store.attachmentPolicy,
       submissionAllowed: context.store.canCreateChat,
-      placeholder: "Ask about \(model.choice.name ?? "this file")", endsEditingOnSend: true,
+      placeholder: "Ask about \(model.choice.name ?? "this")", endsEditingOnSend: true,
       onSend: send)
   }
 

@@ -14,6 +14,8 @@ struct NessaSettingsView: View {
   let onAlerts: () -> Void
   let onArchived: () -> Void
   let onAbout: () -> Void
+  /// The page open beside this one on an opened Duo.
+  var shown: NessaRoute? = nil
 
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(
@@ -36,21 +38,24 @@ struct NessaSettingsView: View {
         NessaSettingsCard {
           NessaSettingsIdentityRow(
             signedIn.name, detail: "Organization account", mark: .symbol("building.2"),
-            action: onOrganization)
+            chosen: shown == .organization, action: onOrganization)
         }
       }
       NessaSettingsCard {
         NessaSettingsRow(
           "Devices", symbol: "laptopcomputer.and.iphone", value: devicesValue,
-          presence: devicesValue == nil ? nil : summary.state, action: onDevices)
+          presence: devicesValue == nil ? nil : summary.state, chosen: shown == .devices,
+          action: onDevices)
         NessaSettingsDivider()
-        NessaSettingsRow("Alerts", symbol: "bell", action: onAlerts)
+        NessaSettingsRow(
+          "Alerts", symbol: "bell", chosen: shown == .alerts, action: onAlerts)
         NessaSettingsDivider()
         NessaSettingsRow(
           "Archived chats", symbol: "archivebox", value: archivedValue, action: onArchived)
       }
       NessaSettingsCard {
-        NessaSettingsRow("About", symbol: "info.circle", action: onAbout)
+        NessaSettingsRow(
+          "About", symbol: "info.circle", chosen: shown == .about, action: onAbout)
       }
     }
     .task(id: cloud.account?.id) { await cloud.refresh() }
@@ -62,7 +67,7 @@ struct NessaSettingsView: View {
     if let account = cloud.account {
       NessaSettingsIdentityRow(
         account.shortName, detail: account.isNamed ? "Nessa account" : nil,
-        mark: AccountMark.of(account), action: onAccount)
+        mark: AccountMark.of(account), chosen: shown == .account, action: onAccount)
     } else {
       NessaSettingsIdentityRow(
         "Sign in to Nessa", detail: nil, mark: .symbol("person"),

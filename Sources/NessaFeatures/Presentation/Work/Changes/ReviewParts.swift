@@ -10,7 +10,7 @@ struct ReviewFoot: View {
   var onward: (title: String, run: () -> Void)?
 
   var body: some View {
-    HStack(spacing: NessaSpacing.xs) {
+    WorkButtonRow {
       Button("Ask for a change", action: notes)
         .buttonStyle(WorkButtonStyle())
       if review.writtenCount > 0 {

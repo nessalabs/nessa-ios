@@ -75,7 +75,7 @@ struct PullScreen: View {
       if case .blocked(let reason) = state {
         Text(reason).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.quietInk)
       }
-      HStack(spacing: NessaSpacing.xs) {
+      WorkButtonRow {
         if project != nil, state != .merged, state != .closed {
           Button("Ask for a change") { ask(detail.pull) }
             .buttonStyle(WorkButtonStyle())

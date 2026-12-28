@@ -107,16 +107,9 @@ struct PermissionCard: View {
           .disabled(why.allSatisfy(\.isWhitespace))
         AskQuietButton(title: "Back") { turn(saying: false) }
       } else {
-        // Text too large for two buttons side by side stacks them, the likelier one first.
-        let sideBySide = !textSize.isAccessibilitySize
-        let layout =
-          sideBySide
-          ? AnyLayout(HStackLayout(spacing: NessaSpacing.xs))
-          : AnyLayout(VStackLayout(spacing: NessaSpacing.xs))
-        layout {
-          if sideBySide, let deny = request.deny { button(deny, "Deny", primary: false) }
+        WorkButtonRow {
+          if let deny = request.deny { button(deny, "Deny", primary: false) }
           if let allow = request.allow { button(allow, "Allow once", primary: true) }
-          if !sideBySide, let deny = request.deny { button(deny, "Deny", primary: false) }
         }
         ForEach(request.others) { option in
           AskQuietButton(title: sending == option ? "Sending…" : option.label) { answer(option) }

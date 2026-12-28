@@ -131,7 +131,7 @@ struct HandoffScreen: View {
 
   @ViewBuilder private func foot(_ handoff: Handoff) -> some View {
     if handoff.offered {
-      HStack(spacing: NessaSpacing.xs + 2) {
+      WorkButtonRow {
         Button(busy == .declining ? "Declining…" : "Decline", action: decline)
           .buttonStyle(WorkButtonStyle())
         Button(busy == .accepting ? "Opening…" : "Accept", action: accept)

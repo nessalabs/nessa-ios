@@ -95,9 +95,10 @@ struct WorkScreen<Content: View, Foot: View>: View {
         WorkActionButtons(actions, width: WorkScreenStyle.listAction)
       }
       .padding(.horizontal, NessaSpacing.xs)
-      .frame(height: WorkScreenStyle.titleHeight)
+      .modifier(TitleLine())
       framed
     }
+    .ignoresSafeArea(.container, edges: .top)
     .columnBarHidden()
   }
 }
@@ -118,7 +119,7 @@ struct DetailColumn<Title: View, Content: View>: View {
       VStack(alignment: .leading, spacing: 0) {
         title
           .padding(.horizontal, WorkStyle.horizontal)
-          .frame(height: WorkScreenStyle.titleHeight)
+          .modifier(TitleLine())
           .modifier(Aside(hidden: hidden))
         content
       }
@@ -128,12 +129,23 @@ struct DetailColumn<Title: View, Content: View>: View {
         WorkActionButtons(columnActions + actions)
         Spacer(minLength: 0)
       }
-      .padding(.top, WorkScreenStyle.railTop(edge: screenInsets.trailing))
+      .padding(.top, WorkScreenStyle.railTop(screenInsets))
       .frame(width: max(WorkScreenStyle.rail, screenInsets.trailing))
       .modifier(Aside(hidden: hidden))
     }
-    .ignoresSafeArea(.container, edges: .trailing)
+    .ignoresSafeArea(.container, edges: [.top, .trailing])
     .columnBarHidden()
+  }
+}
+
+/// Where a column's title stands: on one line with the system's bar in the column beside it.
+private struct TitleLine: ViewModifier {
+  @Environment(\.nessaScreenInsets) private var insets
+  func body(content: Content) -> some View {
+    content
+      .frame(height: WorkScreenStyle.titleHeight)
+      .padding(.top, WorkScreenStyle.titleTop)
+      .frame(minHeight: insets.top, alignment: .top)
   }
 }
 

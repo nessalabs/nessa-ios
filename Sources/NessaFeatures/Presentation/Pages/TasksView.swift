@@ -103,7 +103,7 @@ struct TasksView: View {
                   TaskRow(
                     task: item.value,
                     computerLabel: showComputerInReference ? gateways.label(for: item.gateway) : nil)
-                    .workChosen(item.id == shown)
+                    .workChosen(item.id == shown, outset: -NessaSpacing.xs)
                 }
                 .buttonStyle(NessaSettingsRowStyle())
                 .disabled(item.value.number == 0)

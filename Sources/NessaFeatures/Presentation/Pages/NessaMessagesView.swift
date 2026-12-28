@@ -416,7 +416,8 @@ public struct NessaMessagesView: View {
         onDevices: { append(.devices, in: tab, after: base) },
         onAlerts: { append(.alerts, in: tab, after: base) },
         onArchived: { append(.archived(gateways.currentGatewayID), in: tab, after: base) },
-        onAbout: { append(.about, in: tab, after: base) })
+        onAbout: { append(.about, in: tab, after: base) },
+        shown: shown)
     case .account:
       AccountView(cloud: cloudStore) { paths.replaceTop(.account, with: nil, in: tab) }
     case .organization:

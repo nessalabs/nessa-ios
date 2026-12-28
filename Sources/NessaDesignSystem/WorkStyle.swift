@@ -190,13 +190,13 @@ public struct WorkRow<Mark: View>: View {
 }
 
 extension View {
-  /// Lights the row of the thing open beside its list, a little past the row's own sides.
-  public func workChosen(_ chosen: Bool) -> some View {
+  /// Lights the row of the thing open beside its list, `outset` past the row's own sides.
+  public func workChosen(_ chosen: Bool, outset: CGFloat = NessaSpacing.xs) -> some View {
     background {
       if chosen {
         RoundedRectangle(cornerRadius: WorkStyle.rowRadius, style: .continuous)
           .fill(WorkStyle.chosenFill)
-          .padding(.horizontal, -NessaSpacing.xs)
+          .padding(.horizontal, -outset)
       }
     }
     .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -219,6 +219,55 @@ public struct WorkButtonStyle: ButtonStyle {
       .background(primary ? NessaColor.foreground : NessaColor.muted, in: Capsule())
       .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
       .animation(NessaMotion.press, value: configuration.isPressed)
+  }
+}
+
+/// A screen's large buttons at one size: side by side while every name fits, and otherwise under
+/// each other, the main one, which comes last in the row, on top.
+public struct WorkButtonRow: Layout {
+  public init() {}
+
+  public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ())
+    -> CGSize
+  {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let row = rowWidth(sizes)
+    let width = proposal.width ?? row
+    let gaps = CGFloat(max(sizes.count - 1, 0)) * NessaSpacing.xs
+    let height =
+      row <= width
+      ? sizes.map(\.height).max() ?? 0 : sizes.map(\.height).reduce(0, +) + gaps
+    return CGSize(width: width, height: height)
+  }
+
+  public func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    guard !subviews.isEmpty else { return }
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    if rowWidth(sizes) <= bounds.width {
+      let count = CGFloat(subviews.count)
+      let width = (bounds.width - (count - 1) * NessaSpacing.xs) / count
+      for (index, view) in subviews.enumerated() {
+        view.place(
+          at: CGPoint(
+            x: bounds.minX + CGFloat(index) * (width + NessaSpacing.xs), y: bounds.minY),
+          proposal: ProposedViewSize(width: width, height: bounds.height))
+      }
+    } else {
+      var y = bounds.minY
+      for (view, size) in zip(subviews, sizes).reversed() {
+        view.place(
+          at: CGPoint(x: bounds.minX, y: y),
+          proposal: ProposedViewSize(width: bounds.width, height: size.height))
+        y += size.height + NessaSpacing.xs
+      }
+    }
+  }
+
+  private func rowWidth(_ sizes: [CGSize]) -> CGFloat {
+    let count = CGFloat(sizes.count)
+    return (sizes.map(\.width).max() ?? 0) * count + max(count - 1, 0) * NessaSpacing.xs
   }
 }
 
@@ -276,12 +325,17 @@ public struct WorkNotice: View {
 /// stand on.
 public enum WorkScreenStyle {
   public static let titleHeight: CGFloat = 60
+  /// From the screen's top edge, so every column's title stands on the line of the system's bar.
+  public static let titleTop: CGFloat = 18
   public static let rail: CGFloat = 60
   /// An action beside a list's title, narrower than on the right edge so the title has room.
   public static let listAction: CGFloat = 36
   /// How far down an opened Duo's own clock and battery reach on its right edge.
   public static let clockHeight: CGFloat = 104
-  /// Where the actions on the right edge start: under the clock, where `edge` is kept for it.
-  public static func railTop(edge: CGFloat) -> CGFloat { edge > 0 ? clockHeight : titleHeight }
+  /// Where the actions on the right edge start: under the clock, which stands on that edge or,
+  /// on a Duo held upright, above everything.
+  public static func railTop(_ insets: EdgeInsets) -> CGFloat {
+    insets.trailing > 0 ? clockHeight : max(titleTop + titleHeight, insets.top)
+  }
   public static let railGap: CGFloat = 10
 }

@@ -137,8 +137,10 @@ struct NessaSidebar: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(height: onHide == nil ? nil : WorkScreenStyle.titleHeight)
     .padding(.horizontal, NessaSpacing.md + NessaSpacing.xs)
-    .padding(.top, MessagesStyle.sidebarTitleTop).padding(.bottom, NessaSpacing.sm)
+    .padding(.top, onHide == nil ? MessagesStyle.sidebarTitleTop : WorkScreenStyle.titleTop)
+    .padding(.bottom, onHide == nil ? NessaSpacing.sm : 0)
     .background(MessagesStyle.background)
   }
 
@@ -283,14 +285,11 @@ struct NessaSidebar: View {
     Button(action: action) {
       HStack(spacing: NessaSpacing.sm) {
         NessaIcon(icon).frame(width: MessagesStyle.sidebarIcon)
-        Text(title).lineLimit(1)
-        Spacer(minLength: 0)
-        if let trailing {
-          Text(trailing)
-            .font(MessagesStyle.preview)
-            .unreadEmphasis(unread: highlight)
-            .lineLimit(1)
-            .fixedSize()
+        // A sidebar too narrow for "3 working" says "3".
+        ViewThatFits(in: .horizontal) {
+          rowWords(title, trailing, highlight: highlight)
+          rowWords(title, trailing.flatMap { $0.split(separator: " ").first.map(String.init) },
+            highlight: highlight)
         }
       }
       .font(MessagesStyle.sidebarRow).foregroundStyle(MessagesStyle.foreground)
@@ -299,5 +298,20 @@ struct NessaSidebar: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)
+    .accessibilityLabel([title, trailing].compactMap(\.self).joined(separator: ", "))
+  }
+
+  private func rowWords(_ title: String, _ trailing: String?, highlight: Bool) -> some View {
+    HStack(spacing: NessaSpacing.sm) {
+      Text(title)
+      Spacer(minLength: 0)
+      if let trailing {
+        Text(trailing)
+          .font(MessagesStyle.preview)
+          .unreadEmphasis(unread: highlight)
+          .fixedSize()
+      }
+    }
+    .lineLimit(1)
   }
 }
