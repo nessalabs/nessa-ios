@@ -100,7 +100,8 @@ struct PullScreen: View {
               Button(method.name) { Task { await model.merge(by: method) } }
             }
           } message: {
-            if let line = detail.pull.checksLine, line.tone == .bad || line.tone == .waiting {
+            let line = detail.pull.checksLine
+            if line.tone == .bad || line.tone == .waiting {
               Text(line.text)
             }
           }
