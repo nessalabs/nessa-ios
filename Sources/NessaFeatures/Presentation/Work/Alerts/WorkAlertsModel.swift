@@ -72,9 +72,6 @@ import NessaWorkCard
     preferences.save(off, forKey: Self.offKey)
   }
 
-  /// The card of working chats is up.
-  var cardUp: Bool { card.presence.up }
-
   func readPermission() async { permission = await alerts.permission() }
   func askPermission() async { permission = await alerts.ask() }
 

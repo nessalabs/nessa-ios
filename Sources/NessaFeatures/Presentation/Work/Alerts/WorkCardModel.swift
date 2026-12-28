@@ -1,11 +1,5 @@
 import Foundation
 import NessaWorkCard
-import Observation
-
-/// Whether the phone shows the card, which takes room beside its clock.
-@MainActor @Observable final class WorkCardPresence {
-  fileprivate(set) var up = false
-}
 
 /// Keeps the Lock Screen's card of working chats. While the app is open nobody sees it, so it
 /// only lists them; once the app left the screen it follows what each one does.
@@ -21,7 +15,6 @@ import Observation
     let store: MessagesViewModel
     var over: Bool { row.state == .finished || row.state == .failed }
   }
-  let presence = WorkCardPresence()
   private let showing: any WorkCardShowing
   private let changes: (MessagesViewModel) -> (any ChangesGateway)?
   private let pace: Pace
@@ -118,7 +111,6 @@ import Observation
       if entries.values.allSatisfy(\.over) {
         showing.end(leaving: card)
         clear()
-        notePresence()
       } else {
         show(again: true)
       }
@@ -197,17 +189,12 @@ import Observation
   private func show(again: Bool = false) {
     guard !entries.isEmpty else {
       said = nil
-      showing.end(leaving: nil)
-      return notePresence()
+      return showing.end(leaving: nil)
     }
     let card = card
     guard again || card != said else { return }
     said = card
     showing.show(card, until: valid, ringing: nil)
-    notePresence()
-  }
-  private func notePresence() {
-    if presence.up != showing.shown { presence.up = showing.shown }
   }
   private func remove(_ id: GatewayItemID) {
     entries[id] = nil
