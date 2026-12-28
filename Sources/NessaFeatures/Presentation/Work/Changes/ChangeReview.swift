@@ -14,6 +14,13 @@ import Observation
     case nothing(String)
     case failed(any Error)
   }
+  /// What one sending takes along.
+  struct Draft {
+    let notes: [ChangeNote]
+    let words: String
+    var text: String { ChangeNotesMessage.text(notes, words: words) }
+    var isEmpty: Bool { text.isEmpty }
+  }
   private struct Read {
     var state: FileState
     var code: CodeDocument?
@@ -32,6 +39,8 @@ import Observation
   private(set) var writtenCount = 0
   /// What the person adds to the notes before sending them.
   var words = ""
+  /// A sending is under way, also when its screen was left meanwhile.
+  var sending = false
   var showsGuide = false
   var guidePage = 0
   private var reads: [String: Read] = [:]
@@ -277,11 +286,15 @@ import Observation
     for note in notes where note.isEmpty && note.id != kept { remove(note.id) }
   }
 
-  /// The notes went out: nothing is left to send.
-  func sent() {
-    notes = []
-    places = [:]
-    words = ""
+  /// The notes and words as they stand, to send while the person may go on writing.
+  var draft: Draft { Draft(notes: notes.filter { !$0.isEmpty }, words: words) }
+
+  /// `draft` went out. What was written or changed since is still to send.
+  func sent(_ draft: Draft) {
+    let gone = notes.filter { note in draft.notes.contains { $0.saysTheSame(as: note) } }.map(\.id)
+    notes.removeAll { gone.contains($0.id) }
+    for id in gone { places[id] = nil }
+    if words == draft.words { words = "" }
     keep()
   }
 

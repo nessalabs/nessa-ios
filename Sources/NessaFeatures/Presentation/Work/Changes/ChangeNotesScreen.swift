@@ -10,7 +10,6 @@ struct ChangeNotesScreen: View {
   @State private var target: String
   @State private var pull: GitHubPull?
   @State private var alsoOnPull = false
-  @State private var sending = false
   @State private var failure: String?
 
   init(context: WorkContext, chat: String) {
@@ -32,7 +31,7 @@ struct ChangeNotesScreen: View {
       context.store.conversations(inChannel: project).filter { $0.id != chat }.prefix(8))
   }
   private var canSend: Bool {
-    !sending && context.store.canSubmit(in: target)
+    !review.sending && context.store.canSubmit(in: target)
       && !context.outgoing.isSending(in: target, entry: context.entry)
       && !(notes.isEmpty
         && review.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -124,7 +123,7 @@ struct ChangeNotesScreen: View {
       }
     }
     .padding(.top, NessaSpacing.xs)
-    .disabled(sending)
+    .disabled(review.sending)
   }
 
   private func choice<Options: View>(
@@ -174,11 +173,12 @@ struct ChangeNotesScreen: View {
   /// chat shows for itself whether its message got through.
   private func send() async {
     guard canSend else { return }
-    let message = ChangeNotesMessage.text(notes, words: review.words)
+    let draft = review.draft
+    let message = draft.text
     failure = nil
     if alsoOnPull, let pull, let github = context.work.github {
-      sending = true
-      defer { sending = false }
+      review.sending = true
+      defer { review.sending = false }
       do { _ = try await github.comment(message, on: pull.item) } catch {
         failure = "This couldn’t be put on the pull request, so nothing was sent."
         return
@@ -186,8 +186,9 @@ struct ChangeNotesScreen: View {
     }
     context.outgoing.send(
       message, attachments: [], reply: nil, to: target, entry: context.entry, store: context.store)
-    review.sent()
-    context.openChat(target)
+    review.sent(draft)
+    // Whoever went on writing meanwhile stays with it.
+    if review.draft.isEmpty { context.openChat(target) }
   }
 }
 

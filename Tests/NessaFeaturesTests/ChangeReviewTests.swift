@@ -146,7 +146,7 @@ private actor Folder: ChangesGateway {
   let place = try #require(second.places[note.id])
   #expect(second.code(of: "a")?.whole.filter(place.contains).map(\.text) == ["Y"])
 
-  second.sent()
+  second.sent(second.draft)
   #expect(review(folder, kept).notes.isEmpty)
 }
 
@@ -208,4 +208,30 @@ private actor Folder: ChangesGateway {
   await folder.write("3", to: "a")
   await review.refresh()
   #expect(review.guideIsOlder)
+}
+
+@Test @MainActor func whatIsWrittenWhileNotesAreSentStays() async throws {
+  let folder = Folder(["a": ("", "1\n2\n3")])
+  let kept = Kept()
+  let first = review(folder, kept)
+  await first.load("a")
+  let same = try write("Same", on: 0, of: "a", in: first)
+  let edited = try write("Before", on: 1, of: "a", in: first)
+  first.words = "Please fix"
+  let draft = first.draft
+
+  first.write("After", in: edited)
+  let added = try write("New", on: 2, of: "a", in: first)
+  first.words = "Please fix both"
+  await folder.write("0\n1\n2\n3", to: "a")
+  await first.refresh()
+  await first.load("a")
+  first.sent(draft)
+
+  #expect(!draft.text.contains("After") && draft.text.contains("Before"))
+  #expect(first.notes.map(\.id) == [edited, added] && first.places[same] == nil)
+  #expect(first.notes.map(\.text) == ["After", "New"] && first.words == "Please fix both")
+  #expect(review(folder, kept).notes.map(\.text) == ["After", "New"])
+  first.sent(first.draft)
+  #expect(first.notes.isEmpty && first.draft.isEmpty)
 }

@@ -32,6 +32,11 @@ public struct ChangeNote: Identifiable, Codable, Equatable, Sendable {
 
   public var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+  /// Whether both say the same about the same lines, wherever those lines are by now.
+  public func saysTheSame(as other: ChangeNote) -> Bool {
+    id == other.id && text == other.text && side == other.side && quote == other.quote
+  }
+
   /// "line 3", "lines 8 to 9" or "removed line 4".
   public var lines: String {
     (side == .old ? "removed " : "") + (first == last ? "line \(first)" : "lines \(first) to \(last)")
