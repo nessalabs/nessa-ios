@@ -158,20 +158,20 @@ struct NessaThreadView: View {
     let parts = [project, changes?.branch].compactMap { $0 }.filter { !$0.isEmpty }
     return parts.isEmpty ? nil : parts.joined(separator: ", ")
   }
-  private var headerActions: [ChatAction] {
+  private var headerActions: [WorkAction] {
     if composer.reply != nil {
-      return [ChatAction(id: "Close replies", icon: .close) { composer.reply = nil }]
+      return [WorkAction("Close replies", icon: .close) { composer.reply = nil }]
     }
-    var actions: [ChatAction] = []
+    var actions: [WorkAction] = []
     if let work, work.work.changes != nil {
       actions.append(
-        ChatAction(id: "Changes", icon: .diff) { work.open(.changes(chat: conversationID)) })
+        WorkAction("Changes", icon: .diff) { work.open(.changes(chat: conversationID)) })
     }
     if let projectThreads {
       actions.append(
-        ChatAction(
-          id: "Threads, \(projectThreads.count)", icon: .chats,
-          hint: projectThreads.waiting ? "One is waiting on you" : nil, run: projectThreads.action))
+        WorkAction(
+          "Threads, \(projectThreads.count)\(projectThreads.waiting ? ", one waiting on you" : "")",
+          icon: .chats, run: projectThreads.action))
     }
     return actions
   }

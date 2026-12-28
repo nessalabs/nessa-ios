@@ -47,8 +47,8 @@ is implemented and explicitly authorized.
 
 ## Remaining product work
 
-Audio attachments, push notifications, agent
-questions, full transcript pagination and uncertain deletion recovery remain
+Audio attachments, push notifications,
+full transcript pagination and uncertain deletion recovery remain
 unfinished. Physical-device execution and broader backlog/failure experiments
 are still required. Supply a real gateway credential and reachable product and
 native addresses before testing a deployment.

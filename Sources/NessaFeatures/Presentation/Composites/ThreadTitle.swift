@@ -1,14 +1,6 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// An action at the end of a chat's title line.
-struct ChatAction: Identifiable {
-  let id: String
-  let icon: NessaIconName
-  var hint: String? = nil
-  let run: () -> Void
-}
-
 /// The chat's name with its agent's tile, as tall as the name and the line under it, opening
 /// the details sheet.
 struct ThreadTitle: View {
@@ -42,10 +34,12 @@ struct ThreadTitle: View {
 /// at the top of its column with the actions on the right edge, as `WorkScreen` stands.
 struct ChatHeader: ViewModifier {
   let title: ThreadTitle
-  let actions: [ChatAction]
+  let actions: [WorkAction]
   /// Steps aside while a message's menu covers the chat.
   let hidden: Bool
   @Environment(\.workColumn) private var column
+  @Environment(\.columnActions) private var columnActions
+  @Environment(\.nessaScreenInsets) private var screenInsets
 
   func body(content: Content) -> some View {
     if column == .detail {
@@ -58,15 +52,19 @@ struct ChatHeader: ViewModifier {
           content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         VStack(spacing: WorkScreenStyle.railGap) {
-          ForEach(actions) { button($0) }
+          ForEach(columnActions + actions) { button($0) }
           Spacer(minLength: 0)
         }
         .padding(.top, WorkScreenStyle.titleHeight)
-        .frame(width: WorkScreenStyle.rail)
+        .frame(width: max(WorkScreenStyle.rail, screenInsets.trailing))
         .modifier(Aside(hidden: hidden))
       }
+      .ignoresSafeArea(.container, edges: .trailing)
       .background(MessagesStyle.background)
       .navigationTitle("")
+      #if os(iOS)
+        .toolbar(.hidden, for: .navigationBar)
+      #endif
     } else {
       content
         .navigationTitle(NessaScreenTitle.chat(title.title))
@@ -84,7 +82,7 @@ struct ChatHeader: ViewModifier {
     }
   }
 
-  private func button(_ action: ChatAction) -> some View {
+  private func button(_ action: WorkAction) -> some View {
     Button(action: action.run) {
       NessaIcon(action.icon, size: WorkStyle.tabIcon)
         .foregroundStyle(MessagesStyle.foreground)
@@ -93,7 +91,6 @@ struct ChatHeader: ViewModifier {
     }
     .buttonStyle(.nessaPress)
     .accessibilityLabel(action.id)
-    .accessibilityHint(action.hint ?? "")
   }
 
   private struct Aside: ViewModifier {
