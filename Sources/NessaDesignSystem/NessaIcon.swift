@@ -56,6 +56,11 @@ public enum NessaIconName: Sendable {
   case more
   case check
   case chevronRight
+  /// Back, inside a page the person is reading.
+  case chevronLeft
+  case reload
+  /// A filled square: stop what runs.
+  case stop
   /// A window with its side column: show or hide the sidebar.
   case sidebar
   /// A window in two halves: two things beside each other.
@@ -343,6 +348,19 @@ struct NessaIconShape: Shape {
       p.move(to: pt(9.5, 6.5))
       p.addLine(to: pt(15, 12))
       p.addLine(to: pt(9.5, 17.5))
+    case .chevronLeft:
+      p.move(to: pt(14.5, 6.5))
+      p.addLine(to: pt(9, 12))
+      p.addLine(to: pt(14.5, 17.5))
+    case .reload:
+      p.addArc(
+        center: pt(12, 12), radius: 7.5 * unit, startAngle: .degrees(-31), endAngle: .degrees(-340),
+        clockwise: true)
+      p.move(to: pt(18.6, 4))
+      p.addLine(to: pt(18.6, 8))
+      p.addLine(to: pt(14.6, 8))
+    case .stop:
+      box(6.5, 6.5, 11, 11, 2.5)
     case .sidebar:
       box(3.5, 5, 17, 14, 3.5)
       line((9.5, 5), (9.5, 19))

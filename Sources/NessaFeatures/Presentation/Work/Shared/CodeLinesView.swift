@@ -1,68 +1,167 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Lines of code or of a change with their numbers, drawn lazily so a long file scrolls as a
-/// short one. Tapping a line hands back its id; `chosen` lines are lit.
-struct CodeLinesView: View {
-  let lines: [CodeLine]
-  var chosen: ClosedRange<Int>? = nil
+/// Code that fills a screen and scrolls: a file or a change, drawn lazily so a long one scrolls
+/// as a short one. `chosen` lines are lit, `target` is a line to bring into view, a tap hands
+/// back its line, and `under` draws something below a line, such as a note on it.
+struct CodeLinesView<Head: View, Under: View>: View {
+  @Binding var code: CodeDocument
+  var chosen: CodeLineChoice? = nil
+  var target: Int? = nil
   var onTap: ((CodeLine) -> Void)? = nil
+  @ViewBuilder let head: Head
+  @ViewBuilder let under: (CodeLine) -> Under
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let widest = String(lines.last { $0.new != nil || $0.old != nil }.map { max($0.new ?? 0, $0.old ?? 0) } ?? 0)
-    ScrollView([.vertical]) {
-      LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(lines) { line in
-          CodeLineRow(line: line, widest: widest, chosen: chosen?.contains(line.id) == true)
-            .contentShape(Rectangle())
-            .onTapGesture { onTap?(line) }
+    ScrollViewReader { reader in
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          head
+          CodeRows(code: $code, chosen: chosen, onTap: onTap, under: under)
+        }
+        .padding(.vertical, NessaSpacing.xs)
+      }
+      .messagesScrollEdges()
+      .onChange(of: target, initial: true) { before, target in
+        guard let target else { return }
+        code.reveal(target)
+        withAnimation(before == nil || reduceMotion ? nil : NessaMotion.standard()) {
+          reader.scrollTo(target, anchor: .center)
         }
       }
-      .padding(.vertical, NessaSpacing.xs)
     }
-    .messagesScrollEdges()
   }
 }
 
-private struct CodeLineRow: View {
-  let line: CodeLine
-  let widest: String
-  let chosen: Bool
-
-  var body: some View {
-    if line.kind == .gap {
-      Text("\(line.text) unchanged lines")
-        .font(WorkStyle.group)
-        .foregroundStyle(WorkStyle.faintInk)
-        .frame(maxWidth: .infinity, minHeight: WorkStyle.fieldHeight)
-    } else {
-      HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.xs) {
-        Text(widest).hidden()
-          .overlay(alignment: .trailing) { Text((line.new ?? line.old).map(String.init) ?? "") }
-          .lineLimit(1)
-          .fixedSize()
-          .foregroundStyle(TextFileStyle.gutterInk)
-          .accessibilityHidden(true)
-        Text(mark)
-          .foregroundStyle(line.kind == .added ? WorkStyle.addedInk : WorkStyle.removedInk)
-          .accessibilityLabel(line.kind == .added ? "Added" : line.kind == .removed ? "Removed" : "")
-        Text(line.text.isEmpty ? " " : line.text)
-          .foregroundStyle(TextFileStyle.ink)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .font(TextFileStyle.source)
-      .padding(.horizontal, NessaSpacing.sm)
-      .padding(.vertical, 1)
-      .background(ground)
+extension CodeLinesView where Head == EmptyView, Under == EmptyView {
+  init(
+    _ code: Binding<CodeDocument>, chosen: CodeLineChoice? = nil, target: Int? = nil,
+    onTap: ((CodeLine) -> Void)? = nil
+  ) {
+    self.init(code: code, chosen: chosen, target: target, onTap: onTap) {
+      EmptyView()
+    } under: { _ in
+      EmptyView()
     }
   }
+}
 
+/// The rows alone, for a lazy stack that holds more than one file's code or words around it.
+struct CodeRows<Under: View>: View {
+  @Binding var code: CodeDocument
+  var chosen: CodeLineChoice? = nil
+  var onTap: ((CodeLine) -> Void)? = nil
+  @ViewBuilder let under: (CodeLine) -> Under
+  @ScaledMetric(relativeTo: CodeStyle.numberTextStyle) private var digit = CodeStyle.digitWidth
+
+  var body: some View {
+    let digits = max(CodeStyle.fewestDigits, String(code.lastNumber).count)
+    ForEach(code.lines) { line in
+      VStack(alignment: .leading, spacing: 0) {
+        if line.kind == .gap {
+          CodeGapRow(count: line.text, open: code.canOpen(line) ? { code.open(line) } : nil)
+        } else {
+          CodeLineRow(
+            line: line, numberWidth: digit * CGFloat(digits), chosen: chosen?.contains(line) == true,
+            tappable: onTap != nil, pieces: { code.pieces(of: line) }
+          )
+          .equatable()
+          .onTapGesture { onTap?(line) }
+          .allowsHitTesting(onTap != nil)
+        }
+        under(line)
+      }
+    }
+    .dynamicTypeSize(...CodeStyle.largestText)
+  }
+}
+
+extension CodeRows where Under == EmptyView {
+  init(_ code: Binding<CodeDocument>, onTap: ((CodeLine) -> Void)? = nil) {
+    self.init(code: code, onTap: onTap) { _ in EmptyView() }
+  }
+}
+
+private struct CodeGapRow: View {
+  let count: String
+  let open: (() -> Void)?
+
+  var body: some View {
+    Button { open?() } label: {
+      Text("\(count) unchanged lines")
+        .font(WorkStyle.group)
+        .foregroundStyle(WorkStyle.faintInk)
+        .frame(maxWidth: .infinity, minHeight: CodeStyle.gapHeight)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .allowsHitTesting(open != nil)
+    .accessibilityRemoveTraits(open == nil ? .isButton : [])
+    .accessibilityHint(open == nil ? "" : "Shows them")
+  }
+}
+
+/// Compared by what it draws, so picking a line redraws that line and not the whole screen.
+private struct CodeLineRow: View, Equatable {
+  let line: CodeLine
+  let numberWidth: CGFloat
+  let chosen: Bool
+  let tappable: Bool
+  let pieces: () -> [CodePiece]
+  @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+
+  nonisolated static func == (a: Self, b: Self) -> Bool {
+    a.line == b.line && a.numberWidth == b.numberWidth && a.chosen == b.chosen
+      && a.tappable == b.tappable
+  }
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: CodeStyle.numberGap) {
+      Text(verbatim: number)
+        .foregroundStyle(numberInk)
+        .lineLimit(1)
+        .frame(width: numberWidth, alignment: .trailing)
+      Text(colored).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .font(CodeStyle.font)
+    .padding(.leading, CodeStyle.edge)
+    .padding(.trailing, CodeStyle.trailing)
+    .padding(.vertical, CodeStyle.linePadding)
+    .background(ground)
+    .overlay(alignment: .leading) { edge.frame(width: CodeStyle.edge) }
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(spoken)
+    .accessibilityAddTraits(tappable ? (chosen ? [.isButton, .isSelected] : .isButton) : [])
+  }
+
+  private var colored: AttributedString {
+    var result = AttributedString(withoutColor ? mark : "")
+    for piece in pieces() {
+      var text = AttributedString(piece.text)
+      text.foregroundColor = piece.ink.color
+      result += text
+    }
+    return result.characters.isEmpty ? AttributedString(" ") : result
+  }
+
+  private var number: String { (line.new ?? line.old).map(String.init) ?? "" }
   private var mark: String {
     switch line.kind {
-    case .added: "+"
-    case .removed: "−"
-    case .same, .gap: " "
+    case .added: "+ "
+    case .removed: "− "
+    case .same, .gap: "  "
     }
+  }
+  private var spoken: String {
+    let what =
+      switch line.kind {
+      case .added: "Added line"
+      case .removed: "Removed line"
+      case .same, .gap: "Line"
+      }
+    return "\(what) \(number), \(line.text)"
   }
   private var ground: Color {
     if chosen { return WorkStyle.chosenLineFill }
@@ -70,6 +169,35 @@ private struct CodeLineRow: View {
     case .added: return WorkStyle.addedFill
     case .removed: return WorkStyle.removedFill
     case .same, .gap: return .clear
+    }
+  }
+  private var edge: Color {
+    if chosen { return CodeStyle.chosenInk }
+    switch line.kind {
+    case .added: return WorkStyle.addedInk
+    case .removed: return WorkStyle.removedInk
+    case .same, .gap: return .clear
+    }
+  }
+  private var numberInk: Color {
+    if chosen { return CodeStyle.chosenNumberInk }
+    switch line.kind {
+    case .added: return WorkStyle.addedInk
+    case .removed: return CodeStyle.removedNumberInk
+    case .same, .gap: return CodeStyle.numberInk
+    }
+  }
+}
+
+extension CodeInk {
+  fileprivate var color: Color {
+    switch self {
+    case .plain: CodeStyle.ink
+    case .keyword: CodeStyle.keywordInk
+    case .string: CodeStyle.stringInk
+    case .number: CodeStyle.numeralInk
+    case .call: CodeStyle.callInk
+    case .comment: CodeStyle.commentInk
     }
   }
 }
