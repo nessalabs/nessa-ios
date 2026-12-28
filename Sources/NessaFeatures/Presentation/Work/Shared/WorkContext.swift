@@ -11,9 +11,14 @@ import SwiftUI
   let entry: GatewayEntryKey?
   let makeDictation: () -> DictationViewModel
   let open: (ProjectPlace) -> Void
+  /// Shows a place instead of the open one, such as the next file; Back still leads to the list.
+  let replace: (ProjectPlace) -> Void
+  /// Opens a chat, or goes back to it when it is already open further back.
   let openChat: (String) -> Void
   /// Leaves the place, once what it showed is gone.
   let close: () -> Void
+  /// The place open beside a list on an opened Duo, so the list lights its row.
+  var shown: ProjectPlace? = nil
 }
 
 /// What one of a project's pages gets. `active` is false while another page is shown: a page
