@@ -13,6 +13,7 @@ struct DecisionDetailView: View {
   /// Sends the answer. The page stays as it is until the gateway has taken it.
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   @State private var deciding = false
+  @Environment(\.dynamicTypeSize) private var textSize
   /// The submitted choice, sent once the sheet has finished sliding away so the
   /// move to the next decision doesn't fight the dismissal.
   @State private var submitted: NessaPermission.Option?
@@ -65,7 +66,9 @@ struct DecisionDetailView: View {
         submitted = answers.first
         deciding = false
       }
-      .presentationDetents([.medium, .large])
+      // Half a screen would hide what is given, or the choices under it.
+      .presentationDetents(
+        decision.grants.isEmpty && !textSize.isAccessibilitySize ? [.medium, .large] : [.large])
       .presentationDragIndicator(.visible)
       .presentationBackground(MessagesStyle.background)
     }

@@ -102,7 +102,8 @@ struct TasksView: View {
                 Button { onOpen(item.id) } label: {
                   TaskCard(
                     task: item.value,
-                    computerLabel: showComputerInReference ? gateways.label(for: item.gateway) : nil,
+                    computerLabel: showComputerInReference && !section.headed
+                      ? gateways.label(for: item.gateway) : nil,
                     projectName: projectName(of: item), chosen: item.id == shown)
                 }
                 .buttonStyle(NessaPressStyle(scale: MessagesStyle.headerPressScale))

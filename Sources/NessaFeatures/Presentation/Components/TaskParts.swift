@@ -89,7 +89,7 @@ enum TaskReference {
 /// One task of the list: its whole title, and under it what tells it apart and who leads it.
 struct TaskCard: View {
   let task: NessaTask
-  /// Owning computer label when 2 or more computers are present; `nil` otherwise.
+  /// The computer it is on, where the list doesn't say it above the card.
   var computerLabel: String? = nil
   /// Named where the list holds more than one project.
   var projectName: String? = nil
@@ -105,11 +105,9 @@ struct TaskCard: View {
         .multilineTextAlignment(.leading)
         .lineLimit(textSize.isAccessibilitySize ? 6 : 3)
       HStack(spacing: TasksStyle.trailingGap) {
-        Text(facts.joined(separator: ", "))
+        quietLine
           .font(TasksStyle.cardFacts)
           .foregroundStyle(TasksStyle.cardFactsInk)
-          .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
-          .multilineTextAlignment(.leading)
           .frame(maxWidth: .infinity, alignment: .leading)
         if task.priority != .none { NessaPriorityGlyph(task.priority.glyph) }
         if let lead = task.leadThreadID {
@@ -137,10 +135,19 @@ struct TaskCard: View {
     RoundedRectangle(cornerRadius: TasksStyle.cardRadius, style: .continuous)
   }
 
-  private var facts: [String] {
-    [TaskReference.text(for: task, computerLabel: computerLabel)]
-      + [projectName].compactMap(\.self) + task.labels
-      + [RelativeAge.short(sinceMs: task.updatedAtMs)]
+  /// On one line the labels give way before the age does.
+  @ViewBuilder private var quietLine: some View {
+    let facts = ([TaskReference.text(for: task, computerLabel: computerLabel)]
+      + [projectName].compactMap(\.self) + task.labels).joined(separator: ", ")
+    let age = ", " + RelativeAge.short(sinceMs: task.updatedAtMs)
+    if textSize.isAccessibilitySize {
+      Text(facts + age).lineLimit(3).multilineTextAlignment(.leading)
+    } else {
+      HStack(spacing: 0) {
+        Text(facts).lineLimit(1)
+        Text(age).fixedSize()
+      }
+    }
   }
 
   private var accessibilityText: String {
