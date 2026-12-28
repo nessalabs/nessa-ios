@@ -83,7 +83,8 @@ import NessaWorkCard
     guard !started else { return }
     alerts.onTap { [weak self] in await self?.take($0) }
     alerts.onArrival { [weak self] in
-      self?.looking(at: $0.chat, on: $0.gateway) == true
+      guard let self else { return true }
+      return kinds.contains($0.kind) && !looking(at: $0.tap.chat, on: $0.tap.gateway)
     }
     follow()
   }
@@ -181,7 +182,8 @@ import NessaWorkCard
   private func forget(_ gateway: GatewayID) {
     moments[gateway] = nil
     told[gateway] = nil
-    wishes.removeValue(forKey: gateway)?.cancel()
+    // Kept, so the next connection's wish waits for one still on its way.
+    wishes[gateway]?.cancel()
     handoffWatches.removeValue(forKey: gateway)?.cancel()
     if handoffs[gateway] != nil { handoffs[gateway] = nil }
   }
@@ -271,9 +273,9 @@ import NessaWorkCard
     telling += 1
     Task {
       defer { telling -= 1 }
-      guard let alert = await make(), kinds.contains(alert.kind), !looking(at: alert.chat, on: alert.gateway.rawValue) else {
-        return
-      }
+      guard let alert = await make(), kinds.contains(alert.kind),
+        !looking(at: alert.chat, on: alert.gateway.rawValue)
+      else { return }
       // Asked the first time there is something to tell, when it is clear what it is for.
       if permission == .undecided { permission = await alerts.permission() }
       if permission == .undecided, active { permission = await alerts.ask() }
@@ -283,7 +285,8 @@ import NessaWorkCard
   }
 
   private func looking(at chat: String?, on gateway: String) -> Bool {
-    active && shown.contains { $0.raw == chat && $0.gateway.rawValue == gateway }
+    guard active, let chat, let gateway = GatewayID(rawValue: gateway) else { return false }
+    return shown.contains(GatewayItemID(gateway: gateway, raw: chat))
   }
 
   private func permission(of review: WaitingReviews.Review, in store: MessagesViewModel) async

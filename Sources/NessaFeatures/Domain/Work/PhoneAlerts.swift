@@ -29,6 +29,7 @@ public protocol PhoneAlertsGateway: Sendable {
 public struct RemoteAlert: Equatable, Sendable {
   /// The id the phone's own alert about the same thing has.
   public let id: String
+  public let kind: WorkAlert.Kind
   public let tap: AlertTap
   /// `named` is what the alert carries beside Apple's part.
   public init?(_ named: [String: Any]) {
@@ -38,10 +39,11 @@ public struct RemoteAlert: Equatable, Sendable {
     let chat = named["chat"] as? String
     var handoff: String?
     switch named["kind"] as? String {
-    case "needs_you": id = WorkAlert.reviewPrefix(at: gateway) + thing
-    case "finished", "failed": id = WorkAlert.endedID(thing, at: gateway)
+    case "needs_you": (kind, id) = (.needsYou, WorkAlert.reviewPrefix(at: gateway) + thing)
+    case "finished": (kind, id) = (.finished, WorkAlert.endedID(thing, at: gateway))
+    case "failed": (kind, id) = (.failed, WorkAlert.endedID(thing, at: gateway))
     case "handoff":
-      id = WorkAlert.handoffID(thing, at: gateway)
+      (kind, id) = (.handoff, WorkAlert.handoffID(thing, at: gateway))
       handoff = thing
     default: return nil
     }

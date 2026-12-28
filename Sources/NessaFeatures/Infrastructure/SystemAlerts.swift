@@ -8,7 +8,9 @@ import Foundation
   @MainActor final class SystemAlerts: NSObject, AlertPosting, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     private var take: (@MainActor (AlertTap) async -> Void)?
-    private var seen: (@MainActor (AlertTap) -> Bool)?
+    private var wanted: (@MainActor (RemoteAlert) -> Bool)?
+    /// The alerts being put together, each by its latest attempt; withdrawn ones are gone.
+    private var posting: [Data: UUID] = [:]
     /// A tap that opened the app, until somebody takes taps.
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -31,7 +33,9 @@ import Foundation
     }
 
     func post(_ alert: WorkAlert) async {
-      await withdrawRemote([alert.id])
+      let (key, attempt) = (Data(alert.id.utf8), UUID())
+      posting[key] = attempt
+      defer { if posting[key] == attempt { posting[key] = nil } }
       let content = UNMutableNotificationContent()
       content.title = alert.title
       content.subtitle = alert.detail
@@ -42,21 +46,29 @@ import Foundation
       if alert.review != nil, !alert.answers.isEmpty {
         content.categoryIdentifier = await category(for: alert.answers)
       }
+      guard posting[key] == attempt else { return }
       try? await center.add(
         UNNotificationRequest(identifier: alert.id, content: content, trigger: nil))
+      if posting[key] == nil {
+        center.removeDeliveredNotifications(withIdentifiers: [alert.id])
+      }
+      // Only now, so one that Apple brought meanwhile goes too.
+      await withdrawRemote([alert.id])
     }
 
     func withdraw(_ ids: [String]) {
+      for id in ids { posting[Data(id.utf8)] = nil }
       center.removePendingNotificationRequests(withIdentifiers: ids)
       center.removeDeliveredNotifications(withIdentifiers: ids)
       if !ids.isEmpty { Task { await withdrawRemote(ids) } }
     }
 
-    /// Apple names its alerts by itself, so they are found by what they are about.
+    /// Apple names its alerts by itself, so they are found by what they are about. Names are
+    /// compared as bytes, as a computer's id is.
     private func withdrawRemote(_ ids: [String]) async {
-      let about = Set(ids)
+      let about = Set(ids.map { Data($0.utf8) })
       let gone = await center.deliveredNotifications().map(\.request).filter {
-        Self.remote($0).map { about.contains($0.id) } == true
+        Self.remote($0).map { about.contains(Data($0.id.utf8)) } == true
       }
       if !gone.isEmpty {
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.identifier))
@@ -85,7 +97,9 @@ import Foundation
       waiting = []
     }
 
-    func onArrival(_ seen: @escaping @MainActor (AlertTap) -> Bool) { self.seen = seen }
+    func onArrival(_ wanted: @escaping @MainActor (RemoteAlert) -> Bool) {
+      self.wanted = wanted
+    }
 
     /// The buttons are the review's own options, so each set of them is a category.
     private func category(for answers: [WorkAlert.Answer]) async -> String {
@@ -116,10 +130,10 @@ import Foundation
       _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
       if let remote = Self.remote(notification.request) {
-        if await seen?(remote.tap) == true { return [] }
+        if await wanted?(remote) == false { return [] }
         // The phone told it already, in more words.
         let told = await center.deliveredNotifications().map(\.request.identifier)
-        if told.contains(remote.id) { return [] }
+        if told.contains(where: { $0.utf8.elementsEqual(remote.id.utf8) }) { return [] }
       }
       return [.banner, .list]
     }
@@ -186,7 +200,7 @@ import Foundation
   func withdraw(_ ids: [String]) {}
   func standing() async -> [String] { [] }
   func onTap(_ take: @escaping @MainActor (AlertTap) async -> Void) {}
-  func onArrival(_ seen: @escaping @MainActor (AlertTap) -> Bool) {}
+  func onArrival(_ wanted: @escaping @MainActor (RemoteAlert) -> Bool) {}
   func findAddress(_ take: @escaping @MainActor (AlertAddress) -> Void) {}
 }
 
