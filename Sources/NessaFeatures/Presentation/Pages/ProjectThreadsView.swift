@@ -49,8 +49,8 @@ struct ProjectThreadsView: View {
   }
 
   var body: some View {
-    let tabs = ProjectPageTab.tabs(tasksAvailable: tasks != nil)
-    let shown = ProjectPageTab.shown(tab, tasksAvailable: tasks != nil)
+    let tabs = ProjectPageTab.tabs(tasksAvailable: tasks != nil, work: work.work)
+    let shown = ProjectPageTab.shown(tab, of: tabs)
     let title = channel.name
 
     // On iOS, TabView(.page) gives native 120fps interactive horizontal paging between
@@ -125,7 +125,12 @@ struct ProjectThreadsView: View {
         }
       case .files: FilesPage(context: context)
       case .github: GitHubPage(context: context)
-      case .artifacts: ArtifactsPage(context: context)
+      case .artifacts:
+        if work.work.artifacts != nil {
+          ArtifactsPage(context: context)
+        } else {
+          ProjectArtifactsView(store: store, channel: channel, active: active, onOpenChat: onOpen)
+        }
       case .terminals: TerminalsPage(context: context)
       case .browser: BrowserPage(context: context)
       case .handoffs: HandoffsPage(context: context)

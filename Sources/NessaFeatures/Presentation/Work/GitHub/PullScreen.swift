@@ -5,6 +5,7 @@ import SwiftUI
 struct PullScreen: View {
   let context: WorkContext
   let item: GitHubItem
+  let project: String?
 
   var body: some View {
     WorkScreen(title: "Pull request") {
