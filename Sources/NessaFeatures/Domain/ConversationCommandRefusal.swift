@@ -4,7 +4,7 @@ import Foundation
 public struct ConversationCommandRefusal: LocalizedError, Sendable, Equatable {
   public enum Reason: String, Sendable {
     case modelUnavailable, agentNotConfigured, imagesUnsupported
-    case branchNotFound, folderOnOtherBranch, notARepository
+    case branchNotFound, folderOnOtherBranch, notARepository, copyNotMade
   }
   public let command: PreparedConversationCommand
   public let reason: Reason
@@ -16,6 +16,7 @@ public struct ConversationCommandRefusal: LocalizedError, Sendable, Equatable {
     switch (command, reason) {
     case (.create, .modelUnavailable), (.create, .agentNotConfigured),
       (.create, .branchNotFound), (.create, .folderOnOtherBranch), (.create, .notARepository),
+      (.create, .copyNotMade),
       (.submit, .imagesUnsupported):
       true
     default: false
@@ -28,6 +29,7 @@ public struct ConversationCommandRefusal: LocalizedError, Sendable, Equatable {
     case .imagesUnsupported: "This chat’s model cannot receive photos. Start an image-capable chat."
     case .branchNotFound: "This branch is gone. Choose another one."
     case .folderOnOtherBranch: "The project’s folder is on another branch now. Choose again."
+    case .copyNotMade: "Your computer couldn’t make this chat’s own copy. Try again, or start in the project’s folder."
     case .notARepository: "This project’s folder has no branches to start from."
     }
   }

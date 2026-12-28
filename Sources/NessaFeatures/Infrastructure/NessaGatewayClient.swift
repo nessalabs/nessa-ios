@@ -653,8 +653,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       }
     } catch {
       let original = error
-      if case .create = command, let code = (error as? GatewayProductRejection)?.code,
-        let reason = Self.baseRefusals[code]
+      if case .create(let value) = command, let code = (error as? GatewayProductRejection)?.code,
+        let reason = Self.baseRefusal(code, of: value)
       {
         throw ConversationCommandRefusal(command: command, reason: reason)
       }
@@ -677,11 +677,20 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     guard acknowledgment.validates(command) else { throw NessaGatewayError.invalidFrame }
     return acknowledgment
   }
-  /// Refusals of a creation's `base`, each given before anything is made.
-  private static let baseRefusals: [String: ConversationCommandRefusal.Reason] = [
-    "branch_not_found": .branchNotFound, "folder_on_other_branch": .folderOnOtherBranch,
-    "not_a_repository": .notARepository,
-  ]
+  /// Why a creation's `base` was refused. Each refusal leaves nothing behind: a copy that fails
+  /// is taken away. Without a base the same codes say nothing of what was already made.
+  static func baseRefusal(_ code: String, of creation: PreparedConversationCommand.Creation)
+    -> ConversationCommandRefusal.Reason?
+  {
+    guard creation.base != nil else { return nil }
+    return switch code {
+    case "branch_not_found": .branchNotFound
+    case "folder_on_other_branch": .folderOnOtherBranch
+    case "not_a_repository": .notARepository
+    case "environment_unavailable": .copyNotMade
+    default: nil
+    }
+  }
   public func receipt(
     _ command: PreparedConversationCommand, connection: GatewayConnectionLease,
     scope: PhoneCacheScope
