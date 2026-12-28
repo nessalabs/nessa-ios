@@ -64,6 +64,7 @@ struct NessaThreadView: View {
       topInset: geometry.contentInsets.top)
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.workColumn) private var column
   /// What the reader sees: the gateway's view, the turns read before it, and each message the
   /// gateway sent again as one.
   private var current: NessaConversationView? {
@@ -138,7 +139,7 @@ struct NessaThreadView: View {
     }
     names += reviews.map(\.id)
     names += current?.asked.map(\.id) ?? []
-    if shownChanges != nil { names.append("changes") }
+    if ownChanges != nil { names.append("changes") }
     if shownPlan != nil { names.append("plan") }
     return names
   }
@@ -153,6 +154,10 @@ struct NessaThreadView: View {
     guard let changes, changes.state == .ready, changes.count > 0 else { return nil }
     return changes
   }
+  /// A project's own chat speaks for every chat in it, whose changes are too many to tell
+  /// anything there.
+  private var ownChanges: ChangeList? { ofProject ? nil : shownChanges }
+  private var ofProject: Bool { titleOverride != nil || store.isCoordinator(conversationID) }
   /// What waits for leave or a decision. The agent's own ask holds up no turn of it.
   private var reviews: [NessaPermission] {
     (current?.permissions ?? []) + [store.ask(in: conversationID)].compactMap(\.self)
@@ -193,18 +198,14 @@ struct NessaThreadView: View {
   private var headerDetail: String? {
     // A project's own chat is titled with the project's name already.
     let project = titleOverride == nil ? store.projectName(of: conversationID) : nil
-    let parts = [project, changes?.branch].compactMap { $0 }.filter { !$0.isEmpty }
+    let parts = [project, ofProject ? nil : changes?.branch].compactMap { $0 }.filter { !$0.isEmpty }
     return parts.isEmpty ? nil : parts.joined(separator: ", ")
   }
   private var headerActions: [WorkAction] {
     if composer.reply != nil {
       return [WorkAction("Close replies", icon: .close) { composer.reply = nil }]
     }
-    var actions: [WorkAction] = []
-    if work?.work.changes != nil {
-      actions.append(
-        WorkAction("Changes", icon: .diff, run: openChanges))
-    }
+    var actions = [WorkAction("Chat details", icon: .details) { details = true }]
     if let projectThreads {
       actions.append(
         WorkAction(
@@ -290,8 +291,10 @@ struct NessaThreadView: View {
     .task(id: changesKey) { await readChanges() }
     .task(id: current != nil) { await drawOlder() }
     .sheet(isPresented: $details) {
-      AgentDetailsView(
-        name: name, conversationID: conversationID, store: store, work: work)
+      ChatDetailsSheet(
+        title: titleOverride ?? store.chatName(conversationID), chat: conversationID,
+        store: store, work: work, branch: ofProject ? nil : changes?.branch,
+        changes: ownChanges, ofProject: ofProject)
     }
     .environment(\.filePreviews, files)
     .filePreview(files)
@@ -307,7 +310,11 @@ struct NessaThreadView: View {
         }
       )
       .nessaChevronBackButton()
-      .environment(\.columnActions, [])
+      // In an opened Duo's column no bar holds the way back.
+      .environment(
+        \.columnActions,
+        column == .detail
+          ? [WorkAction("Back", icon: .chevronLeft) { activeDecision = nil }] : [])
     }
     // The details sheet and a decision opened from the chat cover the composer: its keyboard
     // goes down first rather than staying over them or rising again on return.
@@ -572,7 +579,7 @@ struct NessaThreadView: View {
         if let plan = shownPlan {
           PlanRow(plan: plan) { opened = .plan }.transition(.opacity)
         }
-        if let changes = shownChanges, work != nil, !pushing {
+        if let changes = ownChanges, work != nil, !pushing {
           ChangedFilesRow(changes: changes, open: openChanges)
             .transition(.opacity)
         }

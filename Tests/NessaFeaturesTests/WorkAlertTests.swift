@@ -390,7 +390,9 @@ private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
   desk.alerts.start { _ in }
   _ = try await sends(desk)
   await desk.settle { desk.lock.shown }
+  #expect(desk.alerts.cardUp)
   await desk.settle { !desk.lock.shown }
+  #expect(!desk.alerts.cardUp)
   #expect(desk.lock.card == nil)
 }
 

@@ -35,6 +35,9 @@ extension MessagesViewModel {
     return channels.first { $0.id == channel }?.name
   }
 
+  /// Whether a chat is its project's own, which the project opens at.
+  func isCoordinator(_ id: String) -> Bool { channels.contains { $0.coordinator == id } }
+
   /// The id of the project a chat belongs to; empty when it is in none.
   func projectID(of id: String) -> String {
     guard let channel = conversation(withID: id)?.channelId,

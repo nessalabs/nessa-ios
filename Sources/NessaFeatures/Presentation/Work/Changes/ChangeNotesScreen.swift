@@ -120,13 +120,13 @@ struct ChangeNotesScreen: View {
           ? AnyLayout(VStackLayout(alignment: .leading, spacing: NessaSpacing.xs))
           : AnyLayout(HStackLayout(spacing: NessaSpacing.sm))
         layout {
-          Text("Also on pull request \(pull.item.number)")
+          Text("Also on pull request \(String(pull.item.number))")
             .font(ReviewStyle.rowTitle).foregroundStyle(WorkStyle.ink)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityHidden(true)
           WorkTabs(
-            "Also on pull request \(pull.item.number)", [(false, "No"), (true, "Yes")],
+            "Also on pull request \(String(pull.item.number))", [(false, "No"), (true, "Yes")],
             selection: $alsoOnPull)
         }
         .padding(.leading, NessaSpacing.xs)

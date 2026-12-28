@@ -14,7 +14,6 @@ struct DecisionDetailView: View {
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   @State private var deciding = false
   @Environment(\.dynamicTypeSize) private var textSize
-  @Environment(\.workColumn) private var column
   /// The submitted choice, sent once the sheet has finished sliding away so the
   /// move to the next decision doesn't fight the dismissal.
   @State private var submitted: NessaPermission.Option?
@@ -23,43 +22,45 @@ struct DecisionDetailView: View {
 
   var body: some View {
     let decision = NessaDecision.from(permission: permission, fallbackBackground: background)
-    ScrollView {
-      VStack(alignment: .leading, spacing: NessaSpacing.lg) {
-        header(decision)
-        GrantLines(decision.grants)
-        if let choice = decision.recommendedChoice, let reason = decision.reason, !reason.isEmpty {
-          recommendation(choice.label, reason: reason)
-        }
-        Rectangle()
-          .fill(NessaColor.hairline)
-          .frame(height: MessagesStyle.rowDivider)
-        if let body = decision.background, !body.isEmpty {
-          MessageMarkdown(body, editorial: true)
-            .font(NessaDocumentStyle.body)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        if !decision.steps.isEmpty {
-          section("What \(source.agentName) checked") { steps(decision.steps) }
-        }
-        if let spec = decision.commandOrSpec, !spec.isEmpty {
-          section(decision.toolName == "shell" ? "Command" : "Technical spec") {
-            Text(spec)
-              .font(NessaType.mono)
-              .lineSpacing(MessagesStyle.permissionRequestLineSpacing)
-              .textSelection(.enabled)
+    WorkScreen(title: source.chatName, actions: actions) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: NessaSpacing.lg) {
+          header(decision)
+          GrantLines(decision.grants)
+          if let choice = decision.recommendedChoice, let reason = decision.reason, !reason.isEmpty {
+            recommendation(choice.label, reason: reason)
+          }
+          Rectangle()
+            .fill(NessaColor.hairline)
+            .frame(height: MessagesStyle.rowDivider)
+          if let body = decision.background, !body.isEmpty {
+            MessageMarkdown(body, editorial: true)
+              .font(NessaDocumentStyle.body)
               .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(NessaSpacing.md)
-              .nessaCard()
+          }
+          if !decision.steps.isEmpty {
+            section("What \(source.agentName) checked") { steps(decision.steps) }
+          }
+          if let spec = decision.commandOrSpec, !spec.isEmpty {
+            section(decision.toolName == "shell" ? "Command" : "Technical spec") {
+              Text(spec)
+                .font(NessaType.mono)
+                .lineSpacing(MessagesStyle.permissionRequestLineSpacing)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(NessaSpacing.md)
+                .nessaCard()
+            }
           }
         }
+        .padding(.horizontal, MessagesStyle.horizontal)
+        .padding(.top, NessaSpacing.sm)
+        .padding(.bottom, NessaDocumentStyle.floatingClearance)
       }
-      .padding(.horizontal, MessagesStyle.horizontal)
-      .padding(.top, NessaSpacing.sm)
-      .padding(.bottom, NessaDocumentStyle.floatingClearance)
+      .messagesScrollEdges()
+      .messagesAmbientGround()
+      .overlay(alignment: .bottomTrailing) { decideButton }
     }
-    .messagesScrollEdges()
-    .messagesAmbientGround()
-    .overlay(alignment: .bottomTrailing) { decideButton }
     .sheet(isPresented: $deciding, onDismiss: sendSubmitted) {
       DecisionOptionsSheet(decision: decision, projectName: source.projectName) { answers in
         // The wire answers a decision with one option (its one `OwnerAsk` question), so the
@@ -75,25 +76,10 @@ struct DecisionDetailView: View {
     }
     .answerFailureAlert($failure)
     .foregroundStyle(MessagesStyle.foreground)
-    .navigationTitle(source.chatName)
-    .nessaInlineNavigationTitle()
-    .toolbar {
-      // Beside a list the bar shares its row with the clock, and a title too wide for it is
-      // dropped whole.
-      BarTitle(
-        source.chatName,
-        maxWidth: column == .detail ? StepsStyle.titleWidthCrowded : StepsStyle.titleWidth)
-      if let onOpenThread {
-        ToolbarItem(placement: .automatic) {
-          Button(action: onOpenThread) {
-            NessaIcon(.chats, size: MessagesStyle.rowIcon)
-              .foregroundStyle(MessagesStyle.foreground)
-          }
-          .buttonStyle(.nessaPress)
-          .accessibilityLabel("Open chat")
-        }
-      }
-    }
+  }
+
+  private var actions: [WorkAction] {
+    onOpenThread.map { [WorkAction("Open chat", icon: .chats, run: $0)] } ?? []
   }
 
   private func sendSubmitted() {

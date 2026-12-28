@@ -26,7 +26,10 @@ struct DraftAttachmentsTray: View {
           }
         }
       }
-    }.scrollIndicators(.hidden).padding(.horizontal, MessagesStyle.horizontal)
+    }
+    .scrollIndicators(.hidden)
+    // Cards pass under the screen's edges, rather than being cut short of them.
+    .contentMargins(.horizontal, MessagesStyle.horizontal, for: .scrollContent)
   }
   private func removeButton(_ attachment: DraftAttachment) -> some View {
     Button {

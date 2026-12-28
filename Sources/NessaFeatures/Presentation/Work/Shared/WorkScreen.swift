@@ -119,13 +119,14 @@ struct DetailColumn<Title: View, Content: View>: View {
   @ViewBuilder let content: Content
   @Environment(\.columnActions) private var columnActions
   @Environment(\.nessaScreenInsets) private var screenInsets
+  @Environment(\.nessaClockWide) private var clockWide
 
   var body: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
         title
           .padding(.horizontal, WorkStyle.horizontal)
-          .padding(.trailing, WorkScreenStyle.titleTrailing(screenInsets))
+          .padding(.trailing, WorkScreenStyle.titleTrailing(screenInsets, wide: clockWide))
           .modifier(TitleLine())
           .modifier(Aside(hidden: hidden))
         content

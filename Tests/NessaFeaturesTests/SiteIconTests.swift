@@ -55,7 +55,7 @@ private actor LocalServer: BrowserGateway {
   let server = LocalServer(running: true)
   for path in ["/", "/settings"] {
     let icon = await icons.icon(
-      for: "http://localhost:5173" + path, project: "one", browser: server)
+      for: "http://localhost:5173" + path, gateway: here, project: "one", browser: server)
     #expect(icon?.fills == false)
   }
   #expect(await server.asked == ["/", "/i.png"])
@@ -66,7 +66,19 @@ private actor LocalServer: BrowserGateway {
   let server = LocalServer(running: false)
   for _ in 0..<2 {
     #expect(
-      await icons.icon(for: "http://localhost:5173/", project: "one", browser: server) == nil)
+      await icons.icon(for: "http://localhost:5173/", gateway: here, project: "one", browser: server) == nil)
   }
   #expect(await server.asked == ["/", "/"])
 }
+
+@Test func twoComputersOnTheSameAddressKeepTheirOwnIcons() async {
+  let icons = SiteIcons(folder: FileManager.default.temporaryDirectory)
+  let other = LocalServer(running: true)
+  for (gateway, server) in [(here, LocalServer(running: true)), (GatewayID.standIn("b"), other)] {
+    _ = await icons.icon(
+      for: "http://localhost:5173/", gateway: gateway, project: "default", browser: server)
+  }
+  #expect(await other.asked == ["/", "/i.png"])
+}
+
+private let here = GatewayID.standIn("a")

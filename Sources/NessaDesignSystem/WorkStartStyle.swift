@@ -16,18 +16,22 @@ public enum WorkStartStyle {
 }
 
 /// One choice of a new chat: what it is about and what is chosen, one under the other where the
-/// text is too large for one line. `opens` shows that a tap offers others.
+/// text is too large for one line. `opens` shows that a tap offers others, `leads` that it goes there.
 public struct WorkChoiceRow: View {
   private let icon: NessaIconName
   private let title: String
   private let value: String
   private let opens: Bool
+  private let leads: Bool
   @Environment(\.dynamicTypeSize) private var textSize
-  public init(_ title: String, value: String, icon: NessaIconName, opens: Bool = true) {
+  public init(_ title: String, value: String, icon: NessaIconName, opens: Bool = true,
+    leads: Bool = false
+  ) {
     self.title = title
     self.value = value
     self.icon = icon
     self.opens = opens
+    self.leads = leads
   }
   public var body: some View {
     let large = textSize.isAccessibilitySize
@@ -46,8 +50,9 @@ public struct WorkChoiceRow: View {
           .contentTransition(.opacity)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      NessaIcon(.chevronDown, size: WorkStartStyle.chevron).foregroundStyle(WorkStyle.faintInk)
-        .opacity(opens ? 1 : 0)
+      NessaIcon(leads ? .chevronRight : .chevronDown, size: WorkStartStyle.chevron)
+        .foregroundStyle(WorkStyle.faintInk)
+        .opacity(opens || leads ? 1 : 0)
     }
     .font(WorkStartStyle.rowTitle)
     .multilineTextAlignment(.leading)

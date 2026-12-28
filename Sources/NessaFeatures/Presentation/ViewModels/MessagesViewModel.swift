@@ -63,7 +63,13 @@ public final class MessagesViewModel {
     pendingDeletionIDs.contains(identifier)
       || agentThreads[identifier].map { pendingDeletionIDs.contains($0) } == true
   }
-  public var connected = false
+  public var connected = false {
+    didSet {
+      guard connected != oldValue else { return }
+      if connected { linkWait.end() } else if foreground { linkWait.begin() }
+    }
+  }
+  let linkWait = LinkWait()
   public var busy = false
   public var sending = false
   public var error: String?
@@ -187,7 +193,7 @@ public final class MessagesViewModel {
   }
   public func submissionUnavailableReason(in id: String) -> String? {
     if accessRevoked { return "This phone’s access was revoked." }
-    if !connected { return "Connect to send messages." }
+    if !connected { return linkWait.stage == .brief ? nil : "Connect to send messages." }
     if phoneSetupBusy { return "Updating connection…" }
     if phoneChat == nil && unavailableNativeIDs.contains(id) {
       return "This chat isn’t available on this phone."
@@ -359,6 +365,7 @@ public final class MessagesViewModel {
     self.conversationSharing = conversationSharing
     self.admit = admit
     self.onConnectionRetired = onConnectionRetired
+    linkWait.begin()
   }
   deinit {
     recoveryTask?.cancel()
@@ -2113,7 +2120,10 @@ public final class MessagesViewModel {
   /// Actual background changes foreground authority; local Disconnect does not.
   public func suspendConnection() async { await retireConnection(background: true) }
   private func retireConnection(background: Bool) async {
-    if background { foreground = false }
+    if background {
+      foreground = false
+      linkWait.end()
+    }
     let capturedLease = acceptedLease
     let setup = phoneSetupTask
     let startup = phoneStartupTask
@@ -2170,11 +2180,12 @@ public final class MessagesViewModel {
     Task { await snapshots?.flush() }
   }
   public func resumeConnection() {
-    foreground = true
+    markForeground()
     if automaticConnectionEnabled && !connected { startRecovery() }
   }
   /// Restores foreground eligibility before mounting a previously suspended store.
   func markForeground() {
+    if !foreground, !connected { linkWait.begin() }
     foreground = true
   }
   private func startRecovery() {

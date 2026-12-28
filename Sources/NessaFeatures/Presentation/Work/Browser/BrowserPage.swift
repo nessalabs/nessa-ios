@@ -101,7 +101,8 @@ struct BrowserPage: View {
             chosen: context.place.shown == place
           ) {
             SiteMarkView(
-              title: item.title, address: item.address, project: context.project.channelId,
+              title: item.title, address: item.address, gateway: context.place.gateway,
+              project: context.project.channelId,
               browser: context.place.work.browser)
           }
         }
@@ -146,6 +147,7 @@ struct BrowserPage: View {
 struct SiteMarkView: View {
   let title: String
   let address: String
+  let gateway: GatewayID
   let project: String
   let browser: (any BrowserGateway)?
   @State private var icon: SiteIcon?
@@ -160,7 +162,8 @@ struct SiteMarkView: View {
       }
     }
     .task(id: address) {
-      icon = await SiteIcons.shared.icon(for: address, project: project, browser: browser)
+      icon = await SiteIcons.shared.icon(
+        for: address, gateway: gateway, project: project, browser: browser)
     }
   }
 

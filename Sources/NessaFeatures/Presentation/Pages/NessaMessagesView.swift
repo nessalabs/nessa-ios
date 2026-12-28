@@ -540,7 +540,7 @@ public struct NessaMessagesView: View {
       organization: organizationStore,
       dictation: homeDictation,
       tab: .constant(tab),
-      onMenu: showsSidebarBeside ? nil : openSidebar,
+      onMenu: showsSidebarBeside ? nil : { openSidebar() },
       onPair: pair,
       onSignIn: signIn,
       onCompose: compose(at:),
@@ -633,6 +633,7 @@ public struct NessaMessagesView: View {
           ? MessagesStyle.listTitleMaxWidth : MessagesStyle.wideListTitleMaxWidth
         : nil)
     .environment(\.columnActions, actions)
+    .environment(\.nessaClockWide, alerts.cardUp)
   }
 
   private var stack: some View {

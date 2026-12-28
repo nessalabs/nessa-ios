@@ -339,13 +339,15 @@ public enum WorkScreenStyle {
   public static let rail: CGFloat = 60
   /// An action beside a list's title, narrower than on the right edge so the title has room.
   public static let listAction: CGFloat = 36
-  /// How far down an opened Duo's own clock and battery reach on its right edge.
-  public static let clockHeight: CGFloat = 104
+  /// How far down an opened Duo's own clock and battery reach on its right edge, with room for
+  /// a card any app may put up there.
+  public static let clockHeight: CGFloat = 196
   /// How far in from the right edge they reach on a Duo held upright.
   public static let clockWidth: CGFloat = 124
+  public static let clockWidthWithCard: CGFloat = 196
   /// The room a title beside the right edge's actions leaves for them.
-  public static func titleTrailing(_ insets: EdgeInsets) -> CGFloat {
-    insets.trailing > 0 ? 0 : clockWidth - rail
+  public static func titleTrailing(_ insets: EdgeInsets, wide: Bool) -> CGFloat {
+    insets.trailing > 0 ? 0 : (wide ? clockWidthWithCard : clockWidth) - rail
   }
   /// Where the actions on the right edge start: under the clock, which stands on that edge or,
   /// on a Duo held upright, above everything.
