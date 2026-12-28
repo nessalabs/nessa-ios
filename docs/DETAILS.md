@@ -61,6 +61,12 @@ compile but fails credential storage with errSecMissingEntitlement (-34018).
 
 In Agents, swipe a chat left for **Archive** and **Delete**. Each asks in an alert first; Delete permanently deletes that conversation through the gateway. Archived chats are listed under **Settings → Archived chats**, where a swipe unarchives one. Remote notification delivery is not implemented.
 
+## Alerts and the Lock Screen card
+
+The phone makes its own alerts from what it hears while connected: with the app open, and for up to 25 seconds after it left the screen while a chat still works. `WorkAlertsModel` compares one moment with the next and tells what changed; a review's own options are the alert's buttons. Each kind can be turned off under **Settings → Alerts**.
+
+`WorkCardModel` keeps a Live Activity of the chats at work. `Sources/NessaWorkCard` holds what the card says and its view, and `App/NessaWork` is the widget that draws it. Once the phone stops listening the card is marked old and shows no running clock.
+
 ## Dependency injection and development
 
 `App/Nessa/NessaApp.swift` is the app composition entry point. `Sources/NessaFeatures/Composition/NessaDependencies.swift` constructs either live adapters or in-memory development adapters. Pages receive a view model from that container; view models receive a `MessagingService`, credential and preferences ports, a snapshot session, and a recovery policy. They never construct infrastructure.
