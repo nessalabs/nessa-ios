@@ -22,7 +22,8 @@ struct NessaHomeView: View {
   var organization: OrganizationSignInViewModel
   var dictation: DictationViewModel
   @Binding var tab: NessaHomeTab
-  let onMenu: () -> Void
+  /// Shows the sidebar; nil while it stands beside Home.
+  let onMenu: (() -> Void)?
   let onPair: () -> Void
   let onSignIn: () -> Void
   let onCompose: (GatewaysViewModel.Destination) -> Void
@@ -31,6 +32,7 @@ struct NessaHomeView: View {
   let onOpenChat: (GatewayItemID, Bool) -> Void
   /// Opens a project chosen from Home's Projects tab.
   let onOpenProject: (GatewayItem<NessaChannel>) -> Void
+  @Environment(\.workColumn) private var column
   @State private var searchingProjects = false
   @State private var projectQuery = ""
   @State private var reply: MessageReply?
@@ -398,15 +400,17 @@ struct NessaHomeView: View {
 
   private var topBar: some View {
     HStack {
-      Button(action: onMenu) {
-        NessaIcon(.menu)
-          .frame(width: MessagesStyle.homeButton, height: MessagesStyle.homeButton)
-          // The whole disc takes the tap, not only the icon's thin strokes.
-          .contentShape(Circle())
-          .messagesGlass()
+      if let onMenu {
+        Button(action: onMenu) {
+          NessaIcon(.menu)
+            .frame(width: MessagesStyle.homeButton, height: MessagesStyle.homeButton)
+            // The whole disc takes the tap, not only the icon's thin strokes.
+            .contentShape(Circle())
+            .messagesGlass()
+        }
+        .buttonStyle(.nessaPress)
+        .accessibilityLabel("Open sidebar")
       }
-      .buttonStyle(.nessaPress)
-      .accessibilityLabel("Open sidebar")
       Spacer()
       if tab == .projects {
         Button {
@@ -437,7 +441,9 @@ struct NessaHomeView: View {
     }
     .foregroundStyle(MessagesStyle.foreground)
     .padding(.horizontal, NessaSpacing.md)
-    .padding(.top, NessaSpacing.xs)
+    // On an opened Duo, on the line of the sidebar's title.
+    .frame(height: column == .detail ? WorkScreenStyle.titleHeight : nil)
+    .padding(.top, column == .detail ? WorkScreenStyle.titleTop : NessaSpacing.xs)
   }
 
   /// Who a new chat talks to: the gateway's one agent when it has one, else Nessa, which

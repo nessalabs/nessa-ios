@@ -21,6 +21,8 @@ import SwiftUI
   let close: () -> Void
   /// The place open beside a list on an opened Duo, so the list lights its row.
   var shown: ProjectPlace? = nil
+  /// Something opened from this list stands beside it, rather than what the list came from.
+  var opened = false
   /// The computers this phone knows, and the same place on another of them.
   var computers: () -> [Computer] = { [] }
   var on: (GatewayID) -> WorkContext? = { _ in nil }
@@ -44,6 +46,15 @@ extension EnvironmentValues {
   var workColumn: WorkColumn {
     get { self[WorkColumnKey.self] }
     set { self[WorkColumnKey.self] = newValue }
+  }
+}
+
+private struct ListTitleWidthKey: EnvironmentKey { static let defaultValue: CGFloat? = nil }
+extension EnvironmentValues {
+  /// The widest a title grows in an opened Duo's list column; nil anywhere else.
+  var listTitleWidth: CGFloat? {
+    get { self[ListTitleWidthKey.self] }
+    set { self[ListTitleWidthKey.self] = newValue }
   }
 }
 

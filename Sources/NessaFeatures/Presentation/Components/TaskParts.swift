@@ -32,6 +32,8 @@ extension NessaTaskPriority {
 struct TaskNames {
   let project: (String) -> String
   let thread: (String) -> String
+  /// The gateway's name for a chat's agent.
+  let agent: (String) -> String?
 
   @MainActor init(store: MessagesViewModel) {
     let channels = store.channels
@@ -44,11 +46,16 @@ struct TaskNames {
       channels.contains { $0.coordinatorConversationId == id }
         ? "Coordinator" : store.agentName(for: id)
     }
+    agent = { store.knownAgent(for: $0) }
   }
 
-  init(project: @escaping (String) -> String, thread: @escaping (String) -> String) {
+  init(
+    project: @escaping (String) -> String, thread: @escaping (String) -> String,
+    agent: @escaping (String) -> String? = { _ in nil }
+  ) {
     self.project = project
     self.thread = thread
+    self.agent = agent
   }
 
   func actor(_ actor: NessaTaskActor) -> String {
@@ -61,15 +68,21 @@ struct TaskNames {
   }
 }
 
-/// A person's or an agent's small disc: the person's own, or a graphite chip for an agent.
+/// Who did something: the person's own disc, or the agent's tile.
 struct TaskActorAvatar: View {
   let actor: NessaTaskActor
+  let names: TaskNames
   let size: CGFloat
 
   var body: some View {
     switch actor.kind {
     case .person: NessaProfileDisc(size: size)
-    case .thread: NessaGraphiteDisc(.symbol("cpu"), size: size)
+    case .thread:
+      if let agent = names.agent(actor.id) {
+        NessaAgentTile(agent: agent, size: size)
+      } else {
+        NessaGraphiteDisc(.symbol("cpu"), size: size)
+      }
     case .tracker: NessaGraphiteDisc(.symbol("arrow.triangle.branch"), size: size)
     case .other: NessaGraphiteDisc(.symbol("person"), size: size)
     }
@@ -86,68 +99,34 @@ enum TaskReference {
   }
 }
 
-/// One task of the list: its whole title, and under it what tells it apart and who leads it.
+/// One task of the list: its title, and under it what tells it apart and who leads it.
 struct TaskCard: View {
   let task: NessaTask
+  let names: TaskNames
   /// The computer it is on, where the list doesn't say it above the card.
   var computerLabel: String? = nil
   /// Named where the list holds more than one project.
   var projectName: String? = nil
   /// The task is open beside the list.
   var chosen = false
-  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    VStack(alignment: .leading, spacing: TasksStyle.cardGap) {
-      Text(task.title)
-        .font(TasksStyle.cardTitle)
-        .foregroundStyle(TasksStyle.cardTitleInk)
-        .multilineTextAlignment(.leading)
-        .lineLimit(textSize.isAccessibilitySize ? 6 : 3)
-      HStack(spacing: TasksStyle.trailingGap) {
-        quietLine
-          .font(TasksStyle.cardFacts)
-          .foregroundStyle(TasksStyle.cardFactsInk)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        if task.priority != .none { NessaPriorityGlyph(task.priority.glyph) }
-        if let lead = task.leadThreadID {
-          TaskActorAvatar(actor: .init(kind: .thread, id: lead), size: TasksStyle.avatar)
-        }
+    ListCard(
+      title: task.title,
+      facts: [TaskReference.text(for: task, computerLabel: computerLabel)]
+        + [projectName].compactMap(\.self) + task.labels,
+      updatedAtMs: task.updatedAtMs, chosen: chosen
+    ) {
+      if task.priority != .none { NessaPriorityGlyph(task.priority.glyph) }
+      if let lead = task.leadThreadID {
+        TaskActorAvatar(
+          actor: .init(kind: .thread, id: lead), names: names, size: TasksStyle.avatar)
       }
-      // With a lead or without, every card's last line has one height.
-      .frame(minHeight: TasksStyle.avatar)
     }
-    .padding(.horizontal, TasksStyle.cardHorizontal)
-    .padding(.vertical, TasksStyle.cardVertical)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(chosen ? TasksStyle.cardChosenFill : TasksStyle.cardFill, in: shape)
-    .contentShape(shape)
-    #if os(iOS)
-      .contentShape(.contextMenuPreview, shape)
-    #endif
     .opacity(task.number == 0 ? TasksStyle.pendingOpacity : 1)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityText)
     .accessibilityAddTraits(chosen ? .isSelected : [])
-  }
-
-  private var shape: RoundedRectangle {
-    RoundedRectangle(cornerRadius: TasksStyle.cardRadius, style: .continuous)
-  }
-
-  /// On one line the labels give way before the age does.
-  @ViewBuilder private var quietLine: some View {
-    let facts = ([TaskReference.text(for: task, computerLabel: computerLabel)]
-      + [projectName].compactMap(\.self) + task.labels).joined(separator: ", ")
-    let age = ", " + RelativeAge.short(sinceMs: task.updatedAtMs)
-    if textSize.isAccessibilitySize {
-      Text(facts + age).lineLimit(3).multilineTextAlignment(.leading)
-    } else {
-      HStack(spacing: 0) {
-        Text(facts).lineLimit(1)
-        Text(age).fixedSize()
-      }
-    }
   }
 
   private var accessibilityText: String {
@@ -184,62 +163,71 @@ struct TaskGroupHeader: View {
   }
 }
 
-/// One horizontally scrolling line of a task's properties under its title. Status and
-/// priority open a menu to change them; a draft also offers what it doesn't have yet.
-struct TaskPropertyChips: View {
+/// The menus that set a task's status and priority, under whatever shows them.
+struct TaskStatusMenu<Shown: View>: View {
   let status: NessaTaskStatus
-  let priority: NessaTaskPriority
-  let lead: NessaTaskActor?
-  let labels: [String]
-  let names: TaskNames
   /// The statuses the menu offers; one the person can't reach from here is shown disabled.
-  let statuses: [NessaTaskStatus]
-  let canMove: (NessaTaskStatus) -> Bool
-  /// The connected Mac lets the phone change priorities.
-  var canSetPriority = true
+  var statuses = NessaTaskStatus.menuOrder
+  var canMove: (NessaTaskStatus) -> Bool = { _ in true }
   let onStatus: (NessaTaskStatus) -> Void
+  @ViewBuilder let shown: Shown
+
+  var body: some View {
+    Menu {
+      ForEach(statuses, id: \.self) { option in
+        Button { onStatus(option) } label: { MenuChoice(option.title, chosen: option == status) }
+          .disabled(option != status && !canMove(option))
+      }
+    } label: {
+      shown
+    }
+    .accessibilityLabel("Status, \(status.title)")
+  }
+}
+
+struct TaskPriorityMenu<Shown: View>: View {
+  let priority: NessaTaskPriority
   let onPriority: (NessaTaskPriority) -> Void
-  /// A draft shows "+ Lead" and "+ Label" for what it can still be given.
-  var drafting = false
-  var onAddLabel: (() -> Void)? = nil
+  @ViewBuilder let shown: Shown
+
+  var body: some View {
+    Menu {
+      ForEach(NessaTaskPriority.menuOrder, id: \.self) { option in
+        Button { onPriority(option) } label: {
+          MenuChoice(option.title, chosen: option == priority)
+        }
+      }
+    } label: {
+      shown
+    }
+    .accessibilityLabel("Priority, \(priority.title)")
+  }
+}
+
+/// What a new task is given, in one row under its title.
+struct TaskDraftChips: View {
+  @Binding var draft: NessaTaskDraft
+  let statuses: [NessaTaskStatus]
+  let onAddLabel: () -> Void
 
   var body: some View {
     ScrollView(.horizontal) {
       HStack(spacing: TasksStyle.chipSpacing) {
-        Menu {
-          ForEach(statuses, id: \.self) { option in
-            Button { onStatus(option) } label: { MenuChoice(option.title, chosen: option == status) }
-            .disabled(option != status && !canMove(option))
-          }
-        } label: {
-          NessaPropertyChip(status.title) { NessaStatusGlyph(status.glyph, size: TasksStyle.glyphSmall) }
-        }
-        .accessibilityLabel("Status, \(status.title)")
-        Menu {
-          ForEach(NessaTaskPriority.menuOrder, id: \.self) { option in
-            Button { onPriority(option) } label: {
-              MenuChoice(option.title, chosen: option == priority)
-            }
-          }
-        } label: {
-          NessaPropertyChip(priority == .none && drafting ? "Priority" : priority.title) {
-            NessaPriorityGlyph(priority.glyph, size: TasksStyle.glyphSmall)
+        TaskStatusMenu(status: draft.status, statuses: statuses, onStatus: { draft.status = $0 }) {
+          NessaPropertyChip(draft.status.title) {
+            NessaStatusGlyph(draft.status.glyph, size: TasksStyle.glyphSmall)
           }
         }
-        .disabled(!canSetPriority)
-        .accessibilityLabel("Priority, \(priority.title)")
-        if let lead {
-          NessaPropertyChip(names.actor(lead)) { TaskActorAvatar(actor: lead, size: TasksStyle.chipAvatar) }
-        } else if drafting {
-          NessaPropertyChip("+ Lead", quiet: true)
+        TaskPriorityMenu(priority: draft.priority, onPriority: { draft.priority = $0 }) {
+          NessaPropertyChip(draft.priority == .none ? "Priority" : draft.priority.title) {
+            NessaPriorityGlyph(draft.priority.glyph, size: TasksStyle.glyphSmall)
+          }
         }
-        ForEach(labels, id: \.self) { label in
+        ForEach(draft.labels, id: \.self) { label in
           NessaPropertyChip(label) { NessaLabelDot() }
         }
-        if let onAddLabel {
-          Button(action: onAddLabel) { NessaPropertyChip("+ Label", quiet: true) }
-            .buttonStyle(.nessaPress)
-        }
+        Button(action: onAddLabel) { NessaPropertyChip("+ Label", quiet: true) }
+          .buttonStyle(.nessaPress)
       }
       .padding(.horizontal, MessagesStyle.horizontal)
     }
@@ -247,6 +235,36 @@ struct TaskPropertyChips: View {
     .menuIndicator(.hidden)
     .buttonStyle(.plain)
     .tint(MessagesStyle.foreground)
+  }
+}
+
+/// One property on a task's page: its mark, its name and its value, with a chevron where a tap
+/// changes it.
+struct TaskPropertyRow<Mark: View>: View {
+  let name: String
+  let value: String
+  var opens = false
+  @ViewBuilder let mark: Mark
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  var body: some View {
+    HStack(spacing: TasksStyle.propertyGap) {
+      mark.frame(width: TasksStyle.propertyMark)
+      Text(name).foregroundStyle(TasksStyle.cardFactsInk)
+        .frame(width: textSize.isAccessibilitySize ? nil : TasksStyle.propertyName, alignment: .leading)
+      Text(value).foregroundStyle(TasksStyle.cardTitleInk)
+        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if opens {
+        NessaIcon(.chevronDown, size: TasksStyle.propertyChevron)
+          .foregroundStyle(TasksStyle.cardFactsInk)
+      }
+    }
+    .font(TasksStyle.property)
+    .frame(minHeight: TasksStyle.propertyHeight)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
   }
 }
 

@@ -165,7 +165,7 @@ enum DeviceStatus {
   }
 
   /// Maps a gateway's live connection state to the design-system status dot.
-  static func presence(_ status: GatewayConnectionState) -> NessaStatusBadge.State {
+  static func presence(_ status: GatewayConnectionState) -> NessaPresence {
     switch status {
     case .connected: return .connected
     case .connecting, .identifying, .reconnecting: return .reconnecting

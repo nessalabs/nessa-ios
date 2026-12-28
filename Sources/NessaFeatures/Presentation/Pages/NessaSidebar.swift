@@ -5,8 +5,6 @@ import SwiftUI
 /// pinned), and Recents for quick thread access, with Settings and New chat at its foot.
 struct NessaSidebar: View {
   var gateways: GatewaysViewModel
-  var desktop: LinkedDesktop?
-  var organization: HostedOrganization?
   let onDecisions: () -> Void
   let onAgents: () -> Void
   /// Every project's tasks, and how many are in progress; nil where the Mac keeps no tasks.
@@ -21,17 +19,6 @@ struct NessaSidebar: View {
   var listsProjects = false
   /// Puts the sidebar away where it stands beside the columns; nil where it slides over them.
   var onHide: (() -> Void)? = nil
-
-  private var store: MessagesViewModel { gateways.current }
-
-  private var summary: ConnectionStatusSummary {
-    ConnectionStatusSummary.resolve(store: store, desktop: desktop, organization: organization)
-  }
-
-  private var showConnectionBadge: Bool {
-    guard let addr = store.currentGatewayAddress else { return true }
-    return !addr.hasPrefix("mock://")
-  }
 
   private var recentChats: [GatewayItem<NessaConversation>] {
     Array(gateways.recents.prefix(7))
@@ -109,24 +96,17 @@ struct NessaSidebar: View {
   }
 
   private var title: some View {
-    HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.sm) {
-      if gateways.showsComputerSwitcher {
-        ComputerFilterMenu(gateways: gateways)
-        Spacer(minLength: NessaSpacing.xs)
-      } else {
-        Text("Nessa").font(MessagesStyle.sidebarTitle).foregroundStyle(MessagesStyle.foreground)
-          .accessibilityAddTraits(.isHeader)
-        Spacer(minLength: NessaSpacing.xs)
-        if showConnectionBadge {
-          Button(action: onSettings) {
-            NessaStatusBadge(state: summary.state, label: summary.label)
-          }
-          .buttonStyle(.nessaPress)
-          .accessibilityLabel("Connection status: \(summary.label)")
+    HStack(spacing: NessaSpacing.xs) {
+      Group {
+        if gateways.showsComputerSwitcher {
+          ComputerFilterMenu(gateways: gateways)
+        } else {
+          Text("Nessa").font(MessagesStyle.sidebarTitle).foregroundStyle(MessagesStyle.foreground)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
         }
       }
-    }
-    .overlay(alignment: .trailing) {
+      .frame(maxWidth: .infinity, alignment: .leading)
       if let onHide {
         Button(action: onHide) {
           NessaIcon(.sidebar).foregroundStyle(MessagesStyle.secondary)
@@ -136,7 +116,6 @@ struct NessaSidebar: View {
         .accessibilityLabel("Hide sidebar")
       }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
     .frame(height: onHide == nil ? nil : WorkScreenStyle.titleHeight)
     .padding(.horizontal, NessaSpacing.md + NessaSpacing.xs)
     .padding(.top, onHide == nil ? MessagesStyle.sidebarTitleTop : WorkScreenStyle.titleTop)

@@ -8,6 +8,8 @@ struct DecisionsView: View {
   let onOpen: (GatewayItemID) -> Void
   /// Opens the decision pager on a decision, limited to the project filtered here, if any.
   let onInspect: (_ id: GatewayItemID, _ project: GatewayItemID?) -> Void
+  /// The decision open beside the list on an opened Duo.
+  var shown: GatewayItemID? = nil
   @State private var selectedProject: GatewayItemID?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -19,7 +21,7 @@ struct DecisionsView: View {
   var body: some View {
     let waiting = gateways.decisions
     let projects = Self.uniqueProjects(waiting)
-    let shown = waiting.filter {
+    let listed = waiting.filter {
       guard let selectedProject else { return true }
       return $0.id.gateway == selectedProject.gateway
         && $0.source.projectID == selectedProject.raw
@@ -33,8 +35,16 @@ struct DecisionsView: View {
           if projects.count > 1 {
             projectFilters(projects: projects)
           }
-          ForEach(shown) { item in
-            if let permission = item.permission {
+          ForEach(listed) { item in
+            if let permission = item.permission, shown != nil {
+              Button { onInspect(item.id, selectedProject) } label: {
+                WaitingCard(
+                  permission: permission, source: item.source,
+                  agent: gateways.store(for: item.id.gateway)?.knownAgent(for: item.id.raw),
+                  computerLabel: item.computerLabel, chosen: item.id == shown)
+              }
+              .buttonStyle(NessaPressStyle(scale: MessagesStyle.headerPressScale))
+            } else if let permission = item.permission {
               DecisionQueueRow(
                 permission: permission,
                 source: item.source,
@@ -225,6 +235,10 @@ struct DecisionPager: View {
   var gateways: GatewaysViewModel
   /// Limits the queue to one project, as filtered in the inbox.
   let project: GatewayItemID?
+  /// The decision in view, each time it moves on.
+  let onShow: (GatewayItemID) -> Void
+  /// Nothing waits any more.
+  let onDone: () -> Void
   let onOpenThread: (GatewayItemID) -> Void
   @State private var current: GatewayItemID
   /// Decisions the gateway took from here, kept out of the queue until the store drops them.
@@ -232,15 +246,17 @@ struct DecisionPager: View {
   /// The decision being answered, shown until the pager moves on though the store has already
   /// dropped it.
   @State private var answering: (id: GatewayItemID, permission: NessaPermission)?
-  @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(
     gateways: GatewaysViewModel, startID: GatewayItemID, project: GatewayItemID?,
+    onShow: @escaping (GatewayItemID) -> Void, onDone: @escaping () -> Void,
     onOpenThread: @escaping (GatewayItemID) -> Void
   ) {
     self.gateways = gateways
     self.project = project
+    self.onShow = onShow
+    self.onDone = onDone
     self.onOpenThread = onOpenThread
     _current = State(initialValue: startID)
   }
@@ -278,6 +294,7 @@ struct DecisionPager: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .messagesAmbientGround()
     .sensoryFeedback(.success, trigger: answered.count)
+    .onChange(of: current, initial: true) { _, current in onShow(current) }
   }
 
   @ViewBuilder private func page(_ id: GatewayItemID, queue: [GatewayItemID]) -> some View {
@@ -307,7 +324,7 @@ struct DecisionPager: View {
             {
               withAnimation(reduceMotion ? nil : NessaMotion.enter) { current = next }
             } else {
-              dismiss()
+              onDone()
             }
             return answer
           }

@@ -15,6 +15,8 @@ private let project = GatewayItem(
     ])
   #expect(!ProjectPageTab.tabs(tasksAvailable: false, work: .sample()).contains(.tasks))
   #expect(ProjectPageTab.tabs(tasksAvailable: true, work: ProjectWork()) == [.threads, .tasks])
+  #expect(
+    !ProjectPageTab.tabs(tasksAvailable: true, work: .sample(), linked: false).contains(.github))
 }
 
 @Test func projectPageFallsBackToChatsWhenAPageGoesAway() {

@@ -21,7 +21,6 @@ enum GitHubCopy {
   }
 
   static let cut = "The rest is on GitHub."
-  static let noRepository = "This project’s folder isn’t linked to a repository on GitHub."
 }
 
 extension GitHubTone {

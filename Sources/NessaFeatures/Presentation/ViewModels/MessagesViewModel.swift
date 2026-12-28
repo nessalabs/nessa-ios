@@ -1022,8 +1022,12 @@ public final class MessagesViewModel {
   public func agentID(for conversationID: String) -> String? {
     agentThreads.first { $0.value == conversationID }?.key
   }
+  /// The gateway's name for the agent of a chat, open or not.
+  func knownAgent(for conversationID: String) -> String? {
+    conversationAgents[conversationID] ?? agentID(for: conversationID)
+  }
   public func agentName(for conversationID: String) -> String {
-    let agentID = conversationAgents[conversationID] ?? agentID(for: conversationID)
+    let agentID = knownAgent(for: conversationID)
     return agentProfiles.first { $0.id == agentID }?.displayName ?? agentID?.capitalized
       ?? agentProfiles.first?.displayName ?? "Agent"
   }

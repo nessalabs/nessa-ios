@@ -45,7 +45,7 @@ struct MacDetailView: View {
     return isCurrent ? DeviceStatus.label(summary) : "Approved"
   }
 
-  private var statusPresence: NessaStatusBadge.State {
+  private var statusPresence: NessaPresence {
     if let snapshot { return DeviceStatus.presence(snapshot.status) }
     return isCurrent ? summary.state : .disconnected
   }

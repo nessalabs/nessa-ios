@@ -6,7 +6,7 @@ public enum WorkspaceStyle {
   public static let minimum: CGFloat = 600
   /// The least width at which the sidebar stands beside the list instead of sliding over it.
   public static let besideMinimum: CGFloat = 860
-  public static let sidebar: CGFloat = 208
+  public static let sidebar: CGFloat = 240
   public static let list: CGFloat = 267
   /// The list with the sidebar put away: a little wider, the rest goes to the thing beside it.
   public static let wideList: CGFloat = 340

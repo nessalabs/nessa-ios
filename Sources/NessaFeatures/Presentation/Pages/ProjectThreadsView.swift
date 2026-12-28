@@ -53,7 +53,10 @@ struct ProjectThreadsView: View {
   }
 
   var body: some View {
-    let tabs = ProjectPageTab.tabs(tasksAvailable: tasks != nil, work: work.work)
+    let repository = GitHubReads.Project(gateway: work.gateway, id: channel.channelId)
+    let tabs = ProjectPageTab.tabs(
+      tasksAvailable: tasks != nil, work: work.work,
+      linked: GitHubReads.shared.linked(repository))
     let shown = ProjectPageTab.shown(tab, of: tabs)
     let title = channel.name
 
@@ -98,6 +101,10 @@ struct ProjectThreadsView: View {
       #endif
     }
     .onChange(of: shown, initial: true) { _, shown in opened.insert(shown) }
+    .task(id: store.connected) {
+      guard store.connected, work.work.github != nil, let files = work.work.files else { return }
+      _ = try? await GitHubReads.shared.readRepository(of: repository, from: files)
+    }
     .nessaDismissesKeyboard(onChangeOf: shown)
     .messagesAmbientGround()
     .messagesBar(edge: .top) {

@@ -12,7 +12,8 @@ extension WorkCard.Row {
     // The computer's clock may differ from the phone's, which counts the time shown.
     if let began = tools.compactMap(\.startedAtMs).min(), let read = view.serverNowMs {
       let start = now.addingTimeInterval((began - read) / 1000)
-      since = min(since ?? start, start)
+      // A slower answer reads as a slightly earlier start, and each new start restarts the clock.
+      if since.map({ start < $0 - 1 }) ?? true { since = start }
     }
   }
 

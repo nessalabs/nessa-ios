@@ -56,11 +56,7 @@ struct NewTaskSheet: View {
             .padding(.horizontal, MessagesStyle.horizontal)
             .padding(.top, NessaSpacing.lg)
             .padding(.bottom, NessaSpacing.sm)
-          TaskPropertyChips(
-            status: draft.status, priority: draft.priority, lead: nil, labels: draft.labels,
-            names: names, statuses: statuses, canMove: { _ in true },
-            onStatus: { draft.status = $0 }, onPriority: { draft.priority = $0 },
-            drafting: true, onAddLabel: { addingLabel = true })
+          TaskDraftChips(draft: $draft, statuses: statuses) { addingLabel = true }
           TextField("Describe the task", text: $draft.description, axis: .vertical)
             .font(TasksStyle.sheetBody)
             .lineSpacing(NessaDocumentStyle.lineSpacing)

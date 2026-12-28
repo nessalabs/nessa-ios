@@ -142,8 +142,6 @@ public enum MessagesStyle {
   public static let rowSettle: Double = 0.35
   public static let sendPressScale: CGFloat = 0.86
   public static let headerPressScale: CGFloat = 0.97
-  /// The connection's live dot, beside its status word.
-  public static let statusDot: CGFloat = 8
   /// How an unread row's title stands out from read ones: weight, never a coloured dot.
   public static let unreadWeight: Font.Weight = .semibold
   /// A hairline between the rows of one card.
@@ -270,6 +268,8 @@ public enum MessagesStyle {
   public static let barTitleMaxWidth: CGFloat = 220
   /// The same in an opened Duo's list column, which is narrower than a phone.
   public static let listTitleMaxWidth: CGFloat = 104
+  /// The same once the sidebar is put away and the list is wider.
+  public static let wideListTitleMaxWidth: CGFloat = 140
   /// The filter chips above a list.
   public static let chipHeight: CGFloat = 34
   public static let chipInset: CGFloat = 14

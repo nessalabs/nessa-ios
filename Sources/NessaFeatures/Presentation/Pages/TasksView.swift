@@ -101,7 +101,7 @@ struct TasksView: View {
               ForEach(group.tasks) { item in
                 Button { onOpen(item.id) } label: {
                   TaskCard(
-                    task: item.value,
+                    task: item.value, names: names(at: item.gateway),
                     computerLabel: showComputerInReference && !section.headed
                       ? gateways.label(for: item.gateway) : nil,
                     projectName: projectName(of: item), chosen: item.id == shown)
@@ -231,6 +231,11 @@ struct TasksView: View {
   }
 
   /// The project a card names, where the list shows more than one.
+  private func names(at gateway: GatewayID) -> TaskNames {
+    gateways.store(for: gateway).map { TaskNames(store: $0) }
+      ?? TaskNames(project: { _ in "Project" }, thread: { _ in "Agent" })
+  }
+
   private func projectName(of item: GatewayItem<NessaTask>) -> String? {
     guard effectiveProjectID == nil, item.value.projectID != NessaChannel.defaultID else {
       return nil

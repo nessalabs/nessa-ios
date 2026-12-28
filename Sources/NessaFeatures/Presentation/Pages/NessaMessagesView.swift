@@ -49,7 +49,10 @@ public struct NessaMessagesView: View {
   @State private var window = CGSize.zero
   /// The sidebar stands beside the columns, where there is room; put away by the person.
   @State private var sidebarBeside = true
+  /// The decision a pager moved on to by itself, and the one it was opened at.
+  @State private var paged: (from: GatewayItemID, to: GatewayItemID)?
   private var wide: Bool { WorkspaceStyle.fits(window) }
+  private var showsSidebarBeside: Bool { wide && sidebarFits && sidebarBeside }
   private var sidebarFits: Bool { window.width >= WorkspaceStyle.besideMinimum }
   private var columns: WorkspaceColumns? { columns(for: paths) }
   private func columns(for paths: HomePaths) -> WorkspaceColumns? {
@@ -92,8 +95,6 @@ public struct NessaMessagesView: View {
   private func sidebarPane(onHide: (() -> Void)? = nil) -> some View {
     NessaSidebar(
       gateways: gateways,
-      desktop: linkStore.current,
-      organization: organizationStore.organization,
       onDecisions: { show([.decisions]) },
       onAgents: { show([.agents]) },
       tasks: activeTasks,
@@ -340,11 +341,16 @@ public struct NessaMessagesView: View {
       DecisionsView(
         gateways: gateways,
         onOpen: { id in append(.chat(id: id, focusComposer: false), in: tab, after: base) },
-        onInspect: { id, project in append(.decision(id: id, project: project), in: tab, after: base) })
+        onInspect: { id, project in append(.decision(id: id, project: project), in: tab, after: base) },
+        shown: asked(in: shown))
     case .decision(let id, let project):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { _ in
         // Opening the chat replaces the pager, so going back returns to the inbox.
-        DecisionPager(gateways: gateways, startID: id, project: project) { opened in
+        DecisionPager(
+          gateways: gateways, startID: id, project: project,
+          onShow: { paged = (id, $0) },
+          onDone: { paths.replaceTop(route, with: nil, in: tab) }
+        ) { opened in
           paths.removeLast(in: tab)
           append(.chat(id: opened, focusComposer: false), in: tab, after: base)
         }
@@ -353,7 +359,8 @@ public struct NessaMessagesView: View {
       AgentsView(
         gateways: gateways,
         onOpen: { id in append(.chat(id: id, focusComposer: false), in: tab, after: base) },
-        onRead: { id in append(.decision(id: id, project: nil), in: tab, after: base) })
+        onRead: { id in append(.decision(id: id, project: nil), in: tab, after: base) },
+        shown: asked(in: shown) ?? shown?.conversationID)
     case .tasks(let project):
       if let project {
         GatewayRouteContent(destination: gateways.destination(for: project.gateway)) { _ in
@@ -370,7 +377,8 @@ public struct NessaMessagesView: View {
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
         TaskDetailView(
           tasks: owner.tasks, store: owner.store, taskID: id.raw,
-          computerLabel: gateways.showsComputerSwitcher ? gateways.label(for: id.gateway) : nil)
+          computerLabel: gateways.showsComputerSwitcher ? gateways.label(for: id.gateway) : nil,
+          onOpenChat: { work(at: owner, in: tab, after: base).openChat($0) })
       }
     case .place(let place, let gateway):
       GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
@@ -487,6 +495,12 @@ public struct NessaMessagesView: View {
     }
   }
 
+  /// The decision open beside a list.
+  private func asked(in shown: NessaRoute?) -> GatewayItemID? {
+    guard case .decision(let id, _) = shown else { return nil }
+    return paged?.from == id ? paged?.to : id
+  }
+
   /// What the work screens of one computer get.
   private func work(
     at owner: GatewaysViewModel.Destination, in tab: NessaHomeTab, showing route: NessaRoute? = nil,
@@ -506,7 +520,8 @@ public struct NessaMessagesView: View {
         paths[tab] = NessaRoute.opening(chat: chat, in: base ?? paths[tab])
       },
       close: { if let route { paths.replaceTop(route, with: nil, in: tab) } },
-      shown: shown?.place, computers: { gateways.computers },
+      shown: shown?.place, opened: base.map { $0.count < paths[tab].count } ?? false,
+      computers: { gateways.computers },
       on: { id in
         gateways.destination(for: id).map {
           work(at: $0, in: tab, showing: route, after: base, shown: shown)
@@ -525,7 +540,7 @@ public struct NessaMessagesView: View {
       organization: organizationStore,
       dictation: homeDictation,
       tab: .constant(tab),
-      onMenu: openSidebar,
+      onMenu: showsSidebarBeside ? nil : openSidebar,
       onPair: pair,
       onSignIn: signIn,
       onCompose: compose(at:),
@@ -576,7 +591,7 @@ public struct NessaMessagesView: View {
   /// An opened Duo: the sidebar, the list and the thing opened from it. The sidebar leads
   /// everywhere the phone's bottom tabs do.
   private func workspace(_ columns: WorkspaceColumns) -> some View {
-    let beside = sidebarFits && sidebarBeside
+    let beside = showsSidebarBeside
     let reveal = beside ? [] : [WorkAction("Show sidebar", icon: .sidebar, run: openSidebar)]
     let back = { (path: [NessaRoute]?) -> [WorkAction] in
       guard let path else { return [] }
@@ -611,6 +626,12 @@ public struct NessaMessagesView: View {
   ) -> some View {
     NavigationStack { screen() }
     .environment(\.workColumn, column)
+    .environment(
+      \.listTitleWidth,
+      column == .list
+        ? showsSidebarBeside
+          ? MessagesStyle.listTitleMaxWidth : MessagesStyle.wideListTitleMaxWidth
+        : nil)
     .environment(\.columnActions, actions)
   }
 

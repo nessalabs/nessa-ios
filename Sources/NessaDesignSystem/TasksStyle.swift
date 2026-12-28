@@ -78,7 +78,6 @@ public enum TasksStyle {
   public static let chipQuietInk = Color(hex: 0x6F6F75)
   public static let chipQuietRim = Color.white.opacity(0.14)
   public static let chipDash: [CGFloat] = [2.5, 2]
-  public static let chipAvatar: CGFloat = 14
   public static let labelDot: CGFloat = 6
   /// The pill that picks a project in the new task sheet.
   public static let pickerHeight: CGFloat = 28
@@ -87,14 +86,19 @@ public enum TasksStyle {
 
   public static let title = Font.system(.title2, weight: .semibold)
   public static let titleTracking: CGFloat = -0.5
-  public static let crumb = Font.system(.footnote)
   public static let crumbInk = Color(hex: 0x7A7A80)
-  public static let crumbProjectInk = Color(hex: 0xA9A9AE)
   public static let projectMarkSize: CGFloat = 12
   public static let projectMarkRadius: CGFloat = 3.5
-  /// The breathing room between the page's title, chips, description and activity.
+  public static let property = Font.system(.subheadline)
+  public static let propertyHeight: CGFloat = 40
+  public static let propertyGap: CGFloat = 11
+  public static let propertyMark: CGFloat = 20
+  public static let propertyName: CGFloat = 74
+  public static let propertyChevron: CGFloat = 16
+  public static let linkHeight: CGFloat = 48
+  /// The breathing room between the page's title, properties, description and activity.
   public static let detailTitleTop: CGFloat = NessaSpacing.md
-  public static let detailTitleBottom: CGFloat = NessaSpacing.md
+  public static let detailTitleBottom: CGFloat = NessaSpacing.sm
   public static let detailDescriptionTop: CGFloat = NessaSpacing.lg + NessaSpacing.xxs
   public static let detailDividerTop: CGFloat = NessaSpacing.lg
   public static let detailActivityTop: CGFloat = NessaSpacing.lg
@@ -131,7 +135,6 @@ public enum TasksStyle {
   public static let composerSend: CGFloat = 30
   public static let sheetTitle = Font.system(.title2, weight: .semibold)
   public static let sheetBody = Font.system(.subheadline)
-  public static let placeholderInk = Color(hex: 0x55555B)
   public static let sheetClose: CGFloat = 30
   public static let accessoryIcon: CGFloat = 18
   public static let accessoryHeight: CGFloat = 44

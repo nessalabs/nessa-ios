@@ -29,6 +29,14 @@ struct ChangesScreen: View {
       if review.list?.files.isEmpty == false { foot }
     }
     .follows(review, in: context)
+    .onChange(of: opensFile, initial: true) { _, opens in
+      if opens, let file = review.order.start(review.reviewed) { open(file.path) }
+    }
+  }
+
+  /// On an opened Duo the changes are read beside the list, where the chat stood.
+  private var opensFile: Bool {
+    column == .list && !context.opened && review.list?.files.isEmpty == false
   }
 
   private var state: Loaded<ChangeList> {

@@ -15,6 +15,10 @@ import Observation
     let gateway: GatewayID
     let repository: GitHubRepository
   }
+  struct Project: Hashable {
+    let gateway: GatewayID
+    let id: String
+  }
   struct Pull {
     var detail: GitHubPullDetail?
     /// Files are read at a head, and dropped once the pull request moved on.
@@ -27,6 +31,8 @@ import Observation
   }
 
   private(set) var pulls: [Key: Pull] = [:]
+  /// Each project's repository on GitHub; nil inside where its folder is linked to none.
+  private(set) var repositories: [Project: GitHubRepository?] = [:]
   private(set) var issues: [Key: GitHubIssue] = [:]
   /// Issues made here that no list has yet, newest first.
   private(set) var made: [Home: [GitHubIssue]] = [:]
@@ -34,6 +40,17 @@ import Observation
   var writing: [Home: NewIssueModel.Writing] = [:]
   @ObservationIgnored private var recent: [Key] = []
   private static let kept = 12
+
+  /// Whether a project has a repository on GitHub, as far as was read.
+  func linked(_ project: Project) -> Bool { repositories[project] != .some(nil) }
+
+  func readRepository(of project: Project, from files: any ProjectFilesGateway) async throws
+    -> GitHubRepository?
+  {
+    let name = try await files.repository(of: project.id).name
+    if repositories[project] != .some(name) { repositories.updateValue(name, forKey: project) }
+    return name
+  }
 
   func keep(_ detail: GitHubPullDetail, for key: Key) {
     recent.removeAll { $0 == key }

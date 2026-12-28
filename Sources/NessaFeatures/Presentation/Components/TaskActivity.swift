@@ -51,7 +51,7 @@ struct TaskActivity: View {
         if let status = event.status {
           NessaStatusGlyph(status.glyph, size: TasksStyle.glyphSmall)
         } else {
-          TaskActorAvatar(actor: entry.author, size: TasksStyle.eventAvatar)
+          TaskActorAvatar(actor: entry.author, names: names, size: TasksStyle.eventAvatar)
         }
       }
       .frame(width: TasksStyle.eventGlyphSlot)
@@ -69,7 +69,7 @@ struct TaskActivity: View {
   private func comment(_ entry: NessaTaskEntry, body: String) -> some View {
     VStack(alignment: .leading, spacing: TasksStyle.commentBodyGap) {
       HStack(spacing: NessaSpacing.xs) {
-        TaskActorAvatar(actor: entry.author, size: TasksStyle.commentAvatar)
+        TaskActorAvatar(actor: entry.author, names: names, size: TasksStyle.commentAvatar)
         Text(names.actor(entry.author))
           .font(TasksStyle.commentName)
           .foregroundStyle(MessagesStyle.foreground)
