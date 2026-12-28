@@ -1,7 +1,7 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// A file sent in a chat: its name in a tile. Tapping one whose bytes can be had fetches it
+/// A file sent in a chat, as a card. Tapping one whose bytes can be had fetches it
 /// through the chat's shared loader, one file at a time, and shows it: text in the app's
 /// viewer, the rest in Quick Look. One whose bytes never reached the gateway (a linked path)
 /// only shows its name.
@@ -31,13 +31,8 @@ struct FileAttachmentBubble: View {
   }
 
   private func tile(opening: Bool, progress: Double?) -> some View {
-    HStack(spacing: NessaSpacing.xs) {
-      Label(file.name, systemImage: "doc").font(MessagesStyle.body)
-      if opening { FileOpeningIndicator(progress: progress) }
-    }
-    .padding(MessagesStyle.bubbleInset)
-    .background(
-      MessagesStyle.control,
-      in: RoundedRectangle(cornerRadius: MessagesStyle.replyPreviewRadius))
+    FileCard(
+      name: file.name, mediaType: file.mimeType, size: file.held?.size ?? file.data?.count,
+      opening: opening, progress: progress)
   }
 }

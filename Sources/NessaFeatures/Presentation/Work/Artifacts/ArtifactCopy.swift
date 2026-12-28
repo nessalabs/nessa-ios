@@ -28,6 +28,9 @@ enum ArtifactCopy {
     case .recent: "Last opened"
     }
   }
+  static func glyph(_ kind: LibraryArtifact.Kind) -> NessaFileGlyph.Kind {
+    NessaFileGlyph.Kind(rawValue: kind.rawValue) ?? .other
+  }
   static func art(_ kind: LibraryArtifact.Kind) -> ArtifactArt.Scene {
     switch kind {
     case .dashboard: .chart

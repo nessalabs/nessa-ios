@@ -15,11 +15,14 @@ struct DraftAttachmentsTray: View {
                   .padding(NessaSpacing.xs)
               }
           } else {
-            HStack(spacing: NessaSpacing.xs) {
-              Image(systemName: "doc")
-              Text(attachment.name).lineLimit(1)
+            FileCard(
+              name: attachment.name, mediaType: attachment.mimeType, size: attachment.data.count,
+              trailing: MessagesStyle.photoRemoveSize
+            )
+            .overlay(alignment: .topTrailing) {
               removeButton(attachment)
-            }.font(MessagesStyle.caption).padding(NessaSpacing.sm).messagesGlass()
+                .padding(NessaSpacing.xs)
+            }
           }
         }
       }

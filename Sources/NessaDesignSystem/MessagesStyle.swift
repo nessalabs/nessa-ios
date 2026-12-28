@@ -200,6 +200,13 @@ public enum MessagesStyle {
   public static let replyBackgroundBlur: CGFloat = 14
   public static let replyPreviewOpacity: Double = 0.55
   public static let replyPreviewRadius: CGFloat = 18
+  /// A file in a chat: its drawn sheet, and the gap to its name.
+  public static let fileGlyph: CGFloat = 32
+  public static let fileGlyphGap: CGFloat = 9
+  public static let fileName = Font.system(.subheadline, weight: .medium)
+  public static let fileDetail = Font.system(.footnote)
+  /// As wide as a file's card gets before its name is shortened.
+  public static let fileCardWidth: CGFloat = 280
   public static let replyConnectorWidth: CGFloat = 44
   public static let replyConnectorHeight: CGFloat = 28
   public static let replyConnectorStroke: CGFloat = 2

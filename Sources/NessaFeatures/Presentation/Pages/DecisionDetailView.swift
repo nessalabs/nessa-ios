@@ -14,6 +14,7 @@ struct DecisionDetailView: View {
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   @State private var deciding = false
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.workColumn) private var column
   /// The submitted choice, sent once the sheet has finished sliding away so the
   /// move to the next decision doesn't fight the dismissal.
   @State private var submitted: NessaPermission.Option?
@@ -77,7 +78,11 @@ struct DecisionDetailView: View {
     .navigationTitle(source.chatName)
     .nessaInlineNavigationTitle()
     .toolbar {
-      BarTitle(source.chatName, maxWidth: StepsStyle.titleWidth)
+      // Beside a list the bar shares its row with the clock, and a title too wide for it is
+      // dropped whole.
+      BarTitle(
+        source.chatName,
+        maxWidth: column == .detail ? StepsStyle.titleWidthCrowded : StepsStyle.titleWidth)
       if let onOpenThread {
         ToolbarItem(placement: .automatic) {
           Button(action: onOpenThread) {
