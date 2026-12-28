@@ -101,7 +101,9 @@ its target, who asked, and what changed.
   repository from `branch`; without, in the project's folder, which has to be on `branch`
   already. Errors: `branch_not_found` (also for a branch without the project's folder),
   `folder_on_other_branch`, `not_a_repository`, `environment_unavailable` (the copy couldn't be
-  made), `environment_not_configured` (a gateway that keeps no copies).
+  made), `environment_not_configured` (a gateway that keeps no copies: hosted, or on
+  Windows), `unavailable` (a copy failed and may still be there for a moment; the same request can
+  be sent again).
 
 ### `phoneAlerts.*`, a paired phone for itself
 
