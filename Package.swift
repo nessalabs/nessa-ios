@@ -7,15 +7,17 @@ let package = Package(
     products: [
         .library(name: "NessaDesignSystem", targets: ["NessaDesignSystem"]),
         .library(name: "NessaFeatures", targets: ["NessaFeatures"]),
+        .library(name: "NessaWorkCard", targets: ["NessaWorkCard"]),
         .executable(name: "PhoneSyncVerification", targets: ["PhoneSyncVerification"])
     ],
     dependencies: [.package(path: "Vendor/NessaNative")],
     targets: [
         .target(name: "NessaDesignSystem"),
+        .target(name: "NessaWorkCard", dependencies: ["NessaDesignSystem"]),
         .target(name: "NessaFeatures", dependencies: [
-            "NessaDesignSystem", .product(name: "NessaNative", package: "NessaNative")
+            "NessaDesignSystem", "NessaWorkCard", .product(name: "NessaNative", package: "NessaNative")
         ]),
-        .testTarget(name: "NessaFeaturesTests", dependencies: ["NessaFeatures"]),
+        .testTarget(name: "NessaFeaturesTests", dependencies: ["NessaFeatures", "NessaWorkCard"]),
         .executableTarget(name: "PhoneSyncVerification", dependencies: ["NessaFeatures"],
             path: "verification/sync/NativeVerification")
     ]

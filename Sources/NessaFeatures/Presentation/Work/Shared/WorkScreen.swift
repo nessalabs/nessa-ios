@@ -56,18 +56,10 @@ struct WorkScreen<Content: View, Foot: View>: View {
       .navigationTitle(title)
       .nessaInlineNavigationTitle()
       .toolbar {
-        ToolbarItem(placement: .principal) {
-          VStack(spacing: 0) {
-            Text(title).font(MessagesStyle.headerName).foregroundStyle(WorkStyle.ink)
-            if let detail {
-              Text(detail).font(MessagesStyle.caption).foregroundStyle(WorkStyle.quietInk)
-            }
-          }
-          .lineLimit(1)
-          .accessibilityElement(children: .combine)
-          .accessibilityAddTraits(.isHeader)
-        }
-        ToolbarItemGroup(placement: .automatic) { buttons(actions) }
+        BarTitle(
+          title, detail: detail,
+          maxWidth: actions.count > 1 ? StepsStyle.titleWidthCrowded : StepsStyle.titleWidth)
+        ToolbarItemGroup(placement: .automatic) { buttons(actions, inBar: true) }
       }
   }
 
@@ -103,7 +95,7 @@ struct WorkScreen<Content: View, Foot: View>: View {
     #endif
   }
 
-  private func buttons(_ actions: [WorkAction]) -> some View {
+  private func buttons(_ actions: [WorkAction], inBar: Bool = false) -> some View {
     ForEach(actions) { action in
       Group {
         if action.menu.isEmpty {
@@ -117,7 +109,8 @@ struct WorkScreen<Content: View, Foot: View>: View {
               .disabled(!item.enabled)
             }
           } label: {
-            mark(action)
+            // The bar rounds a menu's bare icon itself, and stretches one that brings its size.
+            if inBar { icon(action) } else { mark(action) }
           }
         }
       }
@@ -128,9 +121,13 @@ struct WorkScreen<Content: View, Foot: View>: View {
     }
   }
 
-  private func mark(_ action: WorkAction) -> some View {
+  private func icon(_ action: WorkAction) -> some View {
     NessaIcon(action.icon, size: WorkStyle.tabIcon)
       .foregroundStyle(action.chosen ? NessaColor.accentInk : WorkStyle.ink)
+  }
+
+  private func mark(_ action: WorkAction) -> some View {
+    icon(action)
       .frame(width: WorkStyle.tabHeight, height: WorkStyle.tabHeight)
       .contentShape(Rectangle())
   }

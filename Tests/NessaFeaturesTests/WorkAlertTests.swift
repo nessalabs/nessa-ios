@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import NessaFeatures
+import NessaWorkCard
 
 private let mac = GatewayID(rawValue: "mac")!
 
@@ -83,11 +84,30 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
   }
 }
 
+@MainActor private final class LockScreen: WorkCardShowing {
+  private(set) var shown = false
+  private(set) var card: WorkCard?
+  private(set) var until = Date.distantPast
+  private(set) var rung: [String] = []
+  func show(_ card: WorkCard, until: Date, ringing: (title: String, words: String)?) {
+    self.card = card
+    self.until = until
+    shown = true
+    if let ringing { rung.append(ringing.words) }
+  }
+  func end(leaving card: WorkCard?) {
+    self.card = card
+    shown = false
+  }
+  func settled() async {}
+}
+
 @MainActor private struct Desk {
   let phone = Phone()
   let preferences = InMemoryChatPreferences()
   let gateways: GatewaysViewModel
   let alerts: WorkAlertsModel
+  let lock = LockScreen()
   var store: MessagesViewModel { gateways.current }
 
   init() async {
@@ -101,7 +121,10 @@ private func review(_ id: String, chat: String = "c1") -> WaitingReviews.Review 
           admit: admit, onConnectionRetired: retired)
       }, tasksFactory: { _ in TasksViewModel(service: nil) })
     alerts = WorkAlertsModel(
-      gateways: gateways, alerts: phone, background: phone, preferences: preferences,
+      gateways: gateways, alerts: phone, background: phone,
+      card: WorkCardModel(
+        showing: lock, changes: { _ in SampleChanges() }, pace: .init(look: .milliseconds(20))),
+      preferences: preferences,
       handoffPort: { _ in nil },
       pace: .init(
         rest: .milliseconds(20), grace: .seconds(2), reach: .seconds(1), step: .milliseconds(10)))
@@ -205,4 +228,69 @@ func aChatOnScreenOrAKindTurnedOffIsNotTold(_ looking: Bool) async throws {
   await desk.phone.tap?(
     AlertTap(gateway: gateway.rawValue, chat: alert.chat, handoff: alert.handoff))
   #expect(opened == [.handoff("h1", on: gateway)])
+}
+
+private func row(_ chat: String, _ state: WorkCard.Row.State) -> WorkCard.Row {
+  WorkCard.Row(gateway: "mac", chat: chat, title: chat, state: state, words: "")
+}
+
+@Test func theCardPutsWhoeverNeedsThePersonFirst() {
+  let card = WorkCard([
+    row("a", .finished), row("b", .working), row("c", .waiting), row("d", .working),
+  ])
+  #expect(card.rows.map(\.chat) == ["c", "b", "d"])
+  #expect(card.more == 1)
+}
+
+@Test func aRowsAddressLeadsBackToItsChat() throws {
+  let link = WorkCardLink(gateway: "mac &?", chat: "c1")
+  #expect(WorkCardLink(try #require(link.url)) == link)
+  #expect(WorkCardLink(URL(string: "https://nessa.app")!) == nil)
+}
+
+@Test func aRowSaysTheStepItIsOnByThePhonesClock() {
+  var row = row("a", .working)
+  let turn = NessaTurn(
+    executionId: "t", userText: "", status: "running", error: nil, parts: [],
+    tools: [
+      NessaTool(
+        executionId: "t", toolId: "1", title: "Read", kind: "read", status: "running",
+        input: #"{"path":"src/pane.ts"}"#, startedAtMs: 940_000)
+    ])
+  var view = NessaConversationView(
+    conversationId: "a", messages: [turn], permissions: [], truncated: false,
+    interactionViewError: nil, runtime: NessaRuntime(agent: "codex"))
+  view.serverNowMs = 1_000_000
+  let now = Date(timeIntervalSince1970: 5000)
+  row.take(view, now: now)
+  #expect(row.words == "Reading pane.ts")
+  #expect(row.agent == "codex")
+  #expect(row.since == now.addingTimeInterval(-60))
+}
+
+@Test @MainActor func aChatThatFinishesWhileAwayIsToldOnTheCardAlone() async throws {
+  let desk = await Desk()
+  desk.alerts.start { _ in }
+  _ = await desk.phone.ask()
+  await desk.alerts.readPermission()
+  _ = try await sends(desk)
+  await desk.settle { desk.lock.shown }
+  #expect(desk.lock.card?.rows.map(\.state) == [.working])
+  await desk.alerts.left()
+  #expect(desk.lock.rung == ["Finished"])
+  #expect(desk.phone.posted.isEmpty)
+  // It stays as a last word, and goes once the person is back.
+  let last = try #require(desk.lock.card?.rows.first)
+  #expect(last.state == .finished)
+  #expect(last.words.hasPrefix("Finished, "))
+  #expect(last.since == nil)
+}
+
+@Test @MainActor func theCardGoesWhenNothingWorksInAnOpenApp() async throws {
+  let desk = await Desk()
+  desk.alerts.start { _ in }
+  _ = try await sends(desk)
+  await desk.settle { desk.lock.shown }
+  await desk.settle { !desk.lock.shown }
+  #expect(desk.lock.card == nil)
 }

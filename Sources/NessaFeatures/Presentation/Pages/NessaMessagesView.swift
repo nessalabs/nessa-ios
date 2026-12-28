@@ -271,6 +271,7 @@ public struct NessaMessagesView: View {
   private var alerting: some View {
     connecting
       .onAppear { alerts.start(open: showAlerted) }
+      .onOpenURL { alerts.open($0) }
       .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
   }
   private var chatsOnScreen: Set<GatewayItemID> {
