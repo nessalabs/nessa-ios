@@ -1115,3 +1115,47 @@ private final class HeldChunks: Sendable {
     underlying: NessaGatewayError.disconnected, cleanup: NessaGatewayError.timeout)
   #expect(failure.localizedDescription == NessaGatewayError.disconnected.localizedDescription)
 }
+
+private let startMethods = ["projects.listBranches", "sessions.setModel", "sessions.setApprovalMode"]
+
+@Test func branchesModelAndFreedomGoOverTheGatewaysOwnCalls() async throws {
+  let exchange = ProductExchangeFixture(
+    ready: productReady(adding: startMethods),
+    scripted: [
+      "projects.listBranches": [
+        answered(#"{"items":["main","next"],"current":"main","truncated":false}"#)
+      ]
+    ])
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  let starting = try #require(client.work.starting)
+  #expect(
+    try await starting.branches(of: "p1")
+      == WorkBranches(names: ["main", "next"], current: "main"))
+  try await starting.setModel("opus", agent: "claude", in: "s1")
+  try await starting.setFreedom(.full, in: "s1")
+  struct Sent: Decodable {
+    let sessionId, requestId: String
+    let model, agent, mode: String?
+  }
+  func sent(_ method: String) async throws -> Sent {
+    try JSONDecoder().decode(Sent.self, from: #require(await exchange.parameters(method)))
+  }
+  let model = try await sent("sessions.setModel")
+  #expect([model.sessionId, model.model, model.agent] == ["s1", "opus", "claude"])
+  let freedom = try await sent("sessions.setApprovalMode")
+  #expect([freedom.sessionId, freedom.mode] == ["s1", "full"])
+  #expect(!model.requestId.isEmpty && model.requestId != freedom.requestId)
+  await client.disconnect()
+}
+
+@Test func anOlderComputerIsNeverAskedForItsBranches() async throws {
+  let exchange = ProductExchangeFixture()
+  let client = NessaGatewayClient()
+  try await connectLinked(client, exchange)
+  await #expect(throws: WorkRefusal.notOffered) {
+    try await #require(client.work.starting).branches(of: "p1")
+  }
+  #expect(await exchange.callCount("projects.listBranches") == 0)
+  await client.disconnect()
+}
