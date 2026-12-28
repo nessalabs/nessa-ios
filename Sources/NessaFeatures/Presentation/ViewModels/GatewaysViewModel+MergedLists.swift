@@ -546,6 +546,21 @@ extension GatewaysViewModel {
     return affected
   }
 
+  /// The activity of every project listed in `groups`, each computer's chats read once.
+  func projectActivity(on groups: [ProjectGroup<GatewayItem<NessaChannel>>])
+    -> [GatewayItemID: ProjectActivity]
+  {
+    var byComputer: [GatewayID: [String: ProjectActivity]] = [:]
+    var result: [GatewayItemID: ProjectActivity] = [:]
+    for item in groups.flatMap(\.channels) {
+      if byComputer[item.gateway] == nil {
+        byComputer[item.gateway] = store(for: item.gateway)?.projectActivity() ?? [:]
+      }
+      result[item.id] = byComputer[item.gateway]?[item.value.id]
+    }
+    return result
+  }
+
   // MARK: - Per-item actions routed to the owning store
 
   public func togglePin(_ id: GatewayItemID) {
@@ -572,8 +587,9 @@ extension GatewaysViewModel {
     _ permission: NessaPermission,
     option: NessaPermission.Option,
     in id: GatewayItemID
-  ) async {
-    await store(for: id.gateway)?.answer(permission, option: option, in: id.raw)
+  ) async -> DecisionAnswer {
+    guard let store = store(for: id.gateway) else { return .failed(DecisionAnswer.notConnected) }
+    return await store.answer(permission, option: option, in: id.raw)
   }
 
   /// Pull-to-refresh across all live stores; reconnects the current Mac when none are connected.

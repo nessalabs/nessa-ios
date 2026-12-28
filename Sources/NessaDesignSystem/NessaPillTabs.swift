@@ -6,8 +6,8 @@ public enum NessaPillStyle {
   public static let horizontal: CGFloat = 14
   public static let gap: CGFloat = NessaSpacing.xs
   public static let countGap: CGFloat = 6
-  public static let label = Font.system(size: 14, weight: .medium)
-  public static let count = Font.system(size: 13, weight: .medium)
+  public static let label = Font.system(.footnote, weight: .medium)
+  public static let count = Font.system(.footnote, weight: .medium)
   /// The chosen pill: lit, with the ground's dark ink on it.
   public static let chosenFill = NessaColor.foreground
   public static let chosenInk = NessaColor.background
@@ -65,7 +65,7 @@ public struct NessaPillTabs<ID: Hashable>: View {
       .lineLimit(1)
       .foregroundStyle(chosen ? NessaPillStyle.chosenInk : NessaPillStyle.ink)
       .padding(.horizontal, NessaPillStyle.horizontal)
-      .frame(height: NessaPillStyle.height)
+      .frame(minHeight: NessaPillStyle.height)
       .modifier(PillSurface(chosen: chosen))
       .contentShape(Capsule())
     }

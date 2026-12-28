@@ -51,6 +51,8 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
   public var identityKey: String { "nessa.conversationAgents." + rawValue }
   public var reactionKey: String { "nessa.reactions." + rawValue }
   public var replyKey: String { "nessa.replies." + rawValue }
+  /// Unsent messages, by chat.
+  public var draftKey: String { "nessa.drafts." + rawValue }
   public var statusKey: String { "nessa.status." + rawValue }
   public var unreadKey: String { statusKey + ".unread" }
   public var mutedKey: String { statusKey + ".muted" }
@@ -63,7 +65,7 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
 
   /// One-time, idempotent migration from the legacy `address:instance` bucket
   /// into `gw:<gatewayID>`. Copies all preference buckets (pins, threads,
-  /// identities, reactions, replies, unread, muted) without overwriting any
+  /// identities, reactions, replies, drafts, unread, muted) without overwriting any
   /// values already stored under `gw:<gatewayID>`, removes the legacy keys when
   /// `deleteLegacy` is true (pass `false` when a saved plain-address connection
   /// still uses the same `address:instance` bucket), and writes a marker so
@@ -105,6 +107,7 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
       (legacy.identityKey, target.identityKey),
       (legacy.reactionKey, target.reactionKey),
       (legacy.replyKey, target.replyKey),
+      (legacy.draftKey, target.draftKey),
     ]
     for (sourceKey, targetKey) in mappingPairs {
       if let value = preferences.mapping(forKey: sourceKey),
@@ -156,6 +159,7 @@ public struct GatewayPreferenceScope: Equatable, Hashable, Sendable {
       (source.identityKey, target.identityKey),
       (source.reactionKey, target.reactionKey),
       (source.replyKey, target.replyKey),
+      (source.draftKey, target.draftKey),
     ]
     for (sourceKey, targetKey) in mappingPairs {
       if let pending = preferences.mapping(forKey: sourceKey), !pending.isEmpty {

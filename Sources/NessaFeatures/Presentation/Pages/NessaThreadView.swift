@@ -194,8 +194,9 @@ struct NessaThreadView: View {
         source: store.decisionSource(for: conversationID),
         background: store.decisionBackground(for: conversationID),
         onAnswer: { option in
-          Task { await store.answer(permission, option: option, in: conversationID) }
-          activeDecision = nil
+          let answer = await store.answer(permission, option: option, in: conversationID)
+          if answer == .taken { activeDecision = nil }
+          return answer
         }
       )
       .nessaChevronBackButton()
@@ -204,7 +205,10 @@ struct NessaThreadView: View {
     // goes down first rather than staying over them or rising again on return.
     .nessaDismissesKeyboard(onChangeOf: details)
     .nessaDismissesKeyboard(onChangeOf: activeDecision?.id)
-    .onAppear { outgoing.onScreen(conversationID, entry: gatewayEntry, true) }
+    .onAppear {
+      composer.live(on: store.drafts, as: conversationID)
+      outgoing.onScreen(conversationID, entry: gatewayEntry, true)
+    }
     .onDisappear { outgoing.onScreen(conversationID, entry: gatewayEntry, false) }
     // A chat the gateway hasn't made yet has nothing to watch; watching starts once it has.
     .task(id: WatchKey(revision: store.connectionRevision, made: !unmade)) {

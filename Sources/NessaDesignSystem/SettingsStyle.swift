@@ -4,7 +4,7 @@ import SwiftUI
 /// monochrome symbols, a quiet value and chevron on the trailing edge.
 public enum SettingsStyle {
   /// The page's own large title, set in the content rather than the bar.
-  public static let largeTitle = Font.system(size: 32, weight: .bold)
+  public static let largeTitle = Font.system(.largeTitle, weight: .bold)
   public static let largeTitleTracking: CGFloat = -0.6
   public static let largeTitleTop: CGFloat = NessaSpacing.xs
   public static let largeTitleBottom: CGFloat = 14
@@ -27,10 +27,10 @@ public enum SettingsStyle {
   public static let rowHorizontal: CGFloat = 16
   public static let rowVertical: CGFloat = 11
   public static let rowGap: CGFloat = 14
-  public static let rowTitle = Font.system(size: 16)
+  public static let rowTitle = Font.system(.callout)
   public static let rowTitleTracking: CGFloat = -0.2
-  public static let rowValue = Font.system(size: 15)
-  public static let rowValueMono = Font.system(size: 14, design: .monospaced)
+  public static let rowValue = Font.system(.subheadline)
+  public static let rowValueMono = Font.system(.footnote, design: .monospaced)
   public static let valueGap: CGFloat = 7
   /// The row's leading symbol: thin, monochrome, in a fixed slot so titles line up.
   public static let symbol = Font.system(size: 18, weight: .light)
@@ -51,8 +51,8 @@ public enum SettingsStyle {
   public static let identityHorizontal: CGFloat = 14
   public static let identityVertical: CGFloat = 10
   public static let identityGap: CGFloat = 12
-  public static let identityName = Font.system(size: 16, weight: .semibold)
-  public static let identityDetail = Font.system(size: 13)
+  public static let identityName = Font.system(.callout, weight: .semibold)
+  public static let identityDetail = Font.system(.footnote)
   public static let identityLineGap: CGFloat = 2
   public static var identityDividerInset: CGFloat {
     identityHorizontal + identityDisc + identityGap
@@ -61,12 +61,12 @@ public enum SettingsStyle {
   /// The account page's header: a larger disc over the name and email.
   public static let profileDisc: CGFloat = 76
   public static let profileGap: CGFloat = 10
-  public static let profileName = Font.system(size: 20, weight: .semibold)
-  public static let profileDetail = Font.system(size: 13)
+  public static let profileName = Font.system(.title3, weight: .semibold)
+  public static let profileDetail = Font.system(.footnote)
   public static let profileBottom: CGFloat = 26
 
   /// A section's label over its card.
-  public static let sectionHeader = Font.system(size: 12, weight: .semibold)
+  public static let sectionHeader = Font.system(.caption, weight: .semibold)
   public static let sectionHeaderTracking: CGFloat = 0.6
   public static let sectionHeaderInk = Color(hex: 0x6E6E73)
   public static let sectionHeaderInset: CGFloat = 18

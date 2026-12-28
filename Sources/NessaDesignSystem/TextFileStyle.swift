@@ -20,7 +20,7 @@ public enum TextFileStyle {
   /// The width of one digit of the monospaced source font, to size the gutter.
   public static let gutterDigit: CGFloat = 8
   /// The note under a file shown only in part.
-  public static let note = Font.system(size: 13)
+  public static let note = Font.system(.footnote)
   public static let noteInk = NessaColor.mutedForeground
   public static let ink = NessaDocumentStyle.bodyInk
   public static let background = NessaColor.background
@@ -29,7 +29,7 @@ public enum TextFileStyle {
   public static func heading(_ level: Int) -> Font {
     switch level {
     case 1: return NessaDocumentStyle.title
-    case 2: return Font.system(size: 19, weight: .semibold)
+    case 2: return Font.system(.title3, weight: .semibold)
     default: return NessaDocumentStyle.heading
     }
   }

@@ -6,6 +6,8 @@ public struct DecisionSource: Equatable, Sendable {
   public let agentName: String
   /// The project the chat belongs to; "No project" when it is in none.
   public let projectName: String
+  /// The project itself, since two can share a name; empty when it is in none.
+  public let projectID: String
   public let updatedAtMs: Double?
   public let preview: String?
 
@@ -13,12 +15,14 @@ public struct DecisionSource: Equatable, Sendable {
     chatName: String,
     agentName: String,
     projectName: String,
+    projectID: String = "",
     updatedAtMs: Double?,
     preview: String?
   ) {
     self.chatName = chatName
     self.agentName = agentName
     self.projectName = projectName
+    self.projectID = projectID
     self.updatedAtMs = updatedAtMs
     self.preview = preview
   }
@@ -31,12 +35,21 @@ extension MessagesViewModel {
     return channels.first { $0.id == channel }?.name
   }
 
+  /// The id of the project a chat belongs to; empty when it is in none.
+  func projectID(of id: String) -> String {
+    guard let channel = conversation(withID: id)?.channelId,
+      channels.contains(where: { $0.id == channel })
+    else { return "" }
+    return channel
+  }
+
   func decisionSource(for id: String) -> DecisionSource {
     let conversation = conversation(withID: id)
     let preview = conversation?.preview?.trimmingCharacters(in: .whitespacesAndNewlines)
     return DecisionSource(
       chatName: chatName(id), agentName: agentName(for: id),
       projectName: projectName(of: id) ?? NessaChannel.noProject.name,
+      projectID: projectID(of: id),
       updatedAtMs: conversation?.updatedAtMs,
       preview: preview?.isEmpty == false ? preview : nil)
   }

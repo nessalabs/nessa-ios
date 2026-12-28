@@ -47,7 +47,7 @@ struct ReplyThreadView: View {
             } ?? []
           ) { permission in
             PermissionCard(permission: permission) { option in
-              Task { await store.answer(permission, option: option, in: conversationID) }
+              await store.answer(permission, option: option, in: conversationID)
             }
           }
           Color.clear.frame(height: 1).id("reply-bottom")

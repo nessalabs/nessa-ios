@@ -194,7 +194,7 @@ struct AgentsView: View {
       source: .init(
         chatName: owner.chatName(id.raw), channelName: channelName, macName: macLabel,
         onOpen: { onOpen(id) })
-    ) { option in Task { await gateways.answer(permission, option: option, in: id) } }
+    ) { option in await gateways.answer(permission, option: option, in: id) }
     .padding(.horizontal, MessagesStyle.agentsCardGutter)
   }
 
@@ -225,7 +225,7 @@ struct AgentsView: View {
     } label: {
       Text(title).font(MessagesStyle.preview.weight(selected ? .semibold : .regular))
         .padding(.horizontal, MessagesStyle.chipInset)
-        .frame(height: MessagesStyle.chipHeight)
+        .frame(minHeight: MessagesStyle.chipHeight)
         .foregroundStyle(selected ? MessagesStyle.background : MessagesStyle.foreground)
         .background(
           selected ? AnyShapeStyle(MessagesStyle.foreground) : AnyShapeStyle(NessaColor.card),

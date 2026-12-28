@@ -252,6 +252,7 @@ struct NessaHomeView: View {
       return ProjectGroup(computer: group.computer, headed: group.headed, channels: unpinned)
     }
 
+    let activity = gateways.projectActivity(on: matchedGroups)
     return ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         Text("Projects")
@@ -280,7 +281,7 @@ struct NessaHomeView: View {
             }
           }
           .padding(.horizontal, NessaSpacing.sm)
-          .frame(height: MessagesStyle.controlHeight)
+          .frame(minHeight: MessagesStyle.controlHeight)
           .nessaCard()
           .padding(.horizontal, MessagesStyle.horizontal)
           .padding(.bottom, NessaSpacing.sm)
@@ -301,7 +302,7 @@ struct NessaHomeView: View {
                   .padding(.horizontal, NessaSpacing.xs)
               }
               ForEach(group.channels) { item in
-                homeProjectRow(item)
+                homeProjectRow(item, activity: activity[item.id] ?? ProjectActivity())
               }
             }
           }
@@ -315,7 +316,7 @@ struct NessaHomeView: View {
                   .padding(.horizontal, NessaSpacing.xs)
               }
               ForEach(group.channels) { item in
-                homeProjectRow(item)
+                homeProjectRow(item, activity: activity[item.id] ?? ProjectActivity())
               }
             }
           }
@@ -337,14 +338,14 @@ struct NessaHomeView: View {
       .accessibilityAddTraits(.isHeader)
   }
 
-  private func homeProjectRow(_ item: GatewayItem<NessaChannel>) -> some View {
+  private func homeProjectRow(
+    _ item: GatewayItem<NessaChannel>, activity: ProjectActivity
+  ) -> some View {
     let channel = item.value
     let owner = gateways.store(for: item.gateway)
-    let chats = owner?.conversations(inChannel: channel.id) ?? []
-    let unread = chats.contains { owner?.unreadChats.contains($0.id) == true }
-    let waiting = chats.contains { owner?.waitingPermission(in: $0.id) != nil }
-    let latestMs = chats.map(\.updatedAtMs).max()
-
+    let unread = activity.unread
+    let waiting = activity.waiting
+    let latestMs = activity.latestMs
     let pinned = owner?.isProjectPinned(channel.channelId) == true
 
     return Button { onOpenProject(item) } label: {
@@ -369,7 +370,7 @@ struct NessaHomeView: View {
         }
       }
       .padding(.horizontal, MessagesStyle.horizontal)
-      .frame(height: MessagesStyle.sidebarRowHeight + NessaSpacing.xxs)
+      .frame(minHeight: MessagesStyle.sidebarRowHeight + NessaSpacing.xxs)
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)

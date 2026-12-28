@@ -32,7 +32,41 @@ enum MarkdownBlocks {
   /// What separates a table's cells in its plain `text`.
   static let cellSeparator = "\t"
 
+  /// `markdown`'s blocks, read once per text. A reply still being written is read in sections,
+  /// so each new piece of it reads only its last section again.
   static func parse(_ markdown: String) -> [MarkdownBlock] {
+    if let kept = cache.object(forKey: markdown as NSString) { return kept.blocks }
+    let sections = MarkdownSections.split(markdown)
+    guard sections.count > 1 else { return keep(read(markdown), for: markdown) }
+    var blocks: [MarkdownBlock] = []
+    for section in sections {
+      let read =
+        cache.object(forKey: section as NSString)?.blocks ?? keep(read(section), for: section)
+      for block in read {
+        blocks.append(
+          MarkdownBlock(id: blocks.count, kind: block.kind, text: block.text, rows: block.rows))
+      }
+    }
+    return keep(blocks, for: markdown)
+  }
+
+  private final class Kept {
+    let blocks: [MarkdownBlock]
+    init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
+  }
+  /// `NSCache` is safe to use from any thread.
+  nonisolated(unsafe) private static let cache: NSCache<NSString, Kept> = {
+    let cache = NSCache<NSString, Kept>()
+    cache.totalCostLimit = 4 * 1024 * 1024
+    return cache
+  }()
+  private static func keep(_ blocks: [MarkdownBlock], for markdown: String) -> [MarkdownBlock] {
+    cache.setObject(Kept(blocks), forKey: markdown as NSString, cost: markdown.utf8.count)
+    return blocks
+  }
+
+  /// Reads `markdown` whole, keeping nothing.
+  static func read(_ markdown: String) -> [MarkdownBlock] {
     let options = AttributedString.MarkdownParsingOptions(
       interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
     guard let parsed = try? AttributedString(markdown: markdown, options: options) else {

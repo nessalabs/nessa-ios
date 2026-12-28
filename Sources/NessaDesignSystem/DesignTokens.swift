@@ -9,13 +9,13 @@ public enum NessaSpacing {
   public static let xl: CGFloat = 32
 }
 public enum NessaRadius { public static let xl: CGFloat = 22 }
-public enum NessaType { public static let mono = Font.system(size: 13, design: .monospaced) }
+public enum NessaType { public static let mono = Font.system(.footnote, design: .monospaced) }
 
 /// Typography and spacing for long-form editorial documents (decision docs, specs, issues).
 public enum NessaDocumentStyle {
-  public static let title = Font.system(size: 22, weight: .semibold)
-  public static let heading = Font.system(size: 16, weight: .semibold)
-  public static let body = Font.system(size: 15)
+  public static let title = Font.system(.title2, weight: .semibold)
+  public static let heading = Font.system(.callout, weight: .semibold)
+  public static let body = Font.system(.subheadline)
   public static let bodyInk = NessaColor.foreground.opacity(0.86)
   public static let lineSpacing: CGFloat = 5
   public static let blockSpacing: CGFloat = 12

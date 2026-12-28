@@ -15,9 +15,7 @@ struct ProjectComposerBar: View {
   let placeholder: String
   /// Starts a chat in this project with the composer's message; the caller opens it at once.
   let onStart: (HomeFirstMessage) -> Void
-  @State private var draft = ""
-  @State private var reply: MessageReply?
-  @State private var attachments: [DraftAttachment] = []
+  @State private var composer = ComposerDraftViewModel()
 
   init(
     store: MessagesViewModel, channel: NessaChannel, gatewayEntry: GatewayEntryKey? = nil,
@@ -38,7 +36,7 @@ struct ProjectComposerBar: View {
     VStack(spacing: NessaSpacing.xs) {
       ConnectionStatusBanner(store: store)
       MessageComposer(
-        draft: $draft, reply: $reply, attachments: $attachments,
+        draft: $composer.text, reply: $composer.reply, attachments: $composer.attachments,
         recipient: channel.name, dictation: dictation,
         sending: store.busy, connected: store.connected,
         attachmentPolicy: store.attachmentPolicy,
@@ -48,24 +46,27 @@ struct ProjectComposerBar: View {
         onSend: start)
     }
     .padding(.bottom, MessagesStyle.bottomInset)
-    .onAppear(perform: takeReturned)
+    .onAppear {
+      composer.live(on: store.drafts, as: DraftShelf.newChat(in: channel.channelId))
+      takeReturned()
+    }
     .onChange(of: outgoing.returned.isEmpty) { _, _ in takeReturned() }
   }
 
   private func takeReturned() {
-    guard draft.isEmpty, attachments.isEmpty,
+    guard composer.text.isEmpty, composer.attachments.isEmpty,
       let first = outgoing.takeReturned(
         channel: channel.channelId, entry: gatewayEntry)
     else { return }
-    draft = first.text
-    attachments = first.attachments
+    composer.text = first.text
+    composer.attachments = first.attachments
   }
 
   /// The draft moves to the new chat, which opens at once and shows whether it got through.
   private func start() {
-    let first = HomeFirstMessage(text: draft, attachments: attachments)
-    draft = ""
-    attachments = []
+    let first = HomeFirstMessage(text: composer.text, attachments: composer.attachments)
+    composer.text = ""
+    composer.attachments = []
     onStart(first)
   }
 }

@@ -15,7 +15,9 @@ struct PermissionCard: View {
   }
   let permission: NessaPermission
   var source: Source? = nil
-  let onAnswer: (NessaPermission.Option) -> Void
+  let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
+  @State private var sending: NessaPermission.Option?
+  @State private var failure: String?
 
   var body: some View {
     let card = RoundedRectangle(cornerRadius: MessagesStyle.permissionCardRadius, style: .continuous)
@@ -59,20 +61,21 @@ struct PermissionCard: View {
       VStack(spacing: NessaSpacing.xs) {
         ForEach(ordered) { option in
           let primary = option.id == brightest?.id
-          Button { onAnswer(option) } label: {
-            Text(option.label)
+          Button { answer(option) } label: {
+            Text(sending?.id == option.id ? "Sending…" : option.label)
               .font(NessaDocumentStyle.body.weight(primary ? .semibold : .medium))
               .lineLimit(1)
               .truncationMode(.tail)
               .padding(.horizontal, NessaSpacing.md)
               .frame(maxWidth: .infinity)
-              .frame(height: MessagesStyle.permissionButtonHeight)
+              .frame(minHeight: MessagesStyle.permissionButtonHeight)
               .foregroundStyle(primary ? MessagesStyle.background : MessagesStyle.foreground)
               .background(primary ? MessagesStyle.foreground : NessaColor.muted, in: Capsule())
           }
           .buttonStyle(.nessaPress)
         }
       }
+      .disabled(sending != nil)
       .padding(.top, NessaSpacing.xxs)
     }
     .padding(.horizontal, MessagesStyle.permissionCardInset)
@@ -80,6 +83,32 @@ struct PermissionCard: View {
     .padding(.bottom, MessagesStyle.permissionCardInset)
     .background(MessagesStyle.incoming, in: card)
     .overlay(card.strokeBorder(NessaColor.hairline, lineWidth: 1))
+    .answerFailureAlert($failure)
+  }
+
+  private func answer(_ option: NessaPermission.Option) {
+    guard sending == nil else { return }
+    sending = option
+    Task {
+      let answer = await onAnswer(option)
+      sending = nil
+      if case .failed(let words) = answer { failure = words }
+    }
+  }
+}
+
+extension View {
+  /// Says that an answer didn't get through, over the review that still waits.
+  func answerFailureAlert(_ failure: Binding<String?>) -> some View {
+    alert(
+      "Your answer wasn’t sent",
+      isPresented: Binding(
+        get: { failure.wrappedValue != nil }, set: { if !$0 { failure.wrappedValue = nil } })
+    ) {
+      Button("OK") { failure.wrappedValue = nil }
+    } message: {
+      Text(failure.wrappedValue ?? "")
+    }
   }
 }
 

@@ -26,7 +26,9 @@ import Foundation
 
   @ObservationIgnored let target: ComputerTargetChooser
   @ObservationIgnored let outgoing: OutgoingMessagesViewModel
-  var draft = ""
+  var draft = "" {
+    didSet { if draft != oldValue { gateways.keepHomeDraft(draft) } }
+  }
   var attachments: [DraftAttachment] = []
   /// A request waiting for the person to choose a computer.
   private(set) var pending: Request?
@@ -42,6 +44,7 @@ import Foundation
   init(gateways: GatewaysViewModel, outgoing: OutgoingMessagesViewModel) {
     self.target = ComputerTargetChooser(gateways: gateways)
     self.outgoing = outgoing
+    draft = gateways.homeDraft
   }
 
   /// The computer the chooser shows: the picked one while present, else the default; `nil`

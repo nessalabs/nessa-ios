@@ -10,11 +10,14 @@ struct DecisionDetailView: View {
   let background: String?
   var queuePosition: (current: Int, total: Int)? = nil
   var onOpenThread: (() -> Void)? = nil
-  let onAnswer: (NessaPermission.Option) -> Void
+  /// Sends the answer. The page stays as it is until the gateway has taken it.
+  let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   @State private var deciding = false
   /// The submitted choice, sent once the sheet has finished sliding away so the
   /// move to the next decision doesn't fight the dismissal.
   @State private var submitted: NessaPermission.Option?
+  @State private var sending = false
+  @State private var failure: String?
 
   var body: some View {
     let decision = NessaDecision.from(permission: permission, fallbackBackground: background)
@@ -65,6 +68,7 @@ struct DecisionDetailView: View {
       .presentationDragIndicator(.visible)
       .presentationBackground(MessagesStyle.background)
     }
+    .answerFailureAlert($failure)
     .foregroundStyle(MessagesStyle.foreground)
     .navigationTitle(source.chatName)
     .nessaInlineNavigationTitle()
@@ -86,7 +90,12 @@ struct DecisionDetailView: View {
   private func sendSubmitted() {
     guard let option = submitted else { return }
     submitted = nil
-    onAnswer(option)
+    sending = true
+    Task {
+      let answer = await onAnswer(option)
+      sending = false
+      if case .failed(let words) = answer { failure = words }
+    }
   }
 
   private func header(_ decision: NessaDecision) -> some View {
@@ -166,21 +175,22 @@ struct DecisionDetailView: View {
   private var decideButton: some View {
     Button { deciding = true } label: {
       Label {
-        Text("Decide").font(NessaDocumentStyle.body.weight(.semibold))
+        Text(sending ? "Sending…" : "Decide").font(NessaDocumentStyle.body.weight(.semibold))
       } icon: {
         NessaIcon(.decisions, size: MessagesStyle.rowIcon)
       }
       .foregroundStyle(MessagesStyle.background)
       .padding(.horizontal, NessaSpacing.md)
-      .frame(height: NessaDocumentStyle.floatingButtonHeight)
+      .frame(minHeight: NessaDocumentStyle.floatingButtonHeight)
       .background(MessagesStyle.foreground, in: Capsule())
       .shadow(
         color: NessaDocumentStyle.floatingShadow, radius: NessaDocumentStyle.floatingShadowRadius,
         y: NessaDocumentStyle.floatingShadowY)
     }
     .buttonStyle(.nessaPress)
+    .disabled(sending)
     .padding(.trailing, MessagesStyle.horizontal)
     .padding(.bottom, NessaSpacing.md)
-    .accessibilityLabel("Open decision options")
+    .accessibilityLabel(sending ? "Sending your answer" : "Open decision options")
   }
 }

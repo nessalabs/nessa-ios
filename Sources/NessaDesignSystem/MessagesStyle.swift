@@ -143,7 +143,7 @@ public enum MessagesStyle {
   public static let unreadWeight: Font.Weight = .semibold
   /// A hairline between the rows of one card.
   public static let rowDivider: CGFloat = 0.5
-  public static let body = Font.system(size: 17)
+  public static let body = Font.system(.body)
   /// An agent reply's markdown, kept as tight as the bubble's own text.
   public static let markdownBlockSpacing: CGFloat = 6
   public static let markdownListIndent: CGFloat = 16
@@ -153,11 +153,11 @@ public enum MessagesStyle {
   public static let markdownCodeInset: CGFloat = 8
   public static let markdownCodeFill = NessaColor.foreground.opacity(0.06)
   public static let markdownRule: CGFloat = 0.5
-  public static let markdownCode = Font.system(size: 14, design: .monospaced)
+  public static let markdownCode = Font.system(.footnote, design: .monospaced)
   /// A task item's box in a reply's list.
-  public static let markdownTaskBox = Font.system(size: 15)
+  public static let markdownTaskBox = Font.system(.subheadline)
   /// A table's cells: a step below the body so a few columns fit the bubble.
-  public static let markdownTableText = Font.system(size: 15)
+  public static let markdownTableText = Font.system(.subheadline)
   public static let markdownTableColumnGap: CGFloat = 14
   public static let markdownTableRowGap: CGFloat = 6
   /// The widest a table cell grows before its text wraps.
@@ -165,16 +165,16 @@ public enum MessagesStyle {
   /// A heading steps up modestly from the body: weight first, then a little size.
   public static func markdownHeading(_ level: Int) -> Font {
     switch level {
-    case 1: return Font.system(size: 20, weight: .bold)
-    case 2: return Font.system(size: 18, weight: .semibold)
-    default: return Font.system(size: 17, weight: .semibold)
+    case 1: return Font.system(.title3, weight: .bold)
+    case 2: return Font.system(.title3, weight: .semibold)
+    default: return Font.system(.body, weight: .semibold)
     }
   }
-  public static let detailsTitle = Font.system(size: 28, weight: .bold)
-  public static let headerName = Font.system(size: 15, weight: .semibold)
-  public static let title = Font.system(size: 17, weight: .semibold)
-  public static let preview = Font.system(size: 15)
-  public static let caption = Font.system(size: 12)
+  public static let detailsTitle = Font.system(.title, weight: .bold)
+  public static let headerName = Font.system(.subheadline, weight: .semibold)
+  public static let title = Font.system(.body, weight: .semibold)
+  public static let preview = Font.system(.subheadline)
+  public static let caption = Font.system(.caption)
   public static let icon = Font.system(size: 21, weight: .regular)
   public static let pinControlSize: CGFloat = 32
   public static let pinControlIcon = Font.system(size: 15, weight: .semibold)
@@ -244,25 +244,25 @@ public enum MessagesStyle {
   public static let groupSpacing: CGFloat = 28
   public static let bottomInset: CGFloat = 8
   /// The home screen's greeting: the one serif line in the app, set like a title page.
-  public static let greeting = Font.system(size: 30, weight: .regular, design: .serif)
+  public static let greeting = Font.system(.title, design: .serif, weight: .regular)
   /// The line under the greeting saying where a message will go.
-  public static let greetingDetail = Font.system(size: 15)
+  public static let greetingDetail = Font.system(.subheadline)
   public static let greetingGap: CGFloat = 16
   /// The round buttons at the home screen's top corners.
   public static let homeButton: CGFloat = 44
   /// The sidebar's title and its section labels.
-  public static let sidebarTitle = Font.system(size: 28, weight: .regular, design: .serif)
+  public static let sidebarTitle = Font.system(.title, design: .serif, weight: .regular)
   /// The title's margin below the safe area.
   public static let sidebarTitleTop: CGFloat = NessaSpacing.lg
   /// The settings page's rows and the gap above each group of them.
   public static let settingsRowHeight: CGFloat = 52
   public static let settingsGroupGap: CGFloat = NessaSpacing.lg
-  public static let sidebarSection = Font.system(size: 14)
-  public static let sidebarRow = Font.system(size: 17)
+  public static let sidebarSection = Font.system(.footnote)
+  public static let sidebarRow = Font.system(.body)
   public static let sidebarRowHeight: CGFloat = 44
   public static let sidebarIcon: CGFloat = 22
   /// A screen's title set in its bar beside the back button, as Agents does.
-  public static let barTitle = Font.system(size: 22, weight: .bold)
+  public static let barTitle = Font.system(.title2, weight: .bold)
   /// The widest a bar title grows before it truncates, leaving room for the back button and
   /// one trailing control so a long title never pushes them into the overflow menu.
   public static let barTitleMaxWidth: CGFloat = 220

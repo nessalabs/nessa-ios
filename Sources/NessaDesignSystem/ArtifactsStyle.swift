@@ -9,7 +9,7 @@ public enum ArtifactsStyle {
   /// The slot the tile sits in, so every row's text starts on one line.
   public static let tileSlot: CGFloat = 40
   public static let rowHeight: CGFloat = 58
-  public static let title = Font.system(size: 15, weight: .medium)
-  public static let detail = Font.system(size: 13)
+  public static let title = Font.system(.subheadline, weight: .medium)
+  public static let detail = Font.system(.footnote)
   public static let sectionGap: CGFloat = NessaSpacing.md
 }
