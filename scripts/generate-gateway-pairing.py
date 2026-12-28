@@ -9,36 +9,22 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # The native package and this contract come from one gateway revision; SOURCE.json names it.
 PIN = json.loads((ROOT / 'Vendor/NessaNative/SOURCE.json').read_text())['commit']
-AREAS = 'protocol/product/areas'
-PAIRING, FRAMES, COMMON = ('protocol/product/pairing-values.generated.json',
-                           'protocol/schemas/v1/frames.json', 'protocol/schemas/v1/common.json')
+SOURCES = ['protocol/product/v1.json', 'protocol/product/pairing-values.generated.json',
+           'protocol/schemas/v1/frames.json', 'protocol/schemas/v1/common.json',
+           'protocol/product/manifest.json']
 # The methods the phone calls. The tests check what it sends against the shape each one takes.
-CALLED = {
-    'agents': ['list'],
-    'artifacts': ['list', 'listVersions', 'markOpened', 'read'],
-    'attachments': ['beginUpload', 'writeUpload'],
-    'changes': ['getGuide', 'list', 'readFile'],
-    'connection': ['refresh'],
-    'follows': ['stop'],
-    'github': ['addComment', 'getDescription', 'getFeed', 'listComments'],
-    'grants': ['list', 'set'],
-    'handovers': ['accept', 'decline', 'end', 'list', 'listAsks', 'start'],
-    'issues': ['addComment', 'create', 'follow', 'get', 'setLead', 'setStatus', 'update'],
-    'localPages': ['read', 'request'],
-    'pairings': ['approve', 'cancel', 'create', 'get', 'list'],
-    'projects': ['list'],
-    'questions': ['answer', 'read'],
-    'reviews': ['answer', 'read'],
-    'sessions': ['archive', 'create', 'delete', 'followList', 'followView', 'get', 'getEarlier', 'getReceipt',
-                 'list', 'send', 'setApprovalMode', 'setModel', 'unarchive'],
-    'terminals': ['attach', 'close', 'detach', 'fit', 'getHistory', 'list', 'open', 'rename', 'write'],
-    'turns': ['stop'],
-}
+CALLED = ['sessions.create', 'sessions.get', 'sessions.getEarlier', 'sessions.getReceipt', 'sessions.send',
+          'sessions.list', 'sessions.delete', 'sessions.archive', 'sessions.unarchive', 'sessions.followList',
+          'sessions.followView', 'turns.stop', 'reviews.answer', 'reviews.read', 'grants.list', 'grants.set',
+          'projects.list', 'artifacts.read', 'attachments.beginUpload', 'attachments.writeUpload',
+          'issues.create', 'issues.get', 'issues.update', 'issues.setStatus', 'issues.setLead',
+          'issues.addComment', 'issues.follow', 'follows.stop', 'connection.refresh',
+          'pairings.create', 'pairings.get', 'pairings.approve', 'pairings.cancel']
 ENUMS = {'PairingOwnerPhase': 'GatewayPairingPhase', 'PairingTerminalCause': 'GatewayPairingTerminalCause',
          'PairingInitiatorKind': 'GatewayPairingInitiatorKind', 'PairingActivationStop': 'GatewayPairingActivationStop',
          'PairingErrorCode': 'GatewayPairingKnownError', 'PairingEnrollee': 'GatewayPairingEnrollee'}
 META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants', 'x-whole', 'x-continues',
-        'contentEncoding', 'x-refuses-null', 'x-keeps-null', 'x-default', 'x-maxTotalBytes'}
+        'contentEncoding', 'x-refuses-null', 'x-keeps-null', 'x-maxTotalBytes'}
 
 def literal(value):
     return json.dumps(value, ensure_ascii=False)
@@ -61,7 +47,7 @@ def rule(schema):
     if keys == {'const'} and isinstance(schema['const'], str):
         return rule(dict(schema, type='string'))
     if isinstance(kind, list):
-        assert len(kind) == 2 and kind[1] == 'null', schema
+        assert kind in (['integer', 'null'], ['string', 'null']), schema
         return '.nullable(' + rule(dict(schema, type=kind[0])) + ')'
     if kind == 'object':
         assert keys <= {'type', 'additionalProperties', 'properties', 'required'}, schema
@@ -97,36 +83,19 @@ def rule(schema):
         return f'.array(minimum: {schema.get("minItems", 0)}, maximum: {schema.get("maxItems", "nil")}, item: {rule(schema["items"])})'
     raise ValueError(f'Unsupported schema: {schema}')
 
-def area_files(checkout, name):
-    return sorted(str(f.relative_to(checkout)) for f in (checkout / AREAS).glob('*/' + name))
-
-def sources(checkout):
-    return [*area_files(checkout, 'schema.json'), *area_files(checkout, 'manifest.json'), PAIRING, FRAMES, COMMON]
-
-def merged(files, key):
-    """One table from the areas' files: a name belongs to one area only."""
-    table = {}
-    for path, content in files.items():
-        for name, value in content[key].items():
-            assert name not in table, name + ' is in two areas'
-            table[name] = value
-    return table
-
 def generate(checkout):
     revision = subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True).strip()
     assert revision == PIN, 'Expected reviewed source revision ' + PIN
-    schema_files, manifest_files = area_files(checkout, 'schema.json'), area_files(checkout, 'manifest.json')
-    assert not subprocess.check_output(['git', '-C', str(checkout), 'status', '--porcelain', '--', AREAS, PAIRING, FRAMES, COMMON], text=True).strip(), 'Source files must be unchanged'
-    data = {p: (checkout / p).read_bytes() for p in sources(checkout)}
+    assert not subprocess.check_output(['git', '-C', str(checkout), 'status', '--porcelain', '--', *SOURCES], text=True).strip(), 'Source files must be unchanged'
+    data = {p: (checkout / p).read_bytes() for p in SOURCES}
     schemas = {p: json.loads(v) for p,v in data.items()}
-    defs = merged({p: schemas[p] for p in schema_files}, '$defs')
+    defs = schemas[SOURCES[0]]['$defs']
     selected = {k:v for k,v in defs.items() if k.startswith('Pairing') or k in ('ConnectionReady','ProductGrant','ProductResource')}
     roots = ['SessionsDeleteParams', 'SessionsGetParams', 'GrantsSetParams', 'GrantsSetResult', 'GrantsListParams', 'GrantsListResult',
              'SessionsListParams', 'SessionsListResult', 'SessionMutationResult',
              'ProjectsListParams', 'ProjectsListResult', 'PermissionReviewWaiting']
-    methods = merged({p: schemas[p] for p in manifest_files}, 'methods')
-    called = [group + '.' + name for group, names in CALLED.items() for name in names]
-    params = {name: methods[name]['params'] for name in called if methods[name]['params'] is not None}
+    methods = schemas[SOURCES[4]]['methods']
+    params = {name: methods[name]['params'] for name in CALLED}
     roots += params.values()
     def references(value):
         if isinstance(value, dict):
@@ -143,7 +112,7 @@ def generate(checkout):
         if name not in selected:
             selected[name] = defs[name]
             roots.extend(references(defs[name]))
-    value_defs = schemas[PAIRING]['$defs']
+    value_defs = schemas[SOURCES[1]]['$defs']
     for definition in selected.values():
         for prop in definition.get('properties', {}).values():
             if 'x-pairing-byte-array' in prop:
@@ -151,14 +120,14 @@ def generate(checkout):
                 assert rule(prop) == rule(owner), 'Pairing owner byte bounds drift'
             if 'x-pairing-manual-code' in prop:
                 assert rule(prop) == rule(value_defs['ManualCodeDisplay']), 'Manual code bounds drift'
-    envelope = schemas[FRAMES]['$defs']['ResFrame']
+    envelope = schemas[SOURCES[2]]['$defs']['ResFrame']
     expected = [{'properties': {'ok': {'const': True}}, 'required': ['payload'], 'not': {'required': ['error']}},
                 {'properties': {'ok': {'const': False}}, 'required': ['error'], 'not': {'required': ['payload']}}]
     assert envelope['oneOf'] == expected, 'Response union changed; update the strict envelope decoder'
     envelope = dict(envelope)
     envelope.pop('oneOf')
     selected['ResFrame'] = envelope
-    shared = schemas[COMMON]['$defs']
+    shared = schemas[SOURCES[3]]['$defs']
     roots = ['GatewayError']
     while roots:
         name = roots.pop()

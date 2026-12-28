@@ -20,16 +20,14 @@ class GeneratorTests(unittest.TestCase):
         if not SOURCE:
             raise unittest.SkipTest('Set NESSA_GATEWAY_SCHEMA_SOURCE to the explicit pinned gateway checkout; no implicit task path is used')
         cls.source = pathlib.Path(SOURCE)
-        for name in generator.sources(cls.source):
+        for name in generator.SOURCES:
             if not (cls.source/name).is_file():
                 raise RuntimeError('Missing explicit schema prerequisite: ' + str(cls.source/name))
-        cls.pairing_area = next(name for name in generator.area_files(cls.source, 'schema.json')
-                                if 'PairingOwnerStatus' in json.loads((cls.source/name).read_text())['$defs'])
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = pathlib.Path(self.temp.name)
-        for name in generator.sources(self.source):
+        for name in generator.SOURCES:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((self.source/name).read_bytes())
@@ -50,23 +48,19 @@ class GeneratorTests(unittest.TestCase):
         written = set(re.findall(r'^    "(\w+)": ', contract, re.M))
         self.assertLessEqual(set(re.findall(r'\.reference\("(\w+)"\)', contract)), written)
     def test_unknown_constraint_is_rejected(self):
-        self.mutate(self.pairing_area, lambda d: d['$defs']['PairingOwnerStatus']['properties']['generation'].update(multipleOf=2))
+        self.mutate(generator.SOURCES[0], lambda d: d['$defs']['PairingOwnerStatus']['properties']['generation'].update(multipleOf=2))
         with self.assertRaises(AssertionError): self.generate()
     def test_unknown_schema_type_is_rejected(self):
-        self.mutate(self.pairing_area, lambda d: d['$defs']['PairingOwnerStatus']['properties']['generation'].update(type='number'))
+        self.mutate(generator.SOURCES[0], lambda d: d['$defs']['PairingOwnerStatus']['properties']['generation'].update(type='number'))
         with self.assertRaises(ValueError): self.generate()
     def test_pairing_byte_owner_drift_is_rejected(self):
-        self.mutate(generator.PAIRING, lambda d: d['$defs']['DeviceKey'].update(minItems=64,maxItems=64))
+        self.mutate(generator.SOURCES[1], lambda d: d['$defs']['DeviceKey'].update(minItems=64,maxItems=64))
         with self.assertRaises(AssertionError): self.generate()
     def test_response_union_drift_is_rejected(self):
-        self.mutate(generator.FRAMES, lambda d: d['$defs']['ResFrame']['oneOf'][0].update(required=[]))
+        self.mutate(generator.SOURCES[2], lambda d: d['$defs']['ResFrame']['oneOf'][0].update(required=[]))
         with self.assertRaises(AssertionError): self.generate()
     def test_other_object_unions_are_rejected(self):
-        self.mutate(self.pairing_area, lambda d: d['$defs']['PairingOwnerStatus'].update(oneOf=[{'required':['credentialId']}]))
-        with self.assertRaises(AssertionError): self.generate()
-    def test_a_name_in_two_areas_is_rejected(self):
-        other = next(name for name in generator.area_files(self.source, 'schema.json') if name != self.pairing_area)
-        self.mutate(other, lambda d: d['$defs'].update(PairingOwnerStatus={'type': 'string'}))
+        self.mutate(generator.SOURCES[0], lambda d: d['$defs']['PairingOwnerStatus'].update(oneOf=[{'required':['credentialId']}]))
         with self.assertRaises(AssertionError): self.generate()
     def test_nullable_reference_is_nullable(self):
         rule = generator.rule({'anyOf': [{'$ref': '#/$defs/ChannelTwinOf'}, {'type': 'null'}]})
@@ -80,7 +74,7 @@ class GeneratorTests(unittest.TestCase):
         with patch.object(generator.subprocess, 'check_output', return_value='different\n'):
             with self.assertRaises(AssertionError): generator.generate(self.root)
     def test_dirty_source_is_rejected(self):
-        with patch.object(generator.subprocess, 'check_output', side_effect=[generator.PIN+'\n',' M protocol/product/areas/shared/schema.json\n']):
+        with patch.object(generator.subprocess, 'check_output', side_effect=[generator.PIN+'\n',' M protocol/product/v1.json\n']):
             with self.assertRaises(AssertionError): generator.generate(self.root)
 
 if __name__ == '__main__': unittest.main()
