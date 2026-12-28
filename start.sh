@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="$ROOT/App/Nessa.xcodeproj"
 SCHEME="Nessa"
-APP_BUNDLE_ID="app.nessa.mobile"
+APP_BUNDLE_ID="ai.nessalabs.app"
 
 find_xcode_developer_dir() {
   local candidates=()

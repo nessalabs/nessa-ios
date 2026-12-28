@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="$ROOT/App/Nessa.xcodeproj"
 SCHEME="Nessa"
-APP_BUNDLE_ID="app.nessa.mobile"
+APP_BUNDLE_ID="ai.nessalabs.app"
 DERIVED_DATA="$ROOT/DerivedData-iPhone"
 DEFAULT_DEVELOPMENT_TEAM="8F64XCDBH8"
 
