@@ -167,7 +167,7 @@ import Foundation
   }
 
   private func deliver(_ id: UUID, store: MessagesViewModel) async {
-    guard let message = messages.first(where: { $0.id == id }) else { return }
+    guard var message = messages.first(where: { $0.id == id }) else { return }
     let conversationID = message.conversationID
     let key = ScopeKey(entry: message.entry, conversationID: conversationID)
     if let chat = unmade[key] {
@@ -181,6 +181,11 @@ import Foundation
       madeHandlers.removeValue(forKey: key)?()
     }
     let report = SendFailureReport()
+    if !message.attempted {
+      message.identity = message.identity.joining(store.takesJoining(conversationID))
+      guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+      messages[index].identity = message.identity
+    }
     let accepted =
       message.attempted
       ? await store.retrySend(

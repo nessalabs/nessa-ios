@@ -109,7 +109,7 @@ public actor PhoneProductChat {
     }
     let intent = try PhoneSendIntent(
       conversationID: conversationID, commandID: identity.requestID, turnID: identity.executionID,
-      text: text, images: images, uploads: uploads)
+      text: text, images: images, uploads: uploads, joins: identity.joins)
     guard scope.key == current?.key else { throw NessaGatewayError.disconnected }
     _ = try await scope.outbox.hold(intent)
     return try await scope.outbox.send(identity.requestID)

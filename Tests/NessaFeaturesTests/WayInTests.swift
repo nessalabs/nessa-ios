@@ -238,6 +238,17 @@ extension MessagesViewModel {
   #expect(await opened.organizations == 1)
 }
 
+@Test @MainActor func tryAgainAsksForTheSavedGatewayToo() async {
+  let gateway = AddressGateway()
+  let store = model(gateway)
+  await store.take(.saved)
+  let dialled = await gateway.connections.count
+  await store.manualDisconnect()
+  await store.tryAgain()
+  await store.settled()
+  #expect(await gateway.connections.count == dialled + 1)
+}
+
 @Test @MainActor func pullingToRefreshAfterDisconnectLeavesTheSavedGatewayAlone() async {
   let gateway = AddressGateway()
   let store = model(gateway)

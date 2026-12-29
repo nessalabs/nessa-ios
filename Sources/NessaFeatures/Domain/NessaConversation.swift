@@ -72,6 +72,16 @@ public struct NessaConversationView: Codable, Sendable, Equatable {
   /// The listed questions this phone has read in full, in the order `questions` lists them.
   public var asked: [NessaQuestion] = []
   public var hasUndisplayedContent: Bool { truncated || earlier }
+  /// The turn the agent is on, or the one it starts next: the others wait behind it.
+  var answering: String? {
+    (messages.first { $0.status == "running" } ?? messages.first { $0.status == "queued" })?.id
+  }
+  /// Whether a message sent now goes into the running turn. Behind one that waits, or an ask of
+  /// the agent's, it waits its turn, so nothing written later overtakes it.
+  var takesJoining: Bool {
+    messages.contains { $0.status == "running" } && !messages.contains { $0.status == "queued" }
+      && reviews.isEmpty && questions.isEmpty
+  }
   public let interactionViewError: String?
   public let runtime: NessaRuntime?
   /// How the chat runs and may be changed to run; nil when the gateway doesn't say.

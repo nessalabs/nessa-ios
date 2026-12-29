@@ -160,7 +160,7 @@ private actor SimpleSync: PhoneSyncRunning {
     self.tombstone = tombstone
     self.unavailable = unavailable
   }
-  func failStartup(_ failure: any Error) { startupError = failure }
+  func failStartup(_ failure: (any Error)?) { startupError = failure }
   func replaceSnapshot(_ snapshot: PhoneProfileSnapshot?) { self.snapshot = snapshot }
   func holdPassive(_ gate: CoordinatorGate) { passiveGate = gate }
   func passiveStartup() throws -> PhoneSyncStartup? {
@@ -653,6 +653,25 @@ private final class SimpleCredentials: NessaCredentialStoring, @unchecked Sendab
   #expect(await recreatedGateway.connections == ["original-address"])
   #expect(recreated.connected && recreated.automaticConnectionEnabled)
   await recreated.suspendConnection()
+}
+
+@Test @MainActor func tryAgainReadsTheSavedCredentialALaunchCouldNot() async throws {
+  let sync = SimpleSync(try simpleSnapshot(), error: PhoneSyncRuntimeRefusal.unavailable)
+  let gateway = SimpleGateway()
+  let model = MessagesViewModel(
+    service: MessagingService(repository: gateway),
+    credentials: InMemoryCredentialStore(), preferences: InMemoryChatPreferences(),
+    phoneSync: sync)
+  await model.connect(
+    address: "launch", credential: "", instance: "launch",
+    restoringSavedProfile: true, automatically: true)
+  #expect(!model.connected)
+  #expect(await gateway.connections.isEmpty)
+  await sync.failStartup(nil)
+  await model.tryAgain()
+  #expect(await gateway.connections == [try simpleSnapshot().profile.productAddress])
+  #expect(model.connected)
+  await model.suspendConnection()
 }
 
 @Test @MainActor func simplePassiveTombstonesRemoveOnlyCurrentNativePreferences() async throws {

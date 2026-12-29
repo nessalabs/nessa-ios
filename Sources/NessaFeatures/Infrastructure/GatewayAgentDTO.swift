@@ -12,7 +12,8 @@ struct GatewayAgentDTO: Decodable {
         AgentModel(
           id: $0.modelId, displayName: $0.displayName,
           supportsImages: $0.imageInput,
-          freedoms: ($0.approvalModes ?? []).compactMap(\.choice))
+          freedoms: ($0.approvalModes ?? []).compactMap(\.choice),
+          unlisted: $0.unlisted ?? false)
       })
   }
 }
@@ -21,6 +22,7 @@ struct GatewayAgentModelDTO: Decodable {
   let displayName: String
   let imageInput: Bool
   let approvalModes: [Mode]?
+  let unlisted: Bool?
   /// One preset; a name this build doesn't know is not offered.
   struct Mode: Decodable {
     let id: String

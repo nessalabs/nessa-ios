@@ -186,6 +186,8 @@ public final class MessagesViewModel {
       && (phoneChat != nil || !unavailableNativeIDs.contains(id))
       && pendingLoadError == nil && pendingSubmissions(in: id).isEmpty
   }
+  /// A message sent to the chat now joins the turn that is running.
+  func takesJoining(_ id: String) -> Bool { views[id]?.takesJoining ?? false }
   public func phoneDeliveries(in id: String) -> [PhoneOutboxView] {
     phoneDeliveries.filter {
       $0.conversationID == id && !($0.outcome == .draft || $0.outcome.claimsSubmission)
@@ -1396,6 +1398,20 @@ public final class MessagesViewModel {
         address: organization.origin, credential: "", instance: instance,
         linked: .organization(organization.origin)),
       restoringSavedProfile: false, automatically: false)
+  }
+  /// Try the link again, whichever way it goes, the saved gateway included.
+  public func tryAgain() async {
+    guard !connected else { return }
+    if let profile, profile.linked == nil, offer.map({ $0.way == .saved }) ?? true {
+      // A launch that couldn't read the saved credential left none here to try again with.
+      if profile.credential.isEmpty {
+        await reconnectSavedConnection()
+      } else {
+        await reconnectDeliveryState()
+      }
+    } else {
+      await reconnectLinked()
+    }
   }
   /// Try the paired Mac or the organization again after its connection
   /// failed, or after Disconnect: the person asking for the way in.

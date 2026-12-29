@@ -32,8 +32,7 @@ struct ReplyThreadView: View {
           if let lastTurn = thread.last.map({
             store.shownTurn(of: $0.turnID, in: conversationID)
           }),
-            store.shownView(conversationID)?.messages.first(where: { $0.id == lastTurn })?.awaitsReply
-              == true
+            store.shownView(conversationID)?.answering == lastTurn
           {
             TypingIndicator().transition(MessagesStyle.typingTransition)
           }
@@ -62,7 +61,7 @@ struct ReplyThreadView: View {
       .scrollPosition($position, anchor: .bottom)
       .defaultScrollAnchor(.bottom, for: .initialOffset)
       .defaultScrollAnchor(.bottom, for: .alignment)
-      .scrollDismissesKeyboard(.interactively)
+      .nessaDragDismissesKeyboard()
       .onScrollGeometryChange(for: Bool.self) { geometry in
         geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height
           < MessagesStyle.followDistance

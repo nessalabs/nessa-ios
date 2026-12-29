@@ -63,3 +63,18 @@ import Testing
     Issue.record("Diagnostic text must not determine the refusal type")
   }
 }
+
+@Test func aModelTheAgentNoLongerListsIsOfferedOnlyWhereItIsInUse() throws {
+  let answer = Data(
+    """
+    {"defaultAgent":"claude","items":[{"agent":"claude","defaultModel":"new","models":[
+      {"modelId":"old","displayName":"Old","imageInput":true,"unlisted":true},
+      {"modelId":"new","displayName":"New","imageInput":false},
+      {"modelId":"newer","displayName":"Newer","imageInput":true}]}]}
+    """.utf8)
+  let agent = try #require(
+    JSONDecoder().decode(GatewayAgentListDTO.self, from: answer).profiles.first)
+  #expect(agent.offered(using: nil).map(\.id) == ["new", "newer"])
+  #expect(agent.offered(using: "old").map(\.id) == ["old", "new", "newer"])
+  #expect(agent.phoneModel == "newer")
+}

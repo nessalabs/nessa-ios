@@ -208,7 +208,7 @@ struct ProjectThreadsView: View {
     .scrollContentBackground(.hidden)
     .environment(\.defaultMinListRowHeight, 0)
     .contentMargins(.bottom, NessaSpacing.xl, for: .scrollContent)
-    .scrollDismissesKeyboard(.interactively)
+    .nessaDragDismissesKeyboard()
     .refreshable {
       guard store.connected else { return await store.reconnectLinked() }
       do { try await store.refreshList() } catch { store.error = error.localizedDescription }

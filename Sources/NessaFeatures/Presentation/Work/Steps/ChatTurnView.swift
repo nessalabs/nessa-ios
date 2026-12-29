@@ -8,6 +8,9 @@ struct ChatTurnView<Foot: View>: View {
   let conversationID: String
   let store: MessagesViewModel
   let replies: ConversationReplies
+  /// The agent is on this turn, or starts it next: a message waiting behind another shows
+  /// nothing being done.
+  let answering: Bool
   /// It goes on only once the person answers, so nothing is being done now.
   let waiting: Bool
   let reply: (MessageReply) -> Void
@@ -37,7 +40,7 @@ struct ChatTurnView<Foot: View>: View {
         }
       }
       foot
-      if turn.awaitsReply, !waiting {
+      if turn.awaitsReply, answering, !waiting {
         if let (run, step) = Self.now(entries) {
           StepNowLine(
             words: step.words,
@@ -86,11 +89,11 @@ struct ChatTurnView<Foot: View>: View {
 
   /// What the turn shows, by name: a change in it is something arriving or leaving, while text
   /// that only grows changes nothing.
-  static func shape(_ turn: NessaTurn) -> [String] {
+  static func shape(_ turn: NessaTurn, answering: Bool) -> [String] {
     let entries = turn.entries
     var names = entries.map(\.id)
     if turn.stopped { names.append(turn.id + ":stopped") }
-    if turn.awaitsReply { names.append(now(entries)?.step.id ?? turn.id + ":typing") }
+    if turn.awaitsReply, answering { names.append(now(entries)?.step.id ?? turn.id + ":typing") }
     return names
   }
 }

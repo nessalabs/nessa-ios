@@ -31,6 +31,29 @@ private func uploadedFile(name: String = "report.pdf", size: Int = 12) -> NessaU
     text: "", images: [], uploads: [uploadedFile(name: "different.pdf")])
   #expect(changed.canonical != intent.canonical)
 }
+@Test func aSendThatJoinsTheTurnKeepsThatAndOneSavedBeforeReadsAsOrdinary() throws {
+  func intent(joins: Bool) throws -> PhoneSendIntent {
+    try PhoneSendIntent(
+      conversationID: "00000000-0000-4000-8000-000000000001", commandID: "c", turnID: "t",
+      text: "Hi", images: [], joins: joins)
+  }
+  let joining = try intent(joins: true)
+  let ordinary = try intent(joins: false)
+  #expect(
+    try JSONDecoder().decode(PhoneSendIntent.self, from: JSONEncoder().encode(joining)) == joining)
+  #expect(!joining.sameBytes(ordinary))
+  #expect(
+    String(decoding: ordinary.canonical, as: UTF8.self)
+      == #"{"commandId":"c","conversationId":"00000000-0000-4000-8000-000000000001","images":[],"text":"Hi","turnId":"t","v":1}"#
+  )
+  let saved = try #require(
+    JSONSerialization.jsonObject(with: JSONEncoder().encode(ordinary)) as? [String: Any])
+  #expect(saved["joins"] == nil)
+  let before = Data(
+    #"{"requestID":"r","conversationID":"c","executionID":"e","text":"Hi","images":[]}"#.utf8)
+  #expect(
+    try !JSONDecoder().decode(PreparedConversationCommand.Submission.self, from: before).joins)
+}
 @Test func fileReferenceBoundsRejectUnsafeNamesAndCorruptSizesBeforeTheyCanOverflow() {
   for name in ["", " ", "../escape", "dir\\file", "a\n.txt", String(repeating: "é", count: 128)] {
     #expect(!AttachmentReferences.valid(images: [], uploads: [uploadedFile(name: name)]))

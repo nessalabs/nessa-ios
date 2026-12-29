@@ -645,15 +645,19 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
           let disposition: Disposition
         }
         let result: Submission = try await request(
-          "sessions.send",
+          Self.sendMethod(joins: value.joins),
           params: Send(
             sessionId: value.conversationID, requestId: value.requestID,
             turnId: value.executionID, text: value.text, attachments: value.images,
-            uploads: value.uploads, files: []))
+            uploads: value.uploads, files: []),
+          preserveRefusal: true)
         acknowledgment = .submitted(result.turnId)
       }
     } catch {
       let original = error
+      if case .submit(let value) = command, Self.keptUnsure(error) {
+        return .submitted(value.executionID)
+      }
       if case .create(let value) = command, let code = (error as? GatewayProductRejection)?.code,
         let reason = Self.baseRefusal(code, of: value)
       {
@@ -727,8 +731,8 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     case .submit(let value):
       lookup = Lookup(
         sessionId: value.conversationID, ofRequestId: value.requestID,
-        operation: "submit", turnId: value.executionID, text: value.text,
-        attachments: value.images, uploads: value.uploads, files: [], agent: nil, model: nil,
+        operation: Self.sendOperation(joins: value.joins), turnId: value.executionID,
+        text: value.text, attachments: value.images, uploads: value.uploads, files: [], agent: nil, model: nil,
         projectId: nil, approvalMode: nil, base: nil)
     }
     let result: ConversationCommandReceipt = try await request(
@@ -812,16 +816,20 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
         .init(
           requestID: identity.requestID,
           conversationID: conversationID, executionID: identity.executionID, text: text,
-          images: images, uploads: uploads, replyTo: replyTo))
+          images: images, uploads: uploads, replyTo: replyTo,
+          joins: identity.joins))
       _ = try await commands.execute(prepared, binding: binding, transport: self)
       return identity.executionID
     }
-    let _: Ignored = try await request(
-      "sessions.send",
-      params: Send(
-        sessionId: conversationID,
-        requestId: identity.requestID, turnId: identity.executionID, text: text,
-        attachments: images, uploads: uploads, files: []))
+    do {
+      let _: Ignored = try await request(
+        Self.sendMethod(joins: identity.joins),
+        params: Send(
+          sessionId: conversationID,
+          requestId: identity.requestID, turnId: identity.executionID, text: text,
+          attachments: images, uploads: uploads, files: []),
+        preserveRefusal: true)
+    } catch where Self.keptUnsure(error) {}
     return identity.executionID
   }
   private func upload(
@@ -1299,6 +1307,15 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     challengeWaiter?.resume(throwing: error)
     challengeWaiter = nil
   }
+  /// A message that joins the running turn is its own call, and its receipt is kept as one.
+  private static func sendMethod(joins: Bool) -> String {
+    joins ? "sessions.steer" : "sessions.send"
+  }
+  /// The gateway kept the message; only whether the agent took it in is unknown.
+  private static func keptUnsure(_ error: any Error) -> Bool {
+    (error as? GatewayProductRejection)?.code == PhoneSendAnswer.unsureWhetherJoined
+  }
+  private static func sendOperation(joins: Bool) -> String { joins ? "steer" : "submit" }
   public func send(_ intent: PhoneSendIntent) async -> PhoneSendAnswer {
     await send(intent, scope: nil)
   }
@@ -1314,7 +1331,7 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
       let files: [String]
     }
     let payload = await phoneDecode(
-      "sessions.send",
+      Self.sendMethod(joins: intent.joins),
       params: Body(
         sessionId: intent.conversationID, requestId: intent.commandID,
         turnId: intent.turnID, text: intent.text, attachments: intent.images,
@@ -1341,8 +1358,9 @@ public actor NessaGatewayClient: MessagingRepository, AgentDirectory, ChannelDir
     let payload = await phoneDecode(
       "sessions.getReceipt",
       params: Body(
-        sessionId: intent.conversationID, ofRequestId: intent.commandID, operation: "submit",
-        turnId: intent.turnID, text: intent.text, attachments: intent.images,
+        sessionId: intent.conversationID, ofRequestId: intent.commandID,
+        operation: Self.sendOperation(joins: intent.joins), turnId: intent.turnID,
+        text: intent.text, attachments: intent.images,
         uploads: intent.uploads, files: []),
       as: PhoneWireLookup.self, scope: scope)
     return phoneLookupAnswer(payload, requestID: intent.commandID)

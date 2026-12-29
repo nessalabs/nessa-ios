@@ -46,6 +46,10 @@ public enum PhoneSendAnswer: Equatable, Sendable {
   case refused(String)
   case lost
   case broken
+
+  /// The gateway kept the message, but nothing says whether the agent took it into its turn.
+  /// The chat shows it with that said under it, and it is never sent again.
+  static let unsureWhetherJoined = "steering_unconfirmed"
 }
 
 public enum PhoneLookupAnswer: Equatable, Sendable {
@@ -79,11 +83,13 @@ public struct PhoneSendIntent: Equatable, Sendable, Codable {
   public let text: String
   public let images: [NessaStoredAttachment]
   public let uploads: [NessaUploadedFile]
+  /// Sent into the turn that was running.
+  public let joins: Bool
   public let canonical: Data
 
   public init(
     conversationID: String, commandID: String, turnID: String, text: String,
-    images: [NessaStoredAttachment], uploads: [NessaUploadedFile] = []
+    images: [NessaStoredAttachment], uploads: [NessaUploadedFile] = [], joins: Bool = false
   ) throws {
     guard Self.identifier(commandID), Self.identifier(turnID), Self.conversation(conversationID),
       text.utf8.count <= 8192,
@@ -97,13 +103,14 @@ public struct PhoneSendIntent: Equatable, Sendable, Codable {
     self.text = text
     self.images = images
     self.uploads = uploads
+    self.joins = joins
     canonical = Self.bytes(
       conversationID: conversationID, commandID: commandID, turnID: turnID, text: text,
-      images: images, uploads: uploads)
+      images: images, uploads: uploads, joins: joins)
   }
 
   private enum CodingKeys: String, CodingKey {
-    case conversationID, commandID, turnID, text, images, uploads, canonical
+    case conversationID, commandID, turnID, text, images, uploads, joins, canonical
   }
 
   public init(from decoder: Decoder) throws {
@@ -114,7 +121,8 @@ public struct PhoneSendIntent: Equatable, Sendable, Codable {
       turnID: try values.decode(String.self, forKey: .turnID),
       text: try values.decode(String.self, forKey: .text),
       images: try values.decode([NessaStoredAttachment].self, forKey: .images),
-      uploads: try values.decodeIfPresent([NessaUploadedFile].self, forKey: .uploads) ?? [])
+      uploads: try values.decodeIfPresent([NessaUploadedFile].self, forKey: .uploads) ?? [],
+      joins: try values.decodeIfPresent(Bool.self, forKey: .joins) ?? false)
     let stored = try values.decode(Data.self, forKey: .canonical)
     guard canonical == stored else {
       throw DecodingError.dataCorruptedError(
@@ -130,6 +138,7 @@ public struct PhoneSendIntent: Equatable, Sendable, Codable {
     try values.encode(text, forKey: .text)
     try values.encode(images, forKey: .images)
     if !uploads.isEmpty { try values.encode(uploads, forKey: .uploads) }
+    if joins { try values.encode(joins, forKey: .joins) }
     try values.encode(canonical, forKey: .canonical)
   }
 
@@ -143,7 +152,7 @@ public struct PhoneSendIntent: Equatable, Sendable, Codable {
   }
   private static func bytes(
     conversationID: String, commandID: String, turnID: String, text: String,
-    images: [NessaStoredAttachment], uploads: [NessaUploadedFile]
+    images: [NessaStoredAttachment], uploads: [NessaUploadedFile], joins: Bool
   ) -> Data {
     var object: [String: Any] = [
       "commandId": commandID,
@@ -161,6 +170,7 @@ public struct PhoneSendIntent: Equatable, Sendable, Codable {
           as [String: Any]
       }
     }
+    if joins { object["joins"] = true }
     return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
   }
 }
@@ -390,7 +400,8 @@ public actor PhoneOutbox {
     let (command, turn) = mint()
     let draftIntent = try PhoneSendIntent(
       conversationID: failed.intent.conversationID, commandID: command, turnID: turn,
-      text: failed.intent.text, images: failed.intent.images, uploads: failed.intent.uploads)
+      text: failed.intent.text, images: failed.intent.images, uploads: failed.intent.uploads,
+      joins: failed.intent.joins)
     let draft = PhoneOutboxRecord.held(draftIntent)
     let failed = failed.with(successor: command)
     do {
@@ -472,6 +483,8 @@ private func afterSend(_ record: PhoneOutboxRecord, _ answer: PhoneSendAnswer) -
   case .receipt(.settled): return .done(record.with(outcome: .done))
   case .refused("submission_unresolved"):
     return .done(record.with(outcome: .unknown(.unresolved)))
+  case .refused(PhoneSendAnswer.unsureWhetherJoined):
+    return .done(record.with(outcome: .done))
   case .refused("turn_running"):
     return .returnToDraft(record.with(outcome: .failed("turn_running")))
   case .refused(let code):
@@ -497,6 +510,8 @@ private func afterLookup(
     return .done(record.with(outcome: .failed("request_reused")))
   case .refused("submission_unresolved"):
     return .done(record.with(outcome: .unknown(.unresolved)))
+  case .refused(PhoneSendAnswer.unsureWhetherJoined):
+    return .done(record.with(outcome: .done))
   case .refused("turn_running"):
     return .returnToDraft(record.with(outcome: .failed("turn_running")))
   case .refused(let code):

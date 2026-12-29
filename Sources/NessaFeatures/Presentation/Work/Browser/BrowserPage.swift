@@ -25,7 +25,7 @@ struct BrowserPage: View {
           .padding(.horizontal, NessaSpacing.xs)
         }
         .messagesScrollEdges()
-        .scrollDismissesKeyboard(.interactively)
+        .nessaDragDismissesKeyboard()
         .refreshable { await read() }
       }
     }
