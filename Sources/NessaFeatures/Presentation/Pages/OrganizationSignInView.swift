@@ -26,6 +26,7 @@ struct OrganizationSignInView: View {
       .padding(.vertical, NessaSpacing.md)
     }
     .defaultScrollAnchor(.center, for: .alignment)
+    .defaultScrollAnchor(.top, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
     .messagesBar(edge: .top) { header }
