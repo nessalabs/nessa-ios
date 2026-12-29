@@ -5,9 +5,11 @@ import NessaNative
 final class NativeGatewayProductExchange: GatewayProductExchange {
   private let parent: NativeSessionWorker
   private let product: NativeProductWorker
+  private let pathMonitor: LinkedPathMonitor
   init(parent: NativeSessionWorker, product: NativeProductWorker) {
     self.parent = parent
     self.product = product
+    pathMonitor = LinkedPathMonitor { [weak product] in product?.networkChanged() }
   }
   func ready() async throws -> Data {
     try await NativeProductLinkFailure.worded { try await product.ready { Data(try $0.json().utf8) } }
@@ -33,7 +35,11 @@ final class NativeGatewayProductExchange: GatewayProductExchange {
       try await product.events(timeoutMs: 1000) { try $0.framesJson().map { Data($0.utf8) } }
     }
   }
-  func requestClose() { product.requestClose(); parent.requestClose() }
+  func requestClose() {
+    pathMonitor.cancel()
+    product.requestClose()
+    parent.requestClose()
+  }
   func close() async -> GatewayProductCloseObservation {
     requestClose()
     let productFailure: (any Error)?
@@ -66,8 +72,20 @@ struct NativeProductCleanupFailure: Error, Sendable {
 /// plain words; the native failure stays in `underlying` for diagnostics. The generated native
 /// errors describe themselves as their Swift type dump ("NessaNative.NativeProductCallError…"),
 /// so none of them may reach the app without passing through here.
-struct NativeProductLinkFailure: LocalizedError, Sendable {
+struct NativeProductLinkFailure: LocalizedError, ProductLinkFailure, Sendable {
   let underlying: any Error
+  let retryConnection: Bool
+
+  init(underlying: any Error) {
+    self.underlying = underlying
+    if let call = underlying as? NativeProductCallError, case .Product(let failure) = call {
+      retryConnection = failure.outcome() == .retryable
+        || failure.kind() == .transport || failure.kind() == .timedOut
+    } else {
+      retryConnection = false
+    }
+  }
+
   var errorDescription: String? { Self.sentence(underlying) }
 
   /// Runs one native call, rewording whatever it throws. Cancellation and the app's own

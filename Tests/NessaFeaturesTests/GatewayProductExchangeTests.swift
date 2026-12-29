@@ -17,7 +17,7 @@ private func expectAsTheGatewayTakesIt(_ method: String, _ parameters: Data) thr
   }
 }
 
-private actor ProductExchangeFixture: GatewayProductExchange {
+actor ProductExchangeFixture: GatewayProductExchange {
   private var calls: [(String, Data)] = []
   private var registrations: [CheckedContinuation<Data, Error>] = []
   private var eventWaiter: CheckedContinuation<[Data], Error>?
@@ -97,6 +97,13 @@ private actor ProductExchangeFixture: GatewayProductExchange {
   func allParameters(_ method: String) -> [Data] { calls.filter { $0.0 == method }.map(\.1) }
   func pendingRegistrations() -> Int { registrations.count }
   func waitingForEvents() -> Bool { eventWaiter != nil }
+  func interruptFeed(_ error: any Error) async throws {
+    try await eventually { await self.pendingRegistrations() == 1 }
+    finishRegistration(.success(taken))
+    try await eventually { await self.waitingForEvents() }
+    eventWaiter?.resume(throwing: error)
+    eventWaiter = nil
+  }
   func closeCount() -> Int { closes }
   func readyCount() -> Int { readyCalls }
   func confirmRelease() { releaseConfirmed = true }

@@ -2419,19 +2419,20 @@ open class NativeDeviceSession: NativeDeviceSessionProtocol, @unchecked Sendable
      * Compose numeric address and an existing private directory. No port offset,
      * hostname-derived origin, socket connect or enrollment is performed.
      * `tunnel` is the origin `gateway.getReach` last named (`https://host`), which
-     * status and product dials fall back on when the direct one does not
+     * product dials can use when the direct one does not
      * connect. One this build cannot read is left out rather than refused:
      * the local network still works, and the next `gateway.getReach` replaces it.
      * The relay `gateway.getReach` names is given separately, by `remember_relay`.
      */
-public static func `open`(root: String, directory: String, address: String?, tunnel: String?)throws  -> NativeDeviceSession  {
+public static func `open`(root: String, directory: String, address: String?, tunnel: String?, cloudSignedIn: Bool)throws  -> NativeDeviceSession  {
     return try  FfiConverterTypeNativeDeviceSession_lift(try rustCallWithError(FfiConverterTypeNativeCallError_lift) {
         uniffiCallStatus in
     uniffi_nessa_device_client_fn_constructor_nativedevicesession_open(
         FfiConverterString.lower(root),
         FfiConverterString.lower(directory),
         FfiConverterOptionString.lower(address),
-        FfiConverterOptionString.lower(tunnel),uniffiCallStatus
+        FfiConverterOptionString.lower(tunnel),
+        FfiConverterBool.lower(cloudSignedIn),uniffiCallStatus
     )
 })
 }
@@ -7634,6 +7635,11 @@ public protocol NativeProductSessionProtocol: AnyObject, Sendable {
     func failure()  -> NativeProductFailure?
     
     /**
+     * Notify the live product worker that the device's network path changed.
+     */
+    func networkChanged() 
+    
+    /**
      * Historical actual Ready when captured, even after terminal close.
      */
     func ready()  -> NativeProductReady?
@@ -7745,6 +7751,17 @@ open func failure() -> NativeProductFailure?  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Notify the live product worker that the device's network path changed.
+     */
+open func networkChanged()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nessa_device_client_fn_method_nativeproductsession_network_changed(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -17520,6 +17537,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_method_nativeproductsession_failure() != 19116) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_nessa_device_client_checksum_method_nativeproductsession_network_changed() != 19595) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_nessa_device_client_checksum_method_nativeproductsession_ready() != 44763) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17955,7 +17975,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nessa_device_client_checksum_constructor_nativenessacloud_new() != 26502) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 11643) {
+    if (uniffi_nessa_device_client_checksum_constructor_nativedevicesession_open() != 54474) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nessa_device_client_checksum_constructor_nativeentrykey_new() != 53828) {

@@ -1,5 +1,9 @@
 import Foundation
 
+protocol ProductLinkFailure: Error {
+  var retryConnection: Bool { get }
+}
+
 public protocol RecoveryWaiting: Sendable {
   func wait(for duration: Duration) async throws
 }
@@ -24,6 +28,10 @@ public struct ConnectionRecovery: Sendable {
     }
   }
   public static func retryable(_ error: Error) -> Bool {
+    if let connection = error as? GatewayProductConnectionFailure {
+      return retryable(connection.underlying)
+    }
+    if let link = error as? any ProductLinkFailure { return link.retryConnection }
     // The paired Mac's link: whatever is not the Mac's or this phone's settled answer (turned
     // away, a spent code, storage this phone can't keep) is the link not getting through, which
     // trying again mends once the phone is back on the Mac's network.
