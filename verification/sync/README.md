@@ -1,5 +1,7 @@
 # Phone synchronization verification
 
+See [linked inbox recovery](LinkedRecovery.md) for local pairing, relay failover and WAN timing.
+
 Run deterministic local lifecycle experiments on macOS with Swift/Xcode and Python 3.9+:
 
 ```sh
