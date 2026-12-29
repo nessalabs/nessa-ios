@@ -123,6 +123,10 @@ import Foundation
     } else {
       phoneChat = nil
     }
+    // Introductions open native sessions, so the account needs pairing's native side.
+    self.nessaCloud =
+      nessaCloud ?? (mode == .live && retainedSessions is NativeRetainedSessionFactory
+        ? NativeNessaCloudAccount() : nil)
     if mode == .live, let retainedSessions {
       let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Nessa/LinkedDesktops", isDirectory: true)
@@ -132,7 +136,7 @@ import Foundation
         locations: locations, sessions: retainedSessions)
       desktopLinking = linking
       linkedProducts = LinkedDesktopProducts(
-        linking: linking, native: NativeLinkedProducts(locations: locations))
+        linking: linking, native: NativeLinkedProducts(locations: locations, cloud: self.nessaCloud))
     } else {
       desktopLinking = nil
       linkedProducts = nil
@@ -148,10 +152,6 @@ import Foundation
       organizationSignIn = nil
       hostedProducts = nil
     }
-    // Introductions open native sessions, so the account needs pairing's native side.
-    self.nessaCloud =
-      nessaCloud ?? (mode == .live && retainedSessions is NativeRetainedSessionFactory
-        ? NativeNessaCloudAccount() : nil)
     self.tasks = (taskGateway ?? repository as? any NessaTaskGateway).map {
       TasksService(gateway: $0)
     }
