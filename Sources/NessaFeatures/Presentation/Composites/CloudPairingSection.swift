@@ -89,10 +89,8 @@ struct CloudPairingSection: View {
   private var nessaSignInCard: some View {
     NessaConnectionStageCard(
       icon: "person.crop.circle.badge.checkmark",
-      title: "Connect with your Nessa account",
-      detail: cloud.endedElsewhere
-        ? NessaCloudViewModel.endedElsewhereSentence
-        : "Sign in with the same account you use on your Mac. Your Mac asks you to approve this phone the first time.",
+      title: "Use the same account as on your Mac",
+      detail: cloud.endedElsewhere ? NessaCloudViewModel.endedElsewhereSentence : nil,
       tone: .neutral
     ) {
       Button { cloud.signIn() } label: {

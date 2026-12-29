@@ -44,6 +44,7 @@ struct PairWithDesktopView: View {
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.vertical, NessaSpacing.md)
     }
+    .defaultScrollAnchor(.center, for: .alignment)
     .messagesScrollEdges()
     .messagesBar(edge: .top) { header }
     .foregroundStyle(MessagesStyle.foreground)
