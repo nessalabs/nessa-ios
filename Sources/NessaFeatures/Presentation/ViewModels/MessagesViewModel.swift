@@ -1403,7 +1403,12 @@ public final class MessagesViewModel {
   func tryAgain() async {
     guard !connected else { return }
     if let profile, profile.linked == nil, offer.map({ $0.way == .saved }) ?? true {
-      await reconnectDeliveryState()
+      // A launch that couldn't read the saved credential left none here to try again with.
+      if profile.credential.isEmpty {
+        await reconnectSavedConnection()
+      } else {
+        await reconnectDeliveryState()
+      }
     } else {
       await reconnectLinked()
     }

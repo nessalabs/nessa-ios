@@ -633,13 +633,16 @@ public struct NessaMessagesView: View {
     .environment(\.columnActions, actions)
   }
 
+  /// Projects goes away with the last computer, so Chat, where one is paired, stands in for it.
+  private var chatShown: Bool { paths.tab == .chat || needsPairing }
+
   private var stack: some View {
     VStack(spacing: 0) {
       ZStack {
         tabStack(tab: .chat, path: $paths[.chat])
-          .opacity(paths.tab == .chat ? 1 : 0)
-          .allowsHitTesting(paths.tab == .chat)
-          .accessibilityHidden(paths.tab != .chat)
+          .opacity(chatShown ? 1 : 0)
+          .allowsHitTesting(chatShown)
+          .accessibilityHidden(!chatShown)
         if !needsPairing {
           tabStack(tab: .projects, path: $paths[.projects])
             .opacity(paths.tab == .projects ? 1 : 0)
