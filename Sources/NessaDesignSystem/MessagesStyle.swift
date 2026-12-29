@@ -251,8 +251,6 @@ public enum MessagesStyle {
   public static let bottomInset: CGFloat = 8
   /// The home screen's greeting: the one serif line in the app, set like a title page.
   public static let greeting = Font.system(.title, design: .serif, weight: .regular)
-  /// The line under the greeting saying where a message will go.
-  public static let greetingDetail = Font.system(.subheadline)
   public static let greetingGap: CGFloat = 16
   /// The round buttons at the home screen's top corners.
   public static let homeButton: CGFloat = 44

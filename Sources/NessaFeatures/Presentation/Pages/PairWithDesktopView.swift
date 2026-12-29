@@ -16,7 +16,7 @@ struct PairWithDesktopView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    ScrollView {
+    NessaCenteredScroll {
       VStack(spacing: NessaSpacing.lg) {
         Group {
           switch store.phase {

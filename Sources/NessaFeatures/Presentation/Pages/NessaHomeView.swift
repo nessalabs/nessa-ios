@@ -208,9 +208,6 @@ struct NessaHomeView: View {
       if needsPairing {
         // Nothing to talk to yet: pairing with the Mac is the way in.
         VStack(spacing: NessaSpacing.md) {
-          Text("Connect your phone to your Mac or organization to start chatting.")
-            .font(MessagesStyle.greetingDetail).foregroundStyle(MessagesStyle.secondary)
-            .multilineTextAlignment(.center)
           Button(action: onPair) {
             Label("Connect your Mac", systemImage: "laptopcomputer")
               .frame(maxWidth: .infinity)

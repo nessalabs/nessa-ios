@@ -10,7 +10,7 @@ struct OrganizationSignInView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    ScrollView {
+    NessaCenteredScroll {
       VStack(spacing: NessaSpacing.lg) {
         Group {
           switch store.phase {
@@ -57,7 +57,7 @@ struct OrganizationSignInView: View {
 
   private var form: some View {
     VStack(spacing: NessaSpacing.md) {
-      Text("Type your organization’s Nessa address. You’ll sign in with your company account.")
+      Text("Type your organization’s Nessa address")
         .font(MessagesStyle.body).foregroundStyle(MessagesStyle.secondary)
         .multilineTextAlignment(.center)
       VStack(spacing: 0) {
