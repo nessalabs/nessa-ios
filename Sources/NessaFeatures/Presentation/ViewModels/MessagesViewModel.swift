@@ -1400,7 +1400,7 @@ public final class MessagesViewModel {
       restoringSavedProfile: false, automatically: false)
   }
   /// Try the link again, whichever way it goes, the saved gateway included.
-  func tryAgain() async {
+  public func tryAgain() async {
     guard !connected else { return }
     if let profile, profile.linked == nil, offer.map({ $0.way == .saved }) ?? true {
       // A launch that couldn't read the saved credential left none here to try again with.
