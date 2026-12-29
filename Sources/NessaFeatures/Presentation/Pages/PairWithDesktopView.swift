@@ -16,7 +16,7 @@ struct PairWithDesktopView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    ScrollView {
+    NessaCenteredScroll {
       VStack(spacing: NessaSpacing.lg) {
         Group {
           switch store.phase {
@@ -44,8 +44,6 @@ struct PairWithDesktopView: View {
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.vertical, NessaSpacing.md)
     }
-    .defaultScrollAnchor(.center, for: .alignment)
-    .defaultScrollAnchor(.top, for: .sizeChanges)
     .messagesScrollEdges()
     .messagesBar(edge: .top) { header }
     .foregroundStyle(MessagesStyle.foreground)

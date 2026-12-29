@@ -10,7 +10,7 @@ struct OrganizationSignInView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    ScrollView {
+    NessaCenteredScroll {
       VStack(spacing: NessaSpacing.lg) {
         Group {
           switch store.phase {
@@ -25,8 +25,6 @@ struct OrganizationSignInView: View {
       .padding(.horizontal, MessagesStyle.horizontal)
       .padding(.vertical, NessaSpacing.md)
     }
-    .defaultScrollAnchor(.center, for: .alignment)
-    .defaultScrollAnchor(.top, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .messagesScrollEdges()
     .messagesBar(edge: .top) { header }
