@@ -47,7 +47,7 @@ struct CloudPairingSection: View {
         title: cloud.unreadyComputers.isEmpty ? "No Macs yet" : "Your Mac isn't ready yet",
         detail: cloud.unreadyComputers.isEmpty
           ? "Sign in to Nessa on your Mac with the same account, then try again."
-          : "It is signed in, but this phone can't reach it yet. Open Nessa on your Mac, then try again.",
+          : "On your Mac, open Devices, add a phone and turn on Phone linking.",
         tone: .neutral
       ) {
         Button { cloud.findMacs() } label: {
