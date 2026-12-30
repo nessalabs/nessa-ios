@@ -69,11 +69,11 @@ public struct NessaBottomBar<Tab: Hashable>: View {
                       .font(.system(size: 10, weight: .semibold))
                       .monospacedDigit()
                       .foregroundStyle(NessaColor.ground)
-                      .padding(.horizontal, 4)
+                      .padding(.horizontal, 3)
                       .frame(minWidth: 16, minHeight: 16)
                       .background(NessaColor.ink, in: Capsule())
                       .fixedSize()
-                      .offset(x: NessaIconStyle.row - 3, y: -4)
+                      .offset(x: NessaIconStyle.row - 2, y: -2)
                   }
                 }
 
