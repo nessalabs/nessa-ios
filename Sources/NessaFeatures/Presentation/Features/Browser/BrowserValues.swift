@@ -1,6 +1,6 @@
 import Foundation
 
-/// Plain value representing one open or previously visited web page in ``NessaBrowserScreen``.
+/// Plain value representing one open or previously visited web page in ``BrowserPagesScreen``.
 public struct BrowserPageRowValue: Identifiable, Equatable, Sendable {
   public let id: String
   public let title: String
@@ -131,7 +131,7 @@ public struct BrowserTabsState: Equatable, Sendable {
   }
 }
 
-/// Plain values rendered by ``NessaBrowserScreen``.
+/// Plain values rendered by ``BrowserPagesScreen``.
 public struct BrowserScreenValues: Equatable, Sendable {
   public let openPages: [BrowserPageRowValue]
   public let visitedPages: [BrowserPageRowValue]

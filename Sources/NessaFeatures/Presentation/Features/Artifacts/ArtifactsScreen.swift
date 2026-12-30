@@ -4,7 +4,7 @@ import SwiftUI
 /// Actions emitted by ``ArtifactsScreen`` to its coordinator.
 struct ArtifactsActions {
   let openArtifact: (ArtifactTileValue) -> Void
-  let refresh: () -> Void
+  let refresh: () async -> Void
 }
 
 /// Pure drawing screen for the top-level Artifacts tab: responsive grid of `NessaCard` tiles
@@ -13,7 +13,8 @@ struct ArtifactsScreen: View {
   @Environment(\.nessaMetrics) private var metrics
 
   let tiles: [ArtifactTileValue]
-  @Binding var bucket: ArtifactKindBucket
+  @Binding var filter: ArtifactListFilter
+  let projects: [NessaFilterSection.Option]
   @Binding var searchQuery: String
   let isLoading: Bool
   let errorMessage: String?
@@ -30,19 +31,23 @@ struct ArtifactsScreen: View {
       HStack(spacing: NessaSpacing.xs) {
         NessaIconButton(
           .search,
-          variant: showingSearch ? .selected : .quiet,
+          variant: showingSearch ? .selected : .filled,
           accessibilityLabel: showingSearch ? "Hide search" : "Search artifacts"
         ) {
           showingSearch.toggle()
           if !showingSearch { searchQuery = "" }
         }
 
-        NessaIconButton(
-          .reload,
-          variant: .quiet,
-          accessibilityLabel: "Reload artifacts",
-          action: actions.refresh
-        )
+        NessaFilterMenu(
+          "Filter artifacts",
+          sections: [
+            NessaFilterSection(
+              "Kind", all: "Every kind",
+              options: ArtifactKindBucket.allCases.map { .init(id: $0.rawValue, title: $0.title) },
+              selection: $filter.kind),
+            NessaFilterSection(
+              "Project", all: "Every project", options: projects, selection: $filter.project),
+          ])
       }
     } content: {
       ScrollView {
@@ -53,14 +58,6 @@ struct ArtifactsScreen: View {
               text: $searchQuery,
               leadingIcon: .search,
               clearAccessibilityLabel: "Clear artifact search"
-            )
-          }
-
-          ScrollView(.horizontal, showsIndicators: false) {
-            NessaSegments(
-              options: ArtifactKindBucket.allCases,
-              selection: $bucket,
-              title: \.title
             )
           }
 
@@ -79,9 +76,7 @@ struct ArtifactsScreen: View {
         .padding(.bottom, NessaSpacing.xl)
       }
       .scrollDismissesKeyboard(.interactively)
-      .refreshable {
-        actions.refresh()
-      }
+      .refreshable { await actions.refresh() }
     }
   }
 
@@ -96,9 +91,9 @@ struct ArtifactsScreen: View {
         title: "Couldn’t load artifacts",
         subtitle: errorMessage,
         actionTitle: "Try again",
-        action: actions.refresh
+        action: { Task { await actions.refresh() } }
       )
-    } else if bucket != .all || !searchQuery.isEmpty {
+    } else if filter.isActive || !searchQuery.isEmpty {
       NessaEmptyPlace(
         icon: .artifact,
         title: "No matching artifacts",
@@ -171,7 +166,7 @@ struct ArtifactsScreen: View {
 // MARK: - Previews
 
 private struct ArtifactsScreenPreview: View {
-  @State private var bucket: ArtifactKindBucket = .all
+  @State private var filter = ArtifactListFilter()
   @State private var query = ""
 
   private var sampleTiles: [ArtifactTileValue] {
@@ -217,7 +212,8 @@ private struct ArtifactsScreenPreview: View {
   var body: some View {
     ArtifactsScreen(
       tiles: sampleTiles,
-      bucket: $bucket,
+      filter: $filter,
+      projects: [.init(id: "ios", title: "nessa-ios")],
       searchQuery: $query,
       isLoading: false,
       errorMessage: nil,

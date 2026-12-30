@@ -15,10 +15,6 @@ struct NessaSidebar: View {
   let canStartNewChat: Bool
   let onNewChat: () -> Void
   let onSettings: () -> Void
-  /// Every project, where there is no Projects tab to list them; the pinned ones otherwise.
-  var listsProjects = false
-  /// Puts the sidebar away where it stands beside the columns; nil where it slides over them.
-  var onHide: (() -> Void)? = nil
 
   private var recentChats: [GatewayItem<NessaConversation>] {
     Array(gateways.recents.prefix(7))
@@ -33,8 +29,7 @@ struct NessaSidebar: View {
       guard !pinned.isEmpty else { return nil }
       return ProjectGroup(computer: group.computer, headed: group.headed, channels: pinned)
     }
-    let activity = gateways.projectActivity(
-      on: listsProjects ? gateways.projects : pinnedProjectGroups)
+    let activity = gateways.projectActivity(on: pinnedProjectGroups)
     let showMacLabel = gateways.showsComputerLabels
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -51,12 +46,7 @@ struct NessaSidebar: View {
             action: tasks.action)
         }
 
-        if listsProjects {
-          section("Projects")
-          ForEach(gateways.projects.flatMap(\.channels)) { item in
-            projectRow(item, activity: activity[item.id] ?? ProjectActivity())
-          }
-        } else if !pinnedProjectGroups.isEmpty {
+        if !pinnedProjectGroups.isEmpty {
           section("Pinned")
           ForEach(Array(pinnedProjectGroups.enumerated()), id: \.offset) { _, group in
             if group.headed, let computer = group.computer {
@@ -107,19 +97,10 @@ struct NessaSidebar: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      if let onHide {
-        Button(action: onHide) {
-          NessaIcon(.sidebar).foregroundStyle(MessagesStyle.secondary)
-            .frame(width: WorkStyle.tabHeight, height: WorkStyle.tabHeight)
-        }
-        .buttonStyle(.nessaPress)
-        .accessibilityLabel("Hide sidebar")
-      }
     }
-    .frame(height: onHide == nil ? nil : WorkScreenStyle.titleHeight)
     .padding(.horizontal, NessaSpacing.md + NessaSpacing.xs)
-    .padding(.top, onHide == nil ? MessagesStyle.sidebarTitleTop : WorkScreenStyle.titleTop)
-    .padding(.bottom, onHide == nil ? NessaSpacing.sm : 0)
+    .padding(.top, MessagesStyle.sidebarTitleTop)
+    .padding(.bottom, NessaSpacing.sm)
     .background(MessagesStyle.background)
   }
 

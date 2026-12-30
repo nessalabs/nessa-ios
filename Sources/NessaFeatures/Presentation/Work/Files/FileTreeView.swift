@@ -10,7 +10,7 @@ struct FileTreeView: View {
   /// Reads the rest of a folder, or tries again.
   let more: (String) -> Void
   let refresh: () async -> Void
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   var body: some View {
     ScrollView {
@@ -107,7 +107,7 @@ private struct FileTreeRow: View {
 private struct FileTreeNote<Content: View>: View {
   let depth: Int
   @ViewBuilder let content: Content
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   var body: some View {
     content

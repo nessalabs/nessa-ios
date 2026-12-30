@@ -130,3 +130,85 @@ private func columns(
   )
   #expect(rememberedShown.detail == chat)
 }
+
+private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
+  WorkspaceColumns(path, rooted: true) { $0.raw == "c" ? project : nil }
+}
+
+@Test func whatOpensFromATabStandsBesideThatTab() {
+  #expect(rooted([]).showsRoot)
+  #expect(rooted([]).detail == nil)
+  for thing in [chat, loose] {
+    let shown = rooted([thing])
+    #expect(shown.showsRoot)
+    #expect(shown.list == [])
+    #expect(shown.detail == thing)
+    #expect(shown.detailBack == nil)
+  }
+  #expect(rooted([chat, file]).detailBack == [chat])
+}
+
+@Test func changesOpenedFromATabLeadBackToIt() {
+  let shown = rooted([chat, changes])
+  #expect(!shown.showsRoot)
+  #expect(shown.list == [chat, changes])
+  #expect(shown.detail == chat)
+  #expect(shown.listBack == [chat])
+}
+
+@Test func settingsTakeTheWholeWindowAndOpenOnAppearance() {
+  let shown = rooted([.settings])
+  #expect(shown.fillsWindow)
+  #expect(shown.list == [.settings])
+  #expect(shown.detail == .appearance)
+  #expect(shown.listBack == [])
+  #expect(rooted([.settings, .about]).detail == .about)
+  #expect(!rooted([chat]).fillsWindow)
+}
+
+@Test func chatsInNoProjectHaveNoCoordinatorToOpenAt() {
+  let loose = GatewayItem(gateway: mac, value: NessaChannel.noProject)
+  let shown = columns([.projectThreads(loose)])
+  #expect(shown.list == [.projectThreads(loose)])
+  #expect(shown.detail == nil)
+  #expect(WorkspaceSidebarValues.place(tab: .projects, list: shown.list.last) == .loose)
+}
+
+@Test func theSidebarLightsTheOpenProjectOrTheTab() {
+  #expect(WorkspaceSidebarValues.place(tab: .projects, list: threads) == .project(project.id))
+  #expect(WorkspaceSidebarValues.place(tab: .tasks, list: nil) == .tab(.tasks))
+  #expect(WorkspaceSidebarValues.place(tab: .projects, list: nil) == nil)
+}
+
+@MainActor @Test func aProjectsPlaceOpensAsItWasLeftAndAProjectAtItsCoordinator() {
+  let navigation = AppNavigation()
+  func detail() -> NessaRoute? {
+    navigation.columns(for: navigation.paths, wide: true) { _ in project }?.detail
+  }
+  navigation.openPlace(.files, of: project, reduceMotion: true)
+  #expect(navigation.paths.tab == .projects)
+  #expect(detail() == nil)
+  navigation.append(projectFile, in: .projects, after: [threads])
+  navigation.openPlace(.terminals, of: project, reduceMotion: true)
+  #expect(detail() == nil)
+  navigation.openPlace(.files, of: project, reduceMotion: true)
+  #expect(detail() == projectFile)
+  navigation.append(chat, in: .projects, after: [threads])
+  navigation.openProject(project, reduceMotion: true)
+  #expect(detail() == .channel(project))
+}
+
+@MainActor @Test func aStartedChatOpensBesideItsProjectsChats() {
+  let started = GatewayItemID(gateway: mac, raw: "new")
+  let route = NessaRoute.chat(id: started, focusComposer: false)
+  let navigation = AppNavigation()
+  navigation.openStarted(started, in: project, wide: true, reduceMotion: true)
+  #expect(navigation.paths[.projects] == [threads, route])
+  navigation.openStarted(started, in: nil, wide: true, reduceMotion: true)
+  #expect(navigation.paths.tab == .today)
+  #expect(navigation.paths[.today] == [route])
+  let phone = AppNavigation()
+  phone.paths.tab = .tasks
+  phone.openStarted(started, in: project, wide: false, reduceMotion: true)
+  #expect(phone.paths[.tasks] == [route])
+}

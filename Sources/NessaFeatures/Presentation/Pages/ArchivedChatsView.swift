@@ -42,8 +42,6 @@ struct ArchivedChatsView: View {
     .refreshable { await store.loadArchived() }
     .messagesScrollEdges()
     .messagesAmbientGround()
-    .navigationTitle("Archived")
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle("Archived") }
+    .screenBar("Archived")
   }
 }

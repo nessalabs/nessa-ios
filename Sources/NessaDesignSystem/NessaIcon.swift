@@ -70,6 +70,16 @@ public enum NessaIconName: Sendable {
   case layers
   /// A short list with its marks: a chat's details.
   case details
+  /// Two arrows away from each other: fill the whole width.
+  case expand
+  /// Two arrows towards each other: leave the whole width.
+  case collapse
+  /// The sun coming up: the day at a glance.
+  case today
+  /// A person's head and shoulders: their settings.
+  case person
+  /// A question mark in a circle: something waits for an answer.
+  case question
 }
 
 public struct NessaIcon: View {
@@ -300,6 +310,42 @@ struct NessaIconShape: Shape {
         circle(5, y, 0.7)
         line((9.5, y), (end, y))
       }
+    case .expand:
+      line((13.5, 10.5), (19.5, 4.5))
+      p.move(to: pt(14.5, 4.5))
+      p.addLine(to: pt(19.5, 4.5))
+      p.addLine(to: pt(19.5, 9.5))
+      line((10.5, 13.5), (4.5, 19.5))
+      p.move(to: pt(4.5, 14.5))
+      p.addLine(to: pt(4.5, 19.5))
+      p.addLine(to: pt(9.5, 19.5))
+    case .collapse:
+      line((19.5, 4.5), (13.8, 10.2))
+      p.move(to: pt(13.8, 5.2))
+      p.addLine(to: pt(13.8, 10.2))
+      p.addLine(to: pt(18.8, 10.2))
+      line((4.5, 19.5), (10.2, 13.8))
+      p.move(to: pt(5.2, 13.8))
+      p.addLine(to: pt(10.2, 13.8))
+      p.addLine(to: pt(10.2, 18.8))
+    case .today:
+      p.addArc(
+        center: pt(12, 15.5), radius: 4 * unit, startAngle: .degrees(180), endAngle: .degrees(0),
+        clockwise: false)
+      line((3.5, 15.5), (20.5, 15.5))
+      line((7, 19), (17, 19))
+      line((12, 5), (12, 8))
+      line((5.6, 8.6), (7.4, 10.4))
+      line((18.4, 8.6), (16.6, 10.4))
+    case .person:
+      circle(12, 8.5, 3.6)
+      p.move(to: pt(5, 19.5))
+      p.addCurve(to: pt(19, 19.5), control1: pt(6, 13), control2: pt(18, 13))
+    case .question:
+      circle(12, 12, 8.5)
+      p.move(to: pt(9.6, 9.9))
+      p.addCurve(to: pt(12, 13.4), control1: pt(9.8, 6.4), control2: pt(16.8, 8.2))
+      line((12, 16.3), (12, 16.4))
     case .diff:
       line((12, 4.5), (12, 13.5))
       line((7.5, 9), (16.5, 9))

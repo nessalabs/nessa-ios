@@ -109,8 +109,6 @@ public struct LayoutsGalleryView: View {
           SlotBlock(title: "Detail", subtitle: ".detail", tint: NessaColor.warning)
             .padding(NessaSpacing.sm)
         }
-      } sideIcons: {
-        SlotBlock(title: "Icons", subtitle: "44 pt", tint: NessaColor.removed)
       }
 
     case .upright:
@@ -133,8 +131,6 @@ public struct LayoutsGalleryView: View {
           SlotBlock(title: "Detail", subtitle: ".detail", tint: NessaColor.warning)
             .padding(NessaSpacing.sm)
         }
-      } sideIcons: {
-        SlotBlock(title: "Icons", subtitle: "44 pt", tint: NessaColor.removed)
       }
 
     case .expanded:
@@ -154,8 +150,6 @@ public struct LayoutsGalleryView: View {
           SlotBlock(title: "Expanded Detail", subtitle: "Covers sidebar + list", tint: NessaColor.warning)
             .padding(NessaSpacing.sm)
         }
-      } sideIcons: {
-        SlotBlock(title: "Icons", subtitle: "Collapse", tint: NessaColor.removed)
       }
 
     case .closedDuo:

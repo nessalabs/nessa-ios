@@ -1,42 +1,17 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Pure drawing Settings screen laid out desktop-style:
-/// - On narrow windows (phone / closed Duo): renders the 6 settings rows in `NessaScreenFrame`.
-/// - On wide windows (Duo): renders a full-window split layout with the 6-item sidebar list on
-///   the left and the active settings detail page on the right.
-struct SettingsScreen<Detail: View>: View {
+/// The list of settings pages: alone on a phone, the list column on an opened Duo with the
+/// chosen page beside it.
+struct SettingsScreen: View {
   @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.nessaScreenPlacement) private var placement
 
   let overview: SettingsOverviewValue
-  let isSplitLayout: Bool
-  var onBack: (() -> Void)? = nil
-  let onSelect: (SettingsSection) -> Void
-  @ViewBuilder let detail: Detail
+  let onSelect: (SettingsPlace) -> Void
 
   var body: some View {
-    if isSplitLayout {
-      HStack(spacing: 0) {
-        NessaScreenFrame("Settings", back: onBack) {
-          sectionList
-        }
-        .frame(width: NessaWorkspaceLayout.listWidth)
-
-        Rectangle()
-          .fill(NessaColor.hairline)
-          .frame(width: NessaWorkspaceLayout.dividerWidth)
-          .ignoresSafeArea()
-          .accessibilityHidden(true)
-
-        detail
-          .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-      }
-      .background(NessaColor.ground.ignoresSafeArea())
-    } else {
-      NessaScreenFrame("Settings", back: onBack) {
-        sectionList
-      }
-    }
+    NessaScreenFrame("Settings", isTabTitle: true) { sectionList }
   }
 
   private var sectionList: some View {
@@ -62,7 +37,7 @@ struct SettingsScreen<Detail: View>: View {
                     .nessaFont(.secondLine)
                     .foregroundStyle(NessaColor.quietInk)
                 }
-                if !isSplitLayout {
+                if placement == .alone {
                   NessaIcon(.chevronRight, size: 14)
                     .foregroundStyle(NessaColor.quietInk)
                 }
@@ -79,62 +54,33 @@ struct SettingsScreen<Detail: View>: View {
   }
 }
 
-extension SettingsScreen where Detail == EmptyView {
-  init(
-    overview: SettingsOverviewValue,
-    isSplitLayout: Bool = false,
-    onBack: (() -> Void)? = nil,
-    onSelect: @escaping (SettingsSection) -> Void
-  ) {
-    self.init(
-      overview: overview,
-      isSplitLayout: isSplitLayout,
-      onBack: onBack,
-      onSelect: onSelect
-    ) { EmptyView() }
-  }
-}
-
 // MARK: - Previews
 
 private struct SettingsScreenPreview: View {
-  @State private var selected: SettingsSection = .appearance
-  @State private var appearance: NessaAppearance = .system
-  let split: Bool
+  @State private var selected: SettingsPlace? = nil
 
   var body: some View {
-    let overview = SettingsOverviewValue.build(
-      accountSummary: "saurav@nessa.dev",
-      devicesSummary: "Mac Studio",
-      alertsSummary: "On",
-      appearance: appearance,
-      archivedCount: 4,
-      selectedSection: split ? selected : nil
-    )
-
     SettingsScreen(
-      overview: overview,
-      isSplitLayout: split,
-      onBack: {},
-      onSelect: { selected = $0 }
-    ) {
-      AppearanceScreen(appearance: $appearance)
-    }
+      overview: SettingsOverviewValue.build(
+        accountSummary: "you@example.com",
+        devicesSummary: "Mac Studio",
+        alertsSummary: "On",
+        appearance: .system,
+        archivedCount: 4,
+        selectedSection: selected
+      )
+    ) { selected = $0 }
   }
 }
 
 #Preview("SettingsScreen Phone — Dark") {
-  SettingsScreenPreview(split: false)
+  SettingsScreenPreview()
     .preferredColorScheme(.dark)
 }
 
-#Preview("SettingsScreen Phone — Light") {
-  SettingsScreenPreview(split: false)
-    .preferredColorScheme(.light)
-}
-
-#Preview("SettingsScreen Duo Split — Dark") {
-  SettingsScreenPreview(split: true)
+#Preview("SettingsScreen List column — Light") {
+  SettingsScreenPreview()
+    .environment(\.nessaScreenPlacement, .list)
     .environment(\.nessaMetrics, .duo)
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }

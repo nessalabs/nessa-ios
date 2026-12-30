@@ -28,22 +28,8 @@ struct ArtifactTileValue: Identifiable, Hashable, Sendable {
   }
 }
 
-/// Plain values rendered by ``ArtifactDetailScreen``.
-struct ArtifactDetailValue: Equatable, Sendable {
-  let tile: ArtifactTileValue
-  let mediaType: String
-  let versionCount: Int
-  let isExpanded: Bool
-
-  var subtitle: String {
-    let versionText = versionCount > 1 ? "v\(tile.version) of \(versionCount)" : "v\(tile.version)"
-    return [tile.projectName, versionText, tile.age].filter { !$0.isEmpty }.joined(separator: " · ")
-  }
-}
-
-/// Filter bucket shown in ``ArtifactsScreen``'s segmented control.
+/// The kinds of artifact the list can be narrowed to.
 enum ArtifactKindBucket: String, CaseIterable, Hashable, Sendable {
-  case all = "All"
   case docs = "Docs"
   case pages = "Pages"
   case images = "Images"
@@ -53,8 +39,6 @@ enum ArtifactKindBucket: String, CaseIterable, Hashable, Sendable {
 
   func matches(_ kind: LibraryArtifact.Kind) -> Bool {
     switch self {
-    case .all:
-      return true
     case .docs:
       return [.document, .text, .word, .pdf, .spreadsheet, .slides].contains(kind)
     case .pages:
@@ -65,6 +49,17 @@ enum ArtifactKindBucket: String, CaseIterable, Hashable, Sendable {
       return [.code, .data, .archive, .other].contains(kind)
     }
   }
+}
+
+/// What the list of artifacts is narrowed to; nil is everything.
+struct ArtifactListFilter: Equatable, Sendable {
+  /// An ``ArtifactKindBucket`` by its name.
+  var kind: String?
+  /// One of ``ArtifactsAggregator/projects(in:)``.
+  var project: String?
+
+  var bucket: ArtifactKindBucket? { kind.flatMap(ArtifactKindBucket.init(rawValue:)) }
+  var isActive: Bool { kind != nil || project != nil }
 }
 
 /// Pure cross-project artifact aggregator: merges per-project and unprojected `artifacts.list`
@@ -78,10 +73,24 @@ enum ArtifactsAggregator {
     let items: [LibraryArtifact]
   }
 
+  /// The projects that made anything, by name, with what is in no project last.
+  static func projects(in sources: [SourceResult]) -> [(id: String, title: String)] {
+    sources.filter { !$0.items.isEmpty }
+      .sorted {
+        if ($0.projectID == nil) != ($1.projectID == nil) { return $1.projectID == nil }
+        return $0.projectName.localizedCaseInsensitiveCompare($1.projectName) == .orderedAscending
+      }
+      .map { (projectKey($0.projectID, on: $0.gateway), $0.projectName) }
+  }
+
+  private static func projectKey(_ project: String?, on gateway: GatewayID) -> String {
+    GatewayItemID(gateway: gateway, raw: project ?? NessaChannel.defaultID).token
+  }
+
   static func merge(
     _ sources: [SourceResult],
     selectedID: GatewayItemID? = nil,
-    bucket: ArtifactKindBucket = .all,
+    filter: ArtifactListFilter = ArtifactListFilter(),
     query: String = "",
     formatAge: (Double) -> String = { ArtifactCopy.age($0) }
   ) -> [ArtifactTileValue] {
@@ -113,7 +122,10 @@ enum ArtifactsAggregator {
 
     return byID.compactMap { key, entry -> ArtifactTileValue? in
       let artifact = entry.artifact
-      guard bucket.matches(artifact.kind) else { return nil }
+      guard filter.bucket?.matches(artifact.kind) ?? true else { return nil }
+      if let project = filter.project {
+        guard project == projectKey(entry.projectID, on: key.gateway) else { return nil }
+      }
       if !trimmedQuery.isEmpty {
         let matchesTitle = artifact.title.lowercased().contains(trimmedQuery)
         let matchesName = artifact.name.lowercased().contains(trimmedQuery)

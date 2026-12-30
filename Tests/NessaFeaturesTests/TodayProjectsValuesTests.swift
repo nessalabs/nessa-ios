@@ -146,25 +146,6 @@ struct TodayProjectsValuesTests {
     #expect(groups.earlier.map(\.id) == [done.id, quiet.id])
   }
 
-  @Test func projectPlaceTabsHideGitHubWhenUnlinked() {
-    let linkedPhone = ProjectPlaceTab.phoneTabs(hasRepository: true)
-    #expect(linkedPhone.first == .coordinator)
-    #expect(linkedPhone.contains(.github))
-
-    let unlinkedPhone = ProjectPlaceTab.phoneTabs(hasRepository: false)
-    #expect(unlinkedPhone.first == .coordinator)
-    #expect(!unlinkedPhone.contains(.github))
-
-    let linkedDuo = ProjectPlaceTab.duoSideTabs(hasRepository: true)
-    #expect(!linkedDuo.contains(.coordinator))
-    #expect(linkedDuo.first == .chats)
-    #expect(linkedDuo.contains(.github))
-
-    let unlinkedDuo = ProjectPlaceTab.duoSideTabs(hasRepository: false)
-    #expect(!unlinkedDuo.contains(.coordinator))
-    #expect(!unlinkedDuo.contains(.github))
-  }
-
   @Test func searchFilterMatchesAcrossTitlePreviewProjectComputerAndAgent() {
     let items = [
       SearchChatItem(

@@ -232,8 +232,7 @@ public struct PrimitivesGalleryView: View {
     let items = (0..<16).map { index in
       NessaAvatarStack.Item(
         id: "gallery-\(index)",
-        agent: agents[index % agents.count],
-        progress: index == 0 ? .steps(done: 2, total: 4) : nil
+        agent: agents[index % agents.count]
       )
     }
 

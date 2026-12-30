@@ -123,9 +123,7 @@ struct AgentsView: View {
     }
     // The title sits in the bar beside the back button, not as a large title under it, so
     // the list starts higher.
-    .navigationTitle("Agents")
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle("Agents") }
+    .screenBar("Agents")
   }
 
   /// Each asks first; nothing goes on one swipe.

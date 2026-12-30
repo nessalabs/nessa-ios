@@ -98,10 +98,8 @@ struct ChannelChatsView: View {
         placeholder: "Message \(channel.name)",
         onStart: { coordinatorID = onStart($0, channel.coordinator) })
     }
-    .navigationTitle(channel.name)
-    .nessaInlineNavigationTitle()
+    .screenBar(channel.name)
     .toolbar {
-      BarTitle(channel.name)
       ToolbarItem(placement: .automatic) {
         ProjectThreadsButton(count: threads, waiting: waiting, action: onShowThreads)
       }

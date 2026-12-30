@@ -4,7 +4,7 @@ import SwiftUI
 /// Actions emitted by ``TasksScreen`` to its coordinator.
 struct TasksActions {
   let openTask: (GatewayItemID) -> Void
-  let openFilter: () -> Void
+  let refresh: () async -> Void
   let clearFilters: () -> Void
   let openNewTask: () -> Void
   let loadMore: (NessaTaskStatus) -> Void
@@ -17,7 +17,8 @@ struct TasksScreen: View {
 
   let groups: [TaskStatusGroupValue]
   @Binding var searchQuery: String
-  let activeFilterCount: Int
+  /// What the list can be narrowed by, with what is chosen.
+  let filters: [NessaFilterSection]
   let isLoading: Bool
   let canCreateTask: Bool
   let actions: TasksActions
@@ -27,32 +28,24 @@ struct TasksScreen: View {
   var body: some View {
     NessaScreenFrame(
       "Tasks",
-      detail: activeFilterCount > 0 ? "\(activeFilterCount) filtered" : nil,
       isTabTitle: true
     ) {
       HStack(spacing: NessaSpacing.xs) {
         NessaIconButton(
           .search,
-          variant: showingSearch ? .selected : .quiet,
+          variant: showingSearch ? .selected : .filled,
           accessibilityLabel: showingSearch ? "Hide search" : "Search tasks"
         ) {
           showingSearch.toggle()
           if !showingSearch { searchQuery = "" }
         }
 
-        NessaIconButton(
-          .filter,
-          variant: activeFilterCount > 0 ? .selected : .quiet,
-          accessibilityLabel: activeFilterCount > 0
-            ? "Filter tasks, \(activeFilterCount) active"
-            : "Filter tasks",
-          action: actions.openFilter
-        )
+        NessaFilterMenu("Filter tasks", sections: filters)
 
         if canCreateTask {
           NessaIconButton(
             .plus,
-            variant: .quiet,
+            variant: .filled,
             accessibilityLabel: "New task",
             action: actions.openNewTask
           )
@@ -83,12 +76,15 @@ struct TasksScreen: View {
                 }
 
                 if group.hasMore {
-                  NessaMainButton(
-                    "Load more (\(group.totalCount - group.tasks.count) remaining)",
-                    variant: .quiet
-                  ) {
-                    actions.loadMore(group.status)
+                  Button { actions.loadMore(group.status) } label: {
+                    Text("Show more")
+                      .nessaFont(.secondLine)
+                      .foregroundStyle(NessaColor.quietInk)
+                      .frame(
+                        maxWidth: .infinity, minHeight: metrics.minTapTarget, alignment: .leading)
+                      .contentShape(Rectangle())
                   }
+                  .buttonStyle(.nessaPress)
                 }
               }
             }
@@ -99,15 +95,18 @@ struct TasksScreen: View {
         .padding(.bottom, NessaSpacing.xl)
       }
       .scrollDismissesKeyboard(.interactively)
+      .refreshable { await actions.refresh() }
     }
   }
+
+  private var filtered: Bool { filters.contains { $0.selection.wrappedValue != nil } }
 
   @ViewBuilder
   private var emptyState: some View {
     if isLoading {
       ProgressView()
         .frame(maxWidth: .infinity, minHeight: 200)
-    } else if activeFilterCount > 0 || !searchQuery.isEmpty {
+    } else if filtered || !searchQuery.isEmpty {
       NessaEmptyPlace(
         icon: .tasks,
         title: "No matching tasks",
@@ -231,12 +230,12 @@ private struct TasksScreenPreview: View {
     TasksScreen(
       groups: sampleGroups,
       searchQuery: $query,
-      activeFilterCount: 0,
+      filters: [],
       isLoading: false,
       canCreateTask: true,
       actions: TasksActions(
         openTask: { _ in },
-        openFilter: {},
+        refresh: {},
         clearFilters: {},
         openNewTask: {},
         loadMore: { _ in }

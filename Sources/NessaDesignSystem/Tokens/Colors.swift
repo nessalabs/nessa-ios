@@ -94,6 +94,10 @@ public enum NessaColor {
   /// The accent rendered as text or an icon (`#5AAAFF` dark, `#0058C4` light).
   public static let accentInk = dynamic(dark: 0x5AAAFF, light: 0x0058C4)
 
+  /// Under what floats over a screen; the light ground needs less of it.
+  public static let shadow = dynamic(
+    dark: 0x000000, darkOpacity: 0.5, light: 0x000000, lightOpacity: 0.16)
+
   /// Destructive actions and error states (`#FF6668` dark, `#C8382F` light).
   public static let destructive = dynamic(dark: 0xFF6668, light: 0xC8382F)
 

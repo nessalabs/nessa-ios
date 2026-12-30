@@ -2,6 +2,14 @@ import NessaDesignSystem
 import Observation
 import SwiftUI
 
+/// What the New chat sheet starts from.
+struct NewChatRequest: Identifiable, Equatable {
+  let id = UUID()
+  let gateway: GatewayID
+  var project: String?
+  var draft: String?
+}
+
 /// Owns all in-memory navigation state across the four top-level tabs, project place tabs,
 /// per-place memory, sidebar visibility, and Duo detail expansion.
 @MainActor @Observable final class AppNavigation {
@@ -16,6 +24,8 @@ import SwiftUI
   var sidebarBeside = true
   /// Whether the Duo detail column is expanded to cover sidebar and list.
   var detailExpanded = false
+  /// The chat being put together in the New chat sheet, whichever screen asked for it.
+  var newChat: NewChatRequest?
 
   func activeProjectTab(for projectID: GatewayItemID) -> ProjectPageTab {
     projectTabs[projectID] ?? .threads
@@ -24,15 +34,21 @@ import SwiftUI
   func setProjectTab(_ tab: ProjectPageTab, for projectID: GatewayItemID) {
     guard projectTabs[projectID] != tab else { return }
     projectTabs[projectID] = tab
-    // When switching places inside a project on Duo, collapse any pushed detail from the
-    // previous place so `WorkspaceColumns` shows the new place's remembered item or empty state.
-    let activePath = paths.active
-    if let index = activePath.lastIndex(where: {
-      if case .projectThreads(let item) = $0 { return item.id == projectID }
-      return false
-    }), index < activePath.count - 1 {
-      paths[paths.tab] = Array(activePath[...index])
-    }
+  }
+
+  /// Opens one place of a project on an opened Duo, as it was left there. What was open from
+  /// another place goes, so the place shows its own thing or its empty state.
+  func openPlace(_ tab: ProjectPageTab, of project: GatewayItem<NessaChannel>, reduceMotion: Bool)
+  {
+    setProjectTab(tab, for: project.id)
+    paths.tab = .projects
+    show([.projectThreads(project)], reduceMotion: reduceMotion)
+  }
+
+  /// Opens a project on an opened Duo at its coordinator, whatever was open there before.
+  func openProject(_ project: GatewayItem<NessaChannel>, reduceMotion: Bool) {
+    paths.remember(nil, for: project.id, tab: .threads)
+    openPlace(.threads, of: project, reduceMotion: reduceMotion)
   }
 
   func columns(
@@ -43,6 +59,7 @@ import SwiftUI
     guard wide else { return nil }
     return WorkspaceColumns(
       paths.active,
+      rooted: paths.tab != .projects || paths.active.isEmpty,
       projectTab: { [projectTabs] in projectTabs[$0] ?? .threads },
       remembered: { paths.remembered(for: $0, tab: $1) },
       project: project
@@ -132,6 +149,27 @@ import SwiftUI
     show([.channel(channel)], reduceMotion: reduceMotion)
   }
 
+  /// Opens a chat just started: beside its project's chats on an opened Duo, on top of what is
+  /// open on a phone.
+  func openStarted(
+    _ id: GatewayItemID, in project: GatewayItem<NessaChannel>?, wide: Bool, reduceMotion: Bool
+  ) {
+    let chat = NessaRoute.chat(id: id, focusComposer: false)
+    guard wide else {
+      append(chat, in: paths.tab)
+      return
+    }
+    if let project {
+      paths.tab = .projects
+      setProjectTab(.threads, for: project.id)
+      paths.remember(chat, for: project.id, tab: .threads)
+      show([.projectThreads(project), chat], reduceMotion: reduceMotion)
+    } else {
+      paths.tab = .today
+      show([chat], reduceMotion: reduceMotion)
+    }
+  }
+
   func openChat(_ id: GatewayItemID, reduceMotion: Bool) {
     paths.tab = .today
     show([.chat(id: id, focusComposer: false)], reduceMotion: reduceMotion)
@@ -187,9 +225,8 @@ import SwiftUI
   }
 }
 
-/// Resolves any ``NessaRoute`` into its v2 feature coordinator (or legacy fallback for secondary
-/// sub-views) and constructs ``WorkContext`` closures without coupling `AppCoordinator` to every
-/// feature view's type graph.
+/// Resolves any ``NessaRoute`` into its screen and constructs ``WorkContext`` closures without
+/// coupling `AppCoordinator` to every feature view's type graph.
 struct RouteDestinationView: View {
   let route: NessaRoute
   let tab: NessaHomeTab
@@ -224,26 +261,12 @@ struct RouteDestinationView: View {
 
   var body: some View {
     switch route {
-    case .chat(let id, _, _):
+    case .chat(let id, let focusComposer, let inPlace):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
-        ChatCoordinator(
-          store: owner.store,
-          outgoing: outgoing,
-          conversationID: id.raw,
-          gatewayEntry: owner.entry,
-          dictation: dependencies.makeDictationViewModel(),
-          work: work(at: owner),
-          onOpenChanges: {
-            navigation.append(.place(.changes(chat: id.raw), on: id.gateway), in: tab, after: base)
-          },
-          onOpenQuestion: { _ in
-            navigation.append(.decision(id: id, project: nil), in: tab, after: base)
-          },
-          onOpenArtifact: { artifactID in
-            navigation.append(
-              .place(.artifact(artifactID, chat: id.raw), on: id.gateway), in: tab, after: base
-            )
-          }
+        NessaThreadView(
+          store: owner.store, outgoing: outgoing, conversationID: id.raw,
+          gatewayEntry: owner.entry, dictation: dependencies.makeDictationViewModel(),
+          autoFocusComposer: focusComposer, fadesIn: inPlace, work: work(at: owner)
         )
       }
 
@@ -308,7 +331,7 @@ struct RouteDestinationView: View {
 
     case .place(let place, let gateway):
       GatewayRouteContent(destination: gateways.destination(for: gateway)) { owner in
-        placeDestination(place, at: owner, gateway: gateway)
+        ProjectPlaceView(place: place, context: work(at: owner, showing: route))
       }
 
     case .channel(let item):
@@ -343,7 +366,20 @@ struct RouteDestinationView: View {
 
     case .projectThreads(let item):
       GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
-        projectDestination(for: item, at: owner)
+        if isWideWorkspace {
+          projectPlace(navigation.activeProjectTab(for: item.id), of: item, at: owner)
+        } else {
+          let tabs = ProjectPageTab.workspaceSideTabs(
+            work: dependencies.work(for: owner.store),
+            linked: GitHubReads.shared.linked(
+              GitHubReads.Project(gateway: item.gateway, id: item.value.channelId)))
+          ProjectPages(
+            name: item.value.name, tabs: tabs,
+            tab: Binding(
+              get: { ProjectPageTab.shown(navigation.activeProjectTab(for: item.id), of: tabs) },
+              set: { navigation.setProjectTab($0, for: item.id) })
+          ) { projectPlace($0, of: item, at: owner) }
+        }
       }
 
     case .settings:
@@ -352,34 +388,19 @@ struct RouteDestinationView: View {
         desktop: linkStore,
         organization: organizationStore,
         cloud: cloudStore,
-        alerts: alerts,
-        isSplitLayout: isWideWorkspace,
-        onOpenSection: isWideWorkspace
-          ? nil
-          : { section in
-            switch section {
-            case .account: navigation.append(.account, in: tab, after: base)
-            case .devices: navigation.append(.devices, in: tab, after: base)
-            case .alerts: navigation.append(.alerts, in: tab, after: base)
-            case .appearance: navigation.append(.appearance, in: tab, after: base)
-            case .archivedChats:
-              navigation.append(.archived(gateways.currentGatewayID), in: tab, after: base)
-            case .about: navigation.append(.about, in: tab, after: base)
-            }
-          },
-        onMacDetail: { navigation.append(.macDetail($0), in: tab, after: base) },
-        onOrganization: { navigation.append(.organization, in: tab, after: base) },
-        onConnectMac: onConnectMac,
-        onOpenArchivedChat: { rawID in
+        selected: isWideWorkspace ? SettingsPlace(route: shown) : nil,
+        onOpen: { place in
           navigation.append(
-            .chat(id: GatewayItemID(gateway: gateways.currentGatewayID, raw: rawID), focusComposer: false),
-            in: tab, after: base
-          )
+            place.route(gateway: gateways.currentGatewayID), in: tab, after: base)
         }
       )
 
     case .account:
-      AccountView(cloud: cloudStore) { navigation.paths.replaceTop(.account, with: nil, in: tab) }
+      if cloudStore.account == nil {
+        AccountSignInScreen { cloudStore.signIn(findingMacs: false) }
+      } else {
+        AccountView(cloud: cloudStore) { navigation.paths.replaceTop(.account, with: nil, in: tab) }
+      }
 
     case .organization:
       OrganizationDetailView(
@@ -442,13 +463,12 @@ struct RouteDestinationView: View {
   }
 
   @ViewBuilder
-  private func projectDestination(
-    for item: GatewayItem<NessaChannel>,
+  private func projectPlace(
+    _ activePlace: ProjectPageTab, of item: GatewayItem<NessaChannel>,
     at owner: GatewaysViewModel.Destination
   ) -> some View {
     let channel = item.value
     let projectWork = dependencies.work(for: owner.store)
-    let activePlace = navigation.activeProjectTab(for: item.id)
     let repoKey = GitHubReads.Project(gateway: item.gateway, id: channel.channelId)
 
     switch activePlace {
@@ -469,7 +489,7 @@ struct RouteDestinationView: View {
           }
         )
       } else {
-        legacyProjectThreads(for: item, at: owner)
+        projectChats(of: item)
       }
 
     case .github:
@@ -500,7 +520,7 @@ struct RouteDestinationView: View {
           }
         )
       } else {
-        legacyProjectThreads(for: item, at: owner)
+        projectChats(of: item)
       }
 
     case .terminals:
@@ -533,112 +553,31 @@ struct RouteDestinationView: View {
           }
         )
       } else {
-        legacyProjectThreads(for: item, at: owner)
+        projectChats(of: item)
       }
 
-    case .threads:
-      ProjectCoordinator(
-        gateways: gateways,
-        project: item,
-        hasRepository: GitHubReads.shared.linked(repoKey),
-        selectedChatID: shown?.conversationID,
-        onOpenChat: { chatID in
-          navigation.append(.chat(id: chatID, focusComposer: false), in: tab, after: base)
-        },
-        onOpenCoordinator: { proj in
-          navigation.append(.channel(proj), in: tab, after: base)
-        },
-        onOpenDetails: {},
-        onToggleExpand: { navigation.toggleDetailExpanded(reduceMotion: false) }
-      )
-
-    case .tasks, .artifacts:
-      legacyProjectThreads(for: item, at: owner)
+    case .threads, .tasks, .artifacts: projectChats(of: item)
     }
   }
 
-  private func legacyProjectThreads(
-    for item: GatewayItem<NessaChannel>,
-    at owner: GatewaysViewModel.Destination
-  ) -> some View {
-    let channel = item.value
-    return ProjectThreadsView(
-      store: owner.store, channel: channel, gatewayEntry: owner.entry,
-      dictation: dependencies.makeDictationViewModel(),
-      outgoing: outgoing,
-      onOpen: { rawID in
-        navigation.append(
-          .chat(id: GatewayItemID(gateway: item.gateway, raw: rawID), focusComposer: false),
-          in: tab, after: base
-        )
+  private func projectChats(of item: GatewayItem<NessaChannel>) -> some View {
+    ProjectCoordinator(
+      gateways: gateways,
+      project: item,
+      selectedChatID: shown?.conversationID,
+      coordinatorOpen: { if case .channel = shown { true } else { false } }(),
+      onOpenChat: { chatID in
+        navigation.append(.chat(id: chatID, focusComposer: false), in: tab, after: base)
       },
-      onStart: { first in
-        start(first, channel: channel.channelId, at: owner)
+      onOpenCoordinator: { proj in
+        navigation.append(.channel(proj), in: tab, after: base)
       },
-      work: work(at: owner),
-      tasks: owner.tasks.available
-        ? ProjectThreadsView.TasksTab(
-          gateways: gateways,
-          project: GatewayItemID(gateway: item.gateway, raw: channel.channelId),
-          onOpen: { navigation.append(.task($0), in: tab, after: base) }
-        )
-        : nil,
-      tab: Binding(
-        get: { navigation.activeProjectTab(for: item.id) },
-        set: { navigation.setProjectTab($0, for: item.id) }
-      ),
-      shownChat: shown?.conversationID?.raw,
-      shownTask: shown?.taskID
+      onNewChat: {
+        let id = item.value.channelId
+        navigation.newChat = NewChatRequest(
+          gateway: item.gateway, project: id == NessaChannel.defaultID ? nil : id)
+      }
     )
-  }
-
-  @ViewBuilder
-  private func placeDestination(
-    _ place: ProjectPlace,
-    at owner: GatewaysViewModel.Destination,
-    gateway: GatewayID
-  ) -> some View {
-    let projectWork = dependencies.work(for: owner.store)
-    switch place {
-    case .changes(let chat):
-      ChangesCoordinator(context: work(at: owner, showing: route), chat: chat)
-
-    case .file(let project, let path, _):
-      if let filesGateway = projectWork.files {
-        FileViewerCoordinator(
-          gateway: filesGateway,
-          projectID: project,
-          filePath: path
-        )
-      } else {
-        ProjectPlaceView(place: place, context: work(at: owner, showing: route))
-      }
-
-    case .pull(let item, _):
-      if let githubGateway = projectWork.github {
-        PullDetailCoordinator(
-          gateway: githubGateway,
-          item: item,
-          onOpenFile: { path in
-            navigation.append(.place(.pullFile(item, path: path), on: gateway), in: tab, after: base)
-          }
-        )
-      } else {
-        ProjectPlaceView(place: place, context: work(at: owner, showing: route))
-      }
-
-    case .newChat(let project, let draft):
-      NewChatCoordinator(
-        context: work(at: owner, showing: route),
-        project: project,
-        initialDraft: draft ?? ""
-      ) { _, _, _ in
-        navigation.paths.replaceTop(route, with: nil, in: tab)
-      }
-
-    default:
-      ProjectPlaceView(place: place, context: work(at: owner, showing: route))
-    }
   }
 
   private func work(
@@ -648,7 +587,14 @@ struct RouteDestinationView: View {
       gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
       outgoing: outgoing, entry: owner.entry, reviews: reviews,
       makeDictation: dependencies.makeDictationViewModel,
-      open: { navigation.append(.place($0, on: owner.gateway), in: tab, after: base) },
+      open: { place in
+        if case .newChat(let project, let draft) = place {
+          navigation.newChat = NewChatRequest(
+            gateway: owner.gateway, project: project, draft: draft)
+        } else {
+          navigation.append(.place(place, on: owner.gateway), in: tab, after: base)
+        }
+      },
       replace: { place in
         guard let currentRoute else { return }
         navigation.replace(currentRoute, with: .place(place, on: owner.gateway), in: tab)
@@ -668,16 +614,6 @@ struct RouteDestinationView: View {
           work(at: $0, showing: currentRoute)
         }
       }
-    )
-  }
-
-  private func start(
-    _ first: HomeFirstMessage, channel: String?, at owner: GatewaysViewModel.Destination
-  ) {
-    let id = outgoing.start(first, channel: channel, entry: owner.entry, store: owner.store)
-    navigation.append(
-      .chat(id: GatewayItemID(gateway: owner.gateway, raw: id), focusComposer: false),
-      in: tab, after: base
     )
   }
 }

@@ -3,7 +3,7 @@ import Foundation
 /// Navigation titles for screens whose bar draws its own header (or none at all). The system
 /// still reads the title for the back button's long-press history menu, so every screen in the
 /// stack names itself even where the bar never shows the name.
-enum NessaScreenTitle {
+enum ScreenName {
   /// The stack's root: its bar is hidden, but screens opened from it list it as "Home".
   static let home = "Home"
   static let chatFallback = "Chat"

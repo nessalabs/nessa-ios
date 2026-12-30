@@ -78,8 +78,8 @@ struct DecisionDetailView: View {
     .foregroundStyle(MessagesStyle.foreground)
   }
 
-  private var actions: [WorkAction] {
-    onOpenThread.map { [WorkAction("Open chat", icon: .chats, run: $0)] } ?? []
+  private var actions: [NessaAction] {
+    onOpenThread.map { [NessaAction("Open chat", icon: .chats, run: $0)] } ?? []
   }
 
   private func sendSubmitted() {

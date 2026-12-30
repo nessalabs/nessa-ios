@@ -67,7 +67,7 @@ enum ProjectPageTab: String, CaseIterable, Hashable, Sendable {
     }
   }
 
-  /// Project places shown in the Duo's right-edge `NessaSideIcons` rail. Tasks and Artifacts
+  /// A project's places: on the right edge of an opened Duo, in one row on a phone. Tasks and Artifacts
   /// live in top-level navigation tabs rather than inside each project.
   static func workspaceSideTabs(work: ProjectWork, linked: Bool = true) -> [ProjectPageTab] {
     let candidates: [ProjectPageTab] = [

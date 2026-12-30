@@ -63,18 +63,18 @@ struct FileScreen: View {
     }
   }
 
-  private var actions: [WorkAction] {
+  private var actions: [NessaAction] {
     guard model.code != nil else { return [] }
     var actions = [
-      WorkAction("Find in file", icon: .search, chosen: model.finding) { model.toggleFind() },
-      WorkAction(
+      NessaAction("Find in file", icon: .search, chosen: model.finding) { model.toggleFind() },
+      NessaAction(
         model.choice.name.map { "Copy \($0)" } ?? "Copy file",
         icon: copied ? .check : .copy
       ) { copy() },
     ]
     if model.hasDocument {
       actions.append(
-        WorkAction(
+        NessaAction(
           model.asSource ? "Show as a document" : "Show the source", icon: .file,
           chosen: model.asSource
         ) {

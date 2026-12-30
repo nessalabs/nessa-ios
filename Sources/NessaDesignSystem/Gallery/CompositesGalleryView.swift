@@ -97,27 +97,31 @@ public struct CompositesGalleryView: View {
   }
 
   private var sideIconsSection: some View {
-    let items: [NessaSideIconItem<ProjectPlace>] = [
-      .init(id: .chats, title: "Chats", icon: .chats),
-      .init(id: .files, title: "Files", icon: .file),
-      .init(id: .github, title: "GitHub", icon: .pull),
-      .init(id: .terminal, title: "Terminal", icon: .terminal),
+    let places: [(ProjectPlace, String, NessaIconName)] = [
+      (.chats, "Chats", .chat), (.files, "Files", .folder), (.github, "GitHub", .pull),
+      (.terminal, "Terminal", .terminal),
     ]
 
     return VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-      NessaGroupTitle("Side icons (Duo rail)")
+      NessaGroupTitle("Right edge (open Duo)")
       NessaCard {
         HStack {
-          Text("Detail column preview")
+          Text("The opened thing")
             .nessaFont(.secondLine)
             .foregroundStyle(NessaColor.quietInk)
           Spacer()
-          NessaSideIcons(items: items, selection: $sidePlace) {
-            NessaIconButton(.details, variant: .quiet, accessibilityLabel: "Chat details") {}
-            NessaIconButton(.split, variant: .quiet, accessibilityLabel: "Expand") {}
-          }
+          NessaEdgeRail(
+            places: places.map { place in
+              NessaAction(place.1, icon: place.2, chosen: place.0 == sidePlace) {
+                sidePlace = place.0
+              }
+            },
+            actions: [
+              NessaAction("Chat details", icon: .details) {},
+              NessaAction("Expand", icon: .expand) {},
+            ])
         }
-        .frame(height: 280)
+        .frame(height: 420)
       }
     }
   }

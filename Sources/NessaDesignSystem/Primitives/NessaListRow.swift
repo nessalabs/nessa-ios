@@ -6,6 +6,7 @@ import SwiftUI
 /// with Dynamic Type.
 public struct NessaListRow<Leading: View, Trailing: View>: View {
   @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   private let title: String
   private let detail: String?
@@ -35,17 +36,19 @@ public struct NessaListRow<Leading: View, Trailing: View>: View {
         leading
       }
 
-      VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+      VStack(alignment: .leading, spacing: NessaSpacing.xxs / 2) {
         Text(title)
           .nessaFont(.text)
           .foregroundStyle(NessaColor.ink)
           .multilineTextAlignment(.leading)
+          .lineLimit(lines)
 
         if let detail, !detail.isEmpty {
           Text(detail)
             .nessaFont(.secondLine)
             .foregroundStyle(NessaColor.quietInk)
             .multilineTextAlignment(.leading)
+            .lineLimit(lines)
         }
       }
 
@@ -61,7 +64,12 @@ public struct NessaListRow<Leading: View, Trailing: View>: View {
     .background(isSelected ? NessaColor.selected : Color.clear, in: shape)
     .contentShape(shape)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
+    // Words start where the page's title does; only the lit ground reaches further out.
+    .padding(.horizontal, -NessaSpacing.sm)
   }
+
+  /// A list keeps one row height; only very large text may take more.
+  private var lines: Int? { dynamicTypeSize.isAccessibilitySize ? nil : 1 }
 }
 
 extension NessaListRow where Leading == EmptyView, Trailing == EmptyView {

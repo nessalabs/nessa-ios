@@ -270,10 +270,6 @@ public enum MessagesStyle {
   /// The widest a bar title grows before it truncates, leaving room for the back button and
   /// one trailing control so a long title never pushes them into the overflow menu.
   public static let barTitleMaxWidth: CGFloat = 220
-  /// The same in an opened Duo's list column, which is narrower than a phone.
-  public static let listTitleMaxWidth: CGFloat = 104
-  /// The same once the sidebar is put away and the list is wider.
-  public static let wideListTitleMaxWidth: CGFloat = 140
   /// The filter chips above a list.
   public static let chipHeight: CGFloat = 34
   public static let chipInset: CGFloat = 14

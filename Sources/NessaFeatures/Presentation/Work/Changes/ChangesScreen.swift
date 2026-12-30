@@ -6,7 +6,7 @@ struct ChangesScreen: View {
   private let context: WorkContext
   private let chat: String
   @State private var review: ChangeReview
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   init(context: WorkContext, chat: String) {
     self.context = context
@@ -130,17 +130,17 @@ struct ChangesScreen: View {
     }
   }
 
-  private var actions: [WorkAction] {
+  private var actions: [NessaAction] {
     guard review.list?.files.isEmpty == false else { return [] }
     let all = review.reviewedCount == review.order.files.count
     return [
-      WorkAction(
+      NessaAction(
         "More", icon: .more,
         menu: [
-          WorkAction(all ? "Mark all as not reviewed" : "Mark all as reviewed", icon: .check) {
+          NessaAction(all ? "Mark all as not reviewed" : "Mark all as reviewed", icon: .check) {
             review.mark(review.order.files, reviewed: !all)
           },
-          WorkAction("Read again", icon: .reload) { Task { await review.refresh() } },
+          NessaAction("Read again", icon: .reload) { Task { await review.refresh() } },
         ])
     ]
   }

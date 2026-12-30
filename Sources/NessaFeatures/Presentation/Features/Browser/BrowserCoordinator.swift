@@ -1,109 +1,52 @@
-import NessaDesignSystem
 import SwiftUI
 
-/// Coordinator bridging ``ProjectPageContext``, ``BrowserGateway``, and per-tab ``PageModel``s
-/// to ``NessaBrowserScreen`` and ``BrowserPageScreen``.
+/// Coordinator of a project's pages: those open on the computer and those seen on this phone.
+/// A page opens as a place of its own.
 struct BrowserCoordinator: View {
-  private let context: ProjectPageContext
-  private let onBack: (() -> Void)?
+  let context: ProjectPageContext
 
   @State private var entries: [BrowserPageEntry] = []
   @State private var isLoading = true
   @State private var errorMessage: String?
   @State private var query = ""
-  @State private var addressBarText = ""
-  @State private var tabsState = BrowserTabsState()
-  @State private var pageModels: [String: PageModel] = [:]
-
-  init(context: ProjectPageContext, onBack: (() -> Void)? = nil) {
-    self.context = context
-    self.onBack = onBack
-  }
 
   var body: some View {
-    Group {
-      if let activeTab = tabsState.activeTab, let model = pageModels[activeTab.id] {
-        BrowserPageScreen(
-          tabsState: synchronizedTabsState(activeTab: activeTab, model: model),
-          addressText: $addressBarText,
-          onBack: {
-            tabsState.setExpanded(false)
-            tabsState.close(activeTab.id)
-            pageModels.removeValue(forKey: activeTab.id)
-          },
-          onNavigateBack: { model.view.goBack() },
-          onNavigateForward: { model.view.goForward() },
-          onReload: { model.view.reload() },
-          onSubmitAddress: { navigateActiveTab(to: addressBarText) },
-          onSelectTab: { id in
-            tabsState.select(id)
-            if let next = tabsState.activeTab {
-              addressBarText = next.address
-            }
-          },
-          onCloseTab: { id in
-            tabsState.close(id)
-            pageModels.removeValue(forKey: id)
-            addressBarText = tabsState.activeTab?.address ?? ""
-          },
-          onNewTab: {
-            openAddress("about:blank", title: "New tab")
-          },
-          onToggleExpand: {
-            tabsState.setExpanded(!tabsState.isExpanded)
-          }
-        ) {
-          PageWebView(view: model.view)
-        }
-      } else {
-        NessaBrowserScreen(
-          values: BrowserScreenValues.build(
-            from: entries,
-            matching: query,
-            selectedAddress: tabsState.activeTab?.address,
-            isLoading: isLoading,
-            errorMessage: errorMessage
-          ),
-          query: $query,
-          onBack: onBack,
-          onSelectPage: { address in
-            openAddress(address, title: nil)
-          },
-          onSubmitAddress: {
-            guard let url = BrowserAddress.url(for: query) else { return }
-            openAddress(url.absoluteString, title: nil)
-            query = ""
-          },
-          onRefresh: {
-            Task { await loadPages() }
-          }
-        )
-      }
-    }
-    .task(id: context.project.channelId) {
-      await loadPages()
-    }
-  }
-
-  private func synchronizedTabsState(activeTab: BrowserTabValue, model: PageModel) -> BrowserTabsState {
-    var copy = tabsState
-    copy.updateActiveTab(
-      title: model.title.isEmpty ? activeTab.title : model.title,
-      address: model.address?.absoluteString ?? activeTab.address,
-      canGoBack: model.canGoBack,
-      canGoForward: model.canGoForward,
-      isLoading: model.loading
+    BrowserPagesScreen(
+      values: BrowserScreenValues.build(
+        from: entries,
+        matching: query,
+        selectedAddress: open,
+        isLoading: isLoading,
+        errorMessage: errorMessage
+      ),
+      query: $query,
+      onSelectPage: show,
+      onSubmitAddress: {
+        guard let url = BrowserAddress.url(for: query) else { return }
+        query = ""
+        show(url.absoluteString)
+      },
+      onRefresh: load
     )
-    return copy
+    .task(id: context.project.channelId) { await load() }
   }
 
-  private func loadPages() async {
+  private var open: String? {
+    if case .page(_, let address) = context.place.shown { return address }
+    return nil
+  }
+
+  private func show(_ address: String) {
+    context.place.open(.page(project: context.project.channelId, address: address))
+  }
+
+  private func load() async {
     guard let browser = context.place.work.browser else {
       isLoading = false
       errorMessage = WorkCopy.notOffered
       return
     }
-    isLoading = true
+    isLoading = entries.isEmpty
     errorMessage = nil
     do {
       let computer = try await browser.pages(of: context.project.channelId)
@@ -116,30 +59,5 @@ struct BrowserCoordinator: View {
         errorMessage = WorkCopy.reason(error)
       }
     }
-  }
-
-  private func openAddress(_ address: String, title: String?) {
-    let tab = tabsState.open(address: address, title: title)
-    addressBarText = tab.address
-    let model = pageModels[tab.id] ?? PageModel(
-      project: context.project.channelId,
-      browser: context.place.work.browser
-    )
-    pageModels[tab.id] = model
-    if let url = URL(string: tab.address) {
-      model.open(url)
-    }
-  }
-
-  private func navigateActiveTab(to rawAddress: String) {
-    guard let activeTab = tabsState.activeTab,
-          let model = pageModels[activeTab.id],
-          let url = BrowserAddress.url(for: rawAddress)
-    else {
-      return
-    }
-    addressBarText = url.absoluteString
-    tabsState.updateActiveTab(address: url.absoluteString)
-    model.open(url)
   }
 }

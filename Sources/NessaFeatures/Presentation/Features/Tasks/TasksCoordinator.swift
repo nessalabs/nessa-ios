@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Coordinates the top-level Tasks tab: reads tasks across all filtered computers from
 /// ``GatewaysViewModel``, applies multi-criteria filtering and incremental paging, and hands
-/// plain values and closures to ``TasksScreen``, ``TaskFilterSheet``, and ``NewTaskScreen``.
+/// plain values and closures to ``TasksScreen`` and ``NewTaskScreen``.
 struct TasksCoordinator: View {
   let gateways: GatewaysViewModel
   var selectedTaskID: GatewayItemID? = nil
@@ -11,7 +11,6 @@ struct TasksCoordinator: View {
 
   @State private var filter = TaskFilterState()
   @State private var pageLimits: [NessaTaskStatus: Int] = [:]
-  @State private var showingFilter = false
   @State private var showingNewTask = false
   @State private var newTaskForm = NewTaskFormValue()
   @State private var creatingTask = false
@@ -34,12 +33,15 @@ struct TasksCoordinator: View {
     TasksScreen(
       groups: groups,
       searchQuery: $filter.query,
-      activeFilterCount: filter.activeFilterCount,
+      filters: filters(options),
       isLoading: isLoading,
       canCreateTask: canCreate,
       actions: TasksActions(
         openTask: onOpenTask,
-        openFilter: { showingFilter = true },
+        refresh: { 
+          gateways.refreshTaskCounts()
+          await gateways.refreshAll()
+        },
         clearFilters: {
           filter = TaskFilterState()
         },
@@ -53,14 +55,6 @@ struct TasksCoordinator: View {
         }
       )
     )
-    .sheet(isPresented: $showingFilter) {
-      TaskFilterSheet(
-        filter: $filter,
-        options: options,
-        onClose: { showingFilter = false }
-      )
-      .presentationBackground(NessaColor.ground)
-    }
     .sheet(isPresented: $showingNewTask) {
       NewTaskScreen(
         form: $newTaskForm,
@@ -71,6 +65,26 @@ struct TasksCoordinator: View {
       )
       .presentationBackground(NessaColor.ground)
     }
+  }
+
+  private func filters(_ options: TaskFilterOptions) -> [NessaFilterSection] {
+    [
+      NessaFilterSection(
+        "Project", all: "Every project",
+        options: options.projects.map { .init(id: $0.id.token, title: $0.title) },
+        selection: Binding(
+          get: { filter.projectID?.token },
+          set: { id in filter.projectID = options.projects.first { $0.id.token == id }?.id })),
+      NessaFilterSection(
+        "Agent", all: "Every agent", options: options.agents.map { .init(id: $0, title: $0) },
+        selection: $filter.agentName),
+      NessaFilterSection(
+        "Priority", all: "Every priority",
+        options: options.priorities.map { .init(id: "\($0)", title: $0.displayTitle) },
+        selection: Binding(
+          get: { filter.priority.map { "\($0)" } },
+          set: { id in filter.priority = options.priorities.first { "\($0)" == id } })),
+    ]
   }
 
   private func collectTasks() -> [TaskCardValue] {

@@ -117,6 +117,15 @@ struct AppCoordinator: View {
       )
       .presentationBackground(NessaColor.ground)
     }
+    .sheet(item: $navigation.newChat) { request in
+      if let owner = gateways.destination(for: request.gateway) {
+        NewChatScreen(
+          context: newChatContext(at: owner), project: request.project, draft: request.draft,
+          onStarted: openStarted
+        )
+        .presentationBackground(NessaColor.sheet)
+      }
+    }
     .sheet(
       isPresented: $pairing,
       onDismiss: {
@@ -312,163 +321,177 @@ struct AppCoordinator: View {
     }
   }
 
-  @ViewBuilder
   private func workspaceShell(
     _ columns: WorkspaceColumns, width: CGFloat, upright: Bool
   ) -> some View {
-    let beside = !upright && navigation.sidebarBeside
+    let beside = !upright && navigation.sidebarBeside && !columns.fillsWindow
+    let hasList = !needsPairing && (columns.showsRoot || !columns.list.isEmpty)
     let reveal =
-      beside
+      beside || columns.fillsWindow
       ? []
       : [
-        WorkAction("Show sidebar", icon: .sidebar) {
-          navigation.openSidebar(
-            wide: true, sidebarFits: !upright, reduceMotion: reduceMotion
-          )
+        NessaAction("Show sidebar", icon: .sidebar) {
+          navigation.openSidebar(wide: true, sidebarFits: !upright, reduceMotion: reduceMotion)
         }
       ]
-    let back = { (path: [NessaRoute]?) -> [WorkAction] in
-      guard let path else { return [] }
-      return [WorkAction("Back", icon: .chevronLeft) { navigation.navigate(to: path) }]
-    }
-    let hasList = !columns.list.isEmpty
-    let activeProject: GatewayItem<NessaChannel>? = {
-      if case .projectThreads(let item) = columns.list.last { return item }
-      return nil
-    }()
-
-    if let activeProject {
-      NessaWorkspaceShell(
-        width: width,
-        upright: upright,
-        sidebarShown: beside,
-        sidebarDrawerOpen: sidebarOpenBinding,
-        listShown: hasList,
-        detailExpanded: navigation.detailExpanded
-      ) {
-        sidebarPane(
-          onHide: upright
-            ? nil
-            : { navigation.hideSidebarBeside(reduceMotion: reduceMotion) }
-        )
-      } list: {
-        workspaceListColumn(columns, reveal: reveal, back: back)
-      } detail: {
-        workspaceDetailColumn(
-          columns, hasList: hasList, reveal: reveal, back: back, activeProject: activeProject
-        )
-      } sideIcons: {
-        workspaceSideIcons(for: activeProject)
-      }
-    } else {
-      NessaWorkspaceShell(
-        width: width,
-        upright: upright,
-        sidebarShown: beside,
-        sidebarDrawerOpen: sidebarOpenBinding,
-        listShown: hasList,
-        detailExpanded: navigation.detailExpanded
-      ) {
-        sidebarPane(
-          onHide: upright
-            ? nil
-            : { navigation.hideSidebarBeside(reduceMotion: reduceMotion) }
-        )
-      } list: {
-        workspaceListColumn(columns, reveal: reveal, back: back)
-      } detail: {
-        workspaceDetailColumn(
-          columns, hasList: hasList, reveal: reveal, back: back, activeProject: nil
-        )
-      }
-    }
-  }
-
-  @ViewBuilder
-  private func workspaceListColumn(
-    _ columns: WorkspaceColumns,
-    reveal: [WorkAction],
-    back: ([NessaRoute]?) -> [WorkAction]
-  ) -> some View {
-    if let list = columns.list.last {
-      column(.list, actions: reveal + back(columns.listBack)) {
-        destination(for: list, in: navigation.paths.tab, after: columns.list, shown: columns.detail)
+    // Whatever stands furthest left holds the way to the sidebar.
+    let listFirst = hasList && !navigation.detailExpanded
+    return NessaWorkspaceShell(
+      width: width,
+      upright: upright,
+      sidebarShown: beside,
+      sidebarDrawerOpen: sidebarOpenBinding,
+      listShown: hasList,
+      detailExpanded: navigation.detailExpanded
+    ) {
+      workspaceSidebar(
+        list: columns.list.last,
+        onHide: upright ? nil : { navigation.hideSidebarBeside(reduceMotion: reduceMotion) })
+    } list: {
+      if columns.showsRoot {
+        column(.list, NessaColumnChrome(leading: reveal)) { tabRoot(for: navigation.paths.tab) }
+      } else if let list = columns.list.last {
+        column(.list, NessaColumnChrome(leading: reveal + back(to: columns.listBack))) {
+          destination(
+            for: list, in: navigation.paths.tab, after: columns.list, shown: columns.detail
+          )
           .onDisappear { left(list) }
           .id(list)
-      }
-    }
-  }
-
-  @ViewBuilder
-  private func workspaceDetailColumn(
-    _ columns: WorkspaceColumns,
-    hasList: Bool,
-    reveal: [WorkAction],
-    back: ([NessaRoute]?) -> [WorkAction],
-    activeProject: GatewayItem<NessaChannel>?
-  ) -> some View {
-    if let detail = columns.detail {
-      column(.detail, actions: (hasList ? [] : reveal) + back(columns.detailBack)) {
-        destination(for: detail, in: navigation.paths.tab)
-          .onDisappear { left(detail) }
-          .id(detail)
-      }
-    } else if let activeProject {
-      let placeTab = navigation.activeProjectTab(for: activeProject.id)
-      column(.detail, actions: []) {
-        NessaEmptyPlace(
-          icon: placeTab.icon,
-          title: placeTab.emptyPlaceTitle
-        )
-        .background(NessaColor.ground)
-      }
-    } else {
-      column(.detail, actions: hasList ? [] : reveal) {
-        tabRoot(for: navigation.paths.tab)
-      }
-    }
-  }
-
-  @ViewBuilder
-  private func workspaceSideIcons(for project: GatewayItem<NessaChannel>) -> some View {
-    if let owner = gateways.destination(for: project.gateway) {
-      let work = dependencies.work(for: owner.store)
-      let repo = GitHubReads.Project(gateway: owner.gateway, id: project.value.channelId)
-      let tabs = ProjectPageTab.workspaceSideTabs(
-        work: work, linked: GitHubReads.shared.linked(repo)
-      )
-      let items = tabs.map { NessaSideIconItem(id: $0, title: $0.title, icon: $0.icon) }
-      NessaSideIcons(
-        items: items,
-        selection: Binding(
-          get: { ProjectPageTab.shown(navigation.activeProjectTab(for: project.id), of: tabs) },
-          set: { navigation.setProjectTab($0, for: project.id) }
-        )
-      ) {
-        NessaIconButton(
-          .split,
-          variant: navigation.detailExpanded ? .selected : .quiet,
-          accessibilityLabel: navigation.detailExpanded ? "Collapse detail" : "Expand detail"
-        ) {
-          navigation.toggleDetailExpanded(reduceMotion: reduceMotion)
         }
+      }
+    } detail: {
+      let chrome = NessaColumnChrome(
+        leading: (listFirst || navigation.detailExpanded ? [] : reveal)
+          + back(to: columns.detailBack),
+        places: columns.fillsWindow || needsPairing ? [] : railPlaces(of: columns),
+        end: columns.fillsWindow || !hasList || columns.detail == nil ? [] : [expand])
+      if needsPairing {
+        column(.detail, chrome) { homeScreen(tab: .today) }
+      } else if let detail = columns.detail {
+        column(.detail, chrome) {
+          destination(for: detail, in: navigation.paths.tab)
+            .onDisappear { left(detail) }
+            .id(detail)
+        }
+      } else {
+        column(.detail, chrome) {
+          let empty = emptyPlace(columns)
+          NessaDetailColumn {
+            EmptyView()
+          } content: {
+            NessaEmptyPlace(icon: empty.icon, title: empty.title)
+          }
+        }
+      }
+    }
+  }
+
+  private func back(to path: [NessaRoute]?) -> [NessaAction] {
+    guard let path else { return [] }
+    return [NessaAction("Back", icon: .chevronLeft) { navigation.navigate(to: path) }]
+  }
+
+  private var expand: NessaAction {
+    let expanded = navigation.detailExpanded
+    return NessaAction(expanded ? "Collapse" : "Expand", icon: expanded ? .collapse : .expand) {
+      navigation.toggleDetailExpanded(reduceMotion: reduceMotion)
+    }
+  }
+
+  /// What the right column says while nothing is open from the list beside it.
+  private func emptyPlace(_ columns: WorkspaceColumns) -> (icon: NessaIconName, title: String) {
+    if case .projectThreads(let item) = columns.list.last {
+      let place = navigation.activeProjectTab(for: item.id)
+      return (place.icon, place.emptyPlaceTitle)
+    }
+    return switch navigation.paths.tab {
+    case .today: (.chat, "Open a chat")
+    case .projects: (.folder, "Open a project")
+    case .tasks: (.tasks, "Open a task")
+    case .artifacts: (.artifact, "Open an artifact")
+    }
+  }
+
+  /// The places of the project the opened thing belongs to. One is lit only where its list
+  /// stands beside the thing.
+  private func railPlaces(of columns: WorkspaceColumns) -> [NessaAction] {
+    var listed: GatewayItem<NessaChannel>?
+    if case .projectThreads(let item) = columns.list.last { listed = item }
+    guard let item = listed ?? columns.detail.flatMap(project(ofRoute:)),
+      item.value.channelId != NessaChannel.defaultID,
+      let owner = gateways.destination(for: item.gateway)
+    else { return [] }
+    let tabs = ProjectPageTab.workspaceSideTabs(
+      work: dependencies.work(for: owner.store),
+      linked: GitHubReads.shared.linked(
+        GitHubReads.Project(gateway: owner.gateway, id: item.value.channelId)))
+    let lit =
+      listed == nil
+      ? nil : ProjectPageTab.shown(navigation.activeProjectTab(for: item.id), of: tabs)
+    return tabs.map { tab in
+      NessaAction(tab.title, icon: tab.icon, chosen: tab == lit) {
+        navigation.openPlace(tab, of: item, reduceMotion: reduceMotion)
       }
     }
   }
 
   private func column<Screen: View>(
-    _ column: WorkColumn, actions: [WorkAction], @ViewBuilder screen: () -> Screen
+    _ placement: NessaScreenPlacement, _ chrome: NessaColumnChrome,
+    @ViewBuilder screen: () -> Screen
   ) -> some View {
     NavigationStack { screen() }
-      .environment(\.workColumn, column)
-      .environment(
-        \.listTitleWidth,
-        column == .list
-          ? showsSidebarBeside
-            ? MessagesStyle.listTitleMaxWidth : MessagesStyle.wideListTitleMaxWidth
-          : nil
-      )
-      .environment(\.columnActions, actions)
+      .environment(\.nessaScreenPlacement, placement)
+      .environment(\.nessaColumnChrome, chrome)
+  }
+
+  private func workspaceSidebar(list: NessaRoute?, onHide: (() -> Void)?) -> some View {
+    let projects = gateways.projects
+    let activity = gateways.projectActivity(on: projects)
+    let values = WorkspaceSidebarValues(
+      questions: gateways.agentsGlance.count(.needsYou),
+      groups: projects.enumerated().map { index, group in
+        WorkspaceSidebarValues.Group(
+          id: group.computer?.gatewayID.rawValue ?? "\(index)",
+          title: group.headed ? group.computer?.label : nil,
+          projects: group.channels.map {
+            WorkspaceSidebarValues.Project(
+              id: $0.id, name: $0.value.name, asks: activity[$0.id]?.waiting == true)
+          })
+      },
+      hasLoose: gateways.store(for: loose.gateway)?.looseConversations.isEmpty == false,
+      canStart: homeComposer.canStart || gateways.showsComputerSwitcher,
+      place: WorkspaceSidebarValues.place(tab: navigation.paths.tab, list: list))
+    let actions = WorkspaceSidebarActions(
+      open: open(place:), newChat: startNewChat,
+      settings: { navigation.show([.settings], reduceMotion: reduceMotion) }, hide: onHide)
+    return WorkspaceSidebar(values: values, actions: actions) {
+      if gateways.showsComputerSwitcher {
+        ComputerFilterMenu(gateways: gateways, font: NessaType.pageTitle)
+      } else {
+        Text("Nessa").nessaFont(.tabTitle).foregroundStyle(NessaColor.ink).lineLimit(1)
+          .accessibilityAddTraits(.isHeader)
+      }
+    }
+  }
+
+  /// The current computer's chats that are in no project, which open like a project's.
+  private var loose: GatewayItem<NessaChannel> {
+    GatewayItem(
+      gateway: gateways.currentGatewayID, rawID: NessaChannel.defaultID, value: .noProject)
+  }
+
+  private func open(place: WorkspaceSidebarValues.Place) {
+    switch place {
+    case .tab(let tab):
+      navigation.closeSidebar(reduceMotion: reduceMotion)
+      navigation.selectTab(tab, reduceMotion: reduceMotion)
+    case .project(let id):
+      guard let item = gateways.projects.lazy.flatMap(\.channels).first(where: { $0.id == id })
+      else { return }
+      navigation.openProject(item, reduceMotion: reduceMotion)
+    case .loose:
+      navigation.openProject(loose, reduceMotion: reduceMotion)
+    }
   }
 
   // MARK: - Four Tab Stacks (Phone & Closed Duo)
@@ -499,11 +522,15 @@ struct AppCoordinator: View {
       tabRoot(for: tab)
         .navigationDestination(for: NessaRoute.self) { route in
           destination(for: route, in: tab)
+            .environment(\.nessaPushed, true)
             .nessaChevronBackButton()
             .onDisappear { left(route) }
         }
     }
   }
+
+  /// On an opened Duo what opens from a tab's own page replaces what was open beside it.
+  private var rootBase: [NessaRoute]? { wide ? [] : nil }
 
   @ViewBuilder
   private func tabRoot(for tab: NessaHomeTab) -> some View {
@@ -516,10 +543,10 @@ struct AppCoordinator: View {
           gateways: gateways,
           selectedChatID: columns?.detail?.conversationID,
           onOpenChat: { chatID in
-            navigation.append(.chat(id: chatID, focusComposer: false), in: .today)
+            navigation.append(.chat(id: chatID, focusComposer: false), in: .today, after: rootBase)
           },
           onOpenQuestion: { chatID in
-            navigation.append(.decision(id: chatID, project: nil), in: .today)
+            navigation.append(.decision(id: chatID, project: nil), in: .today, after: rootBase)
           },
           onOpenSearch: { showingSearch = true }
         )
@@ -535,13 +562,17 @@ struct AppCoordinator: View {
         }(),
         selectedChatID: columns?.detail?.conversationID,
         onOpenProject: { project in
-          navigation.append(.channel(project), in: .projects)
+          if wide {
+            navigation.openProject(project, reduceMotion: reduceMotion)
+          } else {
+            navigation.append(.channel(project), in: .projects)
+          }
         },
         onOpenProjectChats: { project in
-          navigation.append(.projectThreads(project), in: .projects)
+          navigation.append(.projectThreads(project), in: .projects, after: rootBase)
         },
         onOpenChat: { chatID in
-          navigation.append(.chat(id: chatID, focusComposer: false), in: .projects)
+          navigation.append(.chat(id: chatID, focusComposer: false), in: .projects, after: rootBase)
         },
         onOpenSearch: { showingSearch = true }
       )
@@ -550,7 +581,7 @@ struct AppCoordinator: View {
       TasksCoordinator(
         gateways: gateways,
         selectedTaskID: columns?.detail?.taskID,
-        onOpenTask: { navigation.append(.task($0), in: .tasks) }
+        onOpenTask: { navigation.append(.task($0), in: .tasks, after: rootBase) }
       )
 
     case .artifacts:
@@ -566,7 +597,7 @@ struct AppCoordinator: View {
         onOpenArtifact: { tile in
           navigation.append(
             .place(.artifact(tile.artifactID, chat: tile.chatID), on: tile.gateway),
-            in: .artifacts
+            in: .artifacts, after: rootBase
           )
         }
       )
@@ -611,12 +642,12 @@ struct AppCoordinator: View {
       counts[.active] ?? 0,
       {
         navigation.paths.tab = .tasks
-        navigation.show(wide ? [.tasks(project: nil)] : [], reduceMotion: reduceMotion)
+        navigation.show([], reduceMotion: reduceMotion)
       }
     )
   }
 
-  private func sidebarPane(onHide: (() -> Void)? = nil) -> some View {
+  private func sidebarPane() -> some View {
     NessaSidebar(
       gateways: gateways,
       onDecisions: { navigation.show([.decisions], reduceMotion: reduceMotion) },
@@ -626,9 +657,7 @@ struct AppCoordinator: View {
       onOpenChat: { navigation.openChat($0, reduceMotion: reduceMotion) },
       canStartNewChat: homeComposer.canStart,
       onNewChat: startNewChat,
-      onSettings: { navigation.show([.settings], reduceMotion: reduceMotion) },
-      listsProjects: wide,
-      onHide: onHide
+      onSettings: { navigation.show([.settings], reduceMotion: reduceMotion) }
     )
   }
 
@@ -687,6 +716,33 @@ struct AppCoordinator: View {
     else { return nil }
     return gateways.projects.lazy.flatMap(\.channels)
       .first { $0.gateway == chat.gateway && $0.value.channelId == channel }
+  }
+
+  /// The project an opened thing belongs to; nil for what is in none.
+  private func project(ofRoute route: NessaRoute) -> GatewayItem<NessaChannel>? {
+    func named(_ id: String?, on gateway: GatewayID) -> GatewayItem<NessaChannel>? {
+      guard let id else { return nil }
+      return gateways.projects.lazy.flatMap(\.channels)
+        .first { $0.gateway == gateway && $0.value.channelId == id }
+    }
+    switch route {
+    case .channel(let item), .projectThreads(let item): return item
+    case .chat(let id, _, _), .decision(let id, _): return project(of: id)
+    case .task(let id): return named(gateways.tasks(for: id.gateway)?.task(id.raw)?.projectID, on: id.gateway)
+    case .place(let place, let gateway):
+      switch place {
+      case .changes(let chat), .changedFile(let chat, _), .changeNotes(let chat):
+        return project(of: GatewayItemID(gateway: gateway, raw: chat))
+      case .artifact(_, let chat):
+        return chat.flatMap { project(of: GatewayItemID(gateway: gateway, raw: $0)) }
+      case .file(let id, _, _), .page(let id, _): return named(id, on: gateway)
+      case .pull(_, let id), .issue(_, let id), .newIssue(_, let id), .handoff(_, let id),
+        .newChat(let id, _):
+        return named(id, on: gateway)
+      case .pullFiles, .pullFile, .terminal: return nil
+      }
+    default: return nil
+    }
   }
 
   private func left(_ route: NessaRoute) {
@@ -756,12 +812,37 @@ struct AppCoordinator: View {
     }
   }
 
+  /// The New chat sheet, on the clear computer or the current one, in the project that is open.
   private func startNewChat() {
-    navigation.paths.tab = .today
-    if let owner = homeComposer.sidebarNewChat() {
-      compose(at: owner)
-    } else {
-      navigation.show([], reduceMotion: reduceMotion)
+    let owner = homeComposer.destination ?? gateways.currentDestination
+    var project: String?
+    if case .projectThreads(let item) = (columns?.list ?? navigation.paths.active).last,
+      item.gateway == owner.gateway, item.value.channelId != NessaChannel.defaultID
+    {
+      project = item.value.channelId
     }
+    navigation.newChat = NewChatRequest(gateway: owner.gateway, project: project)
+    navigation.closeSidebar(reduceMotion: reduceMotion)
+  }
+
+  private func newChatContext(at owner: GatewaysViewModel.Destination) -> WorkContext {
+    WorkContext(
+      gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
+      outgoing: outgoing, entry: owner.entry, reviews: reviews,
+      makeDictation: dependencies.makeDictationViewModel,
+      open: { _ in }, replace: { _ in }, openChat: { _ in },
+      close: { navigation.newChat = nil },
+      computers: { gateways.computers },
+      on: { gateways.destination(for: $0).map(newChatContext(at:)) })
+  }
+
+  /// Opens a chat just started, beside its project's other chats on an opened Duo.
+  private func openStarted(_ chat: GatewayItemID, in project: NessaChannel?) {
+    navigation.newChat = nil
+    if let owner = gateways.destination(for: chat.gateway) { homeComposer.target.noteSucceeded(on: owner) }
+    navigation.openStarted(
+      chat,
+      in: project.map { GatewayItem(gateway: chat.gateway, rawID: $0.id, value: $0) },
+      wide: wide, reduceMotion: reduceMotion)
   }
 }

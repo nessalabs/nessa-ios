@@ -240,13 +240,37 @@ struct TasksArtifactsValuesTests {
       ),
     ]
 
-    let docs = ArtifactsAggregator.merge(sources, bucket: .docs, formatAge: { _ in "now" })
+    let docs = ArtifactsAggregator.merge(sources, filter: ArtifactListFilter(kind: "Docs"), formatAge: { _ in "now" })
     #expect(docs.map(\.artifactID) == ["doc"])
 
-    let pages = ArtifactsAggregator.merge(sources, bucket: .pages, formatAge: { _ in "now" })
+    let pages = ArtifactsAggregator.merge(sources, filter: ArtifactListFilter(kind: "Pages"), formatAge: { _ in "now" })
     #expect(pages.map(\.artifactID) == ["dash"])
 
     let searched = ArtifactsAggregator.merge(sources, query: "duo", formatAge: { _ in "now" })
     #expect(searched.map(\.artifactID) == ["img"])
+  }
+
+  @Test func artifactsFilterByOneProjectOfOneComputer() {
+    func source(_ gateway: GatewayID, _ project: String?, _ name: String, _ item: String)
+      -> ArtifactsAggregator.SourceResult
+    {
+      .init(
+        gateway: gateway, projectID: project, projectName: name,
+        items: [makeArtifact(id: item, title: item, recordedAtMs: 1_000)])
+    }
+    let sources = [
+      source(studio, nil, "Not in a project", "loose"),
+      source(studio, "web", "Website", "studio-page"),
+      source(laptop, "ios", "iPhone app", "laptop-brief"),
+      .init(gateway: studio, projectID: "empty", projectName: "Empty", items: []),
+    ]
+
+    let projects = ArtifactsAggregator.projects(in: sources)
+    #expect(projects.map(\.title) == ["iPhone app", "Website", "Not in a project"])
+    for (project, item) in zip(projects, ["laptop-brief", "studio-page", "loose"]) {
+      let shown = ArtifactsAggregator.merge(
+        sources, filter: ArtifactListFilter(project: project.id), formatAge: { _ in "now" })
+      #expect(shown.map(\.artifactID) == [item])
+    }
   }
 }

@@ -34,20 +34,20 @@ struct ThreadTitle: View {
 /// at the top of its column with the actions on the right edge, as `WorkScreen` stands.
 struct ChatHeader: ViewModifier {
   let title: ThreadTitle
-  let actions: [WorkAction]
+  let actions: [NessaAction]
   /// Steps aside while a message's menu covers the chat.
   let hidden: Bool
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   func body(content: Content) -> some View {
     if column == .detail {
-      DetailColumn(actions: actions, hidden: hidden) { title } content: {
+      NessaDetailColumn(actions: actions, hidden: hidden) { title } content: {
         content.frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .background(MessagesStyle.background)
     } else {
       content
-        .navigationTitle(NessaScreenTitle.chat(title.title))
+        .navigationTitle(ScreenName.chat(title.title))
         .nessaInlineNavigationTitle()
         .toolbar {
           ChatBarTitle(
@@ -55,7 +55,7 @@ struct ChatHeader: ViewModifier {
               ? StepsStyle.titleWidthCrowded : StepsStyle.titleWidth, hidden: hidden)
           if !hidden {
             ToolbarItemGroup(placement: .automatic) {
-              WorkActionButtons(actions, inBar: true)
+              NessaActionButtons(actions, in: .bar)
             }
           }
         }
@@ -70,7 +70,7 @@ private struct ChatBarTitle: ToolbarContent {
   let hidden: Bool
 
   var body: some ToolbarContent {
-    LeadingBarItem {
+    NessaLeadingBarItem {
       title
         .frame(maxWidth: width, alignment: .leading)
         .fixedSize()

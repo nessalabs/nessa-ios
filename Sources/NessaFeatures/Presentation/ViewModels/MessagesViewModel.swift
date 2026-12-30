@@ -137,6 +137,13 @@ public final class MessagesViewModel {
       $0.channelId == id && !archived.contains($0.id)
     }
   }
+  /// Chats that are in no project.
+  var looseConversations: [NessaConversation] {
+    let archived = Set(archivedChats)
+    return visibleConversations.filter {
+      ($0.channelId ?? NessaChannel.defaultID) == NessaChannel.defaultID && !archived.contains($0.id)
+    }
+  }
   public enum PreviewState: Equatable {
     case available(NessaConversationView)
     case loading, empty, unavailable

@@ -91,88 +91,6 @@ struct HandoffsValues: Sendable, Equatable {
   }
 }
 
-/// Plain screen state for ``HandoffDetailScreen``.
-struct HandoffDetailValues: Sendable, Equatable {
-  let id: String
-  let title: String
-  let person: String
-  let directionLabel: String
-  let stageLabel: String
-  let note: String?
-  let sizeLabel: String?
-  let age: String?
-  let canAcceptOrDecline: Bool
-  let wish: HandoffWish?
-  let isBusy: Bool
-  let statusMessage: String?
-
-  init(
-    id: String,
-    title: String,
-    person: String,
-    directionLabel: String,
-    stageLabel: String,
-    note: String? = nil,
-    sizeLabel: String? = nil,
-    age: String? = nil,
-    canAcceptOrDecline: Bool = false,
-    wish: HandoffWish? = nil,
-    isBusy: Bool = false,
-    statusMessage: String? = nil
-  ) {
-    self.id = id
-    self.title = title
-    self.person = person
-    self.directionLabel = directionLabel
-    self.stageLabel = stageLabel
-    self.note = note
-    self.sizeLabel = sizeLabel
-    self.age = age
-    self.canAcceptOrDecline = canAcceptOrDecline
-    self.wish = wish
-    self.isBusy = isBusy
-    self.statusMessage = statusMessage
-  }
-
-  var primaryActionTitle: String? {
-    if canAcceptOrDecline { return "Accept" }
-    guard let wish else { return nil }
-    switch wish {
-    case .cancel: return "Cancel handoff"
-    case .takeBack: return "Take back"
-    case .handBack: return "Hand back"
-    }
-  }
-
-  var secondaryActionTitle: String? {
-    canAcceptOrDecline ? "Decline" : nil
-  }
-
-  static func from(
-    _ handoff: Handoff,
-    nowMs: Double,
-    isBusy: Bool = false,
-    statusMessage: String? = nil
-  ) -> HandoffDetailValues {
-    let title = handoff.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-    let displayTitle = (title?.isEmpty == false) ? title! : "Handoff"
-    return HandoffDetailValues(
-      id: handoff.id,
-      title: displayTitle,
-      person: handoff.person,
-      directionLabel: handoff.side == .received ? "From" : "To",
-      stageLabel: HandoffRowValue.label(for: handoff),
-      note: handoff.note,
-      sizeLabel: FilesValues.formatSize(handoff.bytes),
-      age: handoff.atMs.map { TodayValues.formatAge(updatedAtMs: $0, nowMs: nowMs) },
-      canAcceptOrDecline: handoff.offered,
-      wish: handoff.wish,
-      isBusy: isBusy,
-      statusMessage: statusMessage
-    )
-  }
-}
-
 /// Callbacks passed from ``HandoffsCoordinator`` into ``HandoffsScreen``.
 @MainActor
 struct HandoffsActions {
@@ -185,26 +103,5 @@ struct HandoffsActions {
   ) {
     self.openHandoff = openHandoff
     self.refresh = refresh
-  }
-}
-
-/// Callbacks passed from ``HandoffDetailCoordinator`` into ``HandoffDetailScreen``.
-@MainActor
-struct HandoffDetailActions {
-  let back: (() -> Void)?
-  let accept: () -> Void
-  let decline: () -> Void
-  let performWish: (HandoffWish) -> Void
-
-  init(
-    back: (() -> Void)? = nil,
-    accept: @escaping () -> Void = {},
-    decline: @escaping () -> Void = {},
-    performWish: @escaping (HandoffWish) -> Void = { _ in }
-  ) {
-    self.back = back
-    self.accept = accept
-    self.decline = decline
-    self.performWish = performWish
   }
 }

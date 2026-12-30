@@ -38,7 +38,7 @@ struct ProjectThreadsView: View {
   @State private var opened: Set<ProjectPageTab> = []
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   private enum SectionKind: Hashable {
     case waiting, pinned, working, recent
@@ -115,9 +115,7 @@ struct ProjectThreadsView: View {
       .accessibilityElement(children: .contain)
       .accessibilityLabel("\(channel.name) pages")
     }
-    .navigationTitle(title)
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle(title) }
+    .screenBar(title)
   }
 
   /// One of the project's pages, made when it is first shown.

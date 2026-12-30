@@ -16,7 +16,7 @@ struct NessaSettingsView: View {
   let onAbout: () -> Void
   /// The page open beside this one on an opened Duo.
   var shown: NessaRoute? = nil
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   private var summary: ConnectionStatusSummary {
     ConnectionStatusSummary.resolve(

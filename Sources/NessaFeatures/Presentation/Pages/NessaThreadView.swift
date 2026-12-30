@@ -64,7 +64,7 @@ struct NessaThreadView: View {
       topInset: geometry.contentInsets.top)
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
   /// What the reader sees: the gateway's view, the turns read before it, and each message the
   /// gateway sent again as one.
   private var current: NessaConversationView? {
@@ -203,14 +203,16 @@ struct NessaThreadView: View {
     let parts = [project, ofProject ? nil : changes?.branch].compactMap { $0 }.filter { !$0.isEmpty }
     return parts.isEmpty ? nil : parts.joined(separator: ", ")
   }
-  private var headerActions: [WorkAction] {
+  private var headerActions: [NessaAction] {
     if composer.reply != nil {
-      return [WorkAction("Close replies", icon: .close) { composer.reply = nil }]
+      return [NessaAction("Close replies", icon: .close) { composer.reply = nil }]
     }
-    var actions = [WorkAction("Chat details", icon: .details) { details = true }]
+    var actions = [
+      NessaAction("Chat details", icon: .details, chosen: details) { details.toggle() }
+    ]
     if let projectThreads {
       actions.append(
-        WorkAction(
+        NessaAction(
           "Chats, \(projectThreads.count)\(projectThreads.waiting ? ", one waiting on you" : "")",
           icon: .chats, run: projectThreads.action))
     }
@@ -274,6 +276,20 @@ struct NessaThreadView: View {
     // aside rather than the bar itself, so the layout under it never moves.
     threadFeedback
     .navigationBarBackButtonHidden(overlayOpen)
+    .nessaPanel(item: $opened) { opened in
+      switch opened {
+      case .run(let turn, let run):
+        if let run = steps(run, in: turn) { StepsSheet(run: run) }
+      case .plan:
+        if let plan = current?.plan { PlanSheet(plan: plan) }
+      }
+    }
+    .nessaPanel(isPresented: $details) {
+      ChatDetailsSheet(
+        title: titleOverride ?? store.chatName(conversationID), chat: conversationID,
+        store: store, work: work, branch: ofProject ? nil : changes?.branch,
+        changes: ownChanges, ofProject: ofProject)
+    }
     .modifier(
       ChatHeader(
         title: ThreadTitle(
@@ -282,22 +298,8 @@ struct NessaThreadView: View {
             ?? store.agentID(for: conversationID),
           onDetails: { details = true }),
         actions: headerActions, hidden: messageContext.selection != nil))
-    .sheet(item: $opened) { opened in
-      switch opened {
-      case .run(let turn, let run):
-        if let run = steps(run, in: turn) { StepsSheet(run: run) }
-      case .plan:
-        if let plan = current?.plan { PlanSheet(plan: plan) }
-      }
-    }
     .task(id: changesKey) { await readChanges() }
     .task(id: current != nil) { await drawOlder() }
-    .sheet(isPresented: $details) {
-      ChatDetailsSheet(
-        title: titleOverride ?? store.chatName(conversationID), chat: conversationID,
-        store: store, work: work, branch: ofProject ? nil : changes?.branch,
-        changes: ownChanges, ofProject: ofProject)
-    }
     .environment(\.filePreviews, files)
     .filePreview(files)
     .navigationDestination(item: $activeDecision) { permission in
@@ -314,9 +316,10 @@ struct NessaThreadView: View {
       .nessaChevronBackButton()
       // In an opened Duo's column no bar holds the way back.
       .environment(
-        \.columnActions,
-        column == .detail
-          ? [WorkAction("Back", icon: .chevronLeft) { activeDecision = nil }] : [])
+        \.nessaColumnChrome,
+        NessaColumnChrome(
+          leading: column == .detail
+            ? [NessaAction("Back", icon: .chevronLeft) { activeDecision = nil }] : []))
     }
     // The details sheet and a decision opened from the chat cover the composer: its keyboard
     // goes down first rather than staying over them or rising again on return.

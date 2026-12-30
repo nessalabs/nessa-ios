@@ -37,13 +37,12 @@ struct TodayCoordinator: View {
         .filter { !$0.isEmpty }
       let sourceLabel = sourceParts.isEmpty ? decision.source.agentName : sourceParts.joined(separator: " · ")
 
-      let options: [TodayQuestionOptionValue] = (decision.permission?.options ?? []).enumerated().map {
-        index, option in
+      let options: [TodayQuestionOptionValue] = (decision.permission?.options ?? []).map { option in
         TodayQuestionOptionValue(
           id: option.id,
           title: option.label,
           rationale: nil,
-          isRecommended: index == 0
+          isRecommended: false
         )
       }
 

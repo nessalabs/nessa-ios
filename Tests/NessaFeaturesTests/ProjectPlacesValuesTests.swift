@@ -35,34 +35,6 @@ struct ProjectPlacesValuesTests {
 
   // MARK: - GitHub
 
-  @Test func pullMergeConfirmationRequiresExplicitTwoStepGate() {
-    var blocked = PullMergeConfirmationState(canMerge: false, selectedMethod: .squash)
-    blocked.requestMerge()
-    #expect(!blocked.isConfirming)
-    #expect(blocked.confirmMerge() == nil)
-
-    var ready = PullMergeConfirmationState(canMerge: true, selectedMethod: .squash)
-    // Cannot confirm before requesting confirmation.
-    #expect(ready.confirmMerge() == nil)
-    #expect(!ready.isMerging)
-
-    ready.requestMerge()
-    #expect(ready.isConfirming)
-
-    ready.cancelMerge()
-    #expect(!ready.isConfirming)
-    #expect(ready.confirmMerge() == nil)
-
-    ready.requestMerge()
-    let method = ready.confirmMerge()
-    #expect(method == .squash)
-    #expect(!ready.isConfirming)
-    #expect(ready.isMerging)
-
-    // Duplicate confirm while merging is ignored.
-    #expect(ready.confirmMerge() == nil)
-  }
-
   @Test func githubSegmentFilteringMatchesPullsAndIssues() {
     let repo = GitHubRepository("nessalabs/nessa-ios")!
     let pulls = [
@@ -109,43 +81,4 @@ struct ProjectPlacesValuesTests {
     #expect(GitHubValues.filterIssues(issues, query: "missing").isEmpty)
   }
 
-  // MARK: - Handoffs
-
-  @Test func handoffDetailMapsOfferAndWishActions() {
-    let now = 10_000_000_000.0
-    let offer = Handoff(
-      id: "h-offer",
-      offered: true,
-      side: .received,
-      stage: .asked,
-      person: "Alex",
-      title: "Flaky sync test",
-      bytes: 4096,
-      atMs: now - 120_000,
-      note: "Check reconnect logs"
-    )
-    let offerDetail = HandoffDetailValues.from(offer, nowMs: now)
-    #expect(offerDetail.canAcceptOrDecline)
-    #expect(offerDetail.primaryActionTitle == "Accept")
-    #expect(offerDetail.secondaryActionTitle == "Decline")
-    #expect(offerDetail.directionLabel == "From")
-    #expect(offerDetail.sizeLabel == "4 KB")
-
-    let sent = Handoff(
-      id: "h-sent",
-      offered: false,
-      side: .given,
-      stage: .theirs,
-      person: "Sam",
-      title: "Draft PR",
-      chat: "chat-1",
-      atMs: now - 3_600_000
-    )
-    let sentDetail = HandoffDetailValues.from(sent, nowMs: now)
-    #expect(!sentDetail.canAcceptOrDecline)
-    #expect(sentDetail.wish == .takeBack)
-    #expect(sentDetail.primaryActionTitle == "Take back")
-    #expect(sentDetail.secondaryActionTitle == nil)
-    #expect(sentDetail.directionLabel == "To")
-  }
 }

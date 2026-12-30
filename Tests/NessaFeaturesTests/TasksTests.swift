@@ -780,10 +780,10 @@ private actor FakeTaskGateway: NessaTaskGateway {
 // MARK: Screen titles
 
 @Test func everyScreenInTheStackHasANameForTheBackMenu() {
-  #expect(NessaScreenTitle.home == "Home")
-  #expect(NessaScreenTitle.chat("Release notes") == "Release notes")
-  #expect(NessaScreenTitle.chat("  ") == NessaScreenTitle.chatFallback)
-  #expect(NessaScreenTitle.task(task(7, .todo, title: "Ship tabs")) == "Ship tabs")
-  #expect(NessaScreenTitle.task(task(7, .todo, title: " ")) == NessaScreenTitle.taskFallback)
-  #expect(NessaScreenTitle.task(nil) == NessaScreenTitle.taskFallback)
+  #expect(ScreenName.home == "Home")
+  #expect(ScreenName.chat("Release notes") == "Release notes")
+  #expect(ScreenName.chat("  ") == ScreenName.chatFallback)
+  #expect(ScreenName.task(task(7, .todo, title: "Ship tabs")) == "Ship tabs")
+  #expect(ScreenName.task(task(7, .todo, title: " ")) == ScreenName.taskFallback)
+  #expect(ScreenName.task(nil) == ScreenName.taskFallback)
 }

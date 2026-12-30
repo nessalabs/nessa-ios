@@ -101,10 +101,7 @@ struct ProjectsScreen: View {
             detail: project.detail,
             isSelected: project.isSelected
           ) {
-            NessaIcon(.folder, size: 20)
-              .foregroundStyle(NessaColor.ink)
-              .frame(width: metrics.avatarSize, height: metrics.avatarSize)
-              .background(NessaColor.control, in: Circle())
+            NessaLetterTile(project.name, size: metrics.avatarSize)
           } trailing: {
             if project.workingAgents.isEmpty, let age = project.age {
               NessaCountLabel(age)
@@ -156,7 +153,6 @@ struct ProjectsScreen: View {
                 .nessaFont(.secondLine)
                 .foregroundStyle(NessaColor.quietInk)
                 .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget, alignment: .leading)
-                .padding(.horizontal, NessaSpacing.sm)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.nessaPress)

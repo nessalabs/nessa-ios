@@ -8,12 +8,26 @@ struct SettingsPage<Content: View>: View {
   /// Shown in place of the large title, as the Account page's disc and name.
   var showsTitle = true
   @ViewBuilder let content: Content
-  @Environment(\.columnActions) private var columnActions
+  @Environment(\.nessaScreenPlacement) private var column
 
   var body: some View {
+    if column == .alone {
+      page
+        .navigationTitle(title)
+        .nessaInlineNavigationTitle()
+        .toolbar {
+          // The title is the page's own, in its content; the bar keeps only the back button.
+          ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+        }
+    } else {
+      page.screenBar(title)
+    }
+  }
+
+  private var page: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        if showsTitle { NessaSettingsLargeTitle(title) }
+        if showsTitle, column == .alone { NessaSettingsLargeTitle(title) }
         VStack(alignment: .leading, spacing: SettingsStyle.groupGap) { content }
       }
       .padding(.horizontal, SettingsStyle.gutter)
@@ -22,13 +36,6 @@ struct SettingsPage<Content: View>: View {
     .messagesScrollEdges()
     .foregroundStyle(MessagesStyle.foreground)
     .messagesAmbientGround()
-    .navigationTitle(title)
-    .nessaInlineNavigationTitle()
-    .toolbar {
-      ColumnBarItem(actions: columnActions)
-      // The title is the page's own, in its content; the bar keeps only the back button.
-      ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-    }
   }
 }
 

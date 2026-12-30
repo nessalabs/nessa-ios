@@ -106,67 +106,6 @@ public struct TerminalsScreenValues: Equatable, Sendable {
   }
 }
 
-/// Pure command-history recorder enforcing Nessa's security invariant:
-/// passwords and hidden/non-echoed terminal inputs are NEVER stored in command history.
-public struct TerminalCommandRecorder: Equatable, Sendable {
-  public private(set) var history: CommandHistory
-
-  public init(history: CommandHistory = CommandHistory()) {
-    self.history = history
-  }
-
-  /// Records a submitted line ONLY when it was visibly echoed by the terminal and not
-  /// entered during hidden/password input.
-  @discardableResult
-  public mutating func recordIfSafe(
-    _ rawInput: String,
-    wasEchoed: Bool,
-    isHiddenInput: Bool = false
-  ) -> Bool {
-    guard wasEchoed, !isHiddenInput else { return false }
-    let normalized = TerminalInput.straightened(rawInput)
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !normalized.isEmpty, !normalized.contains(where: \.isNewline) else { return false }
-    history.ran(normalized)
-    return true
-  }
-}
-
-/// Plain values rendered by ``TerminalSessionScreen``.
-public struct TerminalSessionValues: Equatable, Sendable {
-  public let id: String
-  public let title: String
-  public let statusText: String
-  public let isRunning: Bool
-  public let exitStatus: Int?
-  public let outputLines: [String]
-  public let recentCommands: [String]
-  public let isConnected: Bool
-  public let failureMessage: String?
-
-  public init(
-    id: String,
-    title: String,
-    statusText: String = "Running",
-    isRunning: Bool = true,
-    exitStatus: Int? = nil,
-    outputLines: [String] = [],
-    recentCommands: [String] = [],
-    isConnected: Bool = true,
-    failureMessage: String? = nil
-  ) {
-    self.id = id
-    self.title = title
-    self.statusText = statusText
-    self.isRunning = isRunning
-    self.exitStatus = exitStatus
-    self.outputLines = outputLines
-    self.recentCommands = recentCommands
-    self.isConnected = isConnected
-    self.failureMessage = failureMessage
-  }
-}
-
 /// Plain values rendered by ``NewTerminalScreen``.
 public struct NewTerminalValues: Equatable, Sendable {
   public let workingFolder: String

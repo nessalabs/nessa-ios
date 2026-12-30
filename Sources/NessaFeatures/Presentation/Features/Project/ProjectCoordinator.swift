@@ -6,100 +6,67 @@ import SwiftUI
 struct ProjectCoordinator: View {
   let gateways: GatewaysViewModel
   let project: GatewayItem<NessaChannel>
-  var hasRepository: Bool = true
   var selectedChatID: GatewayItemID? = nil
+  /// The coordinator's own chat is open beside the list.
+  var coordinatorOpen = false
   let onOpenChat: (GatewayItemID) -> Void
   let onOpenCoordinator: (GatewayItem<NessaChannel>) -> Void
-  let onOpenDetails: () -> Void
-  let onToggleExpand: () -> Void
-  var onBack: (() -> Void)? = nil
-
-  @State private var selectedTab: ProjectPlaceTab = .coordinator
+  let onNewChat: () -> Void
 
   var body: some View {
-    let nowMs = Date().timeIntervalSince1970 * 1000
-    let values = buildValues(nowMs: nowMs)
-    let actions = ProjectActions(
-      selectTab: { tab in selectedTab = tab },
-      openChat: { id in onOpenChat(id) },
-      openCoordinator: { onOpenCoordinator(project) },
-      openDetails: { onOpenDetails() },
-      toggleExpand: { onToggleExpand() },
-      back: onBack.map { callback in { callback() } }
-    )
-
-    ProjectScreen(values: values, actions: actions)
+    TimelineView(.everyMinute) { time in
+      ProjectScreen(
+        values: values(nowMs: time.date.timeIntervalSince1970 * 1000),
+        actions: ProjectActions(
+          openChat: onOpenChat,
+          openCoordinator: { onOpenCoordinator(project) },
+          newChat: onNewChat,
+          refresh: { await gateways.refreshAll() }))
+    }
   }
 
-  private func buildValues(nowMs: Double) -> ProjectValues {
+  /// Chats in no project have no coordinator.
+  private var isLoose: Bool { project.value.channelId == NessaChannel.defaultID }
+
+  private func values(nowMs: Double) -> ProjectValues {
     let store = gateways.store(for: project.gateway)
-    let workingSet = Set(gateways.agentsGlance.ids(.working))
-    let needsYouSet = Set(gateways.agentsGlance.ids(.needsYou))
-    let coordinatorRawID = project.value.coordinator
+    let working = Set(gateways.agentsGlance.ids(.working))
+    let asking = Set(gateways.agentsGlance.ids(.needsYou))
+    let chats =
+      isLoose
+      ? store?.looseConversations : store?.conversations(inChannel: project.value.channelId)
 
-    let conversations = (store?.visibleConversations ?? []).filter {
-      $0.channelId == project.value.id
+    let rows = (chats ?? []).map { chat -> TodayChatRowValue in
+      let id = GatewayItemID(gateway: project.gateway, raw: chat.id)
+      let state: TodayChatState =
+        asking.contains(id)
+        ? .asks
+        : working.contains(id) || chat.running ? .working(done: nil, total: nil) : .quiet
+      return TodayChatRowValue(
+        id: id, title: Self.trimmed(chat.title) ?? "Untitled chat",
+        detail: Self.trimmed(chat.preview) ?? "",
+        age: TodayValues.formatAge(updatedAtMs: chat.updatedAtMs, nowMs: nowMs),
+        agent: store?.knownAgent(for: chat.id) ?? project.value.agent, state: state,
+        isSelected: id == selectedChatID)
     }
-
-    var coordinatorRow: TodayChatRowValue?
-    var otherChats: [TodayChatRowValue] = []
-
-    for conversation in conversations {
-      let itemID = GatewayItemID(gateway: project.gateway, raw: conversation.id)
-      let state: TodayChatState
-      if needsYouSet.contains(itemID) {
-        state = .asks
-      } else if workingSet.contains(itemID) || conversation.running {
-        state = .working(done: nil, total: nil)
-      } else {
-        state = .quiet
-      }
-
-      let preview = conversation.preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      let row = TodayChatRowValue(
-        id: itemID,
-        title: Self.displayTitle(for: conversation, isCoordinator: conversation.id == coordinatorRawID),
-        detail: preview.isEmpty ? "Chat" : preview,
-        age: TodayValues.formatAge(updatedAtMs: conversation.updatedAtMs, nowMs: nowMs),
-        agent: store?.knownAgent(for: conversation.id) ?? project.value.agent,
-        state: state,
-        isSelected: itemID == selectedChatID
-      )
-
-      if conversation.id == coordinatorRawID {
-        coordinatorRow = row
-      } else {
-        otherChats.append(row)
-      }
-    }
-
-    if coordinatorRow == nil, let coordinatorRawID {
-      coordinatorRow = TodayChatRowValue(
-        id: GatewayItemID(gateway: project.gateway, raw: coordinatorRawID),
-        title: "Coordinator",
-        detail: "Start coordinating \(project.value.name)",
-        age: "now",
-        agent: project.value.agent,
-        state: .quiet,
-        isSelected: false
-      )
-    }
-
-    let groups = ProjectChatGroups.build(coordinator: coordinatorRow, chats: otherChats)
     return ProjectValues(
-      id: project.id,
-      name: project.value.name,
-      folder: project.value.folder,
-      hasRepository: hasRepository,
-      selectedTab: selectedTab,
-      chatGroups: groups,
-      selectedChatID: selectedChatID
-    )
+      name: isLoose ? "Not in a project" : project.value.name,
+      groups: ProjectChatGroups.build(
+        coordinator: isLoose ? nil : coordinator(among: rows), chats: rows))
   }
 
-  private static func displayTitle(for conversation: NessaConversation, isCoordinator: Bool) -> String {
-    let trimmed = conversation.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    if !trimmed.isEmpty { return trimmed }
-    return isCoordinator ? "Coordinator" : "Untitled chat"
+  /// The project's own chat, which stands first also before anything was said in it.
+  private func coordinator(among rows: [TodayChatRowValue]) -> TodayChatRowValue {
+    let made = project.value.coordinator.flatMap { id in rows.first { $0.id.raw == id } }
+    return TodayChatRowValue(
+      id: made?.id ?? GatewayItemID(gateway: project.gateway, raw: project.value.coordinator ?? ""),
+      title: "Coordinator", detail: made?.detail ?? "", age: made?.age ?? "",
+      agent: made?.agent ?? project.value.agent, state: made?.state ?? .quiet,
+      isSelected: coordinatorOpen || made?.isSelected == true)
+  }
+
+  private static func trimmed(_ text: String?) -> String? {
+    let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return text.isEmpty ? nil : text
   }
 }

@@ -129,37 +129,6 @@ struct FilesValues: Sendable, Equatable {
   }
 }
 
-/// Plain screen state for ``FileViewerScreen``.
-struct FileViewerValues: Sendable, Equatable {
-  let path: String
-  let name: String
-  let branch: String?
-  let lineCount: Int
-  let isBinary: Bool
-  let isMissing: Bool
-  let isLoading: Bool
-  let error: String?
-
-  init(
-    path: String,
-    branch: String? = nil,
-    lineCount: Int = 0,
-    isBinary: Bool = false,
-    isMissing: Bool = false,
-    isLoading: Bool = false,
-    error: String? = nil
-  ) {
-    self.path = path
-    self.name = String(path.split(separator: "/").last ?? Substring(path))
-    self.branch = branch
-    self.lineCount = lineCount
-    self.isBinary = isBinary
-    self.isMissing = isMissing
-    self.isLoading = isLoading
-    self.error = error
-  }
-}
-
 /// Callbacks passed from ``FilesCoordinator`` into ``FilesScreen``.
 @MainActor
 struct FilesActions {
@@ -178,20 +147,5 @@ struct FilesActions {
     self.openFile = openFile
     self.navigateUp = navigateUp
     self.refresh = refresh
-  }
-}
-
-/// Callbacks passed from ``FileViewerCoordinator`` into ``FileViewerScreen``.
-@MainActor
-struct FileViewerActions {
-  let back: (() -> Void)?
-  let retry: () -> Void
-
-  init(
-    back: (() -> Void)? = nil,
-    retry: @escaping () -> Void = {}
-  ) {
-    self.back = back
-    self.retry = retry
   }
 }

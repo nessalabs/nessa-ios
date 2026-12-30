@@ -28,7 +28,7 @@ struct NessaHomeView: View {
   let onOpenChat: (GatewayItemID, Bool) -> Void
   /// Opens a project chosen from Home's Projects tab.
   let onOpenProject: (GatewayItem<NessaChannel>) -> Void
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
   @State private var searchingProjects = false
   @State private var projectQuery = ""
   @State private var reply: MessageReply?
@@ -129,7 +129,7 @@ struct NessaHomeView: View {
     .messagesBar(edge: .bottom) { bottomBar }
     // Hidden, but named: a screen opened from Home lists it by name in the back button's
     // long-press history menu, while that back button stays a bare chevron.
-    .navigationTitle(NessaScreenTitle.home)
+    .navigationTitle(ScreenName.home)
     .nessaChevronBackButton()
     #if os(iOS)
       .toolbar(.hidden, for: .navigationBar)

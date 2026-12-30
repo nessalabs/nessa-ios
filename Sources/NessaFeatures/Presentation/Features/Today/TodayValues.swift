@@ -60,9 +60,7 @@ struct TodayChatRowValue: Identifiable, Sendable, Equatable {
   var avatarStackItem: NessaAvatarStack.Item {
     NessaAvatarStack.Item(
       id: id.token,
-      agent: agent,
-      progress: state.progressMode,
-      badge: state.badge
+      agent: agent
     )
   }
 }

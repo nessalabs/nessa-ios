@@ -1,40 +1,34 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Pure presentational screen listing pages open on the computer and pages visited earlier.
-///
-/// Named `NessaBrowserScreen` while legacy `Work/Browser/BrowserScreen` remains in the
-/// module until Step 10 cleanup.
-public struct NessaBrowserScreen: View {
+/// The pages open on the computer and those seen earlier; one opens in ``BrowserScreen``.
+public struct BrowserPagesScreen: View {
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.nessaScreenPlacement) private var placement
 
   private let values: BrowserScreenValues
   @Binding private var query: String
-  private let onBack: (() -> Void)?
   private let onSelectPage: (String) -> Void
   private let onSubmitAddress: () -> Void
-  private let onRefresh: () -> Void
+  private let onRefresh: () async -> Void
 
   public init(
     values: BrowserScreenValues,
     query: Binding<String>,
-    onBack: (() -> Void)? = nil,
     onSelectPage: @escaping (String) -> Void = { _ in },
     onSubmitAddress: @escaping () -> Void = {},
-    onRefresh: @escaping () -> Void = {}
+    onRefresh: @escaping () async -> Void = {}
   ) {
     self.values = values
     self._query = query
-    self.onBack = onBack
     self.onSelectPage = onSelectPage
     self.onSubmitAddress = onSubmitAddress
     self.onRefresh = onRefresh
   }
 
   public var body: some View {
-    NessaScreenFrame("Browser", back: onBack) {
-      NessaIconButton(.reload, variant: .quiet, accessibilityLabel: "Refresh pages", action: onRefresh)
+    NessaScreenFrame("Browser") {
+      EmptyView()
     } content: {
       if let errorMessage = values.errorMessage {
         NessaEmptyPlace(
@@ -42,7 +36,7 @@ public struct NessaBrowserScreen: View {
           title: "Couldn't load pages",
           subtitle: errorMessage,
           actionTitle: "Try again",
-          action: onRefresh
+          action: { Task { await onRefresh() } }
         )
       } else if values.isEmpty && !values.isLoading {
         NessaEmptyPlace(
@@ -68,6 +62,7 @@ public struct NessaBrowserScreen: View {
           .padding(.horizontal, horizontalMargin)
           .padding(.vertical, NessaSpacing.md)
         }
+        .refreshable { await onRefresh() }
       }
     } foot: {
       NessaField(
@@ -106,7 +101,7 @@ public struct NessaBrowserScreen: View {
 
 // MARK: - Previews
 
-private struct NessaBrowserScreenPreview: View {
+private struct BrowserPagesScreenPreview: View {
   @State private var query = ""
 
   private let values = BrowserScreenValues(
@@ -121,21 +116,21 @@ private struct NessaBrowserScreenPreview: View {
   )
 
   var body: some View {
-    NessaBrowserScreen(values: values, query: $query)
+    BrowserPagesScreen(values: values, query: $query)
   }
 }
 
 #Preview("Browser — Dark") {
-  NessaBrowserScreenPreview()
+  BrowserPagesScreenPreview()
     .preferredColorScheme(.dark)
 }
 
 #Preview("Browser — Light") {
-  NessaBrowserScreenPreview()
+  BrowserPagesScreenPreview()
     .preferredColorScheme(.light)
 }
 
 #Preview("Browser — Empty") {
-  NessaBrowserScreen(values: BrowserScreenValues(), query: .constant(""))
+  BrowserPagesScreen(values: BrowserScreenValues(), query: .constant(""))
     .preferredColorScheme(.dark)
 }

@@ -9,7 +9,7 @@ struct ArtifactsPage: View {
   @State private var wanted = ArtifactFilter()
   @State private var searching = false
   @FocusState private var typing: Bool
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

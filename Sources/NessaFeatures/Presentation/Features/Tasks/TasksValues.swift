@@ -58,28 +58,9 @@ struct TaskFilterState: Equatable, Sendable {
   var agentName: String? = nil
   var priority: NessaTaskPriority? = nil
   var query: String = ""
-
-  var isActive: Bool {
-    projectID != nil || agentName != nil || priority != nil
-      || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-  }
-
-  var activeFilterCount: Int {
-    var count = 0
-    if projectID != nil { count += 1 }
-    if agentName != nil { count += 1 }
-    if priority != nil { count += 1 }
-    return count
-  }
-
-  mutating func clearFilters() {
-    projectID = nil
-    agentName = nil
-    priority = nil
-  }
 }
 
-/// Available options for ``TaskFilterSheet``.
+/// What the tasks can be narrowed by.
 struct TaskFilterOptions: Equatable, Sendable {
   let projects: [TaskFilterChoice<GatewayItemID>]
   let agents: [String]

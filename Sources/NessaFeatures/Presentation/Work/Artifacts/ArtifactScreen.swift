@@ -15,7 +15,7 @@ struct ArtifactScreen: View {
   /// The content `files` was asked for.
   @State private var opened: String?
   @State private var sharing: SharedFile?
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   private var artifact: LibraryArtifact? {
     guard let versions = versions.value else { return nil }
@@ -92,25 +92,25 @@ struct ArtifactScreen: View {
 
   // MARK: - Actions
 
-  private func actions(_ artifact: LibraryArtifact) -> [WorkAction] {
+  private func actions(_ artifact: LibraryArtifact) -> [NessaAction] {
     let chat = chat.map { chat in
-      WorkAction("Open the chat", icon: .chat) { context.openChat(chat) }
+      NessaAction("Open the chat", icon: .chat) { context.openChat(chat) }
     }
-    let share = WorkAction("Share", icon: .link, enabled: files.preview != nil) {
+    let share = NessaAction("Share", icon: .link, enabled: files.preview != nil) {
       self.share(artifact)
     }
     let versions = versionActions(artifact)
     if column == .detail {
-      return [chat, share, versions.isEmpty ? nil : WorkAction("Versions", icon: .more, menu: versions)]
+      return [chat, share, versions.isEmpty ? nil : NessaAction("Versions", icon: .more, menu: versions)]
         .compactMap(\.self)
     }
-    return [WorkAction("More", icon: .more, menu: [chat, share].compactMap(\.self) + versions)]
+    return [NessaAction("More", icon: .more, menu: [chat, share].compactMap(\.self) + versions)]
   }
 
-  private func versionActions(_ artifact: LibraryArtifact) -> [WorkAction] {
+  private func versionActions(_ artifact: LibraryArtifact) -> [NessaAction] {
     guard let versions = versions.value, versions.count > 1 else { return [] }
     return versions.map { version in
-      WorkAction(
+      NessaAction(
         "Version \(version.version), \(ArtifactCopy.age(version.recordedAtMs))", icon: .file,
         chosen: version.version == artifact.version
       ) {

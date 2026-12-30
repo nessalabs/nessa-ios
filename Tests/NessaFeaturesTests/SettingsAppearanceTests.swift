@@ -20,7 +20,7 @@ struct SettingsAppearanceTests {
 
   @Test func settingsContainsOnlyTheSixSupportedSections() {
     #expect(
-      SettingsSection.allCases == [
+      SettingsPlace.allCases == [
         .account,
         .devices,
         .alerts,
@@ -29,7 +29,7 @@ struct SettingsAppearanceTests {
         .about,
       ]
     )
-    #expect(SettingsSection.allCases.count == 6)
+    #expect(SettingsPlace.allCases.count == 6)
   }
 
   @Test func settingsOverviewPopulatesSummariesAndSelection() {

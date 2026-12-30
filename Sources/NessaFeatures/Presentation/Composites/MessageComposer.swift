@@ -48,6 +48,9 @@ struct MessageComposer: View {
   /// One line that grows, or the tall box of a screen that is all about its message.
   enum Layout { case bar, box }
   var layout = Layout.bar
+  /// For a screen with a send button of its own, which stands in for the box's: whether what is
+  /// written can be sent now.
+  var readyToSend: Binding<Bool>? = nil
   /// Offers something to name in the message; only the box has room for it.
   var onMention: (() -> Void)? = nil
   let onSend: () -> Void
@@ -133,6 +136,9 @@ struct MessageComposer: View {
       }
     }
     .onChange(of: autoFocus, initial: true) { _, value in if value { focused = true } }
+    .onChange(of: trailing == .send && sendAvailable, initial: true) { _, ready in
+      readyToSend?.wrappedValue = ready
+    }
     .onChange(of: focused, initial: true) { _, value in keyboardUp?.wrappedValue = value }
     .onChange(of: reply?.id) { _, _ in if autoFocus { focused = true } }
     .alert(
@@ -246,8 +252,10 @@ struct MessageComposer: View {
           if preparing || dictation.state == .finishing { busyMark } else { dictateButton }
         }
         .frame(width: MessagesStyle.controlHeight, height: MessagesStyle.controlHeight)
-        sendButton(WorkStartStyle.send, ready: trailing == .send)
-          .padding(.horizontal, NessaSpacing.xs)
+        if readyToSend == nil {
+          sendButton(WorkStartStyle.send, ready: trailing == .send)
+            .padding(.horizontal, NessaSpacing.xs)
+        }
       }
       .padding(.horizontal, NessaSpacing.xxs)
       .padding(.bottom, NessaSpacing.xs)

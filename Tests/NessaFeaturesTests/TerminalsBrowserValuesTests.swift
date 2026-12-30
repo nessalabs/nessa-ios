@@ -54,30 +54,6 @@ import Testing
   #expect(values.finished[1].outcomeText == "Ended with code 65")
 }
 
-@Test func terminalCommandRecorderNeverSavesPasswordsOrHiddenInputs() {
-  var recorder = TerminalCommandRecorder()
-
-  // Normal echoed command IS saved.
-  let savedNormal = recorder.recordIfSafe("swift test", wasEchoed: true)
-  #expect(savedNormal)
-  #expect(recorder.history.commands == ["swift test"])
-
-  // Password typed with terminal echo disabled is NEVER saved.
-  let savedPasswordNoEcho = recorder.recordIfSafe("s3cr3t-passphrase!", wasEchoed: false)
-  #expect(!savedPasswordNoEcho)
-  #expect(!recorder.history.commands.contains("s3cr3t-passphrase!"))
-
-  // Input flagged as hidden/password prompt is NEVER saved even if echoed.
-  let savedHiddenInput = recorder.recordIfSafe("token-12345", wasEchoed: true, isHiddenInput: true)
-  #expect(!savedHiddenInput)
-  #expect(!recorder.history.commands.contains("token-12345"))
-
-  // Empty and multiline inputs are ignored.
-  #expect(!recorder.recordIfSafe("   ", wasEchoed: true))
-  #expect(!recorder.recordIfSafe("line1\nline2", wasEchoed: true))
-  #expect(recorder.history.commands == ["swift test"])
-}
-
 @Test func browserTabsStateSupportsMultiTabLifecycleAndExpandedMode() {
   var state = BrowserTabsState()
   #expect(state.tabs.isEmpty)

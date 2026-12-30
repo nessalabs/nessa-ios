@@ -63,7 +63,6 @@ public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
                 .nessaFont(.secondLine)
                 .foregroundStyle(NessaColor.quietInk)
                 .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget, alignment: .leading)
-                .padding(.horizontal, NessaSpacing.sm)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.nessaPress)

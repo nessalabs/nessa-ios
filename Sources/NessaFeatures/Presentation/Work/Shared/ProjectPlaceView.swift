@@ -27,8 +27,8 @@ struct ProjectPlaceView: View {
       BrowserScreen(context: context, project: project, address: address)
     case .handoff(let id, let project):
       HandoffScreen(context: context, id: id, project: project)
-    case .newChat(let project, let draft):
-      NewChatScreen(context: context, project: project, draft: draft)
+    // A sheet of its own over whatever is open (`AppNavigation.newChat`).
+    case .newChat: EmptyView()
     }
   }
 }

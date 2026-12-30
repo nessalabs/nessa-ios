@@ -14,6 +14,7 @@ struct ChatDetailsSheet: View {
   let ofProject: Bool
   @State private var handingOff = false
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.nessaClosePanel) private var closePanel
 
   private var view: NessaConversationView? { store.shownView(chat) }
   private var profile: AgentProfile? {
@@ -118,7 +119,7 @@ struct ChatDetailsSheet: View {
   }
 
   private func open(_ place: ProjectPlace) {
-    dismiss()
+    if let closePanel { closePanel() } else { dismiss() }
     work?.open(place)
   }
 }

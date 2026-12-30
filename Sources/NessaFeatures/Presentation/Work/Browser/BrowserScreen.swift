@@ -161,17 +161,17 @@ struct BrowserScreen: View {
     .accessibilityLabel(name)
   }
 
-  private var more: WorkAction {
-    WorkAction(
+  private var more: NessaAction {
+    NessaAction(
       "More", icon: .more,
       menu: [
         model.loading
-          ? WorkAction("Stop loading", icon: .stop, run: model.stop)
-          : WorkAction("Reload", icon: .reload, run: model.reload),
-        WorkAction(
+          ? NessaAction("Stop loading", icon: .stop, run: model.stop)
+          : NessaAction("Reload", icon: .reload, run: model.reload),
+        NessaAction(
           "Next page", icon: .chevronRight, enabled: model.canGoForward, run: model.goForward),
-        WorkAction("Copy address", icon: .copy) { NessaPasteboard.copy(current) },
-        WorkAction("Open in browser", icon: .site, enabled: !model.local && model.address != nil) {
+        NessaAction("Copy address", icon: .copy) { NessaPasteboard.copy(current) },
+        NessaAction("Open in browser", icon: .site, enabled: !model.local && model.address != nil) {
           if let address = model.address { openURL(address) }
         },
       ])

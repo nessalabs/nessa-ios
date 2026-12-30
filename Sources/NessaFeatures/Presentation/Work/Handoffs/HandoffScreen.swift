@@ -49,10 +49,10 @@ struct HandoffScreen: View {
     .task(id: context.store.connectionRevision) { await model.follow(port) }
   }
 
-  private func actions(_ handoff: Handoff) -> [WorkAction] {
+  private func actions(_ handoff: Handoff) -> [NessaAction] {
     guard let chat = handoff.chat, context.store.conversations.contains(where: { $0.id == chat })
     else { return [] }
-    return [WorkAction("Open the chat", icon: .chat) { context.openChat(chat) }]
+    return [NessaAction("Open the chat", icon: .chat) { context.openChat(chat) }]
   }
 
   // MARK: - Content

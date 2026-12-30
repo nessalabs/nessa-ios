@@ -1,21 +1,15 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Coordinator bridging ``ProjectPageContext``, ``TerminalsGateway``, and ``TerminalModel``
-/// to ``TerminalsScreen``, ``TerminalSessionScreen``, and ``NewTerminalScreen``.
-///
-/// Live command history recording delegates to ``TerminalModel``, which only stores
-/// commands that were echoed on screen so passwords are never saved in history.
+/// Coordinator of a project's terminals: follows the computer's list, starts new ones, and
+/// opens the chosen one as a place of its own.
 struct TerminalsCoordinator: View {
-  private let context: ProjectPageContext
-  private let onBack: (() -> Void)?
+  let context: ProjectPageContext
 
   @State private var terminals: [NessaTerminal] = []
   @State private var isLoading = true
   @State private var errorMessage: String?
-  @State private var selectedTerminalID: String?
-  @State private var activeModel: TerminalModel?
-  @State private var commandDraft = ""
+  @State private var attempt = 0
 
   @State private var showingNewSheet = false
   @State private var newTitleDraft = ""
@@ -23,53 +17,30 @@ struct TerminalsCoordinator: View {
   @State private var isCreating = false
   @State private var createError: String?
 
-  init(context: ProjectPageContext, onBack: (() -> Void)? = nil) {
-    self.context = context
-    self.onBack = onBack
+  private struct Following: Hashable {
+    let project: String
+    let connected: Bool
+    let attempt: Int
   }
 
   var body: some View {
-    Group {
-      if let activeModel, let selectedTerminalID {
-        TerminalSessionScreen(
-          values: sessionValues(for: selectedTerminalID, model: activeModel),
-          commandDraft: $commandDraft,
-          onBack: {
-            self.selectedTerminalID = nil
-            self.activeModel = nil
-          },
-          onRunCommand: {
-            let text = commandDraft
-            commandDraft = ""
-            activeModel.run(text)
-          },
-          onInterrupt: {
-            activeModel.press(.interrupt)
-          },
-          onCloseTerminal: {
-            closeTerminal(id: selectedTerminalID)
-          }
-        )
-        .task(id: selectedTerminalID) {
-          await activeModel.follow(fit: TerminalFit(cols: 80, rows: 24))
-        }
-      } else {
-        TerminalsScreen(
-          values: listValues,
-          onBack: onBack,
-          onSelectTerminal: openTerminal,
-          onNewTerminal: {
-            createError = nil
-            showingNewSheet = true
-          },
-          onRefresh: {
-            Task { await watchTerminals() }
-          }
-        )
-      }
+    TimelineView(.everyMinute) { time in
+      TerminalsScreen(
+        values: values(now: time.date),
+        onSelectTerminal: { context.place.open(.terminal($0)) },
+        onNewTerminal: {
+          createError = nil
+          showingNewSheet = true
+        },
+        onRetry: { attempt += 1 }
+      )
     }
-    .task(id: context.project.channelId) {
-      await watchTerminals()
+    .task(
+      id: Following(
+        project: context.project.channelId, connected: context.place.store.connected,
+        attempt: attempt)
+    ) {
+      await follow()
     }
     .sheet(isPresented: $showingNewSheet) {
       NewTerminalScreen(
@@ -86,65 +57,37 @@ struct TerminalsCoordinator: View {
     }
   }
 
-  private var listValues: TerminalsScreenValues {
-    let chatIDs = Set(context.place.store.conversations(inChannel: context.project.channelId).map(\.id))
-    var values = TerminalsScreenValues.build(
+  private func values(now: Date) -> TerminalsScreenValues {
+    let store = context.place.store
+    let project = context.project.channelId
+    var open: String?
+    if case .terminal(let id) = context.place.shown { open = id }
+    let values = TerminalsScreenValues.build(
       from: terminals,
-      projectID: context.project.channelId,
-      projectChatIDs: chatIDs,
-      selectedTerminalID: selectedTerminalID,
-      canCreate: context.place.work.terminals != nil && context.place.store.connected
+      projectID: project,
+      projectChatIDs: Set(store.conversations(inChannel: project).map(\.id)),
+      selectedTerminalID: open,
+      canCreate: context.place.work.terminals != nil && store.connected,
+      now: now
     )
-    if isLoading || errorMessage != nil {
-      values = TerminalsScreenValues(
-        running: values.running,
-        finished: values.finished,
-        selectedTerminalID: values.selectedTerminalID,
-        isLoading: isLoading,
-        errorMessage: errorMessage,
-        canCreate: values.canCreate
-      )
-    }
-    return values
-  }
-
-  private func sessionValues(for id: String, model: TerminalModel) -> TerminalSessionValues {
-    let info = model.info ?? terminals.first { $0.id == id }
-    let title = info?.title ?? "Terminal"
-    let statusText: String
-    if model.ended {
-      if let code = model.exitStatus {
-        statusText = code == 0 ? "Ended cleanly" : "Ended with code \(code)"
-      } else {
-        statusText = "Finished"
-      }
-    } else if let info {
-      statusText = TerminalRowValue.outcome(for: info)
-    } else {
-      statusText = "Running"
-    }
-
-    let renderedLines = model.text.isEmpty ? [] : model.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-    return TerminalSessionValues(
-      id: id,
-      title: title,
-      statusText: statusText,
-      isRunning: !model.ended,
-      exitStatus: model.exitStatus,
-      outputLines: renderedLines,
-      recentCommands: Array(model.commands.history.commands.prefix(5)),
-      isConnected: context.place.store.connected,
-      failureMessage: model.failure
+    return TerminalsScreenValues(
+      running: values.running,
+      finished: values.finished,
+      selectedTerminalID: values.selectedTerminalID,
+      isLoading: isLoading,
+      errorMessage: errorMessage,
+      canCreate: values.canCreate
     )
   }
 
-  private func watchTerminals() async {
+  /// The computer sends the list again whenever a terminal starts, ends or changes.
+  private func follow() async {
     guard let port = context.place.work.terminals else {
       isLoading = false
       errorMessage = WorkCopy.notOffered
       return
     }
-    isLoading = true
+    isLoading = terminals.isEmpty
     errorMessage = nil
     do {
       for await all in try await port.terminals() {
@@ -157,15 +100,6 @@ struct TerminalsCoordinator: View {
         errorMessage = WorkCopy.reason(error)
       }
     }
-  }
-
-  private func openTerminal(_ id: String) {
-    selectedTerminalID = id
-    activeModel = TerminalModel(
-      id: id,
-      port: context.place.work.terminals,
-      commands: TerminalCommands.of(context.place.gateway)
-    )
   }
 
   private func createTerminal() {
@@ -182,25 +116,18 @@ struct TerminalsCoordinator: View {
         if !title.isEmpty {
           try? await port.rename(opened.id, to: title)
         }
+        if !command.isEmpty {
+          TerminalModel(
+            id: opened.id, port: port, commands: TerminalCommands.of(context.place.gateway)
+          ).run(command)
+        }
         showingNewSheet = false
         newTitleDraft = ""
         newCommandDraft = ""
-        openTerminal(opened.id)
-        if !command.isEmpty {
-          activeModel?.run(command)
-        }
+        context.place.open(.terminal(opened.id))
       } catch {
-        createError = "Couldn't open a terminal."
+        createError = "Couldn’t open a terminal."
       }
-    }
-  }
-
-  private func closeTerminal(id: String) {
-    guard let port = context.place.work.terminals else { return }
-    Task {
-      try? await port.close(id)
-      selectedTerminalID = nil
-      activeModel = nil
     }
   }
 }

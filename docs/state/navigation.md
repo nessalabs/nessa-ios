@@ -13,6 +13,7 @@ sources:
     "Sources/NessaFeatures/Presentation/App/HomePaths.swift",
     "Sources/NessaFeatures/Presentation/App/WorkspaceColumns.swift",
     "Sources/NessaFeatures/Presentation/App/NessaRoute.swift",
+    "Sources/NessaFeatures/Presentation/Features/Workspace/WorkspaceSidebar.swift",
     "Sources/NessaFeatures/Presentation/Features/Today/TodayCoordinator.swift",
     "Sources/NessaFeatures/Presentation/Features/Projects/ProjectsCoordinator.swift",
     "Sources/NessaFeatures/Presentation/Features/Project/ProjectCoordinator.swift",
@@ -43,24 +44,26 @@ Top-level navigation has four persistent tabs — **Today**, **Projects**, **Tas
 navigation stack in `HomePaths`. Reselecting the active tab pops back to its root;
 switching tabs preserves each tab's stack. If a live phone has no linked desktop and no
 usable connection, Today offers pairing. Search (`SearchCoordinator`) searches across
-chats, projects, and computers from Today and Projects. The sidebar opens Today, Tasks,
-Artifacts, individual projects, a new chat (`NewChatCoordinator`), and Settings
-(`SettingsCoordinator`, including `AppearanceScreen`).
+chats, projects, and computers from Today and Projects. The sidebar of an opened Duo
+(`WorkspaceSidebar`) opens Today, Tasks, Artifacts, each project, the chats in no project,
+and Settings (`SettingsCoordinator`, including `AppearanceScreen`). New chat is one sheet
+(`NewChatScreen`, asked for through `AppNavigation.newChat`), whichever screen asks for it.
 
 On wide workspaces (`WorkspaceStyle.fits`), `WorkspaceColumns` projects the active tab's
 stack into list and detail columns so folding, opening, or rotating preserves the person's
-place. A project (`ProjectCoordinator`) opens on its coordinator chat on phone (with
-`NessaProjectTabs`) and places the coordinator as the first row of Chats on Duo (with
-`NessaSideIcons`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
+place. There the tab's own page stands as the list, the sidebar steps aside for Settings, and
+the right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
+A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone
+`ProjectPages` shows the same places as one row of icons. Non-chat project places — **Files**, **GitHub**, **Terminal**,
 **Browser**, and **Handoffs** — start empty (`NessaEmptyPlace`) instead of forcing the
 coordinator chat beside every list, and `HomePaths` remembers the last opened detail per
 `(project, place)`.
 
-When you send from New Chat or a channel, the screen first creates a conversation, then
-opens its thread (`ChatCoordinator`) and hands the captured text and attachments to that
-thread's composer. Creating a chat and sending its first message are separate operations.
-An empty created chat can therefore exist even if the later send fails. The first-message
-handoff is in-memory navigation state, not a durable outbox.
+When you start from New chat, `OutgoingMessagesViewModel` names the conversation at once, its
+thread (`NessaThreadView`) opens with the message in it, and the chat is made and the message
+sent behind it. Creating a chat and sending its first message are separate operations, so an
+empty created chat can exist even if the later send fails. The first message is held in
+memory, not in a durable outbox.
 
 ```mermaid
 flowchart TD
@@ -71,9 +74,9 @@ flowchart TD
   Tabs --> Tasks[Tasks across projects]
   Tabs --> Artifacts[Artifacts across projects]
   Projects --> Project[Project: Coordinator, Chats, Files, GitHub, Terminal, Browser, Handoffs]
-  Sidebar --> NewChat[New chat]
+  Sidebar --> NewChat[New chat sheet]
   Sidebar --> Settings[Settings + Appearance]
-  NewChat --> Thread[ChatCoordinator]
+  NewChat --> Thread[NessaThreadView]
 ```
 
 Agents combines listed chats with known waiting permission reviews. An announcement
@@ -92,5 +95,5 @@ not a promise about OS force-kill.
 [Create and send](services/chat/delivery.md) owns durable request identity.
 Navigation, feature value projections, and appearance state are source-reviewed here,
 with Swift Testing unit suites covering `HomePaths`, `WorkspaceColumns`, `ProjectPageTab`,
-`ShellChooser`, `TodayProjectsValues`, `ChatQuestionsValues`, `TasksArtifactsValues`,
+`ShellChooser`, `TodayProjectsValues`, `WorkspaceSidebarValues`, `TasksArtifactsValues`,
 `ProjectPlacesValues`, `TerminalsBrowserValues`, and `SettingsValues`.

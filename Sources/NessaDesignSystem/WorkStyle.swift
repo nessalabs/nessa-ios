@@ -354,5 +354,7 @@ public enum WorkScreenStyle {
   public static func railTop(_ insets: EdgeInsets) -> CGFloat {
     insets.trailing > 0 ? clockHeight : max(titleTop + titleHeight, insets.top)
   }
-  public static let railGap: CGFloat = 10
+  public static let railGap: CGFloat = 2
+  /// The lit circle around an icon on the right edge.
+  public static let edgeMark: CGFloat = 36
 }

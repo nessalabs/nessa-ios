@@ -12,8 +12,6 @@ public enum NessaWorkspaceLayout {
   public static let uprightListWidth: CGFloat = 300
   /// Upright Duo slide-over sidebar drawer width (`300 pt`).
   public static let uprightDrawerWidth: CGFloat = 300
-  /// Right-edge side icons rail width (`44 pt`).
-  public static let sideIconsWidth: CGFloat = 44
   /// Vertical hairline width between columns.
   public static let dividerWidth: CGFloat = 1
 
@@ -26,10 +24,10 @@ public enum NessaWorkspaceLayout {
 
 /// Multi-column shell for open Duo and wide workspace windows.
 ///
-/// Arranges `sidebar`, `list`, `detail`, and optional `sideIcons` slots without knowing
-/// about features or view models. Respects `WorkScreenStyle.clockHeight` (196 pt) on the
-/// right edge and gates shell transitions on `accessibilityReduceMotion`.
-public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View, SideIcons: View>: View {
+/// Arranges the `sidebar`, `list` and `detail` slots without knowing about features or view
+/// models. The columns draw their own title lines and right edge (``NessaListColumn``,
+/// ``NessaDetailColumn``).
+public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View>: View {
   @Environment(\.nessaScreenInsets) private var screenInsets
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -42,7 +40,6 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View, SideI
   private let sidebar: Sidebar
   private let list: List
   private let detail: Detail
-  private let sideIcons: SideIcons
 
   public init(
     width: CGFloat,
@@ -53,8 +50,7 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View, SideI
     detailExpanded: Bool,
     @ViewBuilder sidebar: () -> Sidebar,
     @ViewBuilder list: () -> List,
-    @ViewBuilder detail: () -> Detail,
-    @ViewBuilder sideIcons: () -> SideIcons
+    @ViewBuilder detail: () -> Detail
   ) {
     self.width = width
     self.upright = upright
@@ -65,7 +61,6 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View, SideI
     self.sidebar = sidebar()
     self.list = list()
     self.detail = detail()
-    self.sideIcons = sideIcons()
   }
 
   public var body: some View {
@@ -96,8 +91,6 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View, SideI
     HStack(spacing: 0) {
       if includeInlineSidebar {
         sidebar
-          .padding(.top, screenInsets.top)
-          .padding(.bottom, screenInsets.bottom)
           .frame(width: NessaWorkspaceLayout.sidebarWidth)
           .padding(.leading, screenInsets.leading)
         columnDivider
@@ -118,24 +111,8 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View, SideI
       detail
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.nessaScreenPlacement, .detail)
-
-      if SideIcons.self != EmptyView.self {
-        columnDivider
-        sideIcons
-          .padding(.top, sideIconsTopPadding)
-          .padding(.bottom, max(screenInsets.bottom, NessaSpacing.sm))
-          .frame(width: max(NessaWorkspaceLayout.sideIconsWidth, screenInsets.trailing))
-          .frame(maxHeight: .infinity, alignment: .top)
-      }
     }
     .frame(minWidth: min(width, 1), maxWidth: .infinity, maxHeight: .infinity)
-  }
-
-  private var sideIconsTopPadding: CGFloat {
-    if upright {
-      return max(WorkScreenStyle.titleTop + WorkScreenStyle.titleHeight, screenInsets.top)
-    }
-    return WorkScreenStyle.clockHeight
   }
 
   private var columnDivider: some View {
@@ -144,32 +121,6 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View, SideI
       .frame(width: NessaWorkspaceLayout.dividerWidth)
       .ignoresSafeArea()
       .accessibilityHidden(true)
-  }
-}
-
-extension NessaWorkspaceShell where SideIcons == EmptyView {
-  public init(
-    width: CGFloat,
-    upright: Bool,
-    sidebarShown: Bool,
-    sidebarDrawerOpen: Binding<Bool>,
-    listShown: Bool,
-    detailExpanded: Bool,
-    @ViewBuilder sidebar: () -> Sidebar,
-    @ViewBuilder list: () -> List,
-    @ViewBuilder detail: () -> Detail
-  ) {
-    self.init(
-      width: width,
-      upright: upright,
-      sidebarShown: sidebarShown,
-      sidebarDrawerOpen: sidebarDrawerOpen,
-      listShown: listShown,
-      detailExpanded: detailExpanded,
-      sidebar: sidebar,
-      list: list,
-      detail: detail
-    ) { EmptyView() }
   }
 }
 
@@ -204,8 +155,6 @@ private struct WorkspaceShellPreviewSlot: View {
     WorkspaceShellPreviewSlot(label: "List\n304", color: NessaColor.added)
   } detail: {
     WorkspaceShellPreviewSlot(label: "Detail", color: NessaColor.warning)
-  } sideIcons: {
-    WorkspaceShellPreviewSlot(label: "Icons", color: NessaColor.removed)
   }
   .frame(width: 1024, height: 680)
   .preferredColorScheme(.dark)
@@ -225,8 +174,6 @@ private struct WorkspaceShellPreviewSlot: View {
     WorkspaceShellPreviewSlot(label: "List", color: NessaColor.added)
   } detail: {
     WorkspaceShellPreviewSlot(label: "Expanded Detail", color: NessaColor.warning)
-  } sideIcons: {
-    WorkspaceShellPreviewSlot(label: "Icons", color: NessaColor.removed)
   }
   .frame(width: 1024, height: 680)
   .preferredColorScheme(.light)

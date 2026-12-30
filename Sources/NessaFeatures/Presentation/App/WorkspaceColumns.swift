@@ -13,21 +13,34 @@ struct WorkspaceColumns: Equatable {
   /// The path one step back from the detail, and from the list; nil where that leads nowhere new.
   private(set) var detailBack: [NessaRoute]?
   private(set) var listBack: [NessaRoute]?
+  /// The tab's own page is the list, and things open from it with nothing before them.
+  private(set) var showsRoot = false
 
   /// Projects a single navigation `path` into list and detail columns.
   ///
   /// - Parameters:
   ///   - path: Active tab's navigation stack.
+  ///   - rooted: Whether the tab's own page stands as the list wherever the path names none.
   ///   - projectTab: Active `ProjectPageTab` for a project (defaults to `.threads`).
   ///   - remembered: Last opened detail route for `(projectID, tab)`, or `nil` when none.
   ///   - project: Resolves the project a chat belongs to, whose list then stands beside the chat.
   init(
     _ path: [NessaRoute],
+    rooted: Bool = false,
     projectTab: (GatewayItemID) -> ProjectPageTab = { _ in .threads },
     remembered: (GatewayItemID, ProjectPageTab) -> NessaRoute? = { _, _ in nil },
     project: (GatewayItemID) -> GatewayItem<NessaChannel>?
   ) {
-    guard let top = path.last else { return }
+    guard let top = path.last else {
+      showsRoot = rooted
+      return
+    }
+    if rooted, !path.contains(where: \.isList) || path.count == 1 && !top.standsAlone {
+      showsRoot = true
+      detail = top
+      detailBack = path.count > 1 ? Array(path.dropLast()) : nil
+      return
+    }
     guard let index = path.lastIndex(where: \.isList) else {
       detail = top
       detailBack = path.count > 1 ? Array(path.dropLast()) : nil
@@ -52,8 +65,11 @@ struct WorkspaceColumns: Equatable {
       detail =
         remembered(item.id, .threads)
         ?? path[..<index].last { !$0.isList }
-        ?? .channel(item)
+        // Chats outside any project have no coordinator to open at.
+        ?? (item.value.channelId == NessaChannel.defaultID ? nil : .channel(item))
       return
+    } else if case .settings = top {
+      detail = .appearance
     } else {
       // A list just opened stands beside what it was opened from: a chat beside its changes.
       // Any other list takes the width until a row is chosen.
@@ -66,11 +82,25 @@ struct WorkspaceColumns: Equatable {
       }
     }
     if case .projectThreads = path[index] { return }
-    listBack = index > 0 ? Array(path[..<index]) : nil
+    listBack = index > 0 || rooted ? Array(path[..<index]) : nil
   }
 }
 
+extension WorkspaceColumns {
+  /// Settings take the whole window: neither the sidebar nor a project's places stand beside
+  /// them.
+  var fillsWindow: Bool { list.first == .settings }
+}
+
 extension NessaRoute {
+  /// Whether the list opens by itself, without the tab's own page as the list beside it.
+  fileprivate var standsAlone: Bool {
+    switch self {
+    case .settings, .projectThreads: true
+    default: false
+    }
+  }
+
   /// Whether the screen is a list that things open from, beside which an opened Duo shows them.
   var isList: Bool {
     switch self {

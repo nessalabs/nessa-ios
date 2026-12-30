@@ -7,27 +7,24 @@ public struct TerminalsScreen: View {
   @Environment(\.nessaScreenPlacement) private var placement
 
   private let values: TerminalsScreenValues
-  private let onBack: (() -> Void)?
   private let onSelectTerminal: (String) -> Void
   private let onNewTerminal: () -> Void
-  private let onRefresh: () -> Void
+  private let onRetry: () -> Void
 
   public init(
     values: TerminalsScreenValues,
-    onBack: (() -> Void)? = nil,
     onSelectTerminal: @escaping (String) -> Void = { _ in },
     onNewTerminal: @escaping () -> Void = {},
-    onRefresh: @escaping () -> Void = {}
+    onRetry: @escaping () -> Void = {}
   ) {
     self.values = values
-    self.onBack = onBack
     self.onSelectTerminal = onSelectTerminal
     self.onNewTerminal = onNewTerminal
-    self.onRefresh = onRefresh
+    self.onRetry = onRetry
   }
 
   public var body: some View {
-    NessaScreenFrame("Terminals", back: onBack) {
+    NessaScreenFrame("Terminal") {
       if values.canCreate {
         NessaIconButton(.plus, variant: .filled, accessibilityLabel: "New terminal", action: onNewTerminal)
       }
@@ -38,7 +35,7 @@ public struct TerminalsScreen: View {
           title: "Couldn't load terminals",
           subtitle: errorMessage,
           actionTitle: "Try again",
-          action: onRefresh
+          action: onRetry
         )
       } else if values.isEmpty && !values.isLoading {
         NessaEmptyPlace(

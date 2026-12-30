@@ -14,6 +14,14 @@ private struct NessaScreenPlacementKey: EnvironmentKey {
   static let defaultValue: NessaScreenPlacement = .alone
 }
 
+private struct NessaPushedKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+private struct NessaEmbeddedKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
 private struct NessaScreenInsetsKey: EnvironmentKey {
   static let defaultValue = EdgeInsets()
 }
@@ -23,6 +31,19 @@ extension EnvironmentValues {
   public var nessaScreenPlacement: NessaScreenPlacement {
     get { self[NessaScreenPlacementKey.self] }
     set { self[NessaScreenPlacementKey.self] = newValue }
+  }
+
+  /// Whether the screen stands under the system's own Back, whose bar then holds its title.
+  public var nessaPushed: Bool {
+    get { self[NessaPushedKey.self] }
+    set { self[NessaPushedKey.self] = newValue }
+  }
+
+  /// Whether the screen stands inside another one's frame, which already says where the person
+  /// is: it then brings its content and its buttons, not its title.
+  public var nessaEmbedded: Bool {
+    get { self[NessaEmbeddedKey.self] }
+    set { self[NessaEmbeddedKey.self] = newValue }
   }
 
   /// The screen's real safe-area insets, for chrome drawn inside a container that ignores them.
@@ -37,6 +58,8 @@ public struct NessaScreenTitle: View {
   private let title: String
   private let detail: String?
   private let isTabTitle: Bool
+  @Environment(\.nessaScreenPlacement) private var placement
+  @Environment(\.nessaPushed) private var pushed
 
   public init(_ title: String, detail: String? = nil, isTabTitle: Bool = false) {
     self.title = title
@@ -47,7 +70,7 @@ public struct NessaScreenTitle: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Text(title)
-        .nessaFont(isTabTitle ? .tabTitle : .pageTitle)
+        .nessaFont(role)
         .foregroundStyle(NessaColor.ink)
         .lineLimit(1)
       if let detail, !detail.isEmpty {
@@ -60,17 +83,24 @@ public struct NessaScreenTitle: View {
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
   }
+
+  /// Smaller where the title names one opened thing beside a list, or stands in the bar.
+  private var role: NessaTypeRole {
+    if placement == .detail || pushed { return .question }
+    return isTabTitle ? .tabTitle : .pageTitle
+  }
 }
 
-/// Slot-based screen container that adapts its header, margins, and footer to
-/// ``NessaScreenPlacement`` (`.alone`, `.list`, or `.detail`) and ``NessaMetrics``.
+/// The container of every screen: a title line with the screen's own buttons, the content, and
+/// an optional foot. Alone it is the phone's page; on an opened Duo it stands in its column.
 ///
-/// Screens place their content inside `NessaScreenFrame` and never read safe areas
-/// or Duo clock geometry directly.
+/// Screens place their content inside `NessaScreenFrame` and never read safe areas or the Duo's
+/// clock themselves.
 public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot: View>: View {
   @Environment(\.nessaScreenPlacement) private var placement
-  @Environment(\.nessaScreenInsets) private var screenInsets
   @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.nessaPushed) private var pushed
+  @Environment(\.nessaEmbedded) private var embedded
 
   private let back: (() -> Void)?
   private let title: Title
@@ -93,80 +123,72 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   }
 
   public var body: some View {
-    VStack(spacing: 0) {
-      header
-      content
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      if Foot.self != EmptyView.self {
-        foot
+    Group {
+      switch placement {
+      case .alone where embedded:
+        framed.toolbar { ToolbarItemGroup(placement: .automatic) { trailing } }
+      case .alone where pushed: underSystemBar
+      case .alone: page
+      case .list:
+        NessaListColumn { named } trailing: { buttons } content: { framed }
+      case .detail:
+        NessaDetailColumn {
+          HStack(spacing: NessaSpacing.xs) {
+            named.frame(maxWidth: .infinity, alignment: .leading)
+            buttons
+          }
+        } content: {
+          framed
+        }
       }
     }
     .background(NessaColor.ground)
-    .modifier(ColumnNavBarModifier(hidden: placement != .alone))
   }
 
-  private var header: some View {
+  private var framed: some View {
+    VStack(spacing: 0) {
+      content.frame(maxWidth: .infinity, maxHeight: .infinity)
+      foot
+    }
+  }
+
+  private var page: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: NessaSpacing.xs) {
+        named.frame(maxWidth: .infinity, alignment: .leading)
+        buttons
+      }
+      .padding(.horizontal, metrics.pageMargin)
+      .padding(.top, NessaSpacing.xs)
+      .frame(minHeight: NessaSpacing.minTapTarget)
+      .zIndex(1)
+      framed
+    }
+    .modifier(ColumnBarHidden())
+  }
+
+  private var underSystemBar: some View {
+    framed
+      .navigationTitle("")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        NessaLeadingBarItem { title }
+        ToolbarItemGroup(placement: .automatic) { trailing }
+      }
+  }
+
+  private var named: some View {
     HStack(spacing: NessaSpacing.xs) {
       if let back {
         NessaIconButton(.chevronLeft, variant: .quiet, accessibilityLabel: "Back", action: back)
       }
-
       title
-        .frame(maxWidth: .infinity, alignment: .leading)
-
-      if Trailing.self != EmptyView.self {
-        HStack(spacing: NessaSpacing.xs) {
-          trailing
-        }
-      }
-    }
-    .padding(.horizontal, horizontalMargin)
-    .padding(.trailing, detailClockTrailingInset)
-    .padding(.top, headerTopPadding)
-    .frame(minHeight: headerMinHeight, alignment: .center)
-    .zIndex(1)
-  }
-
-  private var horizontalMargin: CGFloat {
-    switch placement {
-    case .alone, .list: metrics.pageMargin
-    case .detail: metrics.detailMargin
     }
   }
 
-  private var headerTopPadding: CGFloat {
-    switch placement {
-    case .alone: NessaSpacing.xs
-    case .list, .detail: max(WorkScreenStyle.titleTop, screenInsets.top)
-    }
-  }
-
-  private var headerMinHeight: CGFloat {
-    switch placement {
-    case .alone: NessaSpacing.minTapTarget
-    case .list, .detail: WorkScreenStyle.titleHeight
-    }
-  }
-
-  private var detailClockTrailingInset: CGFloat {
-    placement == .detail ? WorkScreenStyle.titleTrailing(screenInsets) : 0
-  }
-}
-
-private struct ColumnNavBarModifier: ViewModifier {
-  let hidden: Bool
-
-  func body(content: Content) -> some View {
-    if hidden {
-      content
-        .navigationTitle("")
-        #if os(iOS)
-        .toolbar(.hidden, for: .navigationBar)
-        #endif
-    } else {
-      content
-    }
-  }
+  private var buttons: some View { HStack(spacing: NessaSpacing.xs) { trailing } }
 }
 
 // MARK: - Convenience Initializers

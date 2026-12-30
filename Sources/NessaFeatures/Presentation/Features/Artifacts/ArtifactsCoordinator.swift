@@ -11,29 +11,29 @@ struct ArtifactsCoordinator: View {
   let onOpenArtifact: (ArtifactTileValue) -> Void
 
   @State private var sources: [ArtifactsAggregator.SourceResult] = []
-  @State private var bucket: ArtifactKindBucket = .all
+  @State private var filter = ArtifactListFilter()
   @State private var searchQuery = ""
   @State private var isLoading = false
   @State private var errorMessage: String?
-  @State private var reloadToken = 0
 
   var body: some View {
     let tiles = ArtifactsAggregator.merge(
       sources,
       selectedID: selectedArtifactID,
-      bucket: bucket,
+      filter: filter,
       query: searchQuery
     )
 
     ArtifactsScreen(
       tiles: tiles,
-      bucket: $bucket,
+      filter: $filter,
+      projects: ArtifactsAggregator.projects(in: sources).map { .init(id: $0.id, title: $0.title) },
       searchQuery: $searchQuery,
       isLoading: isLoading && tiles.isEmpty,
       errorMessage: tiles.isEmpty ? errorMessage : nil,
       actions: ArtifactsActions(
         openArtifact: onOpenArtifact,
-        refresh: { reloadToken += 1 }
+        refresh: { await loadAllProjects() }
       )
     )
     .task(id: loadKey) {
@@ -42,7 +42,6 @@ struct ArtifactsCoordinator: View {
   }
 
   private struct LoadKey: Hashable {
-    let reloadToken: Int
     let filter: ComputerFilter
     let scopeRevisions: [GatewayID: Int]
     let projectCount: Int
@@ -50,7 +49,6 @@ struct ArtifactsCoordinator: View {
 
   private var loadKey: LoadKey {
     LoadKey(
-      reloadToken: reloadToken,
       filter: gateways.shownFilter,
       scopeRevisions: gateways.gatewayScopeRevisions,
       projectCount: gateways.projects.flatMap(\.channels).count
@@ -65,8 +63,8 @@ struct ArtifactsCoordinator: View {
   }
 
   private func loadAllProjects() async {
-    let filter = gateways.shownFilter
-    let destinations = gateways.activeDestinations.filter { filter.shows($0.gateway) }
+    let shown = gateways.shownFilter
+    let destinations = gateways.activeDestinations.filter { shown.shows($0.gateway) }
 
     var targets: [FetchTarget] = []
     for owner in destinations {
@@ -76,7 +74,7 @@ struct ArtifactsCoordinator: View {
         FetchTarget(
           gateway: owner.gateway,
           projectID: nil,
-          projectName: NessaChannel.noProject.name,
+          projectName: "Not in a project",
           port: port
         )
       )

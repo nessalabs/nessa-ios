@@ -6,19 +6,10 @@ public struct NessaAvatarStack: View {
   public struct Item: Identifiable, Sendable, Equatable, Hashable {
     public let id: String
     public let agent: String?
-    public let progress: NessaProgressRing.Mode?
-    public let badge: NessaAgentAvatar.Badge?
 
-    public init(
-      id: String,
-      agent: String?,
-      progress: NessaProgressRing.Mode? = nil,
-      badge: NessaAgentAvatar.Badge? = nil
-    ) {
+    public init(id: String, agent: String?) {
       self.id = id
       self.agent = agent
-      self.progress = progress
-      self.badge = badge
     }
   }
 
@@ -66,21 +57,19 @@ public struct NessaAvatarStack: View {
     let overflow = max(items.count - visible.count, 0)
     let avatarSize = metrics.stackedAvatarSize
     let overlap = (avatarSize * 0.28).rounded()
+    let gap = NessaSpacing.xxs / 2
 
     return HStack(spacing: NessaSpacing.xs) {
       HStack(spacing: -overlap) {
         ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
-          NessaAgentAvatar(
-            agent: item.agent,
-            size: avatarSize,
-            progress: item.progress,
-            badge: item.badge
-          )
-          .background {
-            Circle()
-              .stroke(NessaColor.ground, lineWidth: 2)
-              .frame(width: avatarSize + 2, height: avatarSize + 2)
-          }
+          // Neither ring nor badge here: cut by the next icon they read as clutter. The list
+          // that opens has them.
+          NessaAgentAvatar(agent: item.agent, size: avatarSize)
+            .background {
+              Circle()
+                .fill(NessaColor.ground)
+                .frame(width: avatarSize + 2 * gap, height: avatarSize + 2 * gap)
+            }
           .zIndex(Double(visible.count - index))
         }
       }
@@ -117,8 +106,7 @@ private struct NessaAvatarStackPreview: View {
     (0..<count).map { index in
       NessaAvatarStack.Item(
         id: "agent-\(index)",
-        agent: sampleAgents[index % sampleAgents.count],
-        progress: index == 0 ? .steps(done: 2, total: 4) : nil
+        agent: sampleAgents[index % sampleAgents.count]
       )
     }
   }
