@@ -29,15 +29,13 @@ public struct NessaSheetFrame<Content: View>: View {
   }
 
   public var body: some View {
-    let shape = RoundedRectangle(cornerRadius: metrics.sheetRadius, style: .continuous)
-
     VStack(spacing: 0) {
       header
       content
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(NessaColor.sheet, in: shape)
-    .clipShape(shape)
+    // The system's sheet gives the corners; the ground reaches under the home indicator.
+    .background { NessaColor.sheet.ignoresSafeArea() }
   }
 
   private var header: some View {
