@@ -97,8 +97,7 @@ struct TasksScreen: View {
   @ViewBuilder
   private var emptyState: some View {
     if reach == .loading {
-      ProgressView()
-        .frame(maxWidth: .infinity, minHeight: 200)
+      NessaLoadingPlace()
     } else if filtered || !searchQuery.isEmpty {
       NessaEmptyPlace(
         icon: .tasks,
@@ -161,7 +160,7 @@ struct TasksScreen: View {
     if task.agentName == nil && task.progress == nil {
       // Empty neutral circle when nobody has started the task yet.
       Circle()
-        .strokeBorder(NessaColor.hairline, lineWidth: 1.5)
+        .strokeBorder(NessaColor.hairline, lineWidth: TasksStyle.unstartedStroke)
         .frame(width: metrics.avatarSize, height: metrics.avatarSize)
         .accessibilityHidden(true)
     } else {

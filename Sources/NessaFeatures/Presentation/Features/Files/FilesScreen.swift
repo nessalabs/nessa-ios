@@ -47,7 +47,7 @@ struct FilesScreen<Found: View>: View {
       HStack(spacing: NessaSpacing.xxs) {
         ForEach(Array(values.breadcrumbs.enumerated()), id: \.element.id) { index, segment in
           if index > 0 {
-            NessaIcon(.chevronRight, size: 12)
+            NessaIcon(.chevronRight, size: NessaIconStyle.pathStep)
               .foregroundStyle(NessaColor.quietInk)
               .accessibilityHidden(true)
           }
@@ -108,7 +108,7 @@ struct FilesScreen<Found: View>: View {
                 detail: entry.detail,
                 isSelected: entry.isSelected
               ) {
-                NessaIcon(entry.isFolder ? .folder : .file, size: 20)
+                NessaIcon(entry.isFolder ? .folder : .file, size: NessaIconStyle.row)
                   .foregroundStyle(NessaColor.quietInk)
               } trailing: {
                 HStack(spacing: NessaSpacing.xs) {
@@ -116,7 +116,7 @@ struct FilesScreen<Found: View>: View {
                     NessaCountLabel(changeLabel, style: .pill)
                   }
                   if entry.isFolder {
-                    NessaIcon(.chevronRight, size: 14)
+                    NessaIcon(.chevronRight, size: NessaIconStyle.chevron)
                       .foregroundStyle(NessaColor.quietInk)
                   }
                 }

@@ -46,9 +46,9 @@ struct QuestionDeck: View {
             NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.md) {
               Color.clear.frame(height: NessaSpacing.md)
             }
-            .scaleEffect(x: 0.96, y: 1, anchor: .bottom)
+            .scaleEffect(x: NessaCardBehindStyle.scale, y: 1, anchor: .bottom)
             .offset(y: NessaSpacing.xs)
-            .opacity(0.6)
+            .opacity(NessaCardBehindStyle.opacity)
             .accessibilityHidden(true)
           }
 

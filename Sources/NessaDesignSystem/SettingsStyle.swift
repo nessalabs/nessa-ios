@@ -25,6 +25,8 @@ public enum SettingsStyle {
   /// The row's leading symbol: thin, monochrome, in a fixed slot so titles line up.
   public static let symbol = Font.system(size: 18, weight: .light)
   public static let symbolSlot: CGFloat = 24
+  /// The disc a section's icon stands on in the list of sections.
+  public static let sectionDisc: CGFloat = 28
   public static let symbolInk = NessaColor.ink
   public static let valueInk = NessaColor.quietInk
   public static let chevron = Font.system(size: 13, weight: .semibold)

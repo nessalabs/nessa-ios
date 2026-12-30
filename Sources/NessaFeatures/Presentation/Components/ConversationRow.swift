@@ -25,7 +25,8 @@ struct ConversationRow: View {
         .lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity, alignment: .leading)
       }.frame(minHeight: MessagesStyle.rowHeight, alignment: .leading)
         .overlay(alignment: .bottom) {
-          Rectangle().fill(MessagesStyle.rowSeparator).frame(height: 0.5)
+          Rectangle().fill(MessagesStyle.rowSeparator)
+            .frame(height: MessagesStyle.rowSeparatorHeight)
         }
     }.foregroundStyle(MessagesStyle.foreground)
   }

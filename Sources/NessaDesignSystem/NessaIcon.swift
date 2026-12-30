@@ -105,6 +105,14 @@ public struct NessaIcon: View {
 
 public enum NessaIconStyle {
   public static let size: CGFloat = 22
+  /// Leading a list row that names a thing: a file, an issue, a pull request.
+  public static let row: CGFloat = 20
+  /// Leading a row more quietly, or on a disc.
+  public static let mark: CGFloat = 18
+  /// Ending a row that opens something.
+  public static let chevron: CGFloat = 14
+  /// Between the names of a path.
+  public static let pathStep: CGFloat = 12
   /// On the 24-point grid; scaled with the icon.
   public static let stroke: CGFloat = 1.4
 }

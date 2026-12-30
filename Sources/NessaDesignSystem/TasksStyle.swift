@@ -20,6 +20,8 @@ public enum TasksStyle {
   public static let glyph: CGFloat = 14
   public static let glyphSmall: CGFloat = 12
   public static let glyphStroke: CGFloat = 1.5
+  /// The empty circle of a task nobody has started.
+  public static let unstartedStroke: CGFloat = 1.5
 
   // MARK: The list
 

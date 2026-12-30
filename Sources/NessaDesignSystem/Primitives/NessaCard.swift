@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// A card behind another one, of which only the lower edge shows.
+public enum NessaCardBehindStyle {
+  public static let scale: CGFloat = 0.96
+  public static let opacity = 0.6
+}
+
 /// Neutral surface card with `NessaColor.surface` ground, `nessaMetrics.cardRadius`
 /// (or an explicit radius override), and no outline. The one that is open beside its list
 /// stands on a stronger ground.

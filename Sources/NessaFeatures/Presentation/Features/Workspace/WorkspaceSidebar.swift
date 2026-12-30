@@ -7,7 +7,6 @@ struct WorkspaceSidebar<Title: View>: View {
   let actions: WorkspaceSidebarActions
   @ViewBuilder let title: Title
 
-  private static var icon: CGFloat { 18 }
   private static var noProject: String { "Not in a project" }
 
   var body: some View {
@@ -16,7 +15,7 @@ struct WorkspaceSidebar<Title: View>: View {
     } rows: {
       ForEach(WorkspaceSidebarValues.tabs, id: \.self) { tab in
         row(tab.title, .tab(tab), count: tab == .today ? values.questions : 0) {
-          NessaIcon(tab.icon, size: Self.icon).foregroundStyle(NessaColor.ink)
+          NessaIcon(tab.icon, size: NessaIconStyle.mark).foregroundStyle(NessaColor.ink)
         }
       }
       if values.groups.contains(where: { !$0.projects.isEmpty }) {
@@ -85,7 +84,7 @@ struct WorkspaceSidebar<Title: View>: View {
       Text("Nessa").nessaFont(.tabTitle).foregroundStyle(NessaColor.ink)
     }
     .environment(\.nessaMetrics, .duo)
-    .frame(width: 220, height: 669)
+    .frame(width: NessaWorkspaceLayout.sidebarWidth)
     .preferredColorScheme(.dark)
   }
 #endif

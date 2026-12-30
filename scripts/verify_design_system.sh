@@ -14,6 +14,16 @@ if search -n "Color\\(hex:|Color\\(red:|Color\\.white|Color\\.black|\\.font\\(\\
   failures=$((failures + 1))
 fi
 
+# Sizes too: only 0 and 1 may be written out. A Swift argument has a space after its colon, which
+# leaves out the styles of an embedded page.
+SIZES="size|minimum|maximum|width|height|minWidth|maxWidth|minHeight|maxHeight|lineWidth|spacing|radius|padding"
+if search -n -g '*.swift' \
+  "\\b($SIZES): -?([2-9]|[0-9]{2,}|[0-9]*\\.[0-9])|\\.padding\\((\\.[a-z]+, )?[0-9]|(Spacing|Style|Radius)\\.[a-zA-Z]+ [+-] [0-9]" \
+  "$PRESENTATION"; then
+  echo "Design-system violation: feature presentation must name its sizes in NessaDesignSystem" >&2
+  failures=$((failures + 1))
+fi
+
 if ! search -q "NessaColor|NessaType|NessaSpacing|NessaRadius|NessaCard|NessaPrimaryButton|NessaMainButton" "$PRESENTATION"; then
   echo "Design-system violation: presentation layer is not using the shared design system" >&2
   failures=$((failures + 1))
@@ -38,7 +48,7 @@ fi
 
 # Enforce NessaDesignSystem internal layer order:
 # Tokens -> Primitives -> Composites -> Layouts
-PRIMITIVES_RE="\\b(NessaIconButton|NessaMainButton|NessaSegments|NessaListRow|NessaCard|NessaField|NessaProgressRing|NessaAgentAvatar|NessaAvatarStack|NessaGroupTitle|NessaCountLabel|NessaEmptyPlace|NessaLetterTile)\\b"
+PRIMITIVES_RE="\\b(NessaIconButton|NessaMainButton|NessaSegments|NessaListRow|NessaCard|NessaField|NessaProgressRing|NessaAgentAvatar|NessaAvatarStack|NessaGroupTitle|NessaCountLabel|NessaEmptyPlace|NessaLoadingPlace|NessaLetterTile)\\b"
 COMPOSITES_RE="\\b(NessaBottomBar|NessaProjectTabs|NessaEdgeRail|NessaActionButtons|NessaAction|NessaFilterMenu|NessaFilterSection|NessaTabStrip|NessaSidebarFrame|NessaSidebarRow|NessaSidebarHeading|NessaPropertyList|NessaPropertyRow|NessaPropertyItem|NessaSheetFrame|NessaFoldingGroup|NessaOptionList)\\b"
 LAYOUTS_RE="\\b(NessaScreenFrame|NessaScreenPlacement|NessaPhoneShell|NessaWorkspaceShell|NessaWorkspaceLayout|NessaClosedDuoShell|NessaListColumn|NessaDetailColumn|NessaColumnChrome|NessaLeadingBarItem|nessaPanel)\\b"
 

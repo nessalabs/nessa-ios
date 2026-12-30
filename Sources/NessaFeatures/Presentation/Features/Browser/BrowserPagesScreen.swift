@@ -124,7 +124,7 @@ private struct BrowserPagesScreenPreview: View {
   )
 
   var body: some View {
-    BrowserPagesScreen(values: values, query: $query) { _ in NessaIcon(.site, size: 18) }
+    BrowserPagesScreen(values: values, query: $query) { _ in NessaIcon(.site, size: NessaIconStyle.mark) }
   }
 }
 

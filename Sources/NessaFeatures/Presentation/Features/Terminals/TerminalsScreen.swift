@@ -87,7 +87,7 @@ public struct TerminalsScreen: View {
         trailingText: terminal.ageText,
         isSelected: values.selectedTerminalID == terminal.id
       ) {
-        NessaIcon(.terminal, size: 18)
+        NessaIcon(.terminal, size: NessaIconStyle.mark)
           .foregroundStyle(terminal.isRunning ? NessaColor.ink : NessaColor.quietInk)
       }
     }

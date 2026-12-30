@@ -4,6 +4,8 @@ import SwiftUI
 public enum NessaSpacing {
   // MARK: - Scale
 
+  /// Between a line and the one that belongs to it.
+  public static let hair: CGFloat = 2
   public static let xxs: CGFloat = 4
   public static let xs: CGFloat = 8
   public static let sm: CGFloat = 12

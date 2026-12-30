@@ -5,6 +5,11 @@ import SwiftUI
 public enum ArtifactsStyle {
   public static let detail = Font.system(.footnote)
   public static let choiceMark: CGFloat = 15
+  /// The narrowest a tile gets before there is one column less.
+  public static let tileWidth: CGFloat = 156
+  public static let tilePicture: CGFloat = 104
+  /// The icon standing in for a picture.
+  public static let tileIcon: CGFloat = 26
 }
 
 /// A drawing that says what sort of thing an artifact is, where there is no picture of the thing

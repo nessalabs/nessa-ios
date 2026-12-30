@@ -67,6 +67,17 @@ public struct NessaEmptyPlace: View {
   }
 }
 
+/// Stands where a list will be while it is read for the first time.
+public struct NessaLoadingPlace: View {
+  private static let minHeight: CGFloat = 200
+
+  public init() {}
+
+  public var body: some View {
+    ProgressView().frame(maxWidth: .infinity, minHeight: Self.minHeight)
+  }
+}
+
 // MARK: - Previews
 
 #Preview("EmptyPlace — Dark") {

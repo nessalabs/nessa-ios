@@ -67,7 +67,7 @@ struct GitHubScreen: View {
                       .joined(separator: ", "),
                     isSelected: pull.isSelected
                   ) {
-                    NessaIcon(.pull, size: 20)
+                    NessaIcon(.pull, size: NessaIconStyle.row)
                       .foregroundStyle(checksColor(pull.checksState))
                   } trailing: {
                     NessaCountLabel(pull.age)
@@ -106,7 +106,7 @@ struct GitHubScreen: View {
                       .joined(separator: ", "),
                     isSelected: issue.isSelected
                   ) {
-                    NessaIcon(.issue, size: 20)
+                    NessaIcon(.issue, size: NessaIconStyle.row)
                       .foregroundStyle(NessaColor.quietInk)
                   } trailing: {
                     NessaCountLabel(issue.age)

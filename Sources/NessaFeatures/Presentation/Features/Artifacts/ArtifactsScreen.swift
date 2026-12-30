@@ -34,7 +34,7 @@ struct ArtifactsScreen<Picture: View>: View {
   @State private var showingSearch = false
 
   private let columns = [
-    GridItem(.adaptive(minimum: 156), spacing: NessaSpacing.sm, alignment: .top),
+    GridItem(.adaptive(minimum: ArtifactsStyle.tileWidth), spacing: NessaSpacing.sm, alignment: .top),
   ]
 
   var body: some View {
@@ -111,8 +111,7 @@ struct ArtifactsScreen<Picture: View>: View {
   @ViewBuilder
   private var emptyState: some View {
     if isLoading {
-      ProgressView()
-        .frame(maxWidth: .infinity, minHeight: 200)
+      NessaLoadingPlace()
     } else if let errorMessage {
       NessaEmptyPlace(
         icon: .artifact,
@@ -144,7 +143,7 @@ struct ArtifactsScreen<Picture: View>: View {
         VStack(alignment: .leading, spacing: NessaSpacing.sm) {
           picture(tile)
             .frame(maxWidth: .infinity)
-            .frame(height: 104)
+            .frame(height: ArtifactsStyle.tilePicture)
             .background(NessaColor.control)
             .clipShape(RoundedRectangle(cornerRadius: NessaRadius.control, style: .continuous))
 
@@ -233,7 +232,7 @@ private struct ArtifactsScreenPreview: View {
       isLoading: false,
       errorMessage: nil,
       actions: ArtifactsActions(openArtifact: { _ in }, readMore: {}, refresh: {})
-    ) { NessaIcon($0.icon, size: 26) }
+    ) { NessaIcon($0.icon, size: ArtifactsStyle.tileIcon) }
   }
 }
 

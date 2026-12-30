@@ -62,7 +62,7 @@ struct HandoffScreen: View {
       VStack(alignment: .leading, spacing: HandoffsStyle.gap) {
         HStack(spacing: NessaSpacing.sm) {
           PersonDisc(handoff.person, size: HandoffsStyle.largePerson)
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: NessaSpacing.hair) {
             Text(context.title(handoff))
               .font(HandoffsStyle.title).foregroundStyle(WorkStyle.ink)
               .fixedSize(horizontal: false, vertical: true)

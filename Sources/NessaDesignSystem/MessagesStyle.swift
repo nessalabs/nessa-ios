@@ -124,6 +124,7 @@ public enum MessagesStyle {
   /// The bottom bar's ground reaches this far above the bar.
   public static let footerRise: CGFloat = 40
   public static let rowSeparator = NessaColor.hairline
+  public static let rowSeparatorHeight: CGFloat = 0.5
   /// A control swapping in place grows from this scale.
   public static let swapScale: CGFloat = 0.5
   /// A deleted or archived row fading out before the rows below close up: a

@@ -26,9 +26,9 @@ struct SettingsScreen: View {
               detail: row.detail,
               isSelected: row.isSelected
             ) {
-              NessaIcon(row.icon, size: 18)
+              NessaIcon(row.icon, size: NessaIconStyle.mark)
                 .foregroundStyle(row.isSelected ? NessaColor.ink : NessaColor.quietInk)
-                .frame(width: 28, height: 28)
+                .frame(width: SettingsStyle.sectionDisc, height: SettingsStyle.sectionDisc)
                 .background(NessaColor.control, in: Circle())
             } trailing: {
               HStack(spacing: NessaSpacing.xs) {
@@ -38,7 +38,7 @@ struct SettingsScreen: View {
                     .foregroundStyle(NessaColor.quietInk)
                 }
                 if placement == .alone {
-                  NessaIcon(.chevronRight, size: 14)
+                  NessaIcon(.chevronRight, size: NessaIconStyle.chevron)
                     .foregroundStyle(NessaColor.quietInk)
                 }
               }
