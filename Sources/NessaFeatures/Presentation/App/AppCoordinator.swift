@@ -242,7 +242,7 @@ struct AppCoordinator: View {
       .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
       .onChange(of: navigation.paths) { old, new in
         if !wide { PageTabs.left(old.all, for: new.all) }
-        openFiles.keep(new.kept)
+        openFiles.keep(new.kept(since: old, wide: wide))
         let seen = navigation.chatsOnScreen(in: old, wide: wide, project: project(of:))
         for chat in old.all.compactMap({ old.keptChat(of: $0, projectTabs: navigation.projectTabs) })
         where !seen.contains(chat) {
