@@ -233,3 +233,11 @@ private let threeQuestions = [
   #expect(decision(grants: []).suggestedChoice?.id == "a")
   #expect(decision(grants: ["Runs commands"]).suggestedChoice == nil)
 }
+
+@MainActor @Test func aChatThatAsksAgainWaitsAgain() {
+  #expect(!DecisionPager.isAnswered(review: "r1", taken: nil))
+  #expect(DecisionPager.isAnswered(review: "r1", taken: "r1"))
+  // Its next question isn't read yet, then is.
+  #expect(DecisionPager.isAnswered(review: nil, taken: "r1"))
+  #expect(!DecisionPager.isAnswered(review: "r2", taken: "r1"))
+}
