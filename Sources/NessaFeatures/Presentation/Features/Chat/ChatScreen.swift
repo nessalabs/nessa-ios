@@ -175,7 +175,7 @@ public struct ChatScreen: View {
         VStack(alignment: .trailing, spacing: NessaSpacing.xxs) {
           Text(message.text)
             .nessaFont(.text)
-            .foregroundStyle(Color.white)
+            .foregroundStyle(NessaColor.onAccent)
             .textSelection(.enabled)
             .padding(.horizontal, NessaSpacing.md)
             .padding(.vertical, NessaSpacing.sm)

@@ -88,6 +88,9 @@ public enum NessaColor {
   /// Deeper step of the accent for the foot of the sent bubble's gradient (`#0058C4`).
   public static let accentDeep = Color(hex: 0x0058C4)
 
+  /// Text and icons rendered on top of ``accent`` / ``accentDeep`` surfaces (`#FFFFFF`).
+  public static let onAccent = Color(hex: 0xFFFFFF)
+
   /// The accent rendered as text or an icon (`#5AAAFF` dark, `#0058C4` light).
   public static let accentInk = dynamic(dark: 0x5AAAFF, light: 0x0058C4)
 

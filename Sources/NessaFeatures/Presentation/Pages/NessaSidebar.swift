@@ -85,7 +85,7 @@ struct NessaSidebar: View {
       VStack(spacing: 0) {
         LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
           .frame(height: NessaSpacing.md)
-        Color.black
+        Rectangle()
       }
     }
     // The title stays put above the list, outside the fade and the scroll edge's blur, which

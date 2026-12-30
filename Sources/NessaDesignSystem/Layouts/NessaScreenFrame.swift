@@ -14,11 +14,21 @@ private struct NessaScreenPlacementKey: EnvironmentKey {
   static let defaultValue: NessaScreenPlacement = .alone
 }
 
+private struct NessaScreenInsetsKey: EnvironmentKey {
+  static let defaultValue = EdgeInsets()
+}
+
 extension EnvironmentValues {
   /// The screen placement injected by the enclosing layout shell.
   public var nessaScreenPlacement: NessaScreenPlacement {
     get { self[NessaScreenPlacementKey.self] }
     set { self[NessaScreenPlacementKey.self] = newValue }
+  }
+
+  /// The screen's real safe-area insets, for chrome drawn inside a container that ignores them.
+  public var nessaScreenInsets: EdgeInsets {
+    get { self[NessaScreenInsetsKey.self] }
+    set { self[NessaScreenInsetsKey.self] = newValue }
   }
 }
 
