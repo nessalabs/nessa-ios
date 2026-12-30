@@ -11,18 +11,23 @@ struct ArtifactsCoordinator: View {
   var selectedArtifactID: GatewayItemID? = nil
   let onOpenArtifact: (ArtifactTileValue) -> Void
 
-  @State private var lists: [ProjectList] = []
+  @State private var gathered: [ProjectList] = []
   @State private var filter = ArtifactListFilter()
   @State private var searchQuery = ""
 
-  /// What one project made.
+  /// What one project made, read under one delivery scope of its computer.
   @MainActor private final class ProjectList {
     let gateway: GatewayID
+    let scope: Int?
     let project: NessaChannel?
     let port: any ArtifactsGateway
     let model: ArtifactsModel
-    init(gateway: GatewayID, project: NessaChannel?, port: any ArtifactsGateway, model: ArtifactsModel) {
+    init(
+      gateway: GatewayID, scope: Int?, project: NessaChannel?, port: any ArtifactsGateway,
+      model: ArtifactsModel
+    ) {
       self.gateway = gateway
+      self.scope = scope
       self.project = project
       self.port = port
       self.model = model
@@ -30,6 +35,12 @@ struct ArtifactsCoordinator: View {
     var id: String { project?.channelId ?? "" }
     func read() async { await model.read(ArtifactFilter(sort: .newest), from: port, in: id) }
     func readMore() async { await model.readMore(from: port, in: id) }
+  }
+
+  /// What was read under another scope is never shown again, not even until the next read.
+  private var lists: [ProjectList] {
+    let scopes = gateways.gatewayScopeRevisions
+    return gathered.filter { $0.scope == scopes[$0.gateway] }
   }
 
   var body: some View {
@@ -109,16 +120,17 @@ struct ArtifactsCoordinator: View {
   /// The lists there are to read; one that was read before keeps what it has.
   private func gather() {
     let shown = gateways.shownFilter
-    lists = gateways.activeDestinations.filter { shown.shows($0.gateway) }.flatMap { owner in
+    let (before, scopes) = (lists, gateways.gatewayScopeRevisions)
+    gathered = gateways.activeDestinations.filter { shown.shows($0.gateway) }.flatMap { owner in
       guard let port = workForStore(owner.store).artifacts else { return [ProjectList]() }
       let projects = owner.store.channels.filter { !$0.channelId.isEmpty }
       return ([nil] + projects).map { project in
-        let before = lists.first {
+        let kept = before.first {
           $0.gateway == owner.gateway && $0.project?.channelId == project?.channelId
         }
         return ProjectList(
-          gateway: owner.gateway, project: project, port: port,
-          model: before?.model ?? ArtifactsModel())
+          gateway: owner.gateway, scope: scopes[owner.gateway], project: project, port: port,
+          model: kept?.model ?? ArtifactsModel())
       }
     }
   }

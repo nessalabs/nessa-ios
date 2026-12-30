@@ -12,6 +12,8 @@ struct FilesCoordinator: View {
   @State private var page = WorkPage<ProjectFile>(items: [])
   @State private var isLoading = true
   @State private var error: String?
+  /// The computer was away since `page` was read, so its files may have changed.
+  @State private var stale = false
 
   init(context: ProjectPageContext) {
     self.context = context
@@ -23,6 +25,7 @@ struct FilesCoordinator: View {
   private struct Reading: Hashable {
     let folder: String
     let connected: Bool
+    let stale: Bool
   }
 
   var body: some View {
@@ -44,9 +47,13 @@ struct FilesCoordinator: View {
     ) {
       FileResultsView(model: search, shown: shown, open: open)
     }
-    .task(id: Reading(folder: folder, connected: context.place.store.connected)) {
+    .onChange(of: context.place.store.connected) { _, connected in if connected { stale = true } }
+    .task(
+      id: Reading(folder: folder, connected: context.place.store.connected, stale: stale)
+    ) {
       // Coming back to a list that is there leaves it as it was.
-      if page.items.isEmpty || error != nil { await read() }
+      let away = stale && context.place.store.connected
+      if page.items.isEmpty || error != nil || away { await read() }
     }
     .task(id: context.place.store.connected) {
       branch =
@@ -87,6 +94,7 @@ struct FilesCoordinator: View {
       guard asked == folder, !Task.isCancelled else { return }
       if after == nil {
         page = read
+        stale = false
       } else if after == page.next {
         let known = Set(page.items.map(\.path))
         page.items += read.items.filter { !known.contains($0.path) }
