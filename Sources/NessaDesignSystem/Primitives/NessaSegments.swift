@@ -7,6 +7,7 @@ import SwiftUI
 public struct NessaSegments<Option: Hashable>: View {
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Namespace private var activeIndicator
 
   private let options: [Option]
@@ -55,9 +56,14 @@ public struct NessaSegments<Option: Hashable>: View {
     }
     .padding(.horizontal, 3)
     .background {
-      Capsule()
-        .fill(NessaColor.surface)
-        .frame(minHeight: metrics.segmentHeight)
+      if dynamicTypeSize.isAccessibilitySize {
+        Capsule()
+          .fill(NessaColor.surface)
+      } else {
+        Capsule()
+          .fill(NessaColor.surface)
+          .frame(height: metrics.segmentHeight)
+      }
     }
     .fixedSize(horizontal: true, vertical: false)
     .accessibilityElement(children: .contain)

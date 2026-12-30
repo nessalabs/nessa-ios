@@ -1,0 +1,170 @@
+import SwiftUI
+
+/// Selectable answer cards for agent questions, highlighting the chosen option with
+/// `NessaColor.optionChosen` and an explicit check mark (never color-only).
+public struct NessaOptionList<OptionID: Hashable>: View {
+  public struct Option: Identifiable {
+    public let id: OptionID
+    public let title: String
+    public let rationale: String?
+    public let isRecommended: Bool
+
+    public init(
+      id: OptionID,
+      title: String,
+      rationale: String? = nil,
+      isRecommended: Bool = false
+    ) {
+      self.id = id
+      self.title = title
+      self.rationale = rationale
+      self.isRecommended = isRecommended
+    }
+  }
+
+  @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private let options: [Option]
+  @Binding private var selection: OptionID?
+
+  public init(
+    options: [Option],
+    selection: Binding<OptionID?>
+  ) {
+    self.options = options
+    self._selection = selection
+  }
+
+  public var body: some View {
+    VStack(spacing: NessaSpacing.xs) {
+      ForEach(options) { option in
+        let isSelected = selection == option.id
+        let shape = RoundedRectangle(cornerRadius: metrics.answerRadius, style: .continuous)
+
+        Button {
+          withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
+            selection = option.id
+          }
+        } label: {
+          HStack(alignment: .top, spacing: NessaSpacing.sm) {
+            VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+              HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.xs) {
+                Text(option.title)
+                  .nessaFont(.text)
+                  .foregroundStyle(NessaColor.ink)
+                  .multilineTextAlignment(.leading)
+
+                if option.isRecommended {
+                  NessaCountLabel("Recommended", style: .pill)
+                }
+              }
+
+              if let rationale = option.rationale, !rationale.isEmpty {
+                Text(rationale)
+                  .nessaFont(.secondLine)
+                  .foregroundStyle(NessaColor.quietInk)
+                  .multilineTextAlignment(.leading)
+              }
+            }
+
+            Spacer(minLength: NessaSpacing.xs)
+
+            selectionIndicator(isSelected: isSelected)
+              .padding(.top, 2)
+          }
+          .padding(.horizontal, NessaSpacing.md)
+          .padding(.vertical, NessaSpacing.sm)
+          .frame(
+            maxWidth: .infinity,
+            minHeight: max(metrics.answerMinHeight, metrics.minTapTarget),
+            alignment: .leading
+          )
+          .background(isSelected ? NessaColor.optionChosen : NessaColor.option, in: shape)
+          .contentShape(shape)
+        }
+        .buttonStyle(.nessaPress)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func selectionIndicator(isSelected: Bool) -> some View {
+    if isSelected {
+      ZStack {
+        Circle()
+          .fill(NessaColor.ink)
+        NessaIcon(.check, size: 11, weight: 2.0)
+          .foregroundStyle(NessaColor.ground)
+      }
+      .frame(width: 20, height: 20)
+      .accessibilityHidden(true)
+    } else {
+      Circle()
+        .strokeBorder(NessaColor.hairline, lineWidth: 1.5)
+        .frame(width: 20, height: 20)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+// MARK: - Previews
+
+private struct NessaOptionListPreview: View {
+  @State private var selection: String? = "keep"
+
+  private let options: [NessaOptionList<String>.Option] = [
+    .init(
+      id: "keep",
+      title: "Keep existing gateway protocol",
+      rationale: "Works immediately with current workstations and shows a neutral mark when the agent is unknown.",
+      isRecommended: true
+    ),
+    .init(
+      id: "extend",
+      title: "Wait for server schema update",
+      rationale: "Blocks the mobile refactor until SessionRow adds optional agent and plan progress fields."
+    ),
+    .init(
+      id: "skip",
+      title: "Hide progress rings in lists"
+    ),
+  ]
+
+  var body: some View {
+    NessaCard {
+      VStack(alignment: .leading, spacing: NessaSpacing.md) {
+        Text("How should the list render sessions without agent metadata?")
+          .nessaFont(.question)
+          .foregroundStyle(NessaColor.ink)
+
+        NessaOptionList(options: options, selection: $selection)
+      }
+    }
+    .padding(NessaSpacing.md)
+    .background(NessaColor.ground)
+  }
+}
+
+#Preview("OptionList — Dark") {
+  NessaOptionListPreview()
+    .preferredColorScheme(.dark)
+}
+
+#Preview("OptionList — Light") {
+  NessaOptionListPreview()
+    .preferredColorScheme(.light)
+}
+
+#Preview("OptionList — Duo") {
+  NessaOptionListPreview()
+    .environment(\.nessaMetrics, .duo)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("OptionList — Accessibility XXL") {
+  NessaOptionListPreview()
+    .environment(\.dynamicTypeSize, .accessibility3)
+    .preferredColorScheme(.dark)
+}
