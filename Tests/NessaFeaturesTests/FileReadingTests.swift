@@ -187,6 +187,32 @@ func nothingOfAFilesOldTextIsKeptOnceItHasNone(_ next: ProjectFilePart) async th
   #expect(model.choice.lines == nil && !model.finding)
 }
 
+@MainActor @Test func anOpenFileStaysAsItWasReadUntilItIsGoneBackFrom() throws {
+  let mac = try #require(GatewayID(rawValue: "mac"))
+  let project = GatewayItemID(gateway: mac, raw: "p")
+  let route = NessaRoute.place(.file(project: "p", path: "README.md"), on: mac)
+  let files = OpenFiles()
+  func file() -> FileModel { files.file("README.md", of: "p", at: nil, on: mac, port: nil) }
+  var paths = HomePaths()
+  paths[.projects] = [route]
+
+  // Folding makes the screen anew, and with it asks for the file again.
+  file().asSource = true
+  file().composer.text = "Why"
+  files.keep(paths.kept)
+  #expect(file().asSource && file().composer.text == "Why")
+
+  // Another place of the project stands in front, and leads back to it.
+  paths[.projects] = []
+  paths.remember(route, for: project, tab: .files)
+  files.keep(paths.kept)
+  #expect(file().asSource)
+
+  paths.remember(nil, for: project, tab: .files)
+  files.keep(paths.kept)
+  #expect(!file().asSource && file().composer.text.isEmpty)
+}
+
 @Test func aSearchAsksNoMoreThanTheComputerTakes() {
   #expect(GatewayProjectFiles.asked(" invoice \n total ") == "invoice total")
   let many = GatewayProjectFiles.asked(Array(repeating: "a", count: 40).joined(separator: " "))

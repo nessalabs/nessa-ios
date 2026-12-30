@@ -16,6 +16,8 @@ screens and the gateway are built against at the same time.
 - `ProjectPlace` names every place; `ProjectPlaceView` is the only list of which screen shows it.
 - `WorkScreen` frames an opened place. It moves the actions to the right edge on an opened iPhone
   Duo, so screens don't lay those out themselves.
+- Folding or opening an iPhone Duo makes a screen anew. What has to outlive that is kept outside it:
+  a chat's review in `ChangeReviews`, an open file in `OpenFiles` until it is gone back from.
 
 ## Calls the gateway already has
 

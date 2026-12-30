@@ -74,6 +74,9 @@ struct HomePaths: Equatable {
   /// Every screen open across all four tabs.
   var all: [NessaRoute] { today + projects + tasks + artifacts }
 
+  /// Every screen open, and those a project's places would open at again.
+  var kept: [NessaRoute] { all + lastOpened.values }
+
   /// Selects `next`: reselecting the active tab pops back to its root; switching tabs preserves
   /// each tab's stack.
   mutating func select(tab next: NessaHomeTab) {

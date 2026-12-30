@@ -8,8 +8,6 @@ struct FileScreen: View {
   let path: String
   let line: Int?
   @State private var model: FileModel
-  /// Kept here, as the box it is typed in makes room while finding.
-  @State private var composer = ComposerDraftViewModel()
   @State private var copies = 0
   /// For a moment after copying, so the button shows it was done.
   @State private var copied = false
@@ -20,7 +18,8 @@ struct FileScreen: View {
     self.path = path
     self.line = line
     _model = State(
-      initialValue: FileModel(port: context.work.files, project: project, path: path, line: line))
+      initialValue: context.openFiles.file(
+        path, of: project, at: line, on: context.gateway, port: context.work.files))
   }
 
   var body: some View {
@@ -35,10 +34,11 @@ struct FileScreen: View {
         case .code: reading
         }
       }
+      // A keyboard covers the foot of an opened Duo's edge, where the file's buttons stand.
+      .scrollDismissesKeyboard(model.finding ? .immediately : .interactively)
     } foot: {
       if model.code != nil, !model.finding {
-        FileAskBar(
-          context: context, project: project, path: path, model: model, composer: composer)
+        FileAskBar(context: context, project: project, path: path, model: model)
       }
     }
     .sensoryFeedback(.success, trigger: copies)
@@ -143,6 +143,15 @@ private struct FileFindBar: View {
       }
       step("Previous", by: -1, turned: 180)
       step("Next", by: 1, turned: 0)
+      Button(action: model.toggleFind) {
+        Text("Done")
+          .font(WorkStyle.body)
+          .foregroundStyle(WorkStyle.ink)
+          .fixedSize()
+          .frame(minWidth: WorkStyle.fieldHeight, minHeight: WorkStyle.fieldHeight)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.nessaPress)
     }
     .padding(.horizontal, NessaSpacing.sm)
     .padding(.vertical, NessaSpacing.xs)
