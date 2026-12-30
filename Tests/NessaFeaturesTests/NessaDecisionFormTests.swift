@@ -107,6 +107,14 @@ private let threeQuestions = [
   #expect(form.tab == 0)
 }
 
+@MainActor @Test func aChoiceSaysItsCostThenWhatSpeaksForAndAgainstIt() {
+  let choice = NessaDecision.Choice(
+    id: "a", label: "A", consequence: nil, undo: .easy, effort: .small, pros: ["Fast"],
+    cons: ["Rough"], option: .init(id: "a", label: "A", effect: "allow"))
+  #expect(
+    DecisionOptionsSheet.notes(on: choice) == ["Easy to undo, Small effort", "+ Fast", "− Rough"])
+}
+
 @MainActor @Test func decisionSheetSubmitReadsSubmit() {
   #expect(DecisionOptionsSheet.submitTitle == "Submit")
 }

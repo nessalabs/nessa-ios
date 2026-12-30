@@ -31,7 +31,8 @@ struct DecisionCategoryPill: View {
 
   static func label(for toolName: String) -> String {
     switch toolName.lowercased() {
-    case "shell": "Command"
+    case "shell", "bash": "Command"
+    case "": "Details"
     case "architecture": "Architecture"
     case "migration": "Migration"
     case "security": "Security"

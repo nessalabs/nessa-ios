@@ -8,36 +8,46 @@ public struct NessaOptionList<OptionID: Hashable>: View {
     public let title: String
     public let rationale: String?
     public let isRecommended: Bool
+    /// What speaks for and against it, one short line each.
+    public let notes: [String]
 
     public init(
       id: OptionID,
       title: String,
       rationale: String? = nil,
-      isRecommended: Bool = false
+      isRecommended: Bool = false,
+      notes: [String] = []
     ) {
       self.id = id
       self.title = title
       self.rationale = rationale
       self.isRecommended = isRecommended
+      self.notes = notes
     }
   }
+
+  /// What the answers stand on, which decides their ground and the room between them.
+  public enum Place { case card, page }
 
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private let options: [Option]
+  private let place: Place
   @Binding private var selection: OptionID?
 
   public init(
     options: [Option],
+    on place: Place = .card,
     selection: Binding<OptionID?>
   ) {
     self.options = options
+    self.place = place
     self._selection = selection
   }
 
   public var body: some View {
-    VStack(spacing: NessaSpacing.xs) {
+    VStack(spacing: place == .page ? NessaSpacing.sm : NessaSpacing.xs) {
       ForEach(options) { option in
         let isSelected = selection == option.id
         let shape = RoundedRectangle(cornerRadius: metrics.answerRadius, style: .continuous)
@@ -66,6 +76,16 @@ public struct NessaOptionList<OptionID: Hashable>: View {
                   .foregroundStyle(NessaColor.quietInk)
                   .multilineTextAlignment(.leading)
               }
+
+              if !option.notes.isEmpty {
+                VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+                  ForEach(option.notes, id: \.self) { Text($0) }
+                }
+                .nessaFont(.age)
+                .foregroundStyle(NessaColor.quietInk)
+                .multilineTextAlignment(.leading)
+                .padding(.top, NessaSpacing.xxs)
+              }
             }
 
             Spacer(minLength: NessaSpacing.xs)
@@ -80,7 +100,7 @@ public struct NessaOptionList<OptionID: Hashable>: View {
             minHeight: max(metrics.answerMinHeight, metrics.minTapTarget),
             alignment: .leading
           )
-          .background(isSelected ? NessaColor.optionChosen : NessaColor.option, in: shape)
+          .background(isSelected ? NessaColor.optionChosen : ground, in: shape)
           .contentShape(shape)
         }
         .buttonStyle(.nessaPress)
@@ -88,6 +108,8 @@ public struct NessaOptionList<OptionID: Hashable>: View {
       }
     }
   }
+
+  private var ground: Color { place == .page ? NessaColor.surface : NessaColor.option }
 
   @ViewBuilder
   private func selectionIndicator(isSelected: Bool) -> some View {
