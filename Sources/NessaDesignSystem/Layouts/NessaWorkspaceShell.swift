@@ -2,6 +2,16 @@ import SwiftUI
 
 /// Column widths and rail geometry for ``NessaWorkspaceShell``.
 public enum NessaWorkspaceLayout {
+  /// How much of the window the list takes.
+  public enum ListRoom: Equatable, Sendable {
+    /// Half the window, up to an opened Duo's fold: nothing is open beside it.
+    case window
+    /// As much as the thing beside it: both are read together.
+    case shared
+    /// A narrow list of what opens beside it.
+    case narrow
+  }
+
   /// Landscape sidebar column width (`220 pt`).
   public static let sidebarWidth: CGFloat = 220
   /// Landscape list column width when the sidebar is visible (`304 pt`).
@@ -15,13 +25,17 @@ public enum NessaWorkspaceLayout {
   /// Vertical hairline width between columns.
   public static let dividerWidth: CGFloat = 1
 
-  /// Resolves the list column width for the given shell configuration. With nothing open beside
-  /// it the list has half the `window`, up to an opened Duo's fold; it makes room for what opens.
+  /// Resolves the list column width for the given shell configuration.
   public static func resolvedListWidth(
-    window: CGFloat, upright: Bool, sidebarShown: Bool, detailOpen: Bool
+    window: CGFloat, upright: Bool, sidebarShown: Bool, room: ListRoom
   ) -> CGFloat {
     let beside = besideWidth(upright: upright, sidebarShown: sidebarShown)
-    return detailOpen ? beside : max(beside, (window / 2).rounded())
+    let sidebar = sidebarShown && !upright ? sidebarWidth : 0
+    return switch room {
+    case .window: max(beside, (window / 2).rounded())
+    case .shared: max(beside, ((window - sidebar) / 2).rounded())
+    case .narrow: beside
+    }
   }
 
   private static func besideWidth(upright: Bool, sidebarShown: Bool) -> CGFloat {
@@ -44,7 +58,7 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View>: View
   private let sidebarShown: Bool
   @Binding private var sidebarDrawerOpen: Bool
   private let listShown: Bool
-  private let detailOpen: Bool
+  private let listRoom: NessaWorkspaceLayout.ListRoom
   private let detailExpanded: Bool
   private let sidebar: Sidebar
   private let list: List
@@ -56,7 +70,7 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View>: View
     sidebarShown: Bool,
     sidebarDrawerOpen: Binding<Bool>,
     listShown: Bool,
-    detailOpen: Bool = true,
+    listRoom: NessaWorkspaceLayout.ListRoom = .narrow,
     detailExpanded: Bool,
     @ViewBuilder sidebar: () -> Sidebar,
     @ViewBuilder list: () -> List,
@@ -67,7 +81,7 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View>: View
     self.sidebarShown = sidebarShown
     _sidebarDrawerOpen = sidebarDrawerOpen
     self.listShown = listShown
-    self.detailOpen = detailOpen
+    self.listRoom = listRoom
     self.detailExpanded = detailExpanded
     self.sidebar = sidebar()
     self.list = list()
@@ -95,7 +109,7 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View>: View
     .environment(\.nessaMetrics, .duo)
     .animation(reduceMotion ? nil : NessaMotion.standard(), value: sidebarShown)
     .animation(reduceMotion ? nil : NessaMotion.standard(), value: listShown)
-    .animation(reduceMotion ? nil : NessaMotion.standard(), value: detailOpen)
+    .animation(reduceMotion ? nil : NessaMotion.standard(), value: listRoom)
     .animation(reduceMotion ? nil : NessaMotion.standard(), value: detailExpanded)
   }
 
@@ -115,7 +129,7 @@ public struct NessaWorkspaceShell<Sidebar: View, List: View, Detail: View>: View
               window: width,
               upright: upright,
               sidebarShown: sidebarShown,
-              detailOpen: detailOpen
+              room: listRoom
             )
           )
           .environment(\.nessaScreenPlacement, .list)

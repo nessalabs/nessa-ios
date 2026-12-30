@@ -8,6 +8,7 @@ struct ProjectPlaceView: View {
   var body: some View {
     switch place {
     case .changes(let chat): ChangesScreen(context: context, chat: chat)
+    case .changeGuide(let chat): ChangeGuideScreen(context: context, chat: chat)
     case .changedFile(let chat, let path):
       ChangedFileScreen(context: context, chat: chat, path: path)
     case .changeNotes(let chat): ChangeNotesScreen(context: context, chat: chat)

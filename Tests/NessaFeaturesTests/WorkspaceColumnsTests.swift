@@ -10,6 +10,7 @@ private let threads = NessaRoute.projectThreads(project)
 private let chat = NessaRoute.chat(id: GatewayItemID(gateway: mac, raw: "c"), focusComposer: false)
 private let loose = NessaRoute.chat(id: GatewayItemID(gateway: mac, raw: "x"), focusComposer: false)
 private let changes = NessaRoute.place(.changes(chat: "c"), on: mac)
+private let guide = NessaRoute.place(.changeGuide(chat: "c"), on: mac)
 private let file = NessaRoute.place(.changedFile(chat: "c", path: "a.swift"), on: mac)
 private let projectFile = NessaRoute.place(.file(project: "p", path: "Sources/App.swift"), on: mac)
 private let terminal = NessaRoute.place(.terminal("term-1"), on: mac)
@@ -130,6 +131,19 @@ private func columns(
     remembered: { _, tab in tab == .threads ? chat : nil }
   )
   #expect(rememberedShown.detail == chat)
+}
+
+@Test func theGuidesWordsStayOnTheLeftOfItsCode() {
+  let code = columns([chat, changes, guide])
+  #expect(code.list.last == changes && code.detail == guide)
+  #expect(code.listRoom == .shared)
+  // A whole file opened from the code leads back to it.
+  let whole = columns([chat, changes, guide, file])
+  #expect(whole.list.last == changes && whole.detail == file)
+  #expect(whole.detailBack == [chat, changes, guide])
+  #expect(whole.listRoom == .shared)
+  #expect(columns([chat, changes, file]).listRoom == .narrow)
+  #expect(rooted([]).listRoom == .window)
 }
 
 private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
@@ -264,14 +278,17 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(navigation.projectTabs.isEmpty)
 }
 
-@Test func aListHasHalfTheWindowUntilSomethingOpensBesideIt() {
-  func width(sidebar: Bool, open: Bool) -> Double {
+@Test func aListTakesTheRoomItsColumnsAreReadIn() {
+  func width(sidebar: Bool, _ room: NessaWorkspaceLayout.ListRoom) -> Double {
     Double(
       NessaWorkspaceLayout.resolvedListWidth(
-        window: 951, upright: false, sidebarShown: sidebar, detailOpen: open))
+        window: 951, upright: false, sidebarShown: sidebar, room: room))
   }
-  #expect(width(sidebar: false, open: false) == 476)
-  #expect(width(sidebar: true, open: false) == 476)
-  #expect(width(sidebar: false, open: true) == 340)
-  #expect(width(sidebar: true, open: true) == 304)
+  #expect(width(sidebar: false, .window) == 476)
+  #expect(width(sidebar: true, .window) == 476)
+  #expect(width(sidebar: false, .narrow) == 340)
+  #expect(width(sidebar: true, .narrow) == 304)
+  // The guide's words and its code, half and half of what the sidebar leaves.
+  #expect(width(sidebar: false, .shared) == 476)
+  #expect(width(sidebar: true, .shared) == 366)
 }

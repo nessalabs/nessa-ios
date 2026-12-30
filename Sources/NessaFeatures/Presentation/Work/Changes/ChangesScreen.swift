@@ -29,14 +29,34 @@ struct ChangesScreen: View {
       if review.list?.files.isEmpty == false { foot }
     }
     .follows(review, in: context)
-    .onChange(of: opensFile, initial: true) { _, opens in
-      if opens, let file = review.order.start(review.reviewed) { open(file.path) }
+    .onChange(of: reading, initial: true) { old, new in
+      if new.ready, !context.opened || old.ready && old != new { openBeside() }
     }
   }
 
-  /// On an opened Duo the changes are read beside the list, where the chat stood.
-  private var opensFile: Bool {
-    column == .list && !context.opened && review.list?.files.isEmpty == false
+  /// What is read from the list: its files, or a page of the guide.
+  private struct Reading: Equatable {
+    let ready: Bool
+    let guidePage: Int?
+  }
+  private var reading: Reading {
+    Reading(
+      ready: column == .list && review.list?.files.isEmpty == false,
+      guidePage: review.showsGuide && review.guide != nil ? review.guidePage : nil)
+  }
+
+  /// On an opened Duo the code is read beside the list, where the chat stood: what the guide's
+  /// page is about, or the first file to review.
+  private func openBeside() {
+    if reading.guidePage != nil {
+      showGuideCode()
+    } else if let file = review.order.start(review.reviewed) {
+      open(file.path)
+    }
+  }
+  private func showGuideCode() {
+    let place = ProjectPlace.changeGuide(chat: chat)
+    if context.shown != place { context.open(place) }
   }
 
   private var state: Loaded<ChangeList> {
@@ -55,7 +75,14 @@ struct ChangesScreen: View {
       heading(list)
         .padding(.horizontal, WorkStyle.rowInset + NessaSpacing.xs)
       if review.showsGuide, let guide = review.guide {
-        ChangeGuideView(review: review, guide: guide, list: list, open: open)
+        if column == .list {
+          ChangeGuideView(review: review, guide: guide, list: list, showing: .words) { file in
+            review.guideSpot = file
+            showGuideCode()
+          }
+        } else {
+          ChangeGuideView(review: review, guide: guide, list: list) { open($0.path) }
+        }
       } else {
         ChangedFilesList(review: review, list: list, shown: shown, open: open)
       }

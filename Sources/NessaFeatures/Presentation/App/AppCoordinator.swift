@@ -356,7 +356,7 @@ struct AppCoordinator: View {
       sidebarShown: beside,
       sidebarDrawerOpen: sidebarOpenBinding,
       listShown: hasList,
-      detailOpen: columns.detail != nil || needsPairing,
+      listRoom: needsPairing ? .narrow : columns.listRoom,
       detailExpanded: navigation.detailExpanded
     ) {
       workspaceSidebar(
@@ -749,7 +749,8 @@ struct AppCoordinator: View {
     case .task(let id): return named(gateways.tasks(for: id.gateway)?.task(id.raw)?.projectID, on: id.gateway)
     case .place(let place, let gateway):
       switch place {
-      case .changes(let chat), .changedFile(let chat, _), .changeNotes(let chat):
+      case .changes(let chat), .changeGuide(let chat), .changedFile(let chat, _),
+        .changeNotes(let chat):
         return project(of: GatewayItemID(gateway: gateway, raw: chat))
       case .artifact(_, let chat):
         return chat.flatMap { project(of: GatewayItemID(gateway: gateway, raw: $0)) }

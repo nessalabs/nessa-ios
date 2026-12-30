@@ -57,3 +57,20 @@ private func file(_ path: String, new: String = "n") -> ChangedFile {
   #expect(code.excerpt(nil, limit: 2).cut)
   #expect(code.excerpt(90...99, limit: 10).code.lines.count == code.lines.count)
 }
+
+@Test func theGuidesCodeStandsBesideTheWordsOfItsPage() {
+  let list = ChangeList(state: .ready, files: ["a", "b"].map { file($0) })
+  let guide = ChangeGuide(
+    title: "", summary: "", points: [],
+    parts: [
+      .init(id: 0, title: "One", text: "", files: [.init("a")]),
+      .init(id: 1, title: "Two", text: "", files: [.init("b", lines: 1...2)]),
+    ], smaller: .init(summary: "", groups: [], rest: "Other files"))
+  let pages = GuidePages(guide)
+  // The overview has no code of its own, so the first part's waits beside it.
+  #expect(pages.code(beside: pages[0]) == .part(0))
+  #expect(pages.groups(pages[0], of: guide, in: list).isEmpty)
+  #expect(pages.code(beside: pages[2]) == .part(1))
+  #expect(pages.groups(pages[2], of: guide, in: list).flatMap(\.files) == [.init("b", lines: 1...2)])
+  #expect(pages.code(beside: pages[3]) == .smaller)
+}

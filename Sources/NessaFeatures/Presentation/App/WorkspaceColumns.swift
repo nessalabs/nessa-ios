@@ -1,4 +1,5 @@
 import Foundation
+import NessaDesignSystem
 
 /// What an opened iPhone Duo (or any window as wide and tall) shows for one navigation path: a
 /// list beside the thing opened from it. The path itself stays the phone's, so folding the phone
@@ -15,6 +16,8 @@ struct WorkspaceColumns: Equatable {
   private(set) var listBack: [NessaRoute]?
   /// The tab's own page is the list, and things open from it with nothing before them.
   private(set) var showsRoot = false
+  /// The list is the changes at the page of their guide.
+  private(set) var readsGuide = false
 
   /// Projects a single navigation `path` into list and detail columns.
   ///
@@ -53,6 +56,7 @@ struct WorkspaceColumns: Equatable {
     if index < path.count - 1 {
       detail = top
       detailBack = path.count - index > 2 ? Array(path.dropLast()) : nil
+      if case .place(.changeGuide, _) = path[index + 1] { readsGuide = true }
     } else if case .projectThreads(let item) = top {
       let activeTab = projectTab(item.id)
       if activeTab.isNonChatPlace {
@@ -87,6 +91,12 @@ struct WorkspaceColumns: Equatable {
 }
 
 extension WorkspaceColumns {
+  /// The guide's words are read together with its code, so both have the same room.
+  var listRoom: NessaWorkspaceLayout.ListRoom {
+    if detail == nil { return .window }
+    return readsGuide ? .shared : .narrow
+  }
+
   /// Settings take the whole window: neither the sidebar nor a project's places stand beside
   /// them.
   var fillsWindow: Bool { list.first == .settings }
