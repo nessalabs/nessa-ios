@@ -62,7 +62,7 @@ public struct NessaIconButton: View {
     switch variant {
     case .quiet: .clear
     case .filled: NessaColor.control
-    case .selected: NessaColor.lit
+    case .selected: NessaColor.optionChosen
     }
   }
 }

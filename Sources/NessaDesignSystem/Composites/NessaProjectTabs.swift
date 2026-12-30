@@ -84,6 +84,8 @@ public struct NessaProjectTabs<Tab: Hashable>: View {
       .frame(
         minWidth: Self.narrowest, maxWidth: isSelected ? nil : .infinity,
         minHeight: metrics.minTapTarget)
+      // The chosen place keeps its name's whole width; the others share what is left.
+      .fixedSize(horizontal: isSelected, vertical: false)
       .contentShape(Rectangle())
     }
     .buttonStyle(.nessaPress)

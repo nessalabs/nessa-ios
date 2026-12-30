@@ -1,7 +1,7 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The chat's name with its agent's tile, as tall as the name and the line under it, opening
+/// The chat's name with its agent's round icon, as tall as the name and the line under it, opening
 /// the details sheet.
 struct ThreadTitle: View {
   let title: String
@@ -13,7 +13,7 @@ struct ThreadTitle: View {
   var body: some View {
     Button(action: onDetails) {
       HStack(spacing: StepsStyle.titleGap) {
-        NessaAgentTile(agent: agent, size: NessaAgentTileStyle.title)
+        NessaAgentAvatar(agent: agent, size: NessaAgentTileStyle.title)
         VStack(alignment: .leading, spacing: 0) {
           Text(title).font(MessagesStyle.headerName).foregroundStyle(MessagesStyle.foreground)
           if let detail {

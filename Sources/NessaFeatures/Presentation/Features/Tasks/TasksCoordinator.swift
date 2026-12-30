@@ -195,19 +195,20 @@ struct TaskDetailCoordinator: View {
     let task = rawDetail?.task ?? tasks.task(taskID)
     let detailValue: TaskDetailValue? = task.map { task in
       let activity: [TaskActivityValue] = (rawDetail?.entries ?? []).compactMap { entry in
+        let author = entry.author.kind == .person ? "You" : names.actor(entry.author)
         switch entry.content {
         case .comment(let body, _):
           return TaskActivityValue(
             id: entry.id,
-            author: entry.author.isAgent ? names.thread(entry.author.id) : "You",
+            author: author,
             body: body,
             age: ArtifactCopy.age(entry.atMs)
           )
         case .event(let event):
           return TaskActivityValue(
             id: entry.id,
-            author: entry.author.isAgent ? names.thread(entry.author.id) : "Activity",
-            body: event.change.rawValue,
+            author: author,
+            body: event.summary(name: names.thread),
             age: ArtifactCopy.age(entry.atMs)
           )
         }

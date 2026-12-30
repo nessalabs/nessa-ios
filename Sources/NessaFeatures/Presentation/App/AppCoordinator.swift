@@ -102,14 +102,16 @@ struct AppCoordinator: View {
 
   // MARK: - Lifecycle Chains
 
+  /// What a sheet covers stays where it is while someone types in the sheet.
+  private var keyboardEdgesUnderSheet: Edge.Set {
+    navigation.newChat != nil || showingSearch ? .bottom : []
+  }
+
   private var rootShell: some View {
     ShellChooser(shell: $shell, windowSize: $windowSize) { activeShell, fullSize in
       shellContent(for: activeShell, size: fullSize)
     }
-    // What a sheet covers stays where it is while someone types in the sheet.
-    .ignoresSafeArea(
-      .keyboard, edges: navigation.newChat != nil || showingSearch ? .bottom : []
-    )
+    .ignoresSafeArea(.keyboard, edges: keyboardEdgesUnderSheet)
     .preferredColorScheme(activeAppearance.colorScheme)
     .tint(NessaColor.ink)
     .sheet(isPresented: $showingSearch) {
@@ -453,7 +455,8 @@ struct AppCoordinator: View {
     _ placement: NessaScreenPlacement, _ chrome: NessaColumnChrome,
     @ViewBuilder screen: () -> Screen
   ) -> some View {
-    NavigationStack { screen() }
+    // A stack keeps its own keyboard inset, whatever the shell around it ignores.
+    NavigationStack { screen().ignoresSafeArea(.keyboard, edges: keyboardEdgesUnderSheet) }
       .environment(\.nessaScreenPlacement, placement)
       .environment(\.nessaColumnChrome, chrome)
   }
