@@ -14,11 +14,17 @@ struct WorkspaceSidebarValues: Equatable, Sendable {
     let title: String?
     let projects: [Project]
   }
+  /// A computer's chats that are in no project.
+  struct Loose: Identifiable, Equatable, Sendable {
+    let id: GatewayID
+    /// The computer's name, where several are listed.
+    let title: String?
+  }
   /// Which row is lit.
   enum Place: Hashable, Sendable {
     case tab(NessaHomeTab)
     case project(GatewayItemID)
-    case loose
+    case loose(GatewayID)
   }
 
   /// The tabs that stand as rows: projects are listed themselves.
@@ -26,15 +32,15 @@ struct WorkspaceSidebarValues: Equatable, Sendable {
 
   var questions = 0
   var groups: [Group] = []
-  /// Some chats are in no project.
-  var hasLoose = false
+  var loose: [Loose] = []
   var canStart = true
   var place: Place?
 
   /// The lit row: the open project, or the tab whose pages are shown.
   static func place(tab: NessaHomeTab, project: GatewayItem<NessaChannel>?) -> Place? {
     if let item = project {
-      return item.value.channelId == NessaChannel.defaultID ? .loose : .project(item.id)
+      return item.value.channelId == NessaChannel.defaultID
+        ? .loose(item.gateway) : .project(item.id)
     }
     return tab == .projects ? nil : .tab(tab)
   }

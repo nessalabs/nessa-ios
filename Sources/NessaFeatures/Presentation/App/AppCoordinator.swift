@@ -494,7 +494,10 @@ struct AppCoordinator: View {
               id: $0.id, name: $0.value.name, asks: activity[$0.id]?.waiting == true)
           })
       },
-      hasLoose: gateways.store(for: loose.gateway)?.looseConversations.isEmpty == false,
+      loose: gateways.gatewaysWithLooseChats.map {
+        WorkspaceSidebarValues.Loose(
+          id: $0, title: gateways.showsComputerLabels ? gateways.label(for: $0) : nil)
+      },
       canStart: homeComposer.canStart || gateways.showsComputerSwitcher,
       place: WorkspaceSidebarValues.place(tab: navigation.paths.tab, project: project))
     let actions = WorkspaceSidebarActions(
@@ -510,12 +513,6 @@ struct AppCoordinator: View {
     }
   }
 
-  /// The current computer's chats that are in no project, which open like a project's.
-  private var loose: GatewayItem<NessaChannel> {
-    GatewayItem(
-      gateway: gateways.currentGatewayID, rawID: NessaChannel.defaultID, value: .noProject)
-  }
-
   private func open(place: WorkspaceSidebarValues.Place) {
     switch place {
     case .tab(let tab):
@@ -525,8 +522,11 @@ struct AppCoordinator: View {
       guard let item = gateways.projects.lazy.flatMap(\.channels).first(where: { $0.id == id })
       else { return }
       navigation.openProject(item, reduceMotion: reduceMotion)
-    case .loose:
-      navigation.openProject(loose, reduceMotion: reduceMotion)
+    case .loose(let gateway):
+      // Chats in no project open like a project's.
+      navigation.openProject(
+        GatewayItem(gateway: gateway, rawID: NessaChannel.defaultID, value: .noProject),
+        reduceMotion: reduceMotion)
     }
   }
 

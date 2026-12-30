@@ -43,7 +43,10 @@ struct FilesCoordinator: View {
         openFile: { open($0, nil) },
         navigateUp: { go(to: FilesValues.parentPath(of: folder) ?? "") },
         readMore: { await read(after: page.next) },
-        refresh: { await read() })
+        refresh: {
+          await read()
+          await readBranch()
+        })
     ) {
       FileResultsView(model: search, shown: shown, open: open)
     }
@@ -55,11 +58,7 @@ struct FilesCoordinator: View {
       let away = stale && context.place.store.connected
       if page.items.isEmpty || error != nil || away { await read() }
     }
-    .task(id: context.place.store.connected) {
-      branch =
-        (try? await context.place.work.files?.repository(of: context.project.channelId))?.branch
-        ?? branch
-    }
+    .task(id: context.place.store.connected) { await readBranch() }
     .task(id: search.words) { await search.search() }
   }
 
@@ -79,6 +78,14 @@ struct FilesCoordinator: View {
 
   private func open(_ path: String, _ line: Int?) {
     context.place.open(.file(project: context.project.channelId, path: path, line: line))
+  }
+
+  /// The branch the files are on; the last one known stays where the computer can't be asked.
+  private func readBranch() async {
+    guard let port = context.place.work.files,
+      let repository = try? await port.repository(of: context.project.channelId)
+    else { return }
+    branch = repository.branch
   }
 
   private func read(after: String? = nil) async {

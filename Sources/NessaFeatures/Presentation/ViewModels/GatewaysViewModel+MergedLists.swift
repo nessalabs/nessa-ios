@@ -334,6 +334,14 @@ extension GatewaysViewModel {
     return merged
   }
 
+  /// The computers shown by `shownFilter` that have chats in no project, in `computers` order.
+  var gatewaysWithLooseChats: [GatewayID] {
+    let found = filteredActiveEntries.filter { !$0.store.looseConversations.isEmpty }
+      .map(\.gatewayID)
+    let known = computers.map(\.gatewayID).filter { found.contains($0) }
+    return known + found.filter { !known.contains($0) }
+  }
+
   /// Merged projects grouped by computer when 2+ computers are present and filter is `.all`,
   /// memoized per entry `connectionRevision`, channel list, and `shownFilter`.
   public var projects: [ProjectGroup<GatewayItem<NessaChannel>>] {

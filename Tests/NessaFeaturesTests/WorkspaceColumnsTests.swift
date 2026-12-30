@@ -288,7 +288,7 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   let shown = columns([.projectThreads(loose)])
   #expect(shown.list == [.projectThreads(loose)])
   #expect(shown.detail == nil)
-  #expect(WorkspaceSidebarValues.place(tab: .projects, project: shown.project) == .loose)
+  #expect(WorkspaceSidebarValues.place(tab: .projects, project: shown.project) == .loose(mac))
 }
 
 @Test func theSidebarLightsTheOpenProjectOrTheTab() {

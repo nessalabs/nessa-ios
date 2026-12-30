@@ -8,6 +8,7 @@ struct WorkspaceSidebar<Title: View>: View {
   @ViewBuilder let title: Title
 
   private static var icon: CGFloat { 18 }
+  private static var noProject: String { "Not in a project" }
 
   var body: some View {
     NessaSidebarFrame(onHide: actions.hide) {
@@ -29,11 +30,11 @@ struct WorkspaceSidebar<Title: View>: View {
           }
         }
       }
-      if values.hasLoose {
-        row("Not in a project", .loose) {
-          NessaLetterTile("Not in a project", icon: .chat)
-        }
-        .padding(.top, NessaSpacing.sm)
+      if values.loose.contains(where: { $0.title != nil }) {
+        NessaSidebarHeading(Self.noProject)
+        looseRows
+      } else {
+        looseRows.padding(.top, NessaSpacing.sm)
       }
     } foot: {
       HStack(spacing: NessaSpacing.xs) {
@@ -42,6 +43,14 @@ struct WorkspaceSidebar<Title: View>: View {
         Spacer(minLength: 0)
         NessaMainButton("New chat", icon: .plus, isFullWidth: false, action: actions.newChat)
           .disabled(!values.canStart)
+      }
+    }
+  }
+
+  private var looseRows: some View {
+    ForEach(values.loose) { loose in
+      row(loose.title ?? Self.noProject, .loose(loose.id)) {
+        NessaLetterTile(Self.noProject, icon: .chat)
       }
     }
   }
@@ -70,7 +79,7 @@ struct WorkspaceSidebar<Title: View>: View {
                 id: GatewayItemID(gateway: gateway, raw: $0), name: $0, asks: $0 == "Gateway")
             })
         ],
-        hasLoose: true, place: .tab(.today)),
+        loose: [.init(id: gateway, title: nil)], place: .tab(.today)),
       actions: WorkspaceSidebarActions(hide: {})
     ) {
       Text("Nessa").nessaFont(.tabTitle).foregroundStyle(NessaColor.ink)

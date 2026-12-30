@@ -2918,9 +2918,12 @@ func computerFilterFiltersRecentsProjectsDecisionsAndAgentsGlance() async {
   #expect(gateways.agentsGlance.count(.needsYou) == 1)
   #expect(gateways.agentsGlance.count(.working) == 1)
   #expect(gateways.agentsGlance.ids(.working) == [GatewayItemID(gateway: gwMacBook, raw: "c4")])
+  // The current computer is the Studio; the filter says whose chats in no project are shown.
+  #expect(gateways.gatewaysWithLooseChats == [gwMacBook])
 
   // Switching back to .all restores both Macs and headed project groups.
   gateways.setFilter(.all)
+  #expect(gateways.gatewaysWithLooseChats == [gwMacBook, gwStudio])
   #expect(gateways.recents.count == 4)
   #expect(gateways.decisions.count == 2)
   #expect(gateways.projects.count == 2)
