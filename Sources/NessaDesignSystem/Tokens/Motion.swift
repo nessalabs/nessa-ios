@@ -33,9 +33,11 @@ public enum NessaMotion {
   /// One question of a run giving way to the next: standard UI, flat.
   public static let step = Animation.spring(duration: 0.3, bounce: 0)
   /// The next one drifts in from the side it comes from while the last one fades the other way.
-  public static let stepOn = AnyTransition.asymmetric(
-    insertion: .offset(x: stepShift).combined(with: .opacity),
-    removal: .offset(x: -stepShift).combined(with: .opacity))
+  public static var stepOn: AnyTransition {
+    .asymmetric(
+      insertion: .offset(x: stepShift).combined(with: .opacity),
+      removal: .offset(x: -stepShift).combined(with: .opacity))
+  }
   private static let stepShift: CGFloat = 28
   /// How far a pressed control sinks.
   public static let pressScale: CGFloat = 0.94
