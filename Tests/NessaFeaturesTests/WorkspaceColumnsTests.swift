@@ -416,9 +416,9 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
     navigation.columns(for: navigation.paths, wide: wide) { _ in nil }
   }
   func settle(_ old: [GatewayItemID], _ new: [GatewayItemID]) {
-    navigation.settleTodayQuestion(
-      from: .init(waiting: old, isRead: true, beside: true),
-      to: .init(waiting: new, isRead: true, beside: true))
+    for waiting in [old, new] {
+      navigation.settleTodayQuestion(for: .init(waiting: waiting, isRead: true, beside: true))
+    }
   }
   #expect(columns()?.detail == nil)
   settle([], Array(ids[0..<3]))
@@ -452,11 +452,8 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
 @MainActor @Test func todayOpensOnceAllThatWaitsIsRead() {
   let navigation = AppNavigation()
   let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
-  var last = AppNavigation.TodayQuestions(waiting: [], isRead: true, beside: true)
   func settle(_ waiting: [GatewayItemID], isRead: Bool) {
-    let next = AppNavigation.TodayQuestions(waiting: waiting, isRead: isRead, beside: true)
-    navigation.settleTodayQuestion(from: last, to: next)
-    last = next
+    navigation.settleTodayQuestion(for: .init(waiting: waiting, isRead: isRead, beside: true))
   }
   let all = Array(ids[0..<3])
   settle([ids[2]], isRead: false)

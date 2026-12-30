@@ -254,9 +254,9 @@ struct AppCoordinator: View {
       .onChange(of: navigation.showsTasks(beside: columns), initial: true) { _, visible in
         gateways.setTasksVisible(visible)
       }
-      .onChange(of: todayQuestions, initial: true) { old, new in
-        navigation.settleTodayQuestion(from: old, to: new)
-      }
+      // Not onChange: SwiftUI leaves out its last call when the value changes several times in
+      // one frame, as it does while a computer's questions are read.
+      .task(id: todayQuestions) { navigation.settleTodayQuestion(for: todayQuestions) }
       .onChange(of: columns?.detail == nil) { _, closed in
         if closed { navigation.detailExpanded = false }
       }

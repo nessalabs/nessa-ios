@@ -21,6 +21,9 @@ struct NewChatRequest: Identifiable, Equatable {
   var paged: (from: GatewayItemID, to: GatewayItemID)?
   /// The question an opened Duo shows beside Today's own page.
   private(set) var todayQuestion: GatewayItemID?
+  /// What waited when that was last settled.
+  @ObservationIgnored private var todaySettled = TodayQuestions(
+    waiting: [], isRead: false, beside: false)
   /// Whether the slide-over sidebar drawer is uncovered (phone / closed Duo / upright Duo).
   var sidebarOpen = false
   /// Whether the docked sidebar is shown beside the columns on a landscape workspace.
@@ -116,8 +119,10 @@ struct NewChatRequest: Identifiable, Equatable {
 
   /// Opens the first question once all that waits is read, so none flashes by before it. Keeps
   /// it beside Today while it waits, whatever arrives before it, and moves to the one after it
-  /// once it is gone.
-  func settleTodayQuestion(from old: TodayQuestions, to new: TodayQuestions) {
+  /// once it is gone. Steps between two calls may be left out, but the last state has to arrive.
+  func settleTodayQuestion(for new: TodayQuestions) {
+    let old = todaySettled
+    todaySettled = new
     let read = asked(in: todayQuestion.map { .decision(id: $0, project: nil) })
     guard let read else {
       todayQuestion = new.isRead ? new.waiting.first : nil
