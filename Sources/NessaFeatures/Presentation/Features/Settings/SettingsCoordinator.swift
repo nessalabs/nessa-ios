@@ -35,6 +35,8 @@ struct SettingsCoordinator: View {
 
 /// The Account page before anyone is signed in.
 struct AccountSignInScreen: View {
+  /// Why the last try didn’t get anyone in.
+  var trouble: String? = nil
   let onSignIn: () -> Void
 
   var body: some View {
@@ -42,7 +44,7 @@ struct AccountSignInScreen: View {
       NessaEmptyPlace(
         icon: .person,
         title: "Sign in to Nessa",
-        subtitle: "Sign in to sync your account and list your Macs.",
+        subtitle: trouble ?? "Sign in to sync your account and list your Macs.",
         actionTitle: "Sign in",
         action: onSignIn
       )

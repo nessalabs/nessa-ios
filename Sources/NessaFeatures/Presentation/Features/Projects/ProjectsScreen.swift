@@ -56,24 +56,7 @@ struct ProjectsScreen: View {
                 isFoldable: true,
                 showAllLabel: { count in "Show all \(count)" }
               ) { chat in
-                Button {
-                  actions.openChat(chat.id)
-                } label: {
-                  NessaListRow(
-                    title: chat.title,
-                    detail: chat.detail,
-                    isSelected: chat.isSelected
-                  ) {
-                    NessaAgentAvatar(
-                      agent: chat.agent,
-                      progress: chat.state.progressMode,
-                      badge: chat.state.badge
-                    )
-                  } trailing: {
-                    NessaCountLabel(chat.age)
-                  }
-                }
-                .buttonStyle(.nessaPress)
+                ChatRow(chat: chat) { actions.openChat(chat.id) }
               }
             }
           }
@@ -109,6 +92,12 @@ struct ProjectsScreen: View {
           }
         }
         .buttonStyle(.nessaPress)
+        .contextMenu {
+          Button(
+            project.isPinned ? "Unpin from the sidebar" : "Pin to the sidebar",
+            systemImage: project.isPinned ? "pin.slash" : "pin"
+          ) { actions.togglePin(project.id) }
+        }
 
         if !project.workingAgents.isEmpty {
           NessaAvatarStack(
@@ -124,25 +113,7 @@ struct ProjectsScreen: View {
       if isExpanded && !project.workingAgents.isEmpty {
         VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
           ForEach(project.previewAgents) { agentRow in
-            Button {
-              actions.openChat(agentRow.id)
-            } label: {
-              NessaListRow(
-                title: agentRow.title,
-                detail: agentRow.detail,
-                isSelected: agentRow.isSelected
-              ) {
-                NessaAgentAvatar(
-                  agent: agentRow.agent,
-                  size: metrics.stackedAvatarSize,
-                  progress: agentRow.state.progressMode,
-                  badge: agentRow.state.badge
-                )
-              } trailing: {
-                NessaCountLabel(agentRow.age)
-              }
-            }
-            .buttonStyle(.nessaPress)
+            ChatRow(chat: agentRow, nested: true) { actions.openChat(agentRow.id) }
           }
 
           if project.showsAllLink {

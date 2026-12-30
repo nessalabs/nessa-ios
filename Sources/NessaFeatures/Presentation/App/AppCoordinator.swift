@@ -13,7 +13,8 @@ struct AppCoordinator: View {
   @State private var alerts: WorkAlertsModel
   @State private var homeComposer: HomeComposerModel
   @State private var homeDictation: DictationViewModel
-  @State private var navigation = AppNavigation()
+  @State private var navigation: AppNavigation
+  @State private var chatMenus: ChatMenus
 
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/connection"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
@@ -39,6 +40,10 @@ struct AppCoordinator: View {
     self.dependencies = dependencies
     let gateways = dependencies.makeGatewaysViewModel()
     let outgoing = OutgoingMessagesViewModel()
+    let navigation = AppNavigation()
+    _navigation = State(initialValue: navigation)
+    _chatMenus = State(
+      initialValue: ChatMenus(gateways: gateways) { navigation.leave(chat: $0) })
     _gateways = State(initialValue: gateways)
     _alerts = State(initialValue: dependencies.makeWorkAlerts(for: gateways))
     _outgoing = State(initialValue: outgoing)
@@ -70,9 +75,12 @@ struct AppCoordinator: View {
       && organizationStore.organization == nil
   }
 
-  /// Tasks are visible when on the Tasks tab root, a Tasks screen, or a project's Tasks tab.
+  /// Tasks are visible when the Tasks tab's own page is, alone or beside something open, or a
+  /// Tasks screen.
   private var isTasksScreenVisible: Bool {
-    if navigation.paths.tab == .tasks && navigation.paths.active.isEmpty {
+    if navigation.paths.tab == .tasks,
+      navigation.paths.active.isEmpty || columns?.showsRoot == true
+    {
       return true
     }
     return [navigation.paths.active, columns?.list ?? []].contains { path in
@@ -114,6 +122,10 @@ struct AppCoordinator: View {
     .ignoresSafeArea(.keyboard, edges: keyboardEdgesUnderSheet)
     .preferredColorScheme(activeAppearance.colorScheme)
     .tint(NessaColor.ink)
+    .environment(chatMenus)
+    .chatRemovalAlert($chatMenus.asking, in: gateways) { ask in
+      Task { await chatMenus.perform(ask) }
+    }
     .sheet(isPresented: $showingSearch) {
       SearchCoordinator(
         gateways: gateways,
@@ -212,6 +224,7 @@ struct AppCoordinator: View {
     connecting
       .onAppear {
         alerts.start { target in
+          showingSearch = false
           navigation.openAlerted(target, reduceMotion: reduceMotion)
         }
       }
@@ -230,6 +243,9 @@ struct AppCoordinator: View {
     alerting
       .onChange(of: isTasksScreenVisible, initial: true) { _, visible in
         gateways.setTasksVisible(visible)
+      }
+      .onChange(of: columns?.detail == nil) { _, closed in
+        if closed { navigation.detailExpanded = false }
       }
       .onChange(of: navigation.sidebarOpen) { _, open in
         if open { gateways.refreshTaskCounts() }
@@ -339,7 +355,10 @@ struct AppCoordinator: View {
     _ columns: WorkspaceColumns, width: CGFloat, upright: Bool
   ) -> some View {
     let beside = !upright && navigation.sidebarBeside && !columns.fillsWindow
-    let hasList = !needsPairing && (columns.showsRoot || !columns.list.isEmpty)
+    // Pairing stands where nothing is open: Settings lead to signing in, too.
+    let pairs = needsPairing && columns.detail == nil
+    let hasList = !pairs && (columns.showsRoot || !columns.list.isEmpty)
+    let expanded = navigation.detailExpanded && columns.detail != nil
     let reveal =
       beside || columns.fillsWindow
       ? []
@@ -349,15 +368,15 @@ struct AppCoordinator: View {
         }
       ]
     // Whatever stands furthest left holds the way to the sidebar.
-    let listFirst = hasList && !navigation.detailExpanded
+    let listFirst = hasList && !expanded
     return NessaWorkspaceShell(
       width: width,
       upright: upright,
       sidebarShown: beside,
       sidebarDrawerOpen: sidebarOpenBinding,
       listShown: hasList,
-      listRoom: needsPairing ? .narrow : columns.listRoom,
-      detailExpanded: navigation.detailExpanded
+      listRoom: pairs ? .narrow : columns.listRoom,
+      detailExpanded: expanded
     ) {
       workspaceSidebar(
         list: columns.list.last,
@@ -376,16 +395,16 @@ struct AppCoordinator: View {
       }
     } detail: {
       let chrome = NessaColumnChrome(
-        leading: (listFirst || navigation.detailExpanded ? [] : reveal)
+        leading: (listFirst || expanded ? [] : reveal)
           + back(to: columns.detailBack),
-        places: columns.fillsWindow || needsPairing ? [] : railPlaces(of: columns),
+        places: columns.fillsWindow || pairs ? [] : railPlaces(of: columns),
         end: columns.fillsWindow || !hasList || columns.detail == nil ? [] : [expand],
-        wide: navigation.detailExpanded)
-      if needsPairing {
+        wide: expanded)
+      if pairs {
         column(.detail, chrome) { homeScreen(tab: .today) }
       } else if let detail = columns.detail {
         column(.detail, chrome) {
-          destination(for: detail, in: navigation.paths.tab)
+          destination(for: detail, in: navigation.paths.tab, after: columns.detailBase)
             .onDisappear { left(detail) }
             .id(detail)
         }
@@ -513,7 +532,9 @@ struct AppCoordinator: View {
 
   // MARK: - Four Tab Stacks (Phone & Closed Duo)
 
-  private var todayShown: Bool { navigation.paths.tab == .today || needsPairing }
+  /// Pairing is Today's page, and stands in for every tab until something is opened.
+  private var pairsAlone: Bool { needsPairing && navigation.paths.active.isEmpty }
+  private var todayShown: Bool { navigation.paths.tab == .today || pairsAlone }
 
   private var tabStacks: some View {
     ZStack {
@@ -522,7 +543,7 @@ struct AppCoordinator: View {
         .allowsHitTesting(todayShown)
         .accessibilityHidden(!todayShown)
 
-      if !needsPairing {
+      if !pairsAlone {
         ForEach([NessaHomeTab.projects, .tasks, .artifacts], id: \.self) { tab in
           let isShown = navigation.paths.tab == tab
           tabStack(tab: tab)
@@ -534,9 +555,17 @@ struct AppCoordinator: View {
     }
   }
 
+  /// Every tab leads to the sidebar, which a swipe from the edge opens too.
+  private var menu: NessaAction {
+    NessaAction("Show sidebar", icon: .sidebar) {
+      navigation.openSidebar(wide: false, sidebarFits: false, reduceMotion: reduceMotion)
+    }
+  }
+
   private func tabStack(tab: NessaHomeTab) -> some View {
     NavigationStack(path: pathBinding(for: tab)) {
       tabRoot(for: tab)
+        .environment(\.nessaColumnChrome, NessaColumnChrome(leading: needsPairing ? [] : [menu]))
         .navigationDestination(for: NessaRoute.self) { route in
           destination(for: route, in: tab)
             .environment(\.nessaPushed, true)

@@ -27,18 +27,18 @@ struct TasksCoordinator: View {
       pageLimits: pageLimits,
       defaultPageSize: Self.pageStep
     )
-    let isLoading = gateways.activeDestinations.contains { $0.tasks.phase == .loading }
+    let shown = gateways.activeDestinations.filter { gateways.shownFilter.shows($0.gateway) }
     let canCreate = gateways.activeDestinations.contains { $0.tasks.abilities.contains(.create) }
 
     TasksScreen(
       groups: groups,
       searchQuery: $filter.query,
       filters: filters(options),
-      isLoading: isLoading,
+      reach: .of(shown.map { ($0.store.connected, $0.tasks.phase) }),
       canCreateTask: canCreate,
       actions: TasksActions(
         openTask: onOpenTask,
-        refresh: { 
+        refresh: {
           gateways.refreshTaskCounts()
           await gateways.refreshAll()
         },
@@ -138,17 +138,24 @@ struct TasksCoordinator: View {
 
   private func prepareNewTaskForm() {
     createError = nil
-    let choices: [TaskFilterChoice<GatewayItemID>] = gateways.projects
-      .flatMap(\.channels)
-      .map { item in
+    let owners = gateways.activeDestinations.filter {
+      gateways.shownFilter.shows($0.gateway) && $0.tasks.abilities.contains(.create)
+    }
+    let choices = owners.flatMap { owner in
+      let computer = gateways.showsComputerLabels ? gateways.label(for: owner.gateway) : nil
+      return ([.noProject] + owner.store.channels).map { project in
         TaskFilterChoice(
-          id: GatewayItemID(gateway: item.gateway, raw: item.value.channelId),
-          title: item.value.name
+          id: GatewayItemID(gateway: owner.gateway, raw: project.channelId),
+          title: [project.name, computer].compactMap(\.self).joined(separator: " · ")
         )
       }
+    }
     newTaskForm = NewTaskFormValue(
-      projectID: filter.projectID ?? choices.first?.id,
-      projects: choices
+      projectID: choices.first { $0.id == filter.projectID }?.id
+        ?? choices.first { $0.id.raw != NessaChannel.defaultID }?.id ?? choices.first?.id,
+      projects: choices,
+      backlogComputers: Set(
+        owners.filter { $0.tasks.abilities.contains(.setStatus) }.map(\.gateway))
     )
   }
 
@@ -174,6 +181,8 @@ struct TasksCoordinator: View {
         onOpenTask(GatewayItemID(gateway: owner.gateway, raw: created.id))
       } else {
         createError = owner.tasks.error ?? "Couldn’t create task."
+        // Said in the sheet, so not again on the next task's page.
+        owner.tasks.error = nil
       }
     }
   }
@@ -190,6 +199,21 @@ struct TaskDetailCoordinator: View {
   let onOpenChat: (String) -> Void
 
   var body: some View {
+    screen
+      .task(id: taskID) {
+        await tasks.loadDetail(taskID)
+      }
+      .alert(
+        "Tasks",
+        isPresented: Binding(get: { tasks.error != nil }, set: { if !$0 { tasks.error = nil } })
+      ) {
+        Button("OK") { tasks.error = nil }
+      } message: {
+        Text(tasks.error ?? "")
+      }
+  }
+
+  private var screen: some View {
     let names = TaskNames(store: store)
     let rawDetail = tasks.details[taskID]
     let task = rawDetail?.task ?? tasks.task(taskID)
@@ -197,11 +221,11 @@ struct TaskDetailCoordinator: View {
       let activity: [TaskActivityValue] = (rawDetail?.entries ?? []).compactMap { entry in
         let author = entry.author.kind == .person ? "You" : names.actor(entry.author)
         switch entry.content {
-        case .comment(let body, _):
+        case .comment(let body, let cut):
           return TaskActivityValue(
             id: entry.id,
             author: author,
-            body: body,
+            body: cut ? body + "\n\n*The rest is on your computer.*" : body,
             age: ArtifactCopy.age(entry.atMs)
           )
         case .event(let event):
@@ -224,16 +248,19 @@ struct TaskDetailCoordinator: View {
         computerName: computerName,
         agentName: task.leadThreadID.flatMap(names.agent),
         leadChatID: task.leadThreadID,
-        canChangeStatus: NessaTaskStatus.allCases.contains {
+        labels: task.labels,
+        moves: NessaTaskStatus.menuOrder.filter {
           $0 != task.status && tasks.canMove(task, to: $0)
         },
         canChangePriority: tasks.abilities.contains(.setPriority),
         canComment: tasks.abilities.contains(.comment),
-        activity: activity
+        activity: activity,
+        descriptionCut: rawDetail?.descriptionCut ?? false,
+        earlierActivity: rawDetail?.moreEntries ?? false
       )
     }
 
-    TaskDetailScreen(
+    return TaskDetailScreen(
       detail: detailValue,
       errorMessage: tasks.detailErrors[taskID],
       isLoading: detailValue == nil && tasks.detailErrors[taskID] == nil,
@@ -247,14 +274,9 @@ struct TaskDetailCoordinator: View {
         },
         openChat: onOpenChat,
         postComment: { body in
-          Task {
-            _ = await tasks.comment(body, on: taskID, author: NessaTaskActor(kind: .person, id: "me"))
-          }
+          await tasks.comment(body, on: taskID, author: NessaTaskActor(kind: .person, id: "me"))
         }
       )
     )
-    .task(id: taskID) {
-      await tasks.loadDetail(taskID)
-    }
   }
 }

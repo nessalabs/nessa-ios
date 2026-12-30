@@ -24,41 +24,8 @@ struct NewTaskScreen: View {
 
           VStack(alignment: .leading, spacing: NessaSpacing.xs) {
             NessaGroupTitle("Details")
-            NessaPropertyList {
-              NessaPropertyRow(
-                label: "Project",
-                value: selectedProjectTitle,
-                showsChevron: form.projects.count > 1
-              ) {
-                cycleProject()
-              }
-
-              Rectangle()
-                .fill(NessaColor.hairline)
-                .frame(height: 1)
-                .padding(.leading, NessaSpacing.md)
-
-              NessaPropertyRow(
-                label: "Status",
-                value: form.status.displayTitle,
-                showsChevron: true
-              ) {
-                form.status = form.status == .todo ? .backlog : .todo
-              }
-
-              Rectangle()
-                .fill(NessaColor.hairline)
-                .frame(height: 1)
-                .padding(.leading, NessaSpacing.md)
-
-              NessaPropertyRow(
-                label: "Priority",
-                value: form.priority.displayTitle,
-                showsChevron: true
-              ) {
-                cyclePriority()
-              }
-            }
+            NessaPropertyList(
+              items: properties, onChoose: { item, choice in choose(choice, for: item.id) })
           }
 
           if let errorMessage, !errorMessage.isEmpty {
@@ -86,24 +53,36 @@ struct NewTaskScreen: View {
     return form.projects.first { $0.id == selected }?.title ?? "Project"
   }
 
-  private func cycleProject() {
-    guard !form.projects.isEmpty else { return }
-    guard let current = form.projectID,
-      let index = form.projects.firstIndex(where: { $0.id == current })
-    else {
-      form.projectID = form.projects.first?.id
-      return
-    }
-    form.projectID = form.projects[(index + 1) % form.projects.count].id
+  private var properties: [NessaPropertyItem] {
+    [
+      NessaPropertyItem(
+        id: "project", label: "Project", value: selectedProjectTitle,
+        choices: form.projects.count > 1
+          ? form.projects.map { .init(id: $0.id.token, title: $0.title) } : [],
+        chosen: form.projectID?.token
+      ),
+      NessaPropertyItem(
+        id: "status", label: "Status", value: form.status.displayTitle,
+        choices: form.statuses.count > 1
+          ? form.statuses.map { .init(id: $0.rawValue, title: $0.displayTitle) } : [],
+        chosen: form.status.rawValue
+      ),
+      NessaPropertyItem(
+        id: "priority", label: "Priority", value: form.priority.displayTitle,
+        choices: NessaTaskPriority.menuOrder.map { .init(id: $0.rawValue, title: $0.displayTitle) },
+        chosen: form.priority.rawValue
+      ),
+    ]
   }
 
-  private func cyclePriority() {
-    let order = NessaTaskPriority.menuOrder
-    guard let index = order.firstIndex(of: form.priority) else {
-      form.priority = .medium
-      return
+  private func choose(_ choice: String, for property: String) {
+    switch property {
+    case "project":
+      form.projectID = form.projects.first { $0.id.token == choice }?.id
+      if !form.statuses.contains(form.status) { form.status = .todo }
+    case "status": form.status = NessaTaskStatus(rawValue: choice) ?? form.status
+    default: form.priority = NessaTaskPriority(rawValue: choice) ?? form.priority
     }
-    form.priority = order[(index + 1) % order.count]
   }
 }
 

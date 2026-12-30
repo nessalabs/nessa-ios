@@ -22,14 +22,6 @@ private struct NessaEmbeddedKey: EnvironmentKey {
   static let defaultValue = false
 }
 
-private struct NessaInSystemBarKey: EnvironmentKey {
-  static let defaultValue = false
-}
-
-private struct NessaScreenInsetsKey: EnvironmentKey {
-  static let defaultValue = EdgeInsets()
-}
-
 extension EnvironmentValues {
   /// The screen placement injected by the enclosing layout shell.
   public var nessaScreenPlacement: NessaScreenPlacement {
@@ -48,18 +40,6 @@ extension EnvironmentValues {
   public var nessaEmbedded: Bool {
     get { self[NessaEmbeddedKey.self] }
     set { self[NessaEmbeddedKey.self] = newValue }
-  }
-
-  /// Whether a button stands in the system's bar, whose glass is then its ground.
-  public var nessaInSystemBar: Bool {
-    get { self[NessaInSystemBarKey.self] }
-    set { self[NessaInSystemBarKey.self] = newValue }
-  }
-
-  /// The screen's real safe-area insets, for chrome drawn inside a container that ignores them.
-  public var nessaScreenInsets: EdgeInsets {
-    get { self[NessaScreenInsetsKey.self] }
-    set { self[NessaScreenInsetsKey.self] = newValue }
   }
 }
 
@@ -111,6 +91,7 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.nessaPushed) private var pushed
   @Environment(\.nessaEmbedded) private var embedded
+  @Environment(\.nessaColumnChrome) private var chrome
 
   /// What the menu under a long press on Back calls this screen, also where no bar shows it.
   private let name: String
@@ -169,10 +150,12 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   private var page: some View {
     VStack(spacing: 0) {
       HStack(spacing: NessaSpacing.xs) {
+        NessaActionButtons(chrome.leading, in: .title)
         named.frame(maxWidth: .infinity, alignment: .leading)
         buttons
       }
-      .padding(.horizontal, metrics.pageMargin)
+      .padding(.leading, chrome.leading.isEmpty ? metrics.pageMargin : NessaSpacing.xs)
+      .padding(.trailing, metrics.pageMargin)
       .padding(.top, NessaSpacing.xs)
       .frame(minHeight: NessaSpacing.minTapTarget)
       .zIndex(1)

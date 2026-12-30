@@ -35,8 +35,9 @@ struct SearchCoordinator: View {
       }
     }
 
-    return gateways.recents.map { item in
+    return gateways.recents.compactMap { item in
       let store = gateways.store(for: item.gateway)
+      if store?.archivedChats.contains(item.value.id) == true { return nil }
       let state: TodayChatState
       if needsYouSet.contains(item.id) {
         state = .asks

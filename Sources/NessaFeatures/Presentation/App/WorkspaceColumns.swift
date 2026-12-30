@@ -16,6 +16,9 @@ struct WorkspaceColumns: Equatable {
   private(set) var listBack: [NessaRoute]?
   /// The tab's own page is the list, and things open from it with nothing before them.
   private(set) var showsRoot = false
+  /// What the detail's own screens open goes after this, where the path doesn't name the detail
+  /// itself: a project's coordinator, or what one of its places was left at.
+  private(set) var detailBase: [NessaRoute]?
   /// The list is the changes at the page of their guide.
   private(set) var readsGuide = false
 
@@ -64,6 +67,7 @@ struct WorkspaceColumns: Equatable {
         // rather than forcing the coordinator chat beside the list, and restore the last
         // opened item when the person returns.
         detail = remembered(item.id, activeTab)
+        detailBase = detail.map { list + [$0] }
         return
       }
       detail =
@@ -71,9 +75,11 @@ struct WorkspaceColumns: Equatable {
         ?? path[..<index].last { !$0.isList }
         // Chats outside any project have no coordinator to open at.
         ?? (item.value.channelId == NessaChannel.defaultID ? nil : .channel(item))
+      detailBase = detail.map { list + [$0] }
       return
     } else if case .settings = top {
       detail = .appearance
+      detailBase = list + [.appearance]
     } else {
       // A list just opened stands beside what it was opened from: a chat beside its changes.
       // Any other list takes the width until a row is chosen.
@@ -86,7 +92,8 @@ struct WorkspaceColumns: Equatable {
       }
     }
     if case .projectThreads = path[index] { return }
-    listBack = index > 0 || rooted ? Array(path[..<index]) : nil
+    // Settings hide the sidebar, so they always lead back themselves.
+    listBack = index > 0 || rooted || path[index] == .settings ? Array(path[..<index]) : nil
   }
 }
 

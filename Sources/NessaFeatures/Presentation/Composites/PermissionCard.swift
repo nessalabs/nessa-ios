@@ -53,6 +53,59 @@ struct ReviewCard: View {
   }
 }
 
+/// Exactly what a request would do, wherever it is answered. Nothing the agent gave is left out.
+struct RequestContents: View {
+  let request: ApprovalRequest
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  var isEmpty: Bool {
+    request.subject == .none && request.fields.isEmpty && request.commits.isEmpty
+  }
+
+  var body: some View {
+    if !isEmpty {
+      VStack(alignment: .leading, spacing: StepsStyle.cardGap) {
+        switch request.subject {
+        case .command(let text): ExactText(text: text)
+        case .change(let change): ExactChange(change: change)
+        case .message(let text):
+          Text(text).font(StepsStyle.step).foregroundStyle(WorkStyle.ink).textSelection(.enabled)
+            .exactGround()
+        case .none: EmptyView()
+        }
+        ForEach(request.fields) { field in
+          VStack(alignment: .leading, spacing: MessagesStyle.rowLineGap) {
+            Text(field.name).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.faintInk)
+            ExactText(text: field.value)
+          }
+        }
+        if !request.commits.isEmpty { commits }
+      }
+    }
+  }
+
+  private var commits: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(request.commits) { commit in
+        HStack(alignment: .firstTextBaseline, spacing: StepsStyle.titleGap) {
+          Text(commit.title).font(StepsStyle.line).foregroundStyle(WorkStyle.ink)
+            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Text(commit.short).font(StepsStyle.commitHash).foregroundStyle(WorkStyle.faintInk)
+            .fixedSize()
+        }
+        .frame(minHeight: StepsStyle.commitHeight)
+        .accessibilityElement(children: .combine)
+      }
+      if request.moreCommits > 0 {
+        Text("And \(request.moreCommits) more").font(StepsStyle.line)
+          .foregroundStyle(WorkStyle.quietInk)
+          .frame(minHeight: StepsStyle.commitHeight)
+      }
+    }
+  }
+}
+
 /// A waiting permission review, answered in place: a plain question, exactly what would happen,
 /// and the answers. In a chat it stands alone; in the Agents view it also names the chat it
 /// waits in, and that name opens the chat.
@@ -72,7 +125,6 @@ struct PermissionCard: View {
   @State private var failure: String?
   @State private var saying = false
   @State private var why = ""
-  @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -80,21 +132,7 @@ struct PermissionCard: View {
     VStack(alignment: .leading, spacing: StepsStyle.cardGap) {
       if let source { source }
       AskTitle(title: request.title, detail: request.detail)
-      switch request.subject {
-      case .command(let text): ExactText(text: text)
-      case .change(let change): ExactChange(change: change)
-      case .message(let text):
-        Text(text).font(StepsStyle.step).foregroundStyle(WorkStyle.ink).textSelection(.enabled)
-          .exactGround()
-      case .none: EmptyView()
-      }
-      ForEach(request.fields) { field in
-        VStack(alignment: .leading, spacing: MessagesStyle.rowLineGap) {
-          Text(field.name).font(WorkStyle.rowDetail).foregroundStyle(WorkStyle.faintInk)
-          ExactText(text: field.value)
-        }
-      }
-      if !request.commits.isEmpty { commits(request) }
+      RequestContents(request: request)
       if permission.push != nil, let changes {
         ChangedFilesRow(changes: changes, onCard: true, open: openChanges)
       }
@@ -102,27 +140,6 @@ struct PermissionCard: View {
     }
     .askCard()
     .answerFailureAlert($failure)
-  }
-
-  private func commits(_ request: ApprovalRequest) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ForEach(request.commits) { commit in
-        HStack(alignment: .firstTextBaseline, spacing: StepsStyle.titleGap) {
-          Text(commit.title).font(StepsStyle.line).foregroundStyle(WorkStyle.ink)
-            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          Text(commit.short).font(StepsStyle.commitHash).foregroundStyle(WorkStyle.faintInk)
-            .fixedSize()
-        }
-        .frame(minHeight: StepsStyle.commitHeight)
-        .accessibilityElement(children: .combine)
-      }
-      if request.moreCommits > 0 {
-        Text("And \(request.moreCommits) more").font(StepsStyle.line)
-          .foregroundStyle(WorkStyle.quietInk)
-          .frame(minHeight: StepsStyle.commitHeight)
-      }
-    }
   }
 
   private func answers(_ request: ApprovalRequest) -> some View {

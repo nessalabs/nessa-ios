@@ -3,26 +3,41 @@ import SwiftUI
 
 /// Stacked deck of waiting agent questions on Today.
 ///
-/// The front card is ready to answer immediately; answering slides the next question up.
+/// The front card is ready to answer immediately; answering slides the next question up, and
+/// one can wait while the next is looked at.
 /// Renders nothing when `questions` is empty.
 struct QuestionDeck: View {
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   let questions: [TodayQuestionValue]
-  let onOpenQuestion: (GatewayItemID) -> Void
-  let onAnswer: (GatewayItemID, String) -> Void
+  let onOpenQuestion: (TodayQuestionValue) -> Void
+  let onAnswer: (TodayQuestionValue, String) async -> DecisionAnswer
 
   @State private var selectedOptionID: String?
+  /// The question in front once the person moved on; the first one otherwise.
+  @State private var chosenKey: String?
+  @State private var sending = false
+  @State private var failure: String?
+
+  private var place: Int { questions.firstIndex { $0.key == chosenKey } ?? 0 }
 
   var body: some View {
-    if let current = questions.first {
+    if !questions.isEmpty {
+      let place = place
+      let current = questions[place]
       VStack(alignment: .leading, spacing: NessaSpacing.xs) {
         HStack(spacing: NessaSpacing.xs) {
           NessaGroupTitle("Needs you", count: questions.count)
           Spacer(minLength: 0)
           if questions.count > 1 {
-            NessaCountLabel("1 of \(questions.count)", style: .pill)
+            NessaCountLabel("\(place + 1) of \(questions.count)", style: .pill)
+            NessaIconButton(
+              .chevronRight, variant: .quiet, accessibilityLabel: "Next question"
+            ) {
+              chosenKey = questions[(place + 1) % questions.count].key
+            }
+            .disabled(sending)
           }
         }
 
@@ -38,7 +53,7 @@ struct QuestionDeck: View {
           }
 
           frontCard(current)
-            .id(current.id)
+            .id(current.key)
             .transition(
               .asymmetric(
                 insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -48,10 +63,11 @@ struct QuestionDeck: View {
         }
         .padding(.bottom, questions.count > 1 ? NessaSpacing.xs : 0)
       }
-      .animation(reduceMotion ? nil : NessaMotion.morph, value: current.id)
-      .onChange(of: current.id) { _, _ in
+      .animation(reduceMotion ? nil : NessaMotion.morph, value: current.key)
+      .onChange(of: current.key) { _, _ in
         selectedOptionID = nil
       }
+      .answerFailureAlert($failure)
     }
   }
 
@@ -74,12 +90,14 @@ struct QuestionDeck: View {
 
           Spacer(minLength: NessaSpacing.xs)
 
-          NessaIconButton(
-            .file,
-            variant: .filled,
-            accessibilityLabel: "Open full question"
-          ) {
-            onOpenQuestion(question.id)
+          if question.review != nil {
+            NessaIconButton(
+              .file,
+              variant: .filled,
+              accessibilityLabel: "Open full question"
+            ) {
+              onOpenQuestion(question)
+            }
           }
         }
 
@@ -89,6 +107,8 @@ struct QuestionDeck: View {
             .foregroundStyle(NessaColor.ink)
             .fixedSize(horizontal: false, vertical: true)
         }
+
+        if let request = question.request { RequestContents(request: request) }
 
         if !question.options.isEmpty {
           NessaOptionList(
@@ -102,20 +122,33 @@ struct QuestionDeck: View {
             },
             selection: $selectedOptionID
           )
+          .disabled(sending)
 
-          NessaMainButton("Send answer", variant: .primary) {
-            guard let selectedOptionID else { return }
-            withAnimation(reduceMotion ? nil : NessaMotion.morph) {
-              onAnswer(question.id, selectedOptionID)
-              self.selectedOptionID = nil
-            }
+          NessaMainButton(sending ? "Sending…" : "Send answer", variant: .primary) {
+            answer(question)
           }
-          .disabled(selectedOptionID == nil)
+          .disabled(selectedOptionID == nil || sending)
         } else {
-          NessaMainButton("Open question", variant: .quiet) {
-            onOpenQuestion(question.id)
+          NessaMainButton(
+            question.review == nil ? "Answer in the chat" : "Open question", variant: .quiet
+          ) {
+            onOpenQuestion(question)
           }
         }
+      }
+    }
+  }
+
+  private func answer(_ question: TodayQuestionValue) {
+    guard let selectedOptionID, !sending else { return }
+    let next = DecisionPager.next(after: question.key, in: questions.map(\.key))
+    sending = true
+    Task {
+      let answer = await onAnswer(question, selectedOptionID)
+      sending = false
+      switch answer {
+      case .failed(let words): failure = words
+      case .taken: chosenKey = next
       }
     }
   }

@@ -49,7 +49,15 @@ struct NewChatRequest: Identifiable, Equatable {
     of project: GatewayItem<NessaChannel>, in tab: NessaHomeTab, after base: [NessaRoute]? = nil
   ) {
     setProjectTab(.threads, for: project.id)
-    append(.projectThreads(project), in: tab, after: base)
+    let path = base ?? paths[tab]
+    let open = path.lastIndex {
+      if case .projectThreads(let item) = $0 { item.id == project.id } else { false }
+    }
+    if let open {
+      navigate(to: Array(path[...open]), in: tab)
+    } else {
+      append(.projectThreads(project), in: tab, after: base)
+    }
   }
 
   /// Opens a project on an opened Duo at its coordinator, whatever was open there before.
@@ -166,6 +174,15 @@ struct NewChatRequest: Identifiable, Equatable {
     paths.replaceTop(route, with: nil, in: tab)
   }
 
+  /// Leaves the chat `id` wherever a tab shows it or a project's place would open at it.
+  func leave(chat id: GatewayItemID) {
+    for tab in NessaHomeTab.allCases {
+      let top = paths[tab].last
+      let shown = top?.conversationID == id ? top : nil
+      close(shown ?? .chat(id: id, focusComposer: false), in: tab)
+    }
+  }
+
   /// Moves the stack to `routes`, disabling animations only for in-place chat creation.
   func navigate(to routes: [NessaRoute], in tab: NessaHomeTab? = nil) {
     let target = tab ?? paths.tab
@@ -216,6 +233,8 @@ struct NewChatRequest: Identifiable, Equatable {
   }
 
   func openAlerted(_ target: WorkAlertsModel.Target, reduceMotion: Bool) {
+    // What was being written there stays as its draft.
+    newChat = nil
     switch target {
     case .chat(let id):
       openChat(id, reduceMotion: reduceMotion)
@@ -452,7 +471,14 @@ struct RouteDestinationView: View {
 
     case .account:
       if cloudStore.account == nil {
-        AccountSignInScreen { cloudStore.signIn(findingMacs: false) }
+        AccountSignInScreen(
+          trouble: {
+            if case .failed(let failure) = cloudStore.phase {
+              return NessaCloudViewModel.sentence(failure)
+            }
+            return nil
+          }()
+        ) { cloudStore.signIn(findingMacs: false) }
       } else {
         AccountView(cloud: cloudStore) { navigation.paths.replaceTop(.account, with: nil, in: tab) }
       }

@@ -24,6 +24,7 @@ dark_override_hits="$(
   find "$PRESENTATION" -name '*.swift' -type f -print0 | xargs -0 awk '
     FNR == 1 { in_preview = 0 }
     /^[[:space:]]*#Preview/ { in_preview = 1 }
+    /^}/ { in_preview = 0 }
     !in_preview && !/^[[:space:]]*\/\// && /\.preferredColorScheme\(\.dark\)/ {
       printf "%s:%d:%s\n", FILENAME, FNR, $0
     }

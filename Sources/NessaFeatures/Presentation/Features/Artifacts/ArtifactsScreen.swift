@@ -72,6 +72,11 @@ struct ArtifactsScreen<Picture: View>: View {
             )
           }
 
+          if !tiles.isEmpty, let errorMessage {
+            Text("Some artifacts couldn’t be read. \(errorMessage)")
+              .nessaFont(.secondLine).foregroundStyle(NessaColor.quietInk)
+          }
+
           if tiles.isEmpty {
             emptyState
           } else {

@@ -32,6 +32,7 @@ struct ProjectsCoordinator: View {
       },
       openChat: { id in onOpenChat(id) },
       openSearch: { onOpenSearch() },
+      togglePin: { id in gateways.store(for: id.gateway)?.toggleProjectPin(id.raw) },
       refresh: { await gateways.refreshAll() }
     )
 
@@ -87,7 +88,8 @@ struct ProjectsCoordinator: View {
           detail: detail,
           age: age,
           workingAgents: workingAgents,
-          isSelected: item.id == selectedProjectID
+          isSelected: item.id == selectedProjectID,
+          isPinned: store?.isProjectPinned(item.value.channelId) == true
         )
       }
 
@@ -97,8 +99,10 @@ struct ProjectsCoordinator: View {
     }
 
     let unassignedChats: [TodayChatRowValue] = gateways.recents.compactMap { item in
-      guard item.value.channelId == nil else { return nil }
       let store = gateways.store(for: item.gateway)
+      guard (item.value.channelId ?? NessaChannel.defaultID) == NessaChannel.defaultID,
+        store?.archivedChats.contains(item.value.id) != true
+      else { return nil }
       let state: TodayChatState
       if needsYouSet.contains(item.id) {
         state = .asks

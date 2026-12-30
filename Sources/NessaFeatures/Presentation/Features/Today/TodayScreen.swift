@@ -5,11 +5,12 @@ import SwiftUI
 /// working chats across all projects and computers.
 ///
 /// Pure drawing view: takes only ``TodayValues`` and ``TodayActions``.
-struct TodayScreen: View {
+struct TodayScreen<Undelivered: View>: View {
   @Environment(\.nessaMetrics) private var metrics
 
   let values: TodayValues
   let actions: TodayActions
+  @ViewBuilder let undelivered: Undelivered
 
   var body: some View {
     NessaScreenFrame("Today", isTabTitle: true) {
@@ -33,6 +34,7 @@ struct TodayScreen: View {
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: metrics.groupGap) {
+            undelivered.padding(.horizontal, -metrics.pageMargin)
             if values.showsQuestionsSection {
               QuestionDeck(
                 questions: values.questions,
@@ -49,24 +51,7 @@ struct TodayScreen: View {
                 isFoldable: false,
                 showAllLabel: { _ in "Show more" }
               ) { row in
-                Button {
-                  actions.openChat(row.id)
-                } label: {
-                  NessaListRow(
-                    title: row.title,
-                    detail: row.detail,
-                    isSelected: row.isSelected
-                  ) {
-                    NessaAgentAvatar(
-                      agent: row.agent,
-                      progress: row.state.progressMode,
-                      badge: row.state.badge
-                    )
-                  } trailing: {
-                    NessaCountLabel(row.age)
-                  }
-                }
-                .buttonStyle(.nessaPress)
+                ChatRow(chat: row) { actions.openChat(row.id) }
               }
             }
           }
@@ -79,6 +64,12 @@ struct TodayScreen: View {
         }
       }
     }
+  }
+}
+
+extension TodayScreen where Undelivered == EmptyView {
+  init(values: TodayValues, actions: TodayActions) {
+    self.init(values: values, actions: actions) { EmptyView() }
   }
 }
 

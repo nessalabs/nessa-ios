@@ -12,6 +12,8 @@ struct ProjectRowValue: Identifiable, Sendable, Equatable {
   let age: String?
   let workingAgents: [TodayChatRowValue]
   let isSelected: Bool
+  /// It stands in the sidebar too.
+  let isPinned: Bool
 
   init(
     id: GatewayItemID,
@@ -19,7 +21,8 @@ struct ProjectRowValue: Identifiable, Sendable, Equatable {
     detail: String,
     age: String? = nil,
     workingAgents: [TodayChatRowValue] = [],
-    isSelected: Bool = false
+    isSelected: Bool = false,
+    isPinned: Bool = false
   ) {
     self.id = id
     self.name = name
@@ -27,6 +30,7 @@ struct ProjectRowValue: Identifiable, Sendable, Equatable {
     self.age = age
     self.workingAgents = workingAgents
     self.isSelected = isSelected
+    self.isPinned = isPinned
   }
 
   /// How many of its agents work, and how many wait for an answer; empty while none does.
@@ -106,6 +110,7 @@ struct ProjectsActions {
   let openProjectChats: (GatewayItemID) -> Void
   let openChat: (GatewayItemID) -> Void
   let openSearch: () -> Void
+  let togglePin: (GatewayItemID) -> Void
   let refresh: () async -> Void
 
   init(
@@ -113,12 +118,14 @@ struct ProjectsActions {
     openProjectChats: @escaping (GatewayItemID) -> Void = { _ in },
     openChat: @escaping (GatewayItemID) -> Void = { _ in },
     openSearch: @escaping () -> Void = {},
+    togglePin: @escaping (GatewayItemID) -> Void = { _ in },
     refresh: @escaping () async -> Void = {}
   ) {
     self.openProject = openProject
     self.openProjectChats = openProjectChats
     self.openChat = openChat
     self.openSearch = openSearch
+    self.togglePin = togglePin
     self.refresh = refresh
   }
 }

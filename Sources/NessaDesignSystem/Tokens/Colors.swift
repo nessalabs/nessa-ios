@@ -102,7 +102,7 @@ public enum NessaColor {
   public static let destructive = dynamic(dark: 0xFF6668, light: 0xC8382F)
 
   /// Warm amber for threads waiting on the person's decision or input.
-  public static let warning = dynamic(dark: 0xF5B942, light: 0xB87503)
+  public static let warning = dynamic(dark: 0xF5B942, light: 0x9A6200)
 
   /// The composer rim's light: a monochrome trail fading out behind a bright head.
   public static let rim: [Color] = [

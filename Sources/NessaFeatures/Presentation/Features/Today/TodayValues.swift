@@ -86,28 +86,71 @@ struct TodayQuestionOptionValue: Identifiable, Sendable, Equatable {
 }
 
 /// Plain value for one waiting question shown in Today's question deck.
-struct TodayQuestionValue: Identifiable, Sendable, Equatable {
+struct TodayQuestionValue: Sendable, Equatable {
+  /// The chat it waits in.
   let id: GatewayItemID
+  /// The review it is; nil where the agent asks in the chat itself, which is answered there.
+  let review: String?
   let title: String
   let prompt: String
   let sourceLabel: String
   let agent: String?
+  /// Exactly what a yes would let the agent do.
+  let request: ApprovalRequest?
   let options: [TodayQuestionOptionValue]
 
   init(
     id: GatewayItemID,
+    review: String? = nil,
     title: String,
     prompt: String,
     sourceLabel: String,
     agent: String?,
+    request: ApprovalRequest? = nil,
     options: [TodayQuestionOptionValue]
   ) {
     self.id = id
+    self.review = review
+    self.request = request
     self.title = title
     self.prompt = prompt
     self.sourceLabel = sourceLabel
     self.agent = agent
     self.options = options
+  }
+
+  /// Names this very question: the next one in the same chat has another key.
+  var key: String { [id.token, review ?? ""].joined(separator: "|") }
+
+  init(_ decision: GatewaysViewModel.MergedDecision, agent: String?) {
+    let source = decision.source
+    let place = [source.projectName, decision.computerLabel].compactMap { $0 }
+      .filter { !$0.isEmpty }
+    guard let permission = decision.permission else {
+      self.init(
+        id: decision.id, title: source.chatName, prompt: source.preview ?? "",
+        sourceLabel: place.isEmpty ? source.agentName : place.joined(separator: " · "),
+        agent: agent, options: [])
+      return
+    }
+    let label = ([source.chatName] + place).filter { !$0.isEmpty }.joined(separator: " · ")
+    if NessaDecision.asks(permission) {
+      let asked = NessaDecision.from(permission: permission, fallbackBackground: nil)
+      self.init(
+        id: decision.id, review: permission.review, title: asked.question,
+        prompt: asked.summary ?? "", sourceLabel: label, agent: agent,
+        options: asked.choices.enumerated().map { index, choice in
+          TodayQuestionOptionValue(
+            id: choice.option.id, title: choice.label, rationale: choice.consequence,
+            isRecommended: index == asked.recommendedIndex)
+        })
+    } else {
+      let request = ApprovalRequest(permission)
+      self.init(
+        id: decision.id, review: permission.review, title: request.title,
+        prompt: request.detail ?? "", sourceLabel: label, agent: agent, request: request,
+        options: permission.options.map { TodayQuestionOptionValue(id: $0.id, title: $0.label) })
+    }
   }
 }
 
@@ -117,11 +160,15 @@ struct TodayValues: Sendable, Equatable {
 
   let questions: [TodayQuestionValue]
   let working: [TodayChatRowValue]
+  /// Chats made here wait to be taken by a computer.
+  let hasUndelivered: Bool
 
   init(
     questions: [TodayQuestionValue] = [],
-    working: [TodayChatRowValue] = []
+    working: [TodayChatRowValue] = [],
+    hasUndelivered: Bool = false
   ) {
+    self.hasUndelivered = hasUndelivered
     self.questions = questions
     self.working = working
   }
@@ -132,7 +179,7 @@ struct TodayValues: Sendable, Equatable {
   }
 
   var isEmpty: Bool {
-    questions.isEmpty && working.isEmpty
+    questions.isEmpty && working.isEmpty && !hasUndelivered
   }
 
   /// Compact age string (`now`, `3m`, `2h`, `4d`) for list metadata.
@@ -152,8 +199,8 @@ struct TodayValues: Sendable, Equatable {
 @MainActor
 struct TodayActions {
   let openChat: (GatewayItemID) -> Void
-  let openQuestion: (GatewayItemID) -> Void
-  let answerQuestion: (GatewayItemID, String) -> Void
+  let openQuestion: (TodayQuestionValue) -> Void
+  let answerQuestion: (TodayQuestionValue, String) async -> DecisionAnswer
   let openSearch: () -> Void
   /// Nil where a sidebar leads there.
   let openSettings: (() -> Void)?
@@ -161,8 +208,10 @@ struct TodayActions {
 
   init(
     openChat: @escaping (GatewayItemID) -> Void = { _ in },
-    openQuestion: @escaping (GatewayItemID) -> Void = { _ in },
-    answerQuestion: @escaping (GatewayItemID, String) -> Void = { _, _ in },
+    openQuestion: @escaping (TodayQuestionValue) -> Void = { _ in },
+    answerQuestion: @escaping (TodayQuestionValue, String) async -> DecisionAnswer = { _, _ in
+      .taken
+    },
     openSearch: @escaping () -> Void = {},
     openSettings: (() -> Void)? = nil,
     refresh: @escaping () async -> Void = {}

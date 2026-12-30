@@ -15,11 +15,15 @@ struct HandoffsScreen: View {
       if values.isLoading && values.isEmpty {
         ProgressView()
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if values.isEmpty, let trouble = values.trouble, !trouble.isEmpty {
+        NessaEmptyPlace(
+          icon: .handoff, title: "Couldn’t read handoffs", subtitle: trouble,
+          actionTitle: "Try again", action: { Task { await actions.refresh() } })
       } else if values.isEmpty {
         NessaEmptyPlace(
           icon: .handoff,
           title: "No handoffs",
-          subtitle: values.trouble ?? "Chats handed between people will appear here."
+          subtitle: "Chats handed between people will appear here."
         )
       } else {
         ScrollView {

@@ -22,7 +22,7 @@ struct ProjectScreen: View {
         ScrollView {
           VStack(alignment: .leading, spacing: metrics.groupGap) {
             if let coordinator = values.groups.coordinator {
-              row(coordinator, open: actions.openCoordinator)
+              ChatRow(chat: coordinator, removable: false, open: actions.openCoordinator)
             }
             group("Needs you", values.groups.needsYou)
             group("Working", values.groups.working)
@@ -43,21 +43,9 @@ struct ProjectScreen: View {
         title: title, items: chats, initialLimit: ProjectChatGroups.initialGroupLimit,
         isFoldable: true, showAllLabel: { "Show \($0 - ProjectChatGroups.initialGroupLimit) more" }
       ) { chat in
-        row(chat) { actions.openChat(chat.id) }
+        ChatRow(chat: chat) { actions.openChat(chat.id) }
       }
     }
-  }
-
-  private func row(_ chat: TodayChatRowValue, open: @escaping () -> Void) -> some View {
-    Button(action: open) {
-      NessaListRow(title: chat.title, detail: chat.detail, isSelected: chat.isSelected) {
-        NessaAgentAvatar(
-          agent: chat.agent, progress: chat.state.progressMode, badge: chat.state.badge)
-      } trailing: {
-        NessaCountLabel(chat.age)
-      }
-    }
-    .buttonStyle(.nessaPress)
   }
 }
 

@@ -22,7 +22,8 @@ public enum DashboardStyle {
 
   /// One quantity is always the first; what it is compared with is the gray after it.
   public static let inks: [Color] = [
-    NessaColor.accentInk, NessaColor.quietInk, NessaColor.added, Color(hex: 0xE0A34A),
+    NessaColor.accentInk, NessaColor.quietInk, NessaColor.added,
+    NessaColor.dynamic(dark: 0xE0A34A, light: 0xB87503),
     Color(hex: 0xCB6846), Color(hex: 0x9B7BD4),
   ]
   public static func ink(_ index: Int) -> Color { inks[index % inks.count] }

@@ -3,7 +3,7 @@ import SwiftUI
 /// Measurements in points, taken from the 440-point-wide Messages references.
 public enum MessagesStyle {
   /// Archiving is quiet and undoable: a neutral grey, never a hue.
-  public static let archiveAction = NessaColor.quietInk
+  public static let archiveAction = Color(hex: 0x6B6B6E)
   public static let tapbackPinkLight = Color(hex: 0xFFB3DB)
   public static let tapbackPink = Color(hex: 0xFA3A96)
   public static let tapbackBackground = Color(hex: 0x18A4ED)
@@ -114,9 +114,9 @@ public enum MessagesStyle {
   public static let danger = NessaColor.destructive
   public static let incoming = NessaColor.surface
   public static let outgoing = NessaColor.accent
-  /// The sent bubble lit from above: the accent settling into a deeper step at its foot.
   /// Words and icons on ``outgoingFill``, which is as deep in the light appearance.
   public static let outgoingInk = NessaColor.onAccent
+  /// The sent bubble lit from above: the accent settling into a deeper step at its foot.
   public static let outgoingFill = LinearGradient(
     colors: [NessaColor.accent, NessaColor.accentDeep], startPoint: .top, endPoint: .bottom)
   public static let link = NessaColor.accentInk

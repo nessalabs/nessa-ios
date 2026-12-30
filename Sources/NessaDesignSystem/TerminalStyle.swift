@@ -23,6 +23,11 @@ public enum TerminalStyle {
   public static let chosenKeyInk = NessaColor.accentInk
   public static let pastIcon = Font.system(size: 17, weight: .regular)
 
+  /// Black or white, whichever is read better on a color that doesn't follow the appearance.
+  public static func ink(onRed red: UInt8, green: UInt8, blue: UInt8) -> Color {
+    let light = 0.299 * Double(red) + 0.587 * Double(green) + 0.114 * Double(blue)
+    return light > 140 ? .black : .white
+  }
   /// A color for words that have no ground of their own.
   public static func wordInk(red: UInt8, green: UInt8, blue: UInt8) -> Color {
     NessaColor.words(red: red, green: green, blue: blue)

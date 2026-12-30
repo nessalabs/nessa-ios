@@ -19,7 +19,7 @@ struct TasksScreen: View {
   @Binding var searchQuery: String
   /// What the list can be narrowed by, with what is chosen.
   let filters: [NessaFilterSection]
-  let isLoading: Bool
+  let reach: TasksReach
   let canCreateTask: Bool
   let actions: TasksActions
 
@@ -63,29 +63,22 @@ struct TasksScreen: View {
             )
           }
 
+          if !groups.isEmpty, let note = reach.note {
+            Text(note).nessaFont(.secondLine).foregroundStyle(NessaColor.quietInk)
+          }
+
           if groups.isEmpty {
             emptyState
           } else {
             ForEach(groups) { group in
-              VStack(alignment: .leading, spacing: NessaSpacing.xs) {
-                NessaFoldingGroup(
-                  title: group.title,
-                  items: group.tasks
-                ) { task in
-                  taskCardButton(task)
-                }
-
-                if group.hasMore {
-                  Button { actions.loadMore(group.status) } label: {
-                    Text("Show more")
-                      .nessaFont(.secondLine)
-                      .foregroundStyle(NessaColor.quietInk)
-                      .frame(
-                        maxWidth: .infinity, minHeight: metrics.minTapTarget, alignment: .leading)
-                      .contentShape(Rectangle())
-                  }
-                  .buttonStyle(.nessaPress)
-                }
+              NessaFoldingGroup(
+                title: group.title,
+                items: group.tasks,
+                totalCount: group.totalCount,
+                showAllLabel: { _ in "Show more" },
+                onShowAll: { actions.loadMore(group.status) }
+              ) { task in
+                taskCardButton(task)
               }
             }
           }
@@ -103,7 +96,7 @@ struct TasksScreen: View {
 
   @ViewBuilder
   private var emptyState: some View {
-    if isLoading {
+    if reach == .loading {
       ProgressView()
         .frame(maxWidth: .infinity, minHeight: 200)
     } else if filtered || !searchQuery.isEmpty {
@@ -114,6 +107,8 @@ struct TasksScreen: View {
         actionTitle: "Clear filters",
         action: actions.clearFilters
       )
+    } else if let note = reach.note {
+      NessaEmptyPlace(icon: .tasks, title: "Tasks live on your computer", subtitle: note)
     } else {
       NessaEmptyPlace(
         icon: .tasks,
@@ -224,7 +219,7 @@ private struct TasksScreenPreview: View {
       groups: sampleGroups,
       searchQuery: $query,
       filters: [],
-      isLoading: false,
+      reach: .all,
       canCreateTask: true,
       actions: TasksActions(
         openTask: { _ in },

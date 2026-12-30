@@ -52,6 +52,31 @@ struct TaskStatusGroupValue: Identifiable, Equatable, Sendable {
   var id: NessaTaskStatus { status }
 }
 
+/// Whether the tasks shown are all there are: a list can be empty because nothing was read.
+enum TasksReach: Equatable, Sendable {
+  case all
+  case loading
+  /// Some or all are missing or out of date, and why.
+  case partly(String)
+
+  var note: String? {
+    if case .partly(let words) = self { words } else { nil }
+  }
+
+  static func of(_ computers: [(connected: Bool, phase: TasksViewModel.Phase)]) -> TasksReach {
+    let offered = computers.filter { $0.phase != .unsupported }
+    if offered.isEmpty { return .partly(TaskCopy.unsupported) }
+    if offered.contains(where: { $0.connected && ($0.phase == .loading || $0.phase == .idle) }) {
+      return .loading
+    }
+    if !offered.contains(where: { $0.connected }) { return .partly(TaskCopy.disconnected) }
+    for computer in offered {
+      if case .offline(let words) = computer.phase { return .partly(words) }
+    }
+    return .all
+  }
+}
+
 /// Multi-criteria filter state for the Tasks tab.
 struct TaskFilterState: Equatable, Sendable {
   var projectID: GatewayItemID? = nil
@@ -180,10 +205,15 @@ struct TaskDetailValue: Equatable, Sendable {
   let computerName: String?
   let agentName: String?
   let leadChatID: String?
-  let canChangeStatus: Bool
+  let labels: [String]
+  /// Where the task can move from here; empty where it can't.
+  let moves: [NessaTaskStatus]
   let canChangePriority: Bool
   let canComment: Bool
   let activity: [TaskActivityValue]
+  /// What of it stayed on the computer.
+  var descriptionCut = false
+  var earlierActivity = false
 
   var referenceTitle: String {
     number > 0 ? "Task #\(number)" : "New task"
@@ -202,6 +232,14 @@ struct NewTaskFormValue: Equatable, Sendable {
   var status: NessaTaskStatus = .todo
   var priority: NessaTaskPriority = .none
   var projects: [TaskFilterChoice<GatewayItemID>] = []
+  /// The computers whose new tasks can start in the backlog.
+  var backlogComputers: Set<GatewayID> = []
+
+  /// Where the new task can start.
+  var statuses: [NessaTaskStatus] {
+    guard let projectID, backlogComputers.contains(projectID.gateway) else { return [.todo] }
+    return [.todo, .backlog]
+  }
 
   var canSubmit: Bool {
     !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && projectID != nil

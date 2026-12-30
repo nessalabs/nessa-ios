@@ -124,9 +124,19 @@ struct FilesScreen<Found: View>: View {
             .buttonStyle(.nessaPress)
           }
           if values.hasMore {
-            ProgressView()
-              .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget)
-              .task(id: values.entries.count) { await actions.readMore() }
+            Group {
+              if let error = values.error {
+                VStack(spacing: NessaSpacing.xs) {
+                  Text(error).nessaFont(.secondLine).foregroundStyle(NessaColor.quietInk)
+                  NessaMainButton("Load more", variant: .quiet) {
+                    Task { await actions.readMore() }
+                  }
+                }
+              } else {
+                ProgressView().task(id: values.entries.count) { await actions.readMore() }
+              }
+            }
+            .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget)
           }
         }
         .padding(.horizontal, metrics.pageMargin)

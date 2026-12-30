@@ -16,46 +16,25 @@ struct TodayCoordinator: View {
     let values = buildValues(nowMs: nowMs)
     let actions = TodayActions(
       openChat: { id in onOpenChat(id) },
-      openQuestion: { id in onOpenQuestion(id) },
-      answerQuestion: { id, optionID in
-        Task {
-          await answer(chatID: id, optionID: optionID)
-        }
+      openQuestion: { question in
+        if question.review == nil { onOpenChat(question.id) } else { onOpenQuestion(question.id) }
       },
+      answerQuestion: { question, optionID in await answer(question, optionID: optionID) },
       openSearch: { onOpenSearch() },
       openSettings: onOpenSettings,
       refresh: { await gateways.refreshAll() }
     )
 
-    TodayScreen(values: values, actions: actions)
+    TodayScreen(values: values, actions: actions) {
+      UndeliveredChats(gateways: gateways, onOpen: onOpenChat)
+    }
   }
 
   private func buildValues(nowMs: Double) -> TodayValues {
-    let questions = gateways.decisions.map { decision -> TodayQuestionValue in
-      let store = gateways.store(for: decision.id.gateway)
-      let agent = store?.knownAgent(for: decision.id.raw)
-      let sourceParts = [decision.source.projectName, decision.computerLabel]
-        .compactMap { $0 }
-        .filter { !$0.isEmpty }
-      let sourceLabel = sourceParts.isEmpty ? decision.source.agentName : sourceParts.joined(separator: " · ")
-
-      let options: [TodayQuestionOptionValue] = (decision.permission?.options ?? []).map { option in
-        TodayQuestionOptionValue(
-          id: option.id,
-          title: option.label,
-          rationale: nil,
-          isRecommended: false
-        )
-      }
-
-      return TodayQuestionValue(
-        id: decision.id,
-        title: decision.permission?.title ?? decision.source.chatName,
-        prompt: decision.source.preview ?? "",
-        sourceLabel: sourceLabel,
-        agent: agent,
-        options: options
-      )
+    let questions = gateways.decisions.map { decision in
+      TodayQuestionValue(
+        decision,
+        agent: gateways.store(for: decision.id.gateway)?.knownAgent(for: decision.id.raw))
     }
 
     let workingIDs = gateways.agentsGlance.ids(.working)
@@ -83,15 +62,19 @@ struct TodayCoordinator: View {
       )
     }
 
-    return TodayValues(questions: questions, working: working)
+    return TodayValues(
+      questions: questions, working: working,
+      hasUndelivered: UndeliveredChats.any(in: gateways))
   }
 
-  private func answer(chatID: GatewayItemID, optionID: String) async {
-    guard let decision = gateways.decisions.first(where: { $0.id == chatID }),
-      let permission = decision.permission,
+  /// Answers the review the person read, never another that took its place in the chat.
+  private func answer(_ question: TodayQuestionValue, optionID: String) async -> DecisionAnswer {
+    guard
+      let permission = gateways.decisions.first(where: { $0.id == question.id })?.permission,
+      permission.review == question.review,
       let option = permission.options.first(where: { $0.id == optionID })
-    else { return }
-    _ = await gateways.answer(permission, option: option, in: chatID)
+    else { return .failed("It isn’t waiting for an answer any more.") }
+    return await gateways.answer(permission, option: option, in: question.id)
   }
 
   private static func displayTitle(for conversation: NessaConversation) -> String {

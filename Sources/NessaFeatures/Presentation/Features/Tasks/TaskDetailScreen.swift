@@ -7,7 +7,8 @@ struct TaskDetailActions {
   let changeStatus: (NessaTaskStatus) -> Void
   let changePriority: (NessaTaskPriority) -> Void
   let openChat: (String) -> Void
-  let postComment: (String) -> Void
+  /// False when the comment wasn’t taken.
+  let postComment: (String) async -> Bool
 }
 
 /// Pure drawing screen for a single task: title, properties in `NessaPropertyList`,
@@ -38,6 +39,8 @@ struct TaskDetailScreen: View {
 
             propertiesSection(detail)
 
+            if let errorMessage { note("Not everything could be read. \(errorMessage)") }
+
             if let chatID = detail.leadChatID {
               NessaMainButton("Open chat", variant: .quiet, icon: .chat) {
                 actions.openChat(chatID)
@@ -47,6 +50,7 @@ struct TaskDetailScreen: View {
             if !detail.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
               VStack(alignment: .leading, spacing: NessaSpacing.xs) {
                 NessaGroupTitle("Description")
+                if detail.descriptionCut { note("The rest is on your computer.") }
                 NessaCard {
                   MessageMarkdown(detail.description)
                     .nessaFont(.text)
@@ -56,9 +60,10 @@ struct TaskDetailScreen: View {
               }
             }
 
-            if !detail.activity.isEmpty {
+            if !detail.activity.isEmpty || detail.earlierActivity {
               VStack(alignment: .leading, spacing: NessaSpacing.xs) {
                 NessaGroupTitle("Activity", count: detail.activity.count)
+                if detail.earlierActivity { note("Earlier activity is on your computer.") }
                 NessaCard {
                   VStack(alignment: .leading, spacing: NessaSpacing.sm) {
                     ForEach(Array(detail.activity.enumerated()), id: \.element.id) { index, entry in
@@ -129,17 +134,29 @@ struct TaskDetailScreen: View {
   }
 
   private func propertiesSection(_ detail: TaskDetailValue) -> some View {
+    let statuses = NessaTaskStatus.menuOrder.filter {
+      $0 == detail.status || detail.moves.contains($0)
+    }
     var items: [NessaPropertyItem] = [
       NessaPropertyItem(
         id: "status", label: "Status", value: detail.status.displayTitle,
-        showsChevron: detail.canChangeStatus
+        choices: detail.moves.isEmpty
+          ? [] : statuses.map { .init(id: $0.rawValue, title: $0.displayTitle) },
+        chosen: detail.status.rawValue
       ),
       NessaPropertyItem(
         id: "priority", label: "Priority", value: detail.priority.displayTitle,
-        showsChevron: detail.canChangePriority
+        choices: detail.canChangePriority
+          ? NessaTaskPriority.menuOrder.map { .init(id: $0.rawValue, title: $0.displayTitle) } : [],
+        chosen: detail.priority.rawValue
       ),
       NessaPropertyItem(id: "project", label: "Project", value: detail.projectName),
     ]
+    if !detail.labels.isEmpty {
+      items.append(
+        NessaPropertyItem(
+          id: "labels", label: "Labels", value: detail.labels.joined(separator: ", ")))
+    }
     if let agent = detail.agentName, !agent.isEmpty {
       items.append(NessaPropertyItem(id: "agent", label: "Agent", value: agent))
     }
@@ -147,34 +164,27 @@ struct TaskDetailScreen: View {
       items.append(NessaPropertyItem(id: "computer", label: "Computer", value: computer))
     }
 
-    return NessaPropertyList(items: items) { item in
-      if item.id == "status", detail.canChangeStatus {
-        let next = nextStatus(after: detail.status)
-        actions.changeStatus(next)
-      } else if item.id == "priority", detail.canChangePriority {
-        let next = nextPriority(after: detail.priority)
-        actions.changePriority(next)
+    return NessaPropertyList(items: items, onChoose: { item, choice in
+      if item.id == "status", let status = NessaTaskStatus(rawValue: choice) {
+        actions.changeStatus(status)
+      } else if item.id == "priority", let priority = NessaTaskPriority(rawValue: choice) {
+        actions.changePriority(priority)
       }
-    }
+    })
   }
 
-  private func nextStatus(after current: NessaTaskStatus) -> NessaTaskStatus {
-    let order = TasksFeedBuilder.statusOrder
-    guard let idx = order.firstIndex(of: current) else { return .todo }
-    return order[(idx + 1) % order.count]
+  private func note(_ words: String) -> some View {
+    Text(words).nessaFont(.age).foregroundStyle(NessaColor.quietInk)
   }
 
-  private func nextPriority(after current: NessaTaskPriority) -> NessaTaskPriority {
-    let order = NessaTaskPriority.menuOrder
-    guard let idx = order.firstIndex(of: current) else { return .medium }
-    return order[(idx + 1) % order.count]
-  }
-
+  /// The words come back to the field when the computer didn't take them.
   private func submitComment() {
     let trimmed = commentDraft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
-    actions.postComment(trimmed)
     commentDraft = ""
+    Task {
+      if await !actions.postComment(trimmed), commentDraft.isEmpty { commentDraft = trimmed }
+    }
   }
 }
 
@@ -191,7 +201,8 @@ private let previewTaskDetail = TaskDetailValue(
   computerName: "Mac Studio",
   agentName: "Claude",
   leadChatID: "chat-1",
-  canChangeStatus: true,
+  labels: ["design"],
+  moves: [.todo, .review, .done],
   canChangePriority: true,
   canComment: true,
   activity: [
@@ -207,7 +218,7 @@ private let previewTaskDetail = TaskDetailValue(
     isLoading: false,
     actions: TaskDetailActions(
       back: {}, changeStatus: { _ in }, changePriority: { _ in }, openChat: { _ in },
-      postComment: { _ in }
+      postComment: { _ in true }
     )
   )
   .preferredColorScheme(.dark)
@@ -220,7 +231,7 @@ private let previewTaskDetail = TaskDetailValue(
     isLoading: false,
     actions: TaskDetailActions(
       back: {}, changeStatus: { _ in }, changePriority: { _ in }, openChat: { _ in },
-      postComment: { _ in }
+      postComment: { _ in true }
     )
   )
   .preferredColorScheme(.light)

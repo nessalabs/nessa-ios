@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Foldable section group with a ``NessaGroupTitle`` header, optional chevron toggle,
-/// and optional truncation (`"Show more"` / `"Show all N"`) after `initialLimit` items.
+/// and optional truncation (`"Show more"` / `"Show all N"`) after `initialLimit` items. Where
+/// `items` are only the first of `totalCount`, `onShowAll` brings more of them.
 public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -11,6 +12,7 @@ public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
 
   private let title: String
   private let items: [Item]
+  private let totalCount: Int
   private let initialLimit: Int?
   private let isFoldable: Bool
   private let showAllLabel: ((Int) -> String)?
@@ -20,6 +22,7 @@ public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
   public init(
     title: String,
     items: [Item],
+    totalCount: Int? = nil,
     initialLimit: Int? = nil,
     isFoldable: Bool = true,
     initiallyExpanded: Bool = true,
@@ -29,6 +32,7 @@ public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
   ) {
     self.title = title
     self.items = items
+    self.totalCount = max(totalCount ?? 0, items.count)
     self.initialLimit = initialLimit.map { max($0, 1) }
     self.isFoldable = isFoldable
     self._isExpanded = State(initialValue: initiallyExpanded)
@@ -81,7 +85,7 @@ public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
         }
       } label: {
         HStack(spacing: NessaSpacing.xs) {
-          NessaGroupTitle(title, count: items.count)
+          NessaGroupTitle(title, count: totalCount)
           NessaIcon(.chevronDown, size: 15)
             .foregroundStyle(NessaColor.quietInk)
             .rotationEffect(.degrees(isExpanded ? 0 : -90))
@@ -90,10 +94,10 @@ public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityLabel("\(title), \(items.count)")
+      .accessibilityLabel("\(title), \(totalCount)")
       .accessibilityHint(isExpanded ? "Collapses group" : "Expands group")
     } else {
-      NessaGroupTitle(title, count: items.count)
+      NessaGroupTitle(title, count: totalCount)
     }
   }
 
@@ -105,15 +109,16 @@ public struct NessaFoldingGroup<Item: Identifiable, RowContent: View>: View {
   }
 
   private var isTruncated: Bool {
+    if totalCount > items.count { return true }
     guard let initialLimit, !isShowingAll else { return false }
     return items.count > initialLimit
   }
 
   private var resolvedShowAllLabel: String {
     if let showAllLabel {
-      return showAllLabel(items.count)
+      return showAllLabel(totalCount)
     }
-    return "Show all \(items.count)"
+    return "Show all \(totalCount)"
   }
 }
 

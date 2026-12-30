@@ -73,13 +73,16 @@ struct ArtifactsCoordinator: View {
     let filter: ComputerFilter
     let scopeRevisions: [GatewayID: Int]
     let projectCount: Int
+    /// What wasn’t read while a computer was away is read once it is back.
+    let connected: Set<GatewayID>
   }
 
   private var loadKey: LoadKey {
     LoadKey(
       filter: gateways.shownFilter,
       scopeRevisions: gateways.gatewayScopeRevisions,
-      projectCount: gateways.projects.flatMap(\.channels).count
+      projectCount: gateways.projects.flatMap(\.channels).count,
+      connected: Set(gateways.activeDestinations.filter { $0.store.connected }.map(\.gateway))
     )
   }
 
@@ -90,13 +93,12 @@ struct ArtifactsCoordinator: View {
     return .after(lists.reduce(0) { $0 + ($1.model.items.value?.count ?? 0) })
   }
 
-  /// Said only when no list could be read.
+  /// Why some of the lists, or all of them, couldn’t be read.
   private var failure: String? {
-    let reasons = lists.compactMap { list -> String? in
+    lists.compactMap { list -> String? in
       if case .failed(let reason) = list.model.items { return reason }
       return nil
-    }
-    return reasons.count == lists.count ? reasons.first : nil
+    }.first
   }
 
   /// The lists there are to read; one that was read before keeps what it has.
