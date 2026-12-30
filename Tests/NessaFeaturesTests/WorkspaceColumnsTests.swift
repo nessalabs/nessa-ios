@@ -265,7 +265,7 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
 }
 
 @MainActor @Test func theNewChatSheetGoesWithTheComputerChosenInIt() {
-  let other = GatewayID("other")
+  let other = GatewayID(rawValue: "gw-2")!
   let navigation = AppNavigation()
   navigation.newChat = NewChatRequest(gateway: mac, project: "p")
   let sheet = navigation.newChat?.id
