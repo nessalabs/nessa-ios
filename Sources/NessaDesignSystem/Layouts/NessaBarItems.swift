@@ -55,19 +55,14 @@ public struct NessaEdgeTabs<Tab: Hashable>: ToolbarContent {
   public var body: some ToolbarContent {
     NessaBarItems(foot: true) {
       ForEach(items) { item in
-        let chosen = item.id == selection
-        Button {
-          selection = item.id
-        } label: {
-          Label { Text(item.title) } icon: {
-            NessaIconImage(item.icon, size: WorkStyle.tabIcon)
-              .frame(width: WorkScreenStyle.edgeMark, height: WorkScreenStyle.edgeMark)
-              .background(chosen ? NessaColor.optionChosen : .clear, in: Circle())
-          }
-          .foregroundStyle(chosen ? NessaColor.ink : NessaColor.quietInk)
+        // The bar takes only the picture and the name, and marks what is on by itself.
+        Toggle(
+          isOn: Binding(
+            get: { item.id == selection },
+            set: { if $0 { selection = item.id } })
+        ) {
+          NessaBarLabel(name: item.title, icon: item.icon)
         }
-        .accessibilityLabel(item.title)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
       }
     }
   }
