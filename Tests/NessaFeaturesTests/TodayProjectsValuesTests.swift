@@ -1,0 +1,207 @@
+import NessaDesignSystem
+import Testing
+
+@testable import NessaFeatures
+
+struct TodayProjectsValuesTests {
+  private let gateway = GatewayID.standIn("test")
+
+  private func makeWorkingChats(count: Int) -> [TodayChatRowValue] {
+    (0..<count).map { index in
+      TodayChatRowValue(
+        id: GatewayItemID(gateway: gateway, raw: "work-\(index)"),
+        title: "Worker \(index)",
+        detail: "Running checks",
+        age: "\(index + 1)m",
+        agent: index % 2 == 0 ? "claude" : "codex",
+        state: .working(done: index % 3 == 0 ? 2 : nil, total: index % 3 == 0 ? 5 : nil)
+      )
+    }
+  }
+
+  @Test func todayOmitsQuestionsSectionWhenEmpty() {
+    let empty = TodayValues(questions: [], working: [])
+    #expect(!empty.showsQuestionsSection)
+    #expect(empty.isEmpty)
+
+    let workingOnly = TodayValues(questions: [], working: makeWorkingChats(count: 1))
+    #expect(!workingOnly.showsQuestionsSection)
+    #expect(!workingOnly.isEmpty)
+
+    let question = TodayQuestionValue(
+      id: GatewayItemID(gateway: gateway, raw: "q-1"),
+      title: "Approve?",
+      prompt: "Run migration",
+      sourceLabel: "nessa-ios",
+      agent: "claude",
+      options: [TodayQuestionOptionValue(id: "yes", title: "Approve", isRecommended: true)]
+    )
+    let withQuestion = TodayValues(questions: [question], working: [])
+    #expect(withQuestion.showsQuestionsSection)
+    #expect(!withQuestion.isEmpty)
+  }
+
+  @Test func projectStackHandlesZeroOneAndTwentyWorkingAgents() {
+    let projectID = GatewayItemID(gateway: gateway, raw: "proj-1")
+
+    let zero = ProjectRowValue(id: projectID, name: "nessa-ios", detail: "Quiet", workingAgents: [])
+    #expect(zero.avatarStackItems.isEmpty)
+    #expect(zero.overflowCount == 0)
+    #expect(zero.overflowLabel == nil)
+    #expect(zero.previewAgents.isEmpty)
+    #expect(!zero.showsAllLink)
+
+    let one = ProjectRowValue(
+      id: projectID,
+      name: "nessa-ios",
+      detail: "1 agent working",
+      workingAgents: makeWorkingChats(count: 1)
+    )
+    #expect(one.avatarStackItems.count == 1)
+    #expect(one.overflowCount == 0)
+    #expect(one.overflowLabel == nil)
+    #expect(one.previewAgents.count == 1)
+    #expect(!one.showsAllLink)
+
+    let twenty = ProjectRowValue(
+      id: projectID,
+      name: "nessa-ios",
+      detail: "20 agents working",
+      workingAgents: makeWorkingChats(count: 20)
+    )
+    #expect(twenty.avatarStackItems.count == 20)
+    #expect(twenty.overflowCount == 17)
+    #expect(twenty.overflowLabel == "+17")
+    #expect(twenty.previewAgents.count == 5)
+    #expect(twenty.showsAllLink)
+    #expect(twenty.showAllLabel == "Show all 20")
+  }
+
+  @Test func chatStateMapsProgressRingAndBadges() {
+    #expect(TodayChatState.working(done: 2, total: 4).progressMode == .determinate(0.5))
+    #expect(TodayChatState.working(done: nil, total: nil).progressMode == .indeterminate)
+    #expect(TodayChatState.working(done: 0, total: 0).progressMode == .indeterminate)
+    #expect(TodayChatState.working(done: 1, total: 3).badge == nil)
+
+    #expect(TodayChatState.asks.progressMode == nil)
+    #expect(TodayChatState.asks.badge == .asks)
+
+    #expect(TodayChatState.done.progressMode == nil)
+    #expect(TodayChatState.done.badge == .done)
+
+    #expect(TodayChatState.quiet.progressMode == nil)
+    #expect(TodayChatState.quiet.badge == nil)
+  }
+
+  @Test func projectChatGroupsPartitionNeedsYouWorkingAndEarlier() {
+    let coordinator = TodayChatRowValue(
+      id: GatewayItemID(gateway: gateway, raw: "coord"),
+      title: "Coordinator",
+      detail: "Leading",
+      age: "now",
+      agent: "claude",
+      state: .working(done: nil, total: nil)
+    )
+    let asks = TodayChatRowValue(
+      id: GatewayItemID(gateway: gateway, raw: "asks"),
+      title: "Waiting",
+      detail: "Question",
+      age: "1m",
+      agent: "codex",
+      state: .asks
+    )
+    let working = TodayChatRowValue(
+      id: GatewayItemID(gateway: gateway, raw: "work"),
+      title: "Active",
+      detail: "Building",
+      age: "2m",
+      agent: "claude",
+      state: .working(done: 1, total: 4)
+    )
+    let done = TodayChatRowValue(
+      id: GatewayItemID(gateway: gateway, raw: "done"),
+      title: "Finished",
+      detail: "Passed",
+      age: "1h",
+      agent: "gemini",
+      state: .done
+    )
+    let quiet = TodayChatRowValue(
+      id: GatewayItemID(gateway: gateway, raw: "quiet"),
+      title: "Old",
+      detail: "Earlier",
+      age: "2d",
+      agent: nil,
+      state: .quiet
+    )
+
+    let groups = ProjectChatGroups.build(
+      coordinator: coordinator,
+      chats: [coordinator, asks, working, done, quiet]
+    )
+
+    #expect(groups.coordinator?.id == coordinator.id)
+    #expect(groups.needsYou.map(\.id) == [asks.id])
+    #expect(groups.working.map(\.id) == [working.id])
+    #expect(groups.earlier.map(\.id) == [done.id, quiet.id])
+  }
+
+  @Test func projectPlaceTabsHideGitHubWhenUnlinked() {
+    let linkedPhone = ProjectPlaceTab.phoneTabs(hasRepository: true)
+    #expect(linkedPhone.first == .coordinator)
+    #expect(linkedPhone.contains(.github))
+
+    let unlinkedPhone = ProjectPlaceTab.phoneTabs(hasRepository: false)
+    #expect(unlinkedPhone.first == .coordinator)
+    #expect(!unlinkedPhone.contains(.github))
+
+    let linkedDuo = ProjectPlaceTab.duoSideTabs(hasRepository: true)
+    #expect(!linkedDuo.contains(.coordinator))
+    #expect(linkedDuo.first == .chats)
+    #expect(linkedDuo.contains(.github))
+
+    let unlinkedDuo = ProjectPlaceTab.duoSideTabs(hasRepository: false)
+    #expect(!unlinkedDuo.contains(.coordinator))
+    #expect(!unlinkedDuo.contains(.github))
+  }
+
+  @Test func searchFilterMatchesAcrossTitlePreviewProjectComputerAndAgent() {
+    let items = [
+      SearchChatItem(
+        id: GatewayItemID(gateway: gateway, raw: "1"),
+        title: "Refactor tokens",
+        preview: "Updated Colors.swift",
+        projectName: "nessa-ios",
+        computerLabel: "Studio Mac",
+        age: "2m",
+        agent: "claude",
+        state: .working(done: nil, total: nil)
+      ),
+      SearchChatItem(
+        id: GatewayItemID(gateway: gateway, raw: "2"),
+        title: "Server sync",
+        preview: "Fixed timeout",
+        projectName: "nessa-agent",
+        computerLabel: "Mini",
+        age: "1h",
+        agent: "codex",
+        state: .done
+      ),
+    ]
+
+    #expect(SearchValues.filter(items, query: "").count == 2)
+    #expect(SearchValues.filter(items, query: "COLORS").map(\.id.raw) == ["1"])
+    #expect(SearchValues.filter(items, query: "nessa-agent").map(\.id.raw) == ["2"])
+    #expect(SearchValues.filter(items, query: "studio").map(\.id.raw) == ["1"])
+    #expect(SearchValues.filter(items, query: "codex").map(\.id.raw) == ["2"])
+    #expect(SearchValues.filter(items, query: "missing").isEmpty)
+  }
+
+  @Test func formatAgeProducesCompactBuckets() {
+    let now = 10_000_000_000.0
+    #expect(TodayValues.formatAge(updatedAtMs: now - 30_000, nowMs: now) == "now")
+    #expect(TodayValues.formatAge(updatedAtMs: now - 3 * 60_000, nowMs: now) == "3m")
+    #expect(TodayValues.formatAge(updatedAtMs: now - 2 * 3_600_000, nowMs: now) == "2h")
+    #expect(TodayValues.formatAge(updatedAtMs: now - 4 * 86_400_000, nowMs: now) == "4d")
+  }
+}
