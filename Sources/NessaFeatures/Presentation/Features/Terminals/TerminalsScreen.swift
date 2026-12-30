@@ -32,7 +32,7 @@ public struct TerminalsScreen: View {
         NessaIconButton(.plus, variant: .filled, accessibilityLabel: "New terminal", action: onNewTerminal)
       }
     } content: {
-      if let errorMessage = values.errorMessage {
+      if values.isEmpty, let errorMessage = values.errorMessage {
         NessaEmptyPlace(
           icon: .terminal,
           title: "Couldn't load terminals",
@@ -51,6 +51,9 @@ public struct TerminalsScreen: View {
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: metrics.groupGap) {
+            if let errorMessage = values.errorMessage {
+              Text(errorMessage).nessaFont(.secondLine).foregroundStyle(NessaColor.quietInk)
+            }
             if !values.running.isEmpty {
               NessaFoldingGroup(title: "Running", items: values.running) { terminal in
                 terminalRow(terminal)

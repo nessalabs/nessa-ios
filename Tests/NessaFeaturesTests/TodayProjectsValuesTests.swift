@@ -75,7 +75,7 @@ struct TodayProjectsValuesTests {
     #expect(asked.review == "r1")
     #expect(asked.request != nil)
     #expect(asked.options.map(\.id) == ["allow"])
-    #expect(!asked.options.contains(where: \.isRecommended))
+    #expect(asked.options.allSatisfy { !$0.isRecommended })
     // The next review in the same chat is another question.
     #expect(asked.id == waiting(permission("r2")).id)
     #expect(asked.key != waiting(permission("r2")).key)
@@ -85,7 +85,7 @@ struct TodayProjectsValuesTests {
     let asked = waiting(
       permission(
         "r1", tool: "ask_owner",
-        arguments: #"{"question":"Go on alone?","access":{"mode":"full","grants":["Runs any command"]}}"#))
+        arguments: #"{"question":"Go on alone?","choices":[{"label":"Yes"},{"label":"No"}],"access":{"mode":"full","grants":["Runs any command"]}}"#))
     #expect(asked.title == "Go on alone?")
     #expect(asked.grants == ["Runs any command"])
   }

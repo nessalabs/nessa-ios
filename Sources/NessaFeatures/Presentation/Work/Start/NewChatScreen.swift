@@ -217,18 +217,23 @@ struct NewChatScreen: View {
     guard composer.text.isEmpty, composer.attachments.isEmpty else { return }
     let outgoing = context.outgoing
     let computers = [gateway] + context.computers().map(\.gatewayID).filter { $0 != gateway }
-    func computer(at entry: GatewayEntryKey?) -> GatewayID? {
+    /// The computer it was meant for, while its project is there and nothing else is written for it.
+    func owner(of key: OutgoingMessagesViewModel.ReturnedKey) -> GatewayID? {
       computers.first { id in
-        guard let there = id == context.gateway ? context : context.on(id) else { return false }
-        return there.entry == entry
+        guard let there = id == context.gateway ? context : context.on(id),
+          there.entry == key.entry
+        else { return false }
+        return (key.channel.isEmpty
+          || there.store.channels.contains { $0.channelId == key.channel })
+          && there.store.drafts.draft(DraftShelf.newChat(in: key.channel)) == DraftShelf.Draft()
       }
     }
     let here = OutgoingMessagesViewModel.ReturnedKey(
       entry: place.entry, channel: model.choices.project?.id ?? "")
-    guard let key = outgoing.returnedKey(for: here, among: { computer(at: $0.entry) != nil }),
-      let owner = computer(at: key.entry)
+    guard let key = outgoing.returnedKey(for: here, among: { owner(of: $0) != nil }),
+      let computer = owner(of: key)
     else { return }
-    if owner != gateway { move(to: owner) }
+    if computer != gateway { move(to: computer) }
     move(to: model.store.channels.first { $0.channelId == key.channel })
     guard composer.text.isEmpty, composer.attachments.isEmpty,
       let first = outgoing.takeReturned(channel: key.channel, entry: key.entry)

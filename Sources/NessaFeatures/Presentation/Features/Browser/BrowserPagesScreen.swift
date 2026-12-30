@@ -33,7 +33,7 @@ public struct BrowserPagesScreen<Mark: View>: View {
     NessaScreenFrame("Browser") {
       EmptyView()
     } content: {
-      if let errorMessage = values.errorMessage {
+      if values.isEmpty, let errorMessage = values.errorMessage {
         NessaEmptyPlace(
           icon: .site,
           title: "Couldn't load pages",
@@ -50,6 +50,9 @@ public struct BrowserPagesScreen<Mark: View>: View {
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: metrics.groupGap) {
+            if let errorMessage = values.errorMessage {
+              Text(errorMessage).nessaFont(.secondLine).foregroundStyle(NessaColor.quietInk)
+            }
             if !values.openPages.isEmpty {
               NessaFoldingGroup(title: "Open on computer", items: values.openPages) { page in
                 pageRow(page)

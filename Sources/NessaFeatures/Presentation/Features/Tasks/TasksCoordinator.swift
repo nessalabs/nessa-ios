@@ -202,7 +202,7 @@ struct TaskDetailCoordinator: View {
 
   var body: some View {
     screen
-      .task(id: Reading(task: taskID, ready: ready)) {
+      .task(id: Reading(task: taskID, ready: ready, canRead: tasks.abilities.contains(.read))) {
         if ready { await tasks.loadDetail(taskID) }
       }
   }
@@ -210,6 +210,8 @@ struct TaskDetailCoordinator: View {
   private struct Reading: Hashable {
     let task: String
     let ready: Bool
+    /// Said after `ready` by a computer that couldn't before.
+    let canRead: Bool
   }
 
   /// The computer is there and has said what it can do with tasks.
