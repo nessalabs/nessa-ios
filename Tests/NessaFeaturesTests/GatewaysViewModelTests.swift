@@ -2147,6 +2147,8 @@ func labelsAndProjectGroupsOnlyAppearWithTwoOrMoreComputers() async {
     gateways.computers.count == 2 && gateways.decisions.count == 2
   }
   #expect(bothReady)
+  // Both have been heard, so Today may open its first question.
+  #expect(await waitUntil { gateways.waitsAreRead })
   #expect(gateways.showsComputerLabels == true)
   #expect(gateways.projects.count == 2)
   #expect(gateways.projects.allSatisfy { $0.headed })

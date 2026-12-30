@@ -427,6 +427,9 @@ extension GatewaysViewModel {
     return result
   }
 
+  /// Whether every computer shown has had its waiting decisions read, one without any too.
+  var waitsAreRead: Bool { filteredActiveEntries.allSatisfy { $0.store.waitsAreRead } }
+
   /// Merged waiting decisions across all live Macs, newest first.
   public var decisions: [MergedDecision] {
     let ids = agentsGlance.ids(.needsYou)

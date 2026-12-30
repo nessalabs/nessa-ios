@@ -94,7 +94,8 @@ public final class MessagesViewModel {
   /// Whether this connection's first announcement came and its chats were read for it.
   private var reviewsRead = false
   /// Whether everything that waited when the connection was made is read, as far as it can be.
-  var waitsAreRead: Bool { connected ? reviewsRead : !isConnecting }
+  /// A computer still out of reach after a moment is not waited for.
+  var waitsAreRead: Bool { connected ? reviewsRead : linkWait.stage != .brief }
   /// The reviews `watchReviews` already read a chat for, each with the chat's last change.
   @ObservationIgnored private var reviewReadsTried: Set<String> = []
   /// Counts announcements, so reads one queued give way to a newer one.

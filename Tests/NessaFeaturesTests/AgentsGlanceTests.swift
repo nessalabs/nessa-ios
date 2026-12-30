@@ -168,6 +168,8 @@ private actor ScriptedReviews: MessagingRepository, ReviewNoticeSource {
   let model = MessagesViewModel(
     service: MessagingService(repository: repository), credentials: InMemoryCredentialStore(),
     preferences: InMemoryChatPreferences())
+  // Not reached yet, and still within the moment it is waited for.
+  #expect(!model.waitsAreRead)
   await model.connect(address: "mock://one", credential: "", instance: "phone")
   let watching = Task { await model.watchReviews() }
   defer { watching.cancel() }
