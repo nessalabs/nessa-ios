@@ -58,7 +58,7 @@ public enum StepsStyle {
   public static let fieldHeight: CGFloat = 46
   public static let fieldLines = 1...6
 
-  /// The chat's name beside Back, with one action at the bar's other end, or two.
+  /// A name beside Back where two actions stand at the other end of the bar.
   public static let titleWidthCrowded: CGFloat = 184
   public static let titleGap: CGFloat = 10
 }
