@@ -7,10 +7,6 @@ struct HomeFirstMessage: Equatable {
   let attachments: [DraftAttachment]
 }
 
-/// Top-level persistent bottom tabs for the app shell.
-enum NessaHomeTab: Hashable {
-  case chat, projects
-}
 
 /// The screen the app opens on: a greeting and a composer. Sending starts a new chat with
 /// that message; the sidebar holds every chat there already is.
@@ -78,9 +74,9 @@ struct NessaHomeView: View {
             .padding(.bottom, NessaSpacing.xs)
           }
         }
-        .opacity(tab == .chat ? 1 : 0)
-        .allowsHitTesting(tab == .chat)
-        .accessibilityHidden(tab != .chat)
+        .opacity(tab == .today ? 1 : 0)
+        .allowsHitTesting(tab == .today)
+        .accessibilityHidden(tab != .today)
       if !needsPairing {
         projectsContent
           .opacity(tab == .projects ? 1 : 0)
@@ -148,7 +144,7 @@ struct NessaHomeView: View {
   }
 
   @ViewBuilder private var bottomBar: some View {
-    if tab == .chat && !needsPairing {
+    if tab == .today && !needsPairing {
       homeComposerStack
         .padding(.bottom, NessaSpacing.xs)
         // A dark ground under the composer keeps it clear of what scrolls behind it.

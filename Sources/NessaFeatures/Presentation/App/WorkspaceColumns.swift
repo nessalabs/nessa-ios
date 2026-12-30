@@ -7,14 +7,26 @@ struct WorkspaceColumns: Equatable {
   /// The path up to and including the list; something opened from the list goes after it. Empty
   /// where one screen takes the whole width.
   private(set) var list: [NessaRoute] = []
-  /// The thing beside the list; nil shows Home.
+  /// The thing beside the list; `nil` shows the place's empty state (when `list` is non-empty)
+  /// or Home (when `list` is empty).
   private(set) var detail: NessaRoute?
   /// The path one step back from the detail, and from the list; nil where that leads nowhere new.
   private(set) var detailBack: [NessaRoute]?
   private(set) var listBack: [NessaRoute]?
 
-  /// `project` names the project a chat belongs to, whose list then stands beside the chat.
-  init(_ path: [NessaRoute], project: (GatewayItemID) -> GatewayItem<NessaChannel>?) {
+  /// Projects a single navigation `path` into list and detail columns.
+  ///
+  /// - Parameters:
+  ///   - path: Active tab's navigation stack.
+  ///   - projectTab: Active `ProjectPageTab` for a project (defaults to `.threads`).
+  ///   - remembered: Last opened detail route for `(projectID, tab)`, or `nil` when none.
+  ///   - project: Resolves the project a chat belongs to, whose list then stands beside the chat.
+  init(
+    _ path: [NessaRoute],
+    projectTab: (GatewayItemID) -> ProjectPageTab = { _ in .threads },
+    remembered: (GatewayItemID, ProjectPageTab) -> NessaRoute? = { _, _ in nil },
+    project: (GatewayItemID) -> GatewayItem<NessaChannel>?
+  ) {
     guard let top = path.last else { return }
     guard let index = path.lastIndex(where: \.isList) else {
       detail = top
@@ -28,11 +40,24 @@ struct WorkspaceColumns: Equatable {
     if index < path.count - 1 {
       detail = top
       detailBack = path.count - index > 2 ? Array(path.dropLast()) : nil
+    } else if case .projectThreads(let item) = top {
+      let activeTab = projectTab(item.id)
+      if activeTab.isNonChatPlace {
+        // Non-chat project places (Files, GitHub, Terminal, Browser, Handoffs) start empty
+        // rather than forcing the coordinator chat beside the list, and restore the last
+        // opened item when the person returns.
+        detail = remembered(item.id, activeTab)
+        return
+      }
+      detail =
+        remembered(item.id, .threads)
+        ?? path[..<index].last { !$0.isList }
+        ?? .channel(item)
+      return
     } else {
-      // A list just opened stands beside what it was opened from: a chat beside its changes. A
-      // project opens on its own chat; any other list takes the width until a row is chosen.
+      // A list just opened stands beside what it was opened from: a chat beside its changes.
+      // Any other list takes the width until a row is chosen.
       detail = path[..<index].last { !$0.isList }
-      if detail == nil, case .projectThreads(let project) = top { detail = .channel(project) }
       if detail == nil {
         detail = top
         list = []
