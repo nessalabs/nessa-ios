@@ -74,10 +74,7 @@ struct FileScreen: View {
     ]
     if model.hasDocument {
       actions.append(
-        NessaAction(
-          model.asSource ? "Show as a document" : "Show the source", icon: .file,
-          chosen: model.asSource
-        ) {
+        NessaAction("Show the source", icon: .file, chosen: model.asSource) {
           if model.finding { model.toggleFind() }
           model.asSource.toggle()
         })
