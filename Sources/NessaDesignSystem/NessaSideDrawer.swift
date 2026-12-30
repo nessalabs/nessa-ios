@@ -46,7 +46,9 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   /// How far the finger has moved the drawer while it is down. Let go without crossing
   /// over, it springs back rather than jumping.
   @GestureState(resetTransaction: Transaction(animation: NessaDrawerStyle.motion))
-  private var drag: CGFloat = 0
+  private var push: CGFloat = 0
+  /// The same for a drag in from the edge, which opens the drawer.
+  @State private var pull: CGFloat = 0
   /// Where the drawer rests, 0 or 1. Every move to rest goes through `settle`.
   @State private var settled: CGFloat
   /// Whether the sidebar is in the tree: from the moment the drawer starts to open (by a drag
@@ -128,7 +130,20 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       }
       .frame(width: full.width, height: full.height, alignment: .topLeading)
       .contentShape(Rectangle())
-      .simultaneousGesture(dragGesture(width: width), including: .all)
+      .modifier(
+        NessaEdgeDrag(
+          isEnabled: edgeDragEnabled && !isOpen, reach: NessaDrawerStyle.edgeGrab,
+          onMove: { travel in
+            if !live { uncover() }
+            pull = travel
+          },
+          onEnd: { travel, velocity in
+            land(travel: travel, velocity: velocity, width: width)
+          },
+          onCancel: { if pull != 0 { settle(open: isOpen) } })
+      )
+      // Open, any sideways drag pushes it shut, from anywhere.
+      .simultaneousGesture(pushGesture(width: width), including: isOpen ? .all : .subviews)
       .ignoresSafeArea(.container)
     }
     .background {
@@ -142,16 +157,11 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
     .onChange(of: isOpen) { _, open in
       if settled != (open ? 1 : 0) { settle(open: open) }
     }
-    // A drag that ends with the drawer still closed (let go short, turned vertical, or taken
-    // by the system) uncovered the sidebar without settling: the same wait takes it out.
-    .onChange(of: drag == 0) { _, idle in
-      if idle, !isOpen { closings += 1 }
-    }
     .task(id: closings) {
       guard closings > 0 else { return }
       try? await Task.sleep(for: NessaDrawerStyle.linger)
       // Opened again, or picked up by a new drag, while it waited: the sidebar stays.
-      guard !Task.isCancelled, !isOpen, drag == 0 else { return }
+      guard !Task.isCancelled, !isOpen, pull == 0 else { return }
       live = false
     }
   }
@@ -168,52 +178,49 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   /// Carries the drawer to rest, open or closed: the one place `settled` moves.
   private func settle(open: Bool) {
     if open { uncover() }
-    withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) { settled = open ? 1 : 0 }
+    withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) {
+      settled = open ? 1 : 0
+      pull = 0
+    }
     if !open { closings += 1 }
   }
 
   private func progress(width: CGFloat) -> CGFloat {
-    let travel = layoutDirection == .rightToLeft ? -drag : drag
-    return min(max(settled + travel / width, 0), 1)
+    min(max(settled + (push + pull) / width, 0), 1)
   }
 
-  private func dragGesture(width: CGFloat) -> some Gesture {
-    DragGesture(minimumDistance: 12, coordinateSpace: .local)
-      .updating($drag) { value, state, _ in
-        guard accepts(value) else { return }
-        state = value.translation.width
-      }
-      .onChanged { value in
-        // The sidebar comes into the tree as soon as a drag can uncover it.
-        if accepts(value), !live { uncover() }
+  private func pushGesture(width: CGFloat) -> some Gesture {
+    let sign: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
+    return DragGesture(minimumDistance: 12, coordinateSpace: .local)
+      .updating($push) { value, state, _ in
+        guard isOpen, isSideways(value) else { return }
+        state = value.translation.width * sign
       }
       .onEnded { value in
-        guard accepts(value) else { return }
-        let sign: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
-        let travel = value.translation.width * sign
-        let velocity = value.velocity.width * sign
-        let open: Bool
-        if abs(velocity) > NessaDrawerStyle.flickVelocity {
-          open = velocity > 0
-        } else {
-          let moved = travel / width
-          open = isOpen ? moved > -NessaDrawerStyle.settleFraction
-            : moved > NessaDrawerStyle.settleFraction
-        }
-        // Settled in the same update the drag resets in, so the drawer carries on from where
-        // it was let go.
-        settle(open: open)
-        isOpen = open
+        guard isOpen, isSideways(value) else { return }
+        land(
+          travel: value.translation.width * sign, velocity: value.velocity.width * sign,
+          width: width)
       }
   }
 
-  /// A closed drawer answers only a sideways drag that starts at the edge; an open one, any
-  /// sideways drag, so it can be pushed shut from anywhere.
-  private func accepts(_ value: DragGesture.Value) -> Bool {
-    guard abs(value.translation.width) > abs(value.translation.height) else { return false }
-    if isOpen { return true }
-    guard edgeDragEnabled else { return false }
-    return value.startLocation.x <= NessaDrawerStyle.edgeGrab
+  private func isSideways(_ value: DragGesture.Value) -> Bool {
+    abs(value.translation.width) > abs(value.translation.height)
+  }
+
+  /// A drag let go: the drawer settles in the direction of a flick, else by how far it came.
+  /// Settled in the same update the drag resets in, so it carries on from where it was let go.
+  private func land(travel: CGFloat, velocity: CGFloat, width: CGFloat) {
+    let open: Bool
+    if abs(velocity) > NessaDrawerStyle.flickVelocity {
+      open = velocity > 0
+    } else {
+      let moved = travel / width
+      open = isOpen ? moved > -NessaDrawerStyle.settleFraction
+        : moved > NessaDrawerStyle.settleFraction
+    }
+    settle(open: open)
+    isOpen = open
   }
 
   private func close() { isOpen = false }

@@ -65,9 +65,11 @@ struct QuestionCard: View {
     NessaKeyboard.dismiss()
     sending = true
     Task {
-      let result = await onAnswer(answer.choices)
-      sending = false
-      if case .failed(let words) = result { failure = words }
+      // Taken, the card goes: it must not look open again before it has.
+      if case .failed(let words) = await onAnswer(answer.choices) {
+        sending = false
+        failure = words
+      }
     }
   }
 }

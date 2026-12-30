@@ -58,7 +58,7 @@ enum NessaRoute: Hashable {
     case .place(let place, let gateway):
       switch place {
       case .changes(let chat), .changeGuide(let chat), .changedFile(let chat, _),
-        .changeNotes(let chat):
+        .changeNotes(let chat), .question(let chat, _):
         GatewayItemID(gateway: gateway, raw: chat) == id
       default: false
       }

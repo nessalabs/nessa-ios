@@ -19,11 +19,12 @@ struct QuestionDeck: View {
   /// The deck's first line, for the page to scroll back to.
   enum Place: Hashable { case top }
 
-  /// What the person picked on the question in front; its recommended answer until then.
-  @State private var selectedOptionID: String?
+  /// What the person picked on a question; its recommended answer until then.
+  @State private var pick: (question: String, option: String)?
   /// The question in front once the person moved on; the first one otherwise.
   @State private var chosenKey: String?
-  @State private var isBusy = false
+  /// The question whose answer is on its way.
+  @State private var busyKey: String?
 
   private var place: Int { questions.firstIndex { $0.key == chosenKey } ?? 0 }
 
@@ -42,7 +43,7 @@ struct QuestionDeck: View {
             ) {
               chosenKey = questions[(place + 1) % questions.count].key
             }
-            .disabled(isBusy)
+            .disabled(busyKey == current.key)
           }
         }
         .id(Place.top)
@@ -65,19 +66,21 @@ struct QuestionDeck: View {
         .padding(.bottom, questions.count > 1 ? NessaSpacing.xs : 0)
       }
       .animation(reduceMotion ? nil : NessaMotion.step, value: current.key)
-      .onChange(of: current.key) { _, _ in
-        selectedOptionID = nil
-        isBusy = false
-      }
       // One being answered stays in front when another arrives.
-      .onChange(of: isBusy || selectedOptionID != nil) { _, answering in
+      .onChange(of: busyKey == current.key || pick?.question == current.key) { _, answering in
         if answering { chosenKey = current.key }
       }
     }
   }
 
   private func frontCard(_ question: TodayQuestionValue) -> some View {
-    let picked = selectedOptionID ?? question.suggestedOptionID
+    let picked = pick?.question == question.key ? pick?.option : question.suggestedOptionID
+    let isBusy = Binding(
+      get: { busyKey == question.key },
+      set: { busy in
+        if busy { busyKey = question.key } else if busyKey == question.key { busyKey = nil }
+      })
+    func choose(_ option: String?) { pick = option.map { (question.key, $0) } }
     return NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.cardPadding) {
       VStack(alignment: .leading, spacing: NessaSpacing.sm) {
         HStack(alignment: .center, spacing: NessaSpacing.sm) {
@@ -129,13 +132,13 @@ struct QuestionDeck: View {
               )
             },
             isLettered: true,
-            selection: Binding(get: { picked }, set: { selectedOptionID = $0 })
+            selection: Binding(get: { picked }, set: { choose($0) })
           )
-          .disabled(isBusy)
+          .disabled(isBusy.wrappedValue)
 
           AnswerBar(
             answers: question.options.map { .init(id: $0.id, title: $0.title) },
-            picked: picked, place: .card, isBusy: $isBusy, onPick: { selectedOptionID = $0 }
+            picked: picked, place: .card, isBusy: isBusy, onPick: { choose($0) }
           ) { answer in
             await send(answer, to: question)
           }

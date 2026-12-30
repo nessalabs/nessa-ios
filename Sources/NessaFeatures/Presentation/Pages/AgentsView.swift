@@ -182,6 +182,8 @@ struct AgentsView: View {
         onOpen: { onOpen(id) }),
       onRead: { onRead(id) }
     ) { option in await gateways.answer(permission, option: option, in: id) }
+    // The chat's next one is another card, with nothing on its way.
+    .id(permission.review)
     .padding(.horizontal, MessagesStyle.agentsCardGutter)
     .padding(.bottom, NessaSpacing.sm)
   }

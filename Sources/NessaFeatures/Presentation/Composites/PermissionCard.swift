@@ -191,10 +191,11 @@ struct PermissionCard: View {
     NessaKeyboard.dismiss()
     sending = option
     Task {
-      let answer = await onAnswer(option)
-      sending = nil
-      switch answer {
-      case .failed(let words): failure = words
+      switch await onAnswer(option) {
+      case .failed(let words):
+        sending = nil
+        failure = words
+      // The card goes; it must not look open again before it has.
       case .taken: if let words { onSay?(words) }
       }
     }

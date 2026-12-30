@@ -20,6 +20,8 @@ struct AnswerBar: View {
   var onGo: (String) -> String? = { $0 }
   let onSend: (String) async -> DecisionAnswer
   @State private var held: Held?
+  /// On its way, and from then on: the question goes once its answer is taken, and must not look
+  /// open again before it has.
   @State private var sending = false
   @State private var failure: String?
   @Environment(\.scenePhase) private var scenePhase
@@ -64,9 +66,10 @@ struct AnswerBar: View {
     held = nil
     sending = true
     Task {
-      let result = await onSend(answer)
-      sending = false
-      if case .failed(let words) = result { failure = words }
+      if case .failed(let words) = await onSend(answer) {
+        sending = false
+        failure = words
+      }
     }
   }
 }

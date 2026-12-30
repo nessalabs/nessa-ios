@@ -46,7 +46,6 @@ struct NessaThreadView: View {
   @State private var opened: OpenedSteps?
   /// The files the chat's work changed, as last read.
   @State private var changes: ChangeList?
-  @State private var activeDecision: NessaPermission?
   @State private var hasLoadedHistory = false
   /// How many rows at the start still wait to be drawn; nil until the chat has any.
   @State private var undrawn: Int?
@@ -71,9 +70,6 @@ struct NessaThreadView: View {
       topInset: geometry.contentInsets.top)
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.nessaScreenPlacement) private var column
-  @Environment(\.chatNames) private var chatNames
-  @Environment(\.openURL) private var openURL
   /// What the reader sees: the gateway's view, the turns read before it, and each message the
   /// gateway sent again as one.
   private var current: NessaConversationView? {
@@ -224,9 +220,7 @@ struct NessaThreadView: View {
   private var ownChanges: ChangeList? { ofProject ? nil : shownChanges }
   private var ofProject: Bool { titleOverride != nil || store.isCoordinator(conversationID) }
   /// What waits for leave or a decision. The agent's own ask holds up no turn of it.
-  private var reviews: [NessaPermission] {
-    (current?.permissions ?? []) + [store.ask(in: conversationID)].compactMap(\.self)
-  }
+  private var reviews: [NessaPermission] { store.reviews(in: conversationID) }
   /// The agent stands still until the person answers.
   private var waiting: Bool {
     current?.permissions.isEmpty == false || current?.asked.isEmpty == false
@@ -357,32 +351,9 @@ struct NessaThreadView: View {
     .task(id: sought) { await seek() }
     .environment(\.filePreviews, files)
     .filePreview(files)
-    .navigationDestination(item: $activeDecision) { permission in
-      DecisionDetailView(
-        permission: permission,
-        source: store.decisionSource(for: conversationID),
-        background: store.decisionBackground(for: conversationID),
-        onAnswer: { option in
-          let answer = await store.answer(permission, option: option, in: conversationID)
-          if answer == .taken { activeDecision = nil }
-          return answer
-        }
-      )
-      .nessaChevronBackButton()
-      // A page opened over this one is told anew what its words lead to.
-      .environment(\.chatNames, chatNames)
-      .environment(\.openURL, openURL)
-      // In an opened Duo's column no bar holds the way back.
-      .environment(
-        \.nessaColumnChrome,
-        NessaColumnChrome(
-          leading: column == .detail
-            ? [NessaAction("Back", icon: .chevronLeft) { activeDecision = nil }] : []))
-    }
-    // The details sheet and a decision opened from the chat cover the composer: its keyboard
-    // goes down first rather than staying over them or rising again on return.
+    // The details sheet covers the composer: its keyboard goes down first rather than staying
+    // over it or rising again on return.
     .nessaDismissesKeyboard(onChangeOf: details)
-    .nessaDismissesKeyboard(onChangeOf: activeDecision?.id)
     .onAppear {
       composer.live(on: store.drafts, as: conversationID)
       outgoing.onScreen(conversationID, entry: gatewayEntry, true)
@@ -700,25 +671,31 @@ struct NessaThreadView: View {
 
   /// Everything that waits on the person, answered in place.
   @ViewBuilder private var asks: some View {
-    ForEach(reviews) { permission in
+    let arrival = MessagesStyle.bubbleInsertion(outgoing: false)
+    NessaFoldingRows(reviews, spacing: StepsStyle.gap, arrival: arrival) { permission in
       ReviewCard(
         permission: permission,
         changes: work == nil ? nil : shownChanges, openChanges: openChanges,
         due: permission.deadline.flatMap { store.phoneTime($0.dueAtMs, in: conversationID) },
-        onSay: say, onRead: { activeDecision = permission }
+        onSay: say, onRead: work == nil ? nil : { read(permission) }
       ) { option in
         await store.answer(permission, option: option, in: conversationID)
       }
-      .transition(MessagesStyle.bubbleInsertion(outgoing: false))
     }
     .disabled(!store.connected)
-    ForEach(current?.asked ?? []) { question in
+    NessaFoldingRows(current?.asked ?? [], spacing: StepsStyle.gap, arrival: arrival) { question in
       QuestionCard(question: question) { choices in
         await store.answer(question, choices: choices, in: conversationID)
       }
-      .transition(MessagesStyle.bubbleInsertion(outgoing: false))
     }
     .disabled(!store.connected)
+  }
+
+  /// Opens a question on a page of its own. The keyboard goes down first, or it would rise again
+  /// on return.
+  private func read(_ permission: NessaPermission) {
+    NessaKeyboard.dismiss()
+    work?.open(.question(chat: conversationID, review: permission.review))
   }
 
   /// The person's words on what they refused, as a message of theirs.

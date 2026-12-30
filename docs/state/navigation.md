@@ -94,7 +94,8 @@ A decision lists every answer with a letter, on its page (`DecisionDetailView`),
 and on the card in its chat. The bar under them (`AnswerBar`) goes with the answer picked by its letter or its card, named by that letter. The recommended one
 is picked from the start; nothing is preselected for leave to run a tool, or where an answer grants the agent more
 from then on. An answer gone with waits one second, in which Undo takes it back; leaving
-it or the app sends it at once.
+it or the app sends it at once. "Read more" on a card in a chat opens the page as a place of its own
+(`ProjectPlace.question`), so a chat its words lead to goes over it and Back returns to it.
 
 Agents combines listed chats with known waiting permission reviews. An announcement
 can omit an older review, so a previously read waiting review still matters.

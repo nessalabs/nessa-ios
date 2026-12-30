@@ -56,8 +56,8 @@ proof that all other chats have no waiting decisions.
 
 An answer ends as `DecisionAnswer`: taken, or failed with the reason in plain
 words. The card says Sending… and offers no second answer until one of them is
-known. It goes only when the gateway took the answer, and the queue of decisions
-moves on only then. When the reply is lost, the phone reads the conversation
+known. Once the gateway took the answer the card folds away (`NessaFoldingRows`),
+still saying Sending…, and the queue of decisions moves on only then. When the reply is lost, the phone reads the conversation
 again: a review that no longer waits counts as taken, since this answer landed or
 another device answered first. Otherwise the card stays with an alert.
 

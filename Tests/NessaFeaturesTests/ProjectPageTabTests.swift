@@ -30,6 +30,13 @@ private let project = GatewayItem(
   let changes = NessaRoute.place(.changes(chat: "c1"), on: studio)
   let notes = NessaRoute.place(.changeNotes(chat: "c1"), on: studio)
   #expect(NessaRoute.opening(chat: chat, in: [open, changes, notes]) == [open])
+  let question = NessaRoute.place(.question(chat: "c1", review: "r1"), on: studio)
+  let linked = GatewayItemID(gateway: studio, raw: "c2")
+  #expect(
+    NessaRoute.opening(chat: linked, in: [open, question]) == [
+      open, question, .chat(id: linked, focusComposer: false),
+    ])
+  #expect(question.isAbout(chat: chat) && !question.isAbout(chat: linked))
   let elsewhere = GatewayItemID(gateway: macBook, raw: "c1")
   #expect(
     NessaRoute.opening(chat: elsewhere, in: [open]) == [

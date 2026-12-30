@@ -46,6 +46,11 @@ extension MessagesViewModel {
     return channel
   }
 
+  /// What waits in a chat for leave or a decision: its agent's requests, then the agent's own ask.
+  func reviews(in id: String) -> [NessaPermission] {
+    (shownView(id)?.permissions ?? []) + [ask(in: id)].compactMap(\.self)
+  }
+
   func decisionSource(for id: String) -> DecisionSource {
     let conversation = conversation(withID: id)
     let preview = conversation?.preview?.trimmingCharacters(in: .whitespacesAndNewlines)

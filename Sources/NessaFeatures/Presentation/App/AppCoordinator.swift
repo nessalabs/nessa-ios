@@ -747,7 +747,7 @@ struct AppCoordinator: View {
     case .place(let place, let gateway):
       switch place {
       case .changes(let chat), .changeGuide(let chat), .changedFile(let chat, _),
-        .changeNotes(let chat):
+        .changeNotes(let chat), .question(let chat, _):
         return project(of: GatewayItemID(gateway: gateway, raw: chat))
       case .artifact(_, let chat):
         return chat.flatMap { project(of: GatewayItemID(gateway: gateway, raw: $0)) }
