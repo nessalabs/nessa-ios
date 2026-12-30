@@ -265,7 +265,7 @@ struct AppCoordinator: View {
   private var bottomBarItems: [NessaBottomBar<NessaHomeTab>.Item] {
     let waitingCount = gateways.agentsGlance.count(.needsYou)
     return NessaHomeTab.allCases.map { tab in
-      NessaBottomBar.Item(
+      NessaBottomBar<NessaHomeTab>.Item(
         id: tab,
         title: tab.title,
         icon: tab.icon,
@@ -551,7 +551,7 @@ struct AppCoordinator: View {
       counts[.active] ?? 0,
       {
         navigation.paths.tab = .tasks
-        navigation.show([.tasks(project: nil)], reduceMotion: reduceMotion)
+        navigation.show(wide ? [.tasks(project: nil)] : [], reduceMotion: reduceMotion)
       }
     )
   }
