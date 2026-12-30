@@ -83,7 +83,8 @@ struct QuestionDeck: View {
             Text(question.title)
               .nessaFont(.textSemibold)
               .foregroundStyle(NessaColor.ink)
-              .lineLimit(2)
+              // The question itself is never cut short.
+              .fixedSize(horizontal: false, vertical: true)
             Text(question.sourceLabel)
               .nessaFont(.age)
               .foregroundStyle(NessaColor.quietInk)

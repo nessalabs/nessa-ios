@@ -32,8 +32,8 @@ struct WorkspaceSidebarValues: Equatable, Sendable {
   var place: Place?
 
   /// The lit row: the open project, or the tab whose pages are shown.
-  static func place(tab: NessaHomeTab, list: NessaRoute?) -> Place? {
-    if case .projectThreads(let item) = list {
+  static func place(tab: NessaHomeTab, project: GatewayItem<NessaChannel>?) -> Place? {
+    if let item = project {
       return item.value.channelId == NessaChannel.defaultID ? .loose : .project(item.id)
     }
     return tab == .projects ? nil : .tab(tab)

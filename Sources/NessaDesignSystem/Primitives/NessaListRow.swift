@@ -51,8 +51,7 @@ public struct NessaListRow<Leading: View, Trailing: View>: View {
             .lineLimit(lines)
         }
       }
-
-      Spacer(minLength: NessaSpacing.xs)
+      .frame(maxWidth: .infinity, alignment: .leading)
 
       if Trailing.self != EmptyView.self {
         trailing

@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Sheet screen for starting a new terminal inside ``NessaSheetFrame``.
 public struct NewTerminalScreen: View {
+  @Environment(\.nessaMetrics) private var metrics
+
   private let values: NewTerminalValues
   @Binding private var titleDraft: String
   @Binding private var initialCommand: String
@@ -62,7 +64,7 @@ public struct NewTerminalScreen: View {
         )
         .disabled(values.isCreating)
       }
-      .padding(NessaSpacing.md)
+      .padding(metrics.pageMargin)
     }
   }
 }

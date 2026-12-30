@@ -212,6 +212,11 @@ struct NewChatRequest: Identifiable, Equatable {
     closeSidebar(reduceMotion: reduceMotion)
   }
 
+  /// Opens Settings over what is open, which Back leads to again.
+  func openSettings(reduceMotion: Bool) {
+    show(Array(paths.active.prefix { $0 != .settings }) + [.settings], reduceMotion: reduceMotion)
+  }
+
   func openChannel(_ channel: GatewayItem<NessaChannel>, reduceMotion: Bool) {
     show([.channel(channel)], in: .projects, reduceMotion: reduceMotion)
   }

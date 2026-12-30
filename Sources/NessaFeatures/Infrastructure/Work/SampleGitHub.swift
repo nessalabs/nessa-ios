@@ -13,7 +13,7 @@ actor SampleGitHub: GitHubGateway {
   private func pulls() -> [GitHubPull] {
     [
       pull(
-        3102, "Split panes for the chat workspace", .approved, "split-panes", 58, 13, 4,
+        3102, "Split panes for the chat workspace", .approved, "split-panes", 4, 1, 4,
         [("Unit tests", .pass, 130), ("Desktop stories", .pass, 272), ("Lint and types", .pass, 58)]),
       pull(
         3099, "Instant updates for handed over chats", .changes, "instant-handover", 212, 40, 60,

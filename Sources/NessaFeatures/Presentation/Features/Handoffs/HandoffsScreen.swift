@@ -50,7 +50,7 @@ struct HandoffsScreen: View {
             }
           }
           .padding(.horizontal, metrics.pageMargin)
-          .padding(.top, NessaSpacing.xs)
+          .padding(.top, NessaSpacing.md)
           .padding(.bottom, NessaSpacing.xl)
         }
         .refreshable {

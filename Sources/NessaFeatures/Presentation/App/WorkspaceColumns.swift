@@ -47,7 +47,8 @@ struct WorkspaceColumns: Equatable {
       detailBack = path.count > 1 ? Array(path.dropLast()) : nil
       return
     }
-    guard let index = path.lastIndex(where: \.isList) else {
+    // Whatever is opened under Settings stands beside them.
+    guard let index = path.lastIndex(of: .settings) ?? path.lastIndex(where: \.isList) else {
       detail = top
       detailBack = path.count > 1 ? Array(path.dropLast()) : nil
       if let project = path.compactMap({ $0.project(of: project) }).first {
@@ -106,7 +107,13 @@ extension WorkspaceColumns {
 
   /// Settings take the whole window: neither the sidebar nor a project's places stand beside
   /// them.
-  var fillsWindow: Bool { list.first == .settings }
+  var fillsWindow: Bool { list.last == .settings }
+
+  /// The project the list is in, itself its list or opened from it: a chat's changes are.
+  var project: GatewayItem<NessaChannel>? {
+    for case .projectThreads(let item) in list.reversed() { return item }
+    return nil
+  }
 }
 
 extension NessaRoute {

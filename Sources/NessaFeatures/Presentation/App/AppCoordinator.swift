@@ -377,7 +377,7 @@ struct AppCoordinator: View {
       detailExpanded: expanded
     ) {
       workspaceSidebar(
-        list: columns.list.last,
+        project: columns.project,
         onHide: upright ? nil : { navigation.hideSidebarBeside(reduceMotion: reduceMotion) })
     } list: {
       if columns.showsRoot {
@@ -448,11 +448,10 @@ struct AppCoordinator: View {
     }
   }
 
-  /// The places of the project the opened thing belongs to. One is lit only where its list
-  /// stands beside the thing.
+  /// The places of the project the opened thing belongs to. One is lit only where the list
+  /// beside the thing is in it.
   private func railPlaces(of columns: WorkspaceColumns) -> [NessaAction] {
-    var listed: GatewayItem<NessaChannel>?
-    if case .projectThreads(let item) = columns.list.last { listed = item }
+    let listed = columns.project
     guard let item = listed ?? columns.detail.flatMap(project(ofRoute:)),
       item.value.channelId != NessaChannel.defaultID,
       let owner = gateways.destination(for: item.gateway)
@@ -481,7 +480,7 @@ struct AppCoordinator: View {
       .environment(\.nessaColumnChrome, chrome)
   }
 
-  private func workspaceSidebar(list: NessaRoute?, onHide: (() -> Void)?) -> some View {
+  private func workspaceSidebar(project: GatewayItem<NessaChannel>?, onHide: (() -> Void)?) -> some View {
     let projects = gateways.projects
     let activity = gateways.projectActivity(on: projects)
     let values = WorkspaceSidebarValues(
@@ -497,10 +496,10 @@ struct AppCoordinator: View {
       },
       hasLoose: gateways.store(for: loose.gateway)?.looseConversations.isEmpty == false,
       canStart: homeComposer.canStart || gateways.showsComputerSwitcher,
-      place: WorkspaceSidebarValues.place(tab: navigation.paths.tab, list: list))
+      place: WorkspaceSidebarValues.place(tab: navigation.paths.tab, project: project))
     let actions = WorkspaceSidebarActions(
       open: open(place:), newChat: startNewChat,
-      settings: { navigation.show([.settings], reduceMotion: reduceMotion) }, hide: onHide)
+      settings: { navigation.openSettings(reduceMotion: reduceMotion) }, hide: onHide)
     return WorkspaceSidebar(values: values, actions: actions) {
       if gateways.showsComputerSwitcher {
         ComputerFilterMenu(gateways: gateways, font: NessaType.pageTitle)
@@ -614,7 +613,7 @@ struct AppCoordinator: View {
             navigation.append(.decision(id: chatID, project: nil), in: .today, after: rootBase)
           },
           onOpenSearch: { showingSearch = true },
-          onOpenSettings: wide ? nil : { navigation.append(.settings, in: .today) }
+          onOpenSettings: wide ? nil : { navigation.openSettings(reduceMotion: reduceMotion) }
         )
       }
 
@@ -724,7 +723,7 @@ struct AppCoordinator: View {
       onOpenChat: { navigation.openChat($0, reduceMotion: reduceMotion) },
       canStartNewChat: homeComposer.canStart,
       onNewChat: startNewChat,
-      onSettings: { navigation.show([.settings], reduceMotion: reduceMotion) }
+      onSettings: { navigation.openSettings(reduceMotion: reduceMotion) }
     )
   }
 

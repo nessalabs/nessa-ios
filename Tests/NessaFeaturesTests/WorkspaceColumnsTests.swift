@@ -184,7 +184,35 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
 @Test func settingsLeadBackFromEveryTab() {
   // Opened over a project, whose list has no way back of its own.
   #expect(columns([.settings]).listBack == [])
-  #expect(columns([threads, .settings]).listBack == [threads])
+  let shown = columns([threads, .settings])
+  #expect(shown.listBack == [threads])
+  #expect(shown.fillsWindow)
+  #expect(shown.detail == .appearance)
+}
+
+@Test func aListOpenedUnderSettingsStandsBesideThem() {
+  let shown = columns([threads, chat, .settings, .archived(mac)])
+  #expect(shown.list.last == .settings)
+  #expect(shown.fillsWindow)
+  #expect(shown.detail == .archived(mac))
+  #expect(shown.listBack == [threads, chat])
+}
+
+@Test func aChatsChangesAreStillInItsProject() {
+  let shown = columns([threads, chat, changes])
+  #expect(shown.list.last == changes)
+  #expect(shown.project == project)
+  #expect(shown.detail == chat)
+}
+
+@MainActor @Test func settingsOpenOverWhatIsOpenAndOnlyOnce() {
+  let navigation = AppNavigation()
+  navigation.paths[.today] = [chat]
+  navigation.openSettings(reduceMotion: true)
+  #expect(navigation.paths[.today] == [chat, .settings])
+  navigation.paths[.today].append(.about)
+  navigation.openSettings(reduceMotion: true)
+  #expect(navigation.paths[.today] == [chat, .settings])
 }
 
 @Test func whatIsShownWithoutBeingInThePathIsWhereItsScreensOpenFrom() {
@@ -260,13 +288,13 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   let shown = columns([.projectThreads(loose)])
   #expect(shown.list == [.projectThreads(loose)])
   #expect(shown.detail == nil)
-  #expect(WorkspaceSidebarValues.place(tab: .projects, list: shown.list.last) == .loose)
+  #expect(WorkspaceSidebarValues.place(tab: .projects, project: shown.project) == .loose)
 }
 
 @Test func theSidebarLightsTheOpenProjectOrTheTab() {
-  #expect(WorkspaceSidebarValues.place(tab: .projects, list: threads) == .project(project.id))
-  #expect(WorkspaceSidebarValues.place(tab: .tasks, list: nil) == .tab(.tasks))
-  #expect(WorkspaceSidebarValues.place(tab: .projects, list: nil) == nil)
+  #expect(WorkspaceSidebarValues.place(tab: .projects, project: project) == .project(project.id))
+  #expect(WorkspaceSidebarValues.place(tab: .tasks, project: nil) == .tab(.tasks))
+  #expect(WorkspaceSidebarValues.place(tab: .projects, project: nil) == nil)
 }
 
 @MainActor @Test func aProjectsPlaceOpensAsItWasLeftAndAProjectAtItsCoordinator() {

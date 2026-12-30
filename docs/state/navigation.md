@@ -88,7 +88,8 @@ can omit an older review, so a previously read waiting review still matters.
 A chat with no explicit channel is in no channel: it is listed under "Not in a project".
 Opening a row uses the conversation ID; multiple conversations may belong to one agent.
 
-Navigation uses a stack per tab. The sidebar replaces the active stack; a back gesture
+Navigation uses a stack per tab. The sidebar replaces the active stack, except that Settings
+open over it and Back leads to what was open; a back gesture
 removes one destination. Changing the delivery scope prunes only routes and per-place
 memory belonging to the affected gateways so a thread from an old connection is not kept
 as the active destination. Backgrounding the app asks the connection owner to retire;
