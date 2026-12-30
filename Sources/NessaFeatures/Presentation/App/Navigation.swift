@@ -178,6 +178,21 @@ struct NewChatRequest: Identifiable, Equatable {
     }
   }
 
+  /// Opens the chat a link in `route` leads to over `route`, so Back returns there even where the
+  /// chat is open further down, or where the path didn't name `route` yet: an opened Duo shows a
+  /// question beside Today by itself. A chat linking to itself stays.
+  func follow(
+    chat id: GatewayItemID, from route: NessaRoute, in tab: NessaHomeTab,
+    after base: [NessaRoute]? = nil, wide: Bool
+  ) {
+    guard route.conversationID != id else { return }
+    var path = base ?? paths[tab]
+    if path.last == route { path.removeLast() }
+    // Columns make the page anew on the way back, so it has to open at the question it moved on to.
+    let source = wide ? asked(in: route).map(NessaRoute.decision(id:)) ?? route : route
+    navigate(to: path + [source, .chat(id: id, focusComposer: false)], in: tab)
+  }
+
   /// Shows `next` where `route` is on top, without a slide.
   func replace(_ route: NessaRoute, with next: NessaRoute, in tab: NessaHomeTab) {
     var still = Transaction()
@@ -384,8 +399,7 @@ struct RouteDestinationView: View {
   private func follow(_ address: ChatAddress, at owner: GatewaysViewModel.Destination) {
     let chat = GatewayItemID(gateway: owner.gateway, raw: address.chat)
     navigation.sought = address.turn.map { SoughtMessage(chat: chat, turn: $0) }
-    navigation.navigate(
-      to: NessaRoute.following(chat: chat, in: base ?? navigation.paths[tab]), in: tab)
+    navigation.follow(chat: chat, from: route, in: tab, after: base, wide: isWideWorkspace)
   }
 
   @ViewBuilder private var screen: some View {

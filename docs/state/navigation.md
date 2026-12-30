@@ -104,7 +104,7 @@ from then on. An answer gone with waits one second, in which Undo takes it back;
 it or the app sends it at once. "Read more" on a card in a chat opens the page as a place of its own
 (`ProjectPlace.question`), so a chat its words lead to goes over it and Back returns to it.
 A linked chat always opens over the link, also where it is open further down already
-(`NessaRoute.following`).
+(`AppNavigation.follow`), and over a question an opened Duo shows beside Today by itself.
 
 `AgentsGlance` combines listed chats with known waiting permission reviews. An announcement
 can omit an older review, so a previously read waiting review still matters.

@@ -42,13 +42,6 @@ enum NessaRoute: Hashable {
     return path + [.chat(id: id, focusComposer: false)]
   }
 
-  /// `path` with the chat `id` a link leads to on top, over what the link stands in, so Back
-  /// returns there even where the chat is open further down. A chat linking to itself stays.
-  static func following(chat id: GatewayItemID, in path: [NessaRoute]) -> [NessaRoute] {
-    if path.last?.conversationID == id { return path }
-    return path + [.chat(id: id, focusComposer: false)]
-  }
-
   var conversationID: GatewayItemID? {
     if case .chat(let id, _, _) = self { return id }
     return nil

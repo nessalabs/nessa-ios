@@ -451,6 +451,29 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(columns()?.detail == chat)
 }
 
+@MainActor @Test func aLinkInTheQuestionBesideTodayLeadsBackToIt() {
+  let ids = ["a", "b", "linked"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
+  // Also where its page has moved on to the next question by itself.
+  for moved in [false, true] {
+    let navigation = AppNavigation()
+    navigation.paths.tab = .today
+    func columns() -> WorkspaceColumns? {
+      navigation.columns(for: navigation.paths, wide: true) { _ in nil }
+    }
+    navigation.settleTodayQuestion(
+      for: .init(waiting: Array(ids[..<2]), isRead: true, beside: true))
+    if moved { navigation.paged = (from: ids[0], to: ids[1]) }
+    let question = NessaRoute.decision(id: moved ? ids[1] : ids[0])
+    navigation.follow(
+      chat: ids[2], from: .decision(id: ids[0]), in: .today, after: columns()?.detailBase,
+      wide: true)
+    #expect(columns()?.detail == .chat(id: ids[2], focusComposer: false))
+    #expect(columns()?.detailBack == [question])
+    navigation.navigate(to: [question], in: .today)
+    #expect(columns()?.detail == question && columns()?.showsRoot == true)
+  }
+}
+
 @MainActor @Test func todayOpensOnceAllThatWaitsIsRead() {
   let navigation = AppNavigation()
   let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
