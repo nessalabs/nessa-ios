@@ -21,13 +21,13 @@ private struct PullToRefresh: ViewModifier {
 
   func body(content: Content) -> some View {
     #if os(iOS)
-      if pushed || stands {
-        content.refreshable { await refresh() }
-      } else {
-        content.background {
-          PageStanding { stands = true }.allowsHitTesting(false).accessibilityHidden(true)
+      content.refreshable { await refresh() }
+        .id(pushed || stands)
+        .background {
+          if !pushed {
+            PageStanding { stands = true }.allowsHitTesting(false).accessibilityHidden(true)
+          }
         }
-      }
     #else
       content.refreshable { await refresh() }
     #endif
