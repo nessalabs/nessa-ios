@@ -22,6 +22,10 @@ private struct NessaEmbeddedKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct NessaInSystemBarKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
 private struct NessaScreenInsetsKey: EnvironmentKey {
   static let defaultValue = EdgeInsets()
 }
@@ -44,6 +48,12 @@ extension EnvironmentValues {
   public var nessaEmbedded: Bool {
     get { self[NessaEmbeddedKey.self] }
     set { self[NessaEmbeddedKey.self] = newValue }
+  }
+
+  /// Whether a button stands in the system's bar, whose glass is then its ground.
+  public var nessaInSystemBar: Bool {
+    get { self[NessaInSystemBarKey.self] }
+    set { self[NessaInSystemBarKey.self] = newValue }
   }
 
   /// The screen's real safe-area insets, for chrome drawn inside a container that ignores them.
@@ -130,7 +140,7 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
     Group {
       switch placement {
       case .alone where embedded:
-        framed.toolbar { ToolbarItemGroup(placement: .automatic) { trailing } }
+        framed.toolbar { ToolbarItemGroup(placement: .automatic) { inSystemBar } }
       case .alone where pushed: underSystemBar
       case .alone: page
       case .list:
@@ -179,9 +189,11 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
       #endif
       .toolbar {
         NessaLeadingBarItem { title }
-        ToolbarItemGroup(placement: .automatic) { trailing }
+        ToolbarItemGroup(placement: .automatic) { inSystemBar }
       }
   }
+
+  private var inSystemBar: some View { trailing.environment(\.nessaInSystemBar, true) }
 
   private var named: some View {
     HStack(spacing: NessaSpacing.xs) {

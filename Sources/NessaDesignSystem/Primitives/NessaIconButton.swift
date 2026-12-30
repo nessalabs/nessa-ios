@@ -17,6 +17,7 @@ public struct NessaIconButton: View {
   }
 
   @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.nessaInSystemBar) private var inSystemBar
 
   private let icon: NessaIconName
   private let variant: Variant
@@ -61,7 +62,7 @@ public struct NessaIconButton: View {
   private var backgroundColor: Color {
     switch variant {
     case .quiet: .clear
-    case .filled: NessaColor.control
+    case .filled: inSystemBar ? .clear : NessaColor.control
     case .selected: NessaColor.optionChosen
     }
   }

@@ -76,6 +76,7 @@ private struct MessageReaction: ViewModifier {
   let preview: AnyView?
   @State private var sourceID = UUID()
   @Environment(\.displayScale) private var displayScale
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.messageContext) private var context
   #if os(iOS)
     @State private var capture = MessageCapture()
@@ -105,6 +106,8 @@ private struct MessageReaction: ViewModifier {
           let renderer = ImageRenderer(
             content: (preview ?? AnyView(content))
               .environment(\.messageSnapshot, true)
+              // A renderer starts from the light colours, whatever the screen shows.
+              .environment(\.colorScheme, colorScheme)
               .fixedSize(horizontal: false, vertical: true)
               .frame(width: snapshotSize.width, height: snapshotSize.height, alignment: .top)
               .clipped())

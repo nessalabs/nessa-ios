@@ -59,16 +59,7 @@ public struct NessaOptionList<OptionID: Hashable>: View {
         } label: {
           HStack(alignment: .top, spacing: NessaSpacing.sm) {
             VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
-              HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.xs) {
-                Text(option.title)
-                  .nessaFont(.text)
-                  .foregroundStyle(NessaColor.ink)
-                  .multilineTextAlignment(.leading)
-
-                if option.isRecommended {
-                  NessaCountLabel("Recommended", style: .pill)
-                }
-              }
+              heading(option)
 
               if let rationale = option.rationale, !rationale.isEmpty {
                 Text(rationale)
@@ -87,6 +78,8 @@ public struct NessaOptionList<OptionID: Hashable>: View {
                 .padding(.top, NessaSpacing.xxs)
               }
             }
+            // Every line in full, also in a sheet shorter than its answers.
+            .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: NessaSpacing.xs)
 
@@ -106,6 +99,30 @@ public struct NessaOptionList<OptionID: Hashable>: View {
         .buttonStyle(.nessaPress)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
+    }
+  }
+
+  /// The title with its mark beside it where both fit on one line, else under it.
+  @ViewBuilder
+  private func heading(_ option: Option) -> some View {
+    let title = Text(option.title)
+      .nessaFont(.text)
+      .foregroundStyle(NessaColor.ink)
+      .multilineTextAlignment(.leading)
+    if option.isRecommended {
+      let mark = NessaCountLabel("Recommended", style: .pill)
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.xs) {
+          title.lineLimit(1)
+          mark
+        }
+        VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+          title
+          mark
+        }
+      }
+    } else {
+      title
     }
   }
 

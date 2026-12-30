@@ -113,6 +113,9 @@ public struct NessaDetailColumn<Title: View, Content: View>: View {
       NessaEdgeRail(places: chrome.places, actions: actions + chrome.end)
         .modifier(StepsAside(hidden: hidden))
     }
+    // With less room than the edge's icons need, such as behind a sheet's keyboard, what does
+    // not fit is cut at the foot: centred, the title and the icons would slide up.
+    .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     .background(NessaColor.ground)
     .ignoresSafeArea(.container, edges: [.top, .trailing])
     .modifier(ColumnBarHidden())
