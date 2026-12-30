@@ -92,7 +92,7 @@ Navigation uses a stack per tab. The sidebar replaces the active stack, except t
 open over it and Back leads to what was open; a back gesture
 removes one destination. Changing the delivery scope prunes only routes and per-place
 memory belonging to the affected gateways so a thread from an old connection is not kept
-as the active destination. Backgrounding the app asks the connection owner to retire;
+as the active destination. New chat closes when that happens to the computer chosen in it. Backgrounding the app asks the connection owner to retire;
 becoming active asks it to resume under the saved automatic-connection setting. This is
 not a promise about OS force-kill.
 

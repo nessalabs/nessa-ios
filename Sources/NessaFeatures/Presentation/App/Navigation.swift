@@ -5,7 +5,8 @@ import SwiftUI
 /// What the New chat sheet starts from.
 struct NewChatRequest: Identifiable, Equatable {
   let id = UUID()
-  let gateway: GatewayID
+  /// The computer the chat runs on, as chosen in the sheet.
+  var gateway: GatewayID
   var project: String?
   var draft: String?
 }
@@ -292,6 +293,7 @@ struct NewChatRequest: Identifiable, Equatable {
 
   func prune(removing gateways: Set<GatewayID>) {
     paths.prune(removing: gateways)
+    if let newChat, gateways.contains(newChat.gateway) { self.newChat = nil }
     pruneProjectTabs()
   }
 }

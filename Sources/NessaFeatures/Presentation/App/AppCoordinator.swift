@@ -143,7 +143,11 @@ struct AppCoordinator: View {
     .sheet(item: $navigation.newChat) { request in
       if let owner = gateways.destination(for: request.gateway) {
         NewChatScreen(
-          context: newChatContext(at: owner), project: request.project, draft: request.draft,
+          context: newChatContext(at: owner),
+          gateway: Binding(
+            get: { navigation.newChat?.gateway ?? request.gateway },
+            set: { navigation.newChat?.gateway = $0 }),
+          project: request.project, draft: request.draft,
           writesAtOnce: shell == .phone,
           onStarted: openStarted
         )

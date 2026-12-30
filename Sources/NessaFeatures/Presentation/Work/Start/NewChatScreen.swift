@@ -9,8 +9,8 @@ struct NewChatScreen: View {
   private let draft: String?
   private let writesAtOnce: Bool
   private let onStarted: (GatewayItemID, NessaChannel?) -> Void
-  /// The computer the chat runs on; the place's own until another is chosen.
-  @State private var gateway: GatewayID
+  /// The computer the chat runs on.
+  @Binding private var gateway: GatewayID
   @State private var model: NewChatModel
   @State private var composer = ComposerDraftViewModel()
   @State private var dictation: DictationViewModel
@@ -26,14 +26,15 @@ struct NewChatScreen: View {
   }
 
   init(
-    context: WorkContext, project: String?, draft: String?, writesAtOnce: Bool,
+    context: WorkContext, gateway: Binding<GatewayID>, project: String?, draft: String?,
+    writesAtOnce: Bool,
     onStarted: @escaping (GatewayItemID, NessaChannel?) -> Void
   ) {
     self.context = context
     self.draft = draft
     self.writesAtOnce = writesAtOnce
     self.onStarted = onStarted
-    _gateway = State(initialValue: context.gateway)
+    _gateway = gateway
     _model = State(
       initialValue: NewChatModel(
         store: context.store, starting: context.work.starting, project: project))

@@ -264,6 +264,18 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(navigation.paths.remembered(for: project.id, tab: .files) == projectFile)
 }
 
+@MainActor @Test func theNewChatSheetGoesWithTheComputerChosenInIt() {
+  let other = GatewayID("other")
+  let navigation = AppNavigation()
+  navigation.newChat = NewChatRequest(gateway: mac, project: "p")
+  let sheet = navigation.newChat?.id
+  navigation.newChat?.gateway = other
+  navigation.prune(removing: [mac])
+  #expect(navigation.newChat?.id == sheet)
+  navigation.prune(removing: [other])
+  #expect(navigation.newChat == nil)
+}
+
 @MainActor @Test func tasksAreFollowedWhileTheyShow() {
   let navigation = AppNavigation()
   let task = NessaRoute.task(GatewayItemID(gateway: mac, raw: "t"))
