@@ -1,29 +1,45 @@
 import SwiftUI
 
 /// Centered empty state with an icon, short title, optional quiet subtitle,
-/// and an optional ``NessaMainButton`` action.
+/// and an optional ``NessaMainButton`` action. With `refresh` it is pulled down to read again,
+/// as the list it stands in for is.
 public struct NessaEmptyPlace: View {
   private let icon: NessaIconName
   private let title: String
   private let subtitle: String?
   private let actionTitle: String?
   private let action: (() -> Void)?
+  private let refresh: (() async -> Void)?
 
   public init(
     icon: NessaIconName,
     title: String,
     subtitle: String? = nil,
     actionTitle: String? = nil,
-    action: (() -> Void)? = nil
+    action: (() -> Void)? = nil,
+    refresh: (() async -> Void)? = nil
   ) {
     self.icon = icon
     self.title = title
     self.subtitle = subtitle
     self.actionTitle = actionTitle
     self.action = action
+    self.refresh = refresh
   }
 
   public var body: some View {
+    if refresh == nil {
+      place.frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else {
+      GeometryReader { room in
+        ScrollView { place.frame(maxWidth: .infinity, minHeight: room.size.height) }
+          // The place may give way to a spinner meanwhile, which must not end the reading.
+          .refreshable { await Task { await refresh?() }.value }
+      }
+    }
+  }
+
+  private var place: some View {
     VStack(spacing: NessaSpacing.sm) {
       NessaIcon(icon, size: 32, weight: 1.4)
         .foregroundStyle(NessaColor.quietInk)
@@ -48,7 +64,6 @@ public struct NessaEmptyPlace: View {
       }
     }
     .padding(NessaSpacing.xl)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 

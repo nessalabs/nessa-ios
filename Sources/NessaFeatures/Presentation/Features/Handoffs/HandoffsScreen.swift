@@ -23,7 +23,8 @@ struct HandoffsScreen: View {
         NessaEmptyPlace(
           icon: .handoff,
           title: "No handoffs",
-          subtitle: "Chats handed between people will appear here."
+          subtitle: "Chats handed between people will appear here.",
+          refresh: actions.refresh
         )
       } else {
         ScrollView {

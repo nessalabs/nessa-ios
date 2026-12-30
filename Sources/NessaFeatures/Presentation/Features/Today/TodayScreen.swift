@@ -29,7 +29,8 @@ struct TodayScreen<Undelivered: View>: View {
         NessaEmptyPlace(
           icon: .agents,
           title: "All quiet",
-          subtitle: "Questions and working chats across your projects will appear here."
+          subtitle: "Questions and working chats across your projects will appear here.",
+          refresh: actions.refresh
         )
       } else {
         ScrollView {

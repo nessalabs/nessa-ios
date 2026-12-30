@@ -45,7 +45,8 @@ public struct BrowserPagesScreen<Mark: View>: View {
         NessaEmptyPlace(
           icon: .site,
           title: "No pages open",
-          subtitle: "Enter an address below or open a page on your workstation."
+          subtitle: "Enter an address below or open a page on your workstation.",
+          refresh: onRefresh
         )
       } else {
         ScrollView {

@@ -17,7 +17,8 @@ struct ProjectScreen: View {
       if values.groups.isEmpty {
         NessaEmptyPlace(
           icon: .chat, title: "No chats yet",
-          actionTitle: "New chat", action: actions.newChat)
+          actionTitle: "New chat", action: actions.newChat,
+          refresh: actions.refresh)
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: metrics.groupGap) {

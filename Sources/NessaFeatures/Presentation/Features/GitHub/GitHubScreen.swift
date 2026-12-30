@@ -51,7 +51,8 @@ struct GitHubScreen: View {
           NessaEmptyPlace(
             icon: .pull,
             title: "No open pull requests",
-            subtitle: "Open pull requests in \(values.repositoryName) will appear here."
+            subtitle: "Open pull requests in \(values.repositoryName) will appear here.",
+            refresh: actions.refresh
           )
         } else {
           ScrollView {
@@ -89,7 +90,8 @@ struct GitHubScreen: View {
           NessaEmptyPlace(
             icon: .issue,
             title: "No open issues",
-            subtitle: "Open issues in \(values.repositoryName) will appear here."
+            subtitle: "Open issues in \(values.repositoryName) will appear here.",
+            refresh: actions.refresh
           )
         } else {
           ScrollView {

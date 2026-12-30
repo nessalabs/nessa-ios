@@ -89,7 +89,8 @@ struct FilesScreen<Found: View>: View {
     } else if values.entries.isEmpty {
       NessaEmptyPlace(
         icon: .folder,
-        title: "Empty folder"
+        title: "Empty folder",
+        refresh: actions.refresh
       )
     } else {
       ScrollView {

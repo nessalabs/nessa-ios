@@ -27,7 +27,8 @@ struct ProjectsScreen: View {
         NessaEmptyPlace(
           icon: .folder,
           title: "No projects yet",
-          subtitle: "Projects from your connected computers will appear here."
+          subtitle: "Projects from your connected computers will appear here.",
+          refresh: actions.refresh
         )
       } else {
         ScrollView {
