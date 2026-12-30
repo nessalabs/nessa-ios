@@ -23,6 +23,8 @@ struct NewChatRequest: Identifiable, Equatable {
   private(set) var todayQuestion: GatewayItemID?
   /// The chats listed before it when it opened, whose own questions were not read yet.
   private var todayUnread: Set<GatewayItemID> = []
+  /// It opened before everything that waited was listed.
+  private var todayArriving = false
   /// Whether the slide-over sidebar drawer is uncovered (phone / closed Duo / upright Duo).
   var sidebarOpen = false
   /// Whether the docked sidebar is shown beside the columns on a landscape workspace.
@@ -113,6 +115,8 @@ struct NewChatRequest: Identifiable, Equatable {
     var listed: [GatewayItemID]
     /// Those of them whose question can be read.
     var waiting: [GatewayItemID]
+    /// Whether their computers have said everything that waits there.
+    var complete: Bool
     var beside: Bool
   }
 
@@ -123,7 +127,13 @@ struct NewChatRequest: Identifiable, Equatable {
     guard let read else {
       todayQuestion = new.waiting.first
       todayUnread = Set(new.listed.prefix { $0 != todayQuestion }).subtracting(new.waiting)
+      todayArriving = !new.complete
       return
+    }
+    // The rest of what waited when it opened.
+    if todayArriving {
+      if new.listed.contains(read) { todayUnread.formUnion(new.listed.prefix { $0 != read }) }
+      todayArriving = !new.complete
     }
     // Listed first all along, and only read after the one that opened.
     if read == todayQuestion, let first = new.waiting.prefix(while: { $0 != read })
@@ -136,6 +146,7 @@ struct NewChatRequest: Identifiable, Equatable {
     if old.beside, new.beside, new.waiting.contains(read) { return }
     if let todayQuestion, new.waiting.contains(todayQuestion) { return }
     todayUnread = []
+    todayArriving = false
     guard !new.waiting.contains(read) else {
       todayQuestion = read
       return

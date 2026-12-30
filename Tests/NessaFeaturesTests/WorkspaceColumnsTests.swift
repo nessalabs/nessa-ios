@@ -417,8 +417,8 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   }
   func settle(_ old: [GatewayItemID], _ new: [GatewayItemID]) {
     navigation.settleTodayQuestion(
-      from: .init(listed: old, waiting: old, beside: true),
-      to: .init(listed: new, waiting: new, beside: true))
+      from: .init(listed: old, waiting: old, complete: true, beside: true),
+      to: .init(listed: new, waiting: new, complete: true, beside: true))
   }
   #expect(columns()?.detail == nil)
   settle([], Array(ids[0..<3]))
@@ -452,9 +452,11 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
 @MainActor @Test func todayOpensOnItsFirstQuestionHoweverLateItIsRead() {
   let navigation = AppNavigation()
   let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
-  var last = AppNavigation.TodayQuestions(listed: [], waiting: [], beside: true)
+  var last = AppNavigation.TodayQuestions(
+    listed: [], waiting: [], complete: true, beside: true)
   func settle(listed: [GatewayItemID], waiting: [GatewayItemID]) {
-    let next = AppNavigation.TodayQuestions(listed: listed, waiting: waiting, beside: true)
+    let next = AppNavigation.TodayQuestions(
+      listed: listed, waiting: waiting, complete: true, beside: true)
     navigation.settleTodayQuestion(from: last, to: next)
     last = next
   }
@@ -470,5 +472,30 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   // One that starts to wait later takes nothing over.
   settle(listed: [ids[3]] + listed, waiting: listed)
   settle(listed: [ids[3]] + listed, waiting: [ids[3]] + listed)
+  #expect(navigation.todayQuestion == ids[0])
+}
+
+@MainActor @Test func todayOpensOnItsFirstQuestionThoughTheRestIsListedLater() {
+  let navigation = AppNavigation()
+  let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
+  var last = AppNavigation.TodayQuestions(
+    listed: [], waiting: [], complete: true, beside: true)
+  func settle(_ listed: [GatewayItemID], waiting: [GatewayItemID], complete: Bool) {
+    let next = AppNavigation.TodayQuestions(
+      listed: listed, waiting: waiting, complete: complete, beside: true)
+    navigation.settleTodayQuestion(from: last, to: next)
+    last = next
+  }
+  let listed = Array(ids[0..<3])
+  settle([ids[2]], waiting: [ids[2]], complete: false)
+  #expect(navigation.todayQuestion == ids[2])
+  settle(listed, waiting: [ids[2]], complete: true)
+  #expect(navigation.todayQuestion == ids[2])
+  settle(listed, waiting: listed, complete: true)
+  #expect(navigation.todayQuestion == ids[0])
+
+  // The computer went away and came back with one that is really new.
+  settle(listed, waiting: listed, complete: false)
+  settle([ids[3]] + listed, waiting: [ids[3]] + listed, complete: true)
   #expect(navigation.todayQuestion == ids[0])
 }
