@@ -53,12 +53,13 @@ public final class GatewaysViewModel {
   /// One computer's task reading: a live feed while a Tasks screen is on top, otherwise a
   /// one-off snapshot that keeps counts right without holding a subscription open.
   struct TaskFeedState {
-    /// Whether a snapshot read is still running; it clears itself when the read ends.
+    /// Whether a feed or a snapshot read is still running; it clears itself when that ends.
     @MainActor final class ReadProgress {
       var running = true
     }
 
     var watchTask: Task<Void, Never>?
+    var watchProgress: ReadProgress?
     var snapshotTask: Task<Void, Never>?
     var snapshotProgress: ReadProgress?
     /// The connection and scope the board was last read on, by feed or snapshot.
@@ -70,6 +71,7 @@ public final class GatewaysViewModel {
       watchTask?.cancel()
       snapshotTask?.cancel()
       watchTask = nil
+      watchProgress = nil
       snapshotTask = nil
       snapshotProgress = nil
       readRevision = -1
@@ -228,7 +230,8 @@ public final class GatewaysViewModel {
 
   /// Reads every live computer's tasks again when its last read is older than
   /// `taskCountsMaxAge`, so counts shown outside Tasks (sidebar, project pages) stay right.
-  /// Computers being followed are already live and are left alone.
+  /// Computers being followed are already live and are left alone; a feed that ended is
+  /// followed again.
   public func refreshTaskCounts() {
     for key in Array(slots.keys) { syncTaskWatch(for: key, refreshingCounts: true) }
     syncFallbackTaskWatch(refreshingCounts: true)
@@ -1045,7 +1048,8 @@ public final class GatewaysViewModel {
 
   /// Follows `tasks` while a Tasks screen is on top; otherwise reads one snapshot per
   /// connection and scope (and again on `refreshingCounts` once it is stale), so counts are
-  /// right without a feed held open. A scope change drops what was held at once.
+  /// right without a feed held open. `refreshingCounts` also follows again where a feed
+  /// ended. A scope change drops what was held at once.
   private func syncTaskFeed(
     _ state: inout TaskFeedState, store: MessagesViewModel, tasks: TasksViewModel,
     refreshingCounts: Bool
@@ -1064,15 +1068,19 @@ public final class GatewaysViewModel {
     }
     let current = state.readRevision == revision && state.readScope == scope
     if tasksVisible {
-      guard state.watchTask == nil || !current else { return }
+      let ended = state.watchProgress?.running == false
+      guard state.watchTask == nil || !current || (refreshingCounts && ended) else { return }
       state.watchTask?.cancel()
       state.snapshotTask?.cancel()
       state.snapshotTask = nil
       state.snapshotProgress = nil
       state.readRevision = revision
       state.readScope = scope
+      let progress = TaskFeedState.ReadProgress()
+      state.watchProgress = progress
       state.watchTask = Task { @MainActor in
         await tasks.follow(scope: scope, connected: true)
+        progress.running = false
       }
       return
     }
@@ -1080,6 +1088,7 @@ public final class GatewaysViewModel {
       // Leaving Tasks: the feed held the board live until now, so it is fresh as it stops.
       watch.cancel()
       state.watchTask = nil
+      state.watchProgress = nil
       if current { state.readAt = .now }
     }
     let stale = state.readAt.map { ContinuousClock.now - $0 >= taskCountsMaxAge } ?? false

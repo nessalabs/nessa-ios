@@ -253,6 +253,10 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     return NessaTaskFeed(snapshot: snapshot, changes: changes)
   }
 
+  func endTaskFeeds() {
+    for continuation in taskFeedContinuations.values { continuation.finish() }
+  }
+
   private func taskFeedEnded(_ token: UUID) {
     if taskFeedContinuations.removeValue(forKey: token) != nil {
       activeTaskFollowCount = max(0, activeTaskFollowCount - 1)
@@ -3314,6 +3318,40 @@ func tasksFollowOnlyWhileVisibleAndForEveryLiveComputer() async throws {
     return follows == (3, 3) && active == (1, 1)
   }
   #expect(bothResubscribed)
+  gateways.setTasksVisible(false)
+}
+
+@Test @MainActor
+func refreshingFollowsTasksAgainWhereTheFeedEnded() async throws {
+  let setup = try await makeTwoConnectedMacsWithTasks(
+    studioTasks: [makeMockTask(id: "iss_1", number: 1, title: "Studio task")],
+    macBookTasks: []
+  )
+  let gateways = setup.gateways
+  let studio = setup.studio.repo
+  let tasks = try #require(gateways.tasks(for: setup.studio.id))
+  let macBookTasks = try #require(gateways.tasks(for: setup.macBook.id))
+  gateways.setTasksVisible(true)
+  let live = await waitUntil { tasks.phase == .live && macBookTasks.phase == .live }
+  #expect(live)
+  let macBookFollows = await setup.macBook.repo.followTasksCount
+
+  // The feed ends while the computer stays connected.
+  await studio.endTaskFeeds()
+  let stopped = await waitUntil { tasks.phase == .offline(TaskCopy.stopped) }
+  #expect(stopped)
+  await studio.setTasksSnapshot([
+    makeMockTask(id: "iss_1", number: 1, title: "Studio task"),
+    makeMockTask(id: "iss_2", number: 2, title: "Second"),
+  ])
+
+  let back = await waitUntil(timeoutMs: 3_000) {
+    gateways.refreshTaskCounts()
+    return tasks.phase == .live && tasks.board["iss_2"] != nil
+  }
+  #expect(back)
+  // A computer still followed is left alone.
+  #expect(await setup.macBook.repo.followTasksCount == macBookFollows)
   gateways.setTasksVisible(false)
 }
 
