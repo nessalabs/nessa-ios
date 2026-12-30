@@ -282,6 +282,8 @@ struct TasksArtifactsValuesTests {
     #expect(TasksReach.of([live, (connected: true, phase: .offline("Away"))]) == .partly("Away"))
     #expect(TasksReach.of([(connected: false, phase: .live)]) == .partly(TaskCopy.disconnected))
     #expect(TasksReach.of([(connected: true, phase: .unsupported)]) == .partly(TaskCopy.unsupported))
+    // One that was never reached was never read.
+    #expect(TasksReach.of([live, (connected: false, phase: .idle)]) == .partly(TaskCopy.disconnected))
     // A computer without tasks doesn't stand in the way of one that has them.
     #expect(TasksReach.of([live, (connected: true, phase: .unsupported)]) == .all)
   }

@@ -82,7 +82,7 @@ struct TerminalsCoordinator: View {
       finished: values.finished,
       selectedTerminalID: values.selectedTerminalID,
       isLoading: isLoading,
-      errorMessage: errorMessage,
+      errorMessage: terminals.isEmpty ? errorMessage : nil,
       canCreate: values.canCreate
     )
   }

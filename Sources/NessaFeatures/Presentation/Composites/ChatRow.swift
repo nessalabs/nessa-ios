@@ -10,8 +10,6 @@ struct ChatRow: View {
   let chat: TodayChatRowValue
   /// Smaller, under the project it belongs to.
   var nested = false
-  /// A project's coordinator stays with its project.
-  var removable = true
   let open: () -> Void
 
   var body: some View {
@@ -26,7 +24,7 @@ struct ChatRow: View {
     }
     .buttonStyle(.nessaPress)
     .contextMenu {
-      if removable, let menus {
+      if let menus, menus.offers(chat.id) {
         ForEach(ChatRemoval.Action.allCases, id: \.self) { action in
           let ask = ChatRemoval(id: chat.id, action: action)
           Button(ask.verb, systemImage: ask.symbol, role: ask.role) { menus.ask(ask) }
@@ -63,10 +61,18 @@ struct ChatRemoval: Equatable {
   /// Closes the chat where it is open.
   @ObservationIgnored private let onGone: (GatewayItemID) -> Void
   var asking: ChatRemoval?
+  /// Why a computer other than the current one didn't do it; the current one's words are said
+  /// with everything else it says.
+  var failure: String?
 
   init(gateways: GatewaysViewModel, onGone: @escaping (GatewayItemID) -> Void) {
     self.gateways = gateways
     self.onGone = onGone
+  }
+
+  /// A project's coordinator stays with its project.
+  func offers(_ id: GatewayItemID) -> Bool {
+    !id.raw.isEmpty && gateways.store(for: id.gateway)?.isCoordinator(id.raw) != true
   }
 
   /// Asked once the menu that asked has begun closing: presented in the same update, the alert
@@ -75,10 +81,17 @@ struct ChatRemoval: Equatable {
 
   func perform(_ removal: ChatRemoval) async {
     guard removal.possible(in: gateways) else { return }
+    let gateway = removal.id.gateway
+    let elsewhere = gateway == gateways.currentGatewayID ? nil : gateways.store(for: gateway)
+    elsewhere?.error = nil
     onGone(removal.id)
     switch removal.action {
     case .delete: await gateways.deleteConversation(removal.id)
     case .archive: await gateways.setArchived(true, conversationID: removal.id)
+    }
+    if let words = elsewhere?.error {
+      failure = words
+      elsewhere?.error = nil
     }
   }
 }

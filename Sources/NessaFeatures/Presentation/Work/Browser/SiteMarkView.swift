@@ -35,6 +35,15 @@ struct SiteMarkView: View {
 }
 
 extension View {
+  /// A field a command is typed into: it runs exactly as written.
+  func commandInput() -> some View {
+    autocorrectionDisabled()
+      #if os(iOS)
+        .textInputAutocapitalization(.never)
+        .keyboardType(.asciiCapable)
+      #endif
+  }
+
   /// A field an address or a search is typed into: no corrections, and Return goes there.
   func browserAddressInput() -> some View {
     autocorrectionDisabled()

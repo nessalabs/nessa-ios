@@ -39,6 +39,7 @@ public struct NessaActionButtons: View {
   }
   private let actions: [NessaAction]
   private let place: Place
+  @Environment(\.nessaScreenPlacement) private var placement
   public init(_ actions: [NessaAction], in place: Place) {
     self.actions = actions
     self.place = place
@@ -75,7 +76,10 @@ public struct NessaActionButtons: View {
       icon(action, lit: action.chosen ? NessaColor.accentInk : NessaColor.ink)
     case .title:
       icon(action, lit: action.chosen ? NessaColor.accentInk : NessaColor.ink)
-        .frame(width: WorkScreenStyle.listAction, height: WorkStyle.tabHeight)
+        // Columns of an opened Duo have less room.
+        .frame(
+          width: placement == .alone ? NessaSpacing.minTapTarget : WorkScreenStyle.listAction,
+          height: WorkStyle.tabHeight)
         .contentShape(Rectangle())
     case .edge:
       icon(action, lit: action.chosen ? NessaColor.ink : NessaColor.quietInk)

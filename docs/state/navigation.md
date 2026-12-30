@@ -48,7 +48,8 @@ chats, projects, and computers from Today and Projects. The sidebar opens from t
 a tab's title or a drag from the left edge, and stands beside the page on an opened Duo. It
 (`WorkspaceSidebar`) opens Today, Tasks, Artifacts, each project, the chats in no project,
 and Settings (`SettingsCoordinator`, including `AppearanceScreen`). Press and hold a chat in
-any list to archive or delete it (`ChatMenus`). New chat is one sheet
+any list to archive or delete it (`ChatMenus`); a project's coordinator stays with its project.
+A chat that is gone leaves every tab with all that was opened from it. New chat is one sheet
 (`NewChatScreen`, asked for through `AppNavigation.newChat`), whichever screen asks for it.
 
 On wide workspaces (`WorkspaceStyle.fits`), `WorkspaceColumns` projects the active tab's
@@ -65,7 +66,8 @@ When you start from New chat, `OutgoingMessagesViewModel` names the conversation
 thread (`NessaThreadView`) opens with the message in it, and the chat is made and the message
 sent behind it. Creating a chat and sending its first message are separate operations, so an
 empty created chat can exist even if the later send fails. The first message is held in
-memory, not in a durable outbox.
+memory, not in a durable outbox. If the chat can't be made and nobody is looking at it, the
+message comes back the next time New chat opens, with its computer and project.
 
 ```mermaid
 flowchart TD

@@ -17,7 +17,7 @@ struct BrowserCoordinator: View {
         matching: query,
         selectedAddress: open,
         isLoading: isLoading,
-        errorMessage: errorMessage
+        errorMessage: entries.isEmpty ? errorMessage : nil
       ),
       query: $query,
       onSelectPage: show,

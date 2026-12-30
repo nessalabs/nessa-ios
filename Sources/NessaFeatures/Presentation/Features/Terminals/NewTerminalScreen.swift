@@ -46,6 +46,7 @@ public struct NewTerminalScreen: View {
               onCreate()
             }
           }
+          .commandInput()
         }
 
         if let errorMessage = values.errorMessage, !errorMessage.isEmpty {

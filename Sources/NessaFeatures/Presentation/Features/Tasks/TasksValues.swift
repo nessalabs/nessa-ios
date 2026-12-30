@@ -72,6 +72,7 @@ enum TasksReach: Equatable, Sendable {
     if !offered.contains(where: { $0.connected }) { return .partly(TaskCopy.disconnected) }
     for computer in offered {
       if case .offline(let words) = computer.phase { return .partly(words) }
+      if !computer.connected { return .partly(TaskCopy.disconnected) }
     }
     return .all
   }

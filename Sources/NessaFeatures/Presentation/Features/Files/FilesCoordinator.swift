@@ -36,17 +36,17 @@ struct FilesCoordinator: View {
         },
         hasMore: page.next != nil, isLoading: isLoading, error: error),
       actions: FilesActions(
-        openFolder: { folder = $0 },
+        openFolder: go,
         openFile: { open($0, nil) },
-        navigateUp: { folder = FilesValues.parentPath(of: folder) ?? "" },
+        navigateUp: { go(to: FilesValues.parentPath(of: folder) ?? "") },
         readMore: { await read(after: page.next) },
         refresh: { await read() })
     ) {
       FileResultsView(model: search, shown: shown, open: open)
     }
     .task(id: Reading(folder: folder, connected: context.place.store.connected)) {
-      page = WorkPage(items: [])
-      await read()
+      // Coming back to a list that is there leaves it as it was.
+      if page.items.isEmpty || error != nil { await read() }
     }
     .task(id: context.place.store.connected) {
       branch =
@@ -54,6 +54,14 @@ struct FilesCoordinator: View {
         ?? branch
     }
     .task(id: search.words) { await search.search() }
+  }
+
+  private func go(to next: String) {
+    guard next != folder else { return }
+    folder = next
+    page = WorkPage(items: [])
+    isLoading = true
+    error = nil
   }
 
   /// The file open beside this list.

@@ -5,8 +5,16 @@ import NessaDesignSystem
 enum TodayChatState: Sendable, Equatable, Hashable {
   case working(done: Int?, total: Int?)
   case asks
+  /// It answered, and that wasn't looked at yet.
   case done
   case quiet
+
+  /// What its row says: a waiting question first, then its work, then an unread reply.
+  static func of(asks: Bool, working: Bool, unread: Bool) -> TodayChatState {
+    if asks { return .asks }
+    if working { return .working(done: nil, total: nil) }
+    return unread ? .done : .quiet
+  }
 
   var progressMode: NessaProgressRing.Mode? {
     switch self {
@@ -97,6 +105,8 @@ struct TodayQuestionValue: Sendable, Equatable {
   let agent: String?
   /// Exactly what a yes would let the agent do.
   let request: ApprovalRequest?
+  /// What the agent may do from then on, read before it is given.
+  let grants: [String]
   let options: [TodayQuestionOptionValue]
 
   init(
@@ -107,11 +117,13 @@ struct TodayQuestionValue: Sendable, Equatable {
     sourceLabel: String,
     agent: String?,
     request: ApprovalRequest? = nil,
+    grants: [String] = [],
     options: [TodayQuestionOptionValue]
   ) {
     self.id = id
     self.review = review
     self.request = request
+    self.grants = grants
     self.title = title
     self.prompt = prompt
     self.sourceLabel = sourceLabel
@@ -138,7 +150,7 @@ struct TodayQuestionValue: Sendable, Equatable {
       let asked = NessaDecision.from(permission: permission, fallbackBackground: nil)
       self.init(
         id: decision.id, review: permission.review, title: asked.question,
-        prompt: asked.summary ?? "", sourceLabel: label, agent: agent,
+        prompt: asked.summary ?? "", sourceLabel: label, agent: agent, grants: asked.grants,
         options: asked.choices.enumerated().map { index, choice in
           TodayQuestionOptionValue(
             id: choice.option.id, title: choice.label, rationale: choice.consequence,

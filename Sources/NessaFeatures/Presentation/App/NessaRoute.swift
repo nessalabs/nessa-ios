@@ -51,6 +51,21 @@ enum NessaRoute: Hashable {
     return nil
   }
 
+  /// Shows the chat `id`, a question in it or its changes: nothing once the chat is gone.
+  func isAbout(chat id: GatewayItemID) -> Bool {
+    switch self {
+    case .chat(let own, _, _), .decision(let own, _): own == id
+    case .place(let place, let gateway):
+      switch place {
+      case .changes(let chat), .changeGuide(let chat), .changedFile(let chat, _),
+        .changeNotes(let chat):
+        GatewayItemID(gateway: gateway, raw: chat) == id
+      default: false
+      }
+    default: false
+    }
+  }
+
   var taskID: GatewayItemID? {
     if case .task(let id) = self { return id }
     return nil

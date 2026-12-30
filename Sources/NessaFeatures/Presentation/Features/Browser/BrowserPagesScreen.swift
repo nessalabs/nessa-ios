@@ -75,6 +75,7 @@ public struct BrowserPagesScreen<Mark: View>: View {
         clearAccessibilityLabel: "Clear address",
         onSubmit: onSubmitAddress
       )
+      .browserAddressInput()
       .padding(.horizontal, horizontalMargin)
       .padding(.vertical, NessaSpacing.xs)
       .messagesBarGround()

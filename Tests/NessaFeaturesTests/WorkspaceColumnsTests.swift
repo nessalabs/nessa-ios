@@ -220,6 +220,41 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(navigation.paths.remembered(for: project.id, tab: .threads) == nil)
 }
 
+@MainActor @Test func aRemovedChatIsLeftUnderOtherScreensAndInPlacesNotShown() {
+  let id = GatewayItemID(gateway: mac, raw: "c")
+  let navigation = AppNavigation()
+  // Something was opened from it, which goes with it.
+  navigation.paths[.today] = [.agents, chat, changes, terminal]
+  navigation.paths[.projects] = [threads, projectFile]
+  // Chats is not the place in view, and would open at the chat once it is.
+  navigation.openPlace(.files, of: project, reduceMotion: true)
+  navigation.paths.remember(chat, for: project.id, tab: .threads)
+  navigation.paths.remember(projectFile, for: project.id, tab: .files)
+  navigation.leave(chat: id)
+  #expect(navigation.paths[.today] == [.agents])
+  #expect(navigation.paths.remembered(for: project.id, tab: .threads) == nil)
+  #expect(navigation.paths.remembered(for: project.id, tab: .files) == projectFile)
+}
+
+@MainActor @Test func tasksAreFollowedWhileTheyShow() {
+  let navigation = AppNavigation()
+  let task = NessaRoute.task(GatewayItemID(gateway: mac, raw: "t"))
+  func shows(wide: Bool) -> Bool {
+    navigation.showsTasks(
+      beside: navigation.columns(for: navigation.paths, wide: wide) { _ in nil })
+  }
+  #expect(!shows(wide: false))
+  navigation.paths.tab = .tasks
+  #expect(shows(wide: false))
+  navigation.paths[.tasks] = [loose]
+  #expect(!shows(wide: false))
+  // The list still stands beside the chat on an opened Duo.
+  #expect(shows(wide: true))
+  navigation.paths.tab = .today
+  navigation.paths[.today] = [task]
+  #expect(shows(wide: false))
+}
+
 @Test func chatsInNoProjectHaveNoCoordinatorToOpenAt() {
   let loose = GatewayItem(gateway: mac, value: NessaChannel.noProject)
   let shown = columns([.projectThreads(loose)])

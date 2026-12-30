@@ -28,7 +28,7 @@ struct TasksCoordinator: View {
       defaultPageSize: Self.pageStep
     )
     let shown = gateways.activeDestinations.filter { gateways.shownFilter.shows($0.gateway) }
-    let canCreate = gateways.activeDestinations.contains { $0.tasks.abilities.contains(.create) }
+    let canCreate = shown.contains { $0.tasks.abilities.contains(.create) }
 
     TasksScreen(
       groups: groups,
@@ -60,10 +60,12 @@ struct TasksCoordinator: View {
         form: $newTaskForm,
         isSubmitting: creatingTask,
         errorMessage: createError,
-        onClose: { showingNewTask = false },
+        onClose: { if !creatingTask { showingNewTask = false } },
         onSubmit: { submitNewTask() }
       )
       .presentationBackground(NessaColor.ground)
+      // What was written, and why it wasn't made, would be gone with the sheet.
+      .interactiveDismissDisabled(creatingTask)
     }
   }
 
@@ -95,8 +97,7 @@ struct TasksCoordinator: View {
     for owner in destinations {
       let names = TaskNames(store: owner.store)
       let conversationsByID = Dictionary(
-        uniqueKeysWithValues: owner.store.conversations.map { ($0.id, $0) }
-      )
+        owner.store.conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
       for task in owner.tasks.board.tasks.values {
         let taskID = GatewayItemID(gateway: owner.gateway, raw: task.id)
@@ -201,17 +202,27 @@ struct TaskDetailCoordinator: View {
 
   var body: some View {
     screen
-      .task(id: taskID) {
-        await tasks.loadDetail(taskID)
+      .task(id: Reading(task: taskID, ready: ready)) {
+        if ready { await tasks.loadDetail(taskID) }
       }
-      .alert(
-        "Tasks",
-        isPresented: Binding(get: { tasks.error != nil }, set: { if !$0 { tasks.error = nil } })
-      ) {
-        Button("OK") { tasks.error = nil }
-      } message: {
-        Text(tasks.error ?? "")
-      }
+  }
+
+  private struct Reading: Hashable {
+    let task: String
+    let ready: Bool
+  }
+
+  /// The computer is there and has said what it can do with tasks.
+  private var ready: Bool {
+    store.connected && (!tasks.abilities.isEmpty || tasks.phase == .unsupported)
+  }
+
+  /// Why the task, or some of it, isn't shown.
+  private var trouble: String? {
+    guard store.connected else {
+      return tasks.details[taskID] == nil ? TaskCopy.disconnected : nil
+    }
+    return ready ? tasks.detailErrors[taskID] : nil
   }
 
   private var screen: some View {
@@ -263,8 +274,8 @@ struct TaskDetailCoordinator: View {
 
     return TaskDetailScreen(
       detail: detailValue,
-      errorMessage: tasks.detailErrors[taskID],
-      isLoading: detailValue == nil && tasks.detailErrors[taskID] == nil,
+      errorMessage: trouble,
+      isLoading: detailValue == nil && trouble == nil,
       actions: TaskDetailActions(
         back: onBack,
         changeStatus: { status in

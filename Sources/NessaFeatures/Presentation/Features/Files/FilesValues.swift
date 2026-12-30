@@ -20,6 +20,8 @@ struct FileEntryRowValue: Identifiable, Sendable, Equatable {
   let isFolder: Bool
   let detail: String?
   let changeLabel: String?
+  /// Deleted: only its change is left, and there is nothing to open.
+  let isGone: Bool
   let isSelected: Bool
 
   init(
@@ -28,6 +30,7 @@ struct FileEntryRowValue: Identifiable, Sendable, Equatable {
     isFolder: Bool,
     detail: String? = nil,
     changeLabel: String? = nil,
+    isGone: Bool = false,
     isSelected: Bool = false
   ) {
     self.path = path
@@ -35,6 +38,7 @@ struct FileEntryRowValue: Identifiable, Sendable, Equatable {
     self.isFolder = isFolder
     self.detail = detail
     self.changeLabel = changeLabel
+    self.isGone = isGone
     self.isSelected = isSelected
   }
 
@@ -51,6 +55,7 @@ struct FileEntryRowValue: Identifiable, Sendable, Equatable {
       isFolder: file.kind == .folder,
       detail: file.kind == .folder ? nil : FilesValues.formatSize(file.size),
       changeLabel: changeLabel,
+      isGone: file.change == .deleted,
       isSelected: isSelected
     )
   }

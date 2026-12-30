@@ -23,6 +23,7 @@ struct SearchCoordinator: View {
   private func buildItems(nowMs: Double) -> [SearchChatItem] {
     let workingSet = Set(gateways.agentsGlance.ids(.working))
     let needsYouSet = Set(gateways.agentsGlance.ids(.needsYou))
+    let (archived, unread) = (gateways.archivedChats, gateways.unreadChats)
     let showLabels = gateways.showsComputerLabels
 
     var projectNames: [GatewayItemID: String] = [:]
@@ -33,16 +34,12 @@ struct SearchCoordinator: View {
     }
 
     return gateways.recents.compactMap { item in
+      if archived.contains(item.id) { return nil }
       let store = gateways.store(for: item.gateway)
-      if store?.archivedChats.contains(item.value.id) == true { return nil }
-      let state: TodayChatState
-      if needsYouSet.contains(item.id) {
-        state = .asks
-      } else if workingSet.contains(item.id) || item.value.running {
-        state = .working(done: nil, total: nil)
-      } else {
-        state = .quiet
-      }
+      let state = TodayChatState.of(
+        asks: needsYouSet.contains(item.id),
+        working: workingSet.contains(item.id) || item.value.running,
+        unread: unread.contains(item.id))
 
       let projectName = item.value.channelId.flatMap {
         projectNames[GatewayItemID(gateway: item.gateway, raw: $0)]

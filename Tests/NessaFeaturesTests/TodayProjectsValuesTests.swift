@@ -81,6 +81,24 @@ struct TodayProjectsValuesTests {
     #expect(asked.key != waiting(permission("r2")).key)
   }
 
+  @Test func whatAnAgentWouldGetIsSaidBesideItsQuestion() {
+    let asked = waiting(
+      permission(
+        "r1", tool: "ask_owner",
+        arguments: #"{"question":"Go on alone?","access":{"mode":"full","grants":["Runs any command"]}}"#))
+    #expect(asked.title == "Go on alone?")
+    #expect(asked.grants == ["Runs any command"])
+  }
+
+  @Test func aRowSaysWhatMattersMost() {
+    #expect(TodayChatState.of(asks: true, working: true, unread: true) == .asks)
+    #expect(
+      TodayChatState.of(asks: false, working: true, unread: true)
+        == .working(done: nil, total: nil))
+    #expect(TodayChatState.of(asks: false, working: false, unread: true) == .done)
+    #expect(TodayChatState.of(asks: false, working: false, unread: false) == .quiet)
+  }
+
   @Test func aProjectCountsWaitingAgentsApartFromWorkingOnes() {
     let working = makeWorkingChats(count: 2)
     let asking = TodayChatRowValue(

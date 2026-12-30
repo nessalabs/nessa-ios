@@ -75,15 +75,23 @@ struct AppCoordinator: View {
       && organizationStore.organization == nil
   }
 
-  /// Tasks are visible, and every live computer's task feed is followed, while the Tasks tab's own
-  /// page shows, alone or beside something open, or one task does.
-  private var isTasksScreenVisible: Bool {
-    if navigation.paths.tab == .tasks,
-      navigation.paths.active.isEmpty || columns?.showsRoot == true
-    {
-      return true
-    }
-    return [navigation.paths.active, columns?.list ?? []].contains { $0.last?.taskID != nil }
+  /// What went wrong on the current computer, or while a chat of another one was removed.
+  private var connectionTrouble: Binding<String?> {
+    Binding(
+      get: { store.error ?? chatMenus.failure },
+      set: { _ in
+        store.error = nil
+        chatMenus.failure = nil
+      })
+  }
+
+  /// A task that couldn't be changed is said wherever the person has gone since, naming no page.
+  private var taskTrouble: Binding<String?> {
+    Binding(
+      get: { gateways.taskError()?.message },
+      set: { _ in
+        if let trouble = gateways.taskError() { gateways.clearTaskError(for: trouble.gatewayID) }
+      })
   }
 
   private var chatsOnScreen: Set<GatewayItemID> {
@@ -166,14 +174,8 @@ struct AppCoordinator: View {
       OrganizationSignInView(store: organizationStore)
         .presentationBackground(NessaColor.ground)
     }
-    .alert(
-      "Nessa connection",
-      isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })
-    ) {
-      Button("OK") { store.error = nil }
-    } message: {
-      Text(store.error ?? "")
-    }
+    .trouble("Nessa connection", connectionTrouble)
+    .trouble("Tasks", taskTrouble)
   }
 
   private var connecting: some View {
@@ -226,7 +228,8 @@ struct AppCoordinator: View {
       }
       .onOpenURL { alerts.open($0) }
       .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
-      .onChange(of: navigation.paths) { old, _ in
+      .onChange(of: navigation.paths) { old, new in
+        if !wide { PageTabs.left(old.all, for: new.all) }
         let seen = navigation.chatsOnScreen(in: old, wide: wide, project: project(of:))
         for chat in old.all.compactMap({ old.keptChat(of: $0, projectTabs: navigation.projectTabs) })
         where !seen.contains(chat) {
@@ -237,7 +240,7 @@ struct AppCoordinator: View {
 
   private var followingScreens: some View {
     alerting
-      .onChange(of: isTasksScreenVisible, initial: true) { _, visible in
+      .onChange(of: navigation.showsTasks(beside: columns), initial: true) { _, visible in
         gateways.setTasksVisible(visible)
       }
       .onChange(of: columns?.detail == nil) { _, closed in
@@ -379,7 +382,10 @@ struct AppCoordinator: View {
         onHide: upright ? nil : { navigation.hideSidebarBeside(reduceMotion: reduceMotion) })
     } list: {
       if columns.showsRoot {
-        column(.list, NessaColumnChrome(leading: reveal)) { tabRoot(for: navigation.paths.tab) }
+        column(.list, NessaColumnChrome(leading: reveal)) {
+          tabRoot(for: navigation.paths.tab)
+            .safeAreaInset(edge: .bottom, spacing: 0) { connectionNotice }
+        }
       } else if let list = columns.list.last {
         column(.list, NessaColumnChrome(leading: reveal + back(to: columns.listBack))) {
           destination(
@@ -561,6 +567,7 @@ struct AppCoordinator: View {
   private func tabStack(tab: NessaHomeTab) -> some View {
     NavigationStack(path: pathBinding(for: tab)) {
       tabRoot(for: tab)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !needsPairing { overBottomBar } }
         .environment(\.nessaColumnChrome, NessaColumnChrome(leading: needsPairing ? [] : [menu]))
         .navigationDestination(for: NessaRoute.self) { route in
           destination(for: route, in: tab)
@@ -569,6 +576,23 @@ struct AppCoordinator: View {
             .onDisappear { left(route) }
         }
     }
+  }
+
+  /// A lost connection, and the room the phone's bottom bar takes of what ends under it.
+  private var overBottomBar: some View {
+    VStack(spacing: 0) {
+      connectionNotice
+      Color.clear
+        .frame(height: shell == .phone ? NessaMetrics.phone.bottomBarHeight : 0)
+        .allowsHitTesting(false)
+    }
+  }
+
+  private var connectionNotice: some View {
+    ConnectionStatusBanner(
+      store: store, desktop: linkStore.current, organization: organizationStore.organization
+    )
+    .padding(.bottom, NessaSpacing.xs)
   }
 
   /// On an opened Duo what opens from a tab's own page replaces what was open beside it.
@@ -631,6 +655,7 @@ struct AppCoordinator: View {
       ArtifactsCoordinator(
         gateways: gateways,
         workForStore: { dependencies.work(for: $0) },
+        isShown: navigation.paths.tab == .artifacts,
         selectedArtifactID: {
           if case .place(.artifact(let id, _), let gw) = columns?.detail {
             return GatewayItemID(gateway: gw, raw: id)
@@ -888,5 +913,21 @@ struct AppCoordinator: View {
       chat,
       in: project.map { GatewayItem(gateway: chat.gateway, rawID: $0.id, value: $0) },
       wide: wide, reduceMotion: reduceMotion)
+  }
+}
+
+extension View {
+  /// Says what went wrong once, until it is read.
+  fileprivate func trouble(_ title: String, _ words: Binding<String?>) -> some View {
+    alert(
+      title,
+      isPresented: Binding(
+        get: { words.wrappedValue != nil }, set: { if !$0 { words.wrappedValue = nil } }),
+      presenting: words.wrappedValue
+    ) { _ in
+      Button("OK") {}
+    } message: {
+      Text($0)
+    }
   }
 }

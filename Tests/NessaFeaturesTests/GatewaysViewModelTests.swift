@@ -55,6 +55,7 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
   private(set) var commentedTasks: [(taskID: String, body: String)] = []
   private var failTaskCreates = false
   private var failTaskMoves = false
+  private var failArchiving = false
   private var nextCreatedTaskNumber = 100
   private(set) var archivedCalls: [(archived: Bool, conversationID: String)] = []
   private(set) var deletedIDs: [String] = []
@@ -325,7 +326,9 @@ private actor MockGatewayRepository: MessagingRepository, AgentDirectory, Channe
     return try await inner.list()
   }
   func listArchived() async throws -> NessaConversationList { try await inner.listArchived() }
+  func refuseArchiving() { failArchiving = true }
   func setArchived(_ archived: Bool, conversationID: String) async throws {
+    if failArchiving { throw NessaGatewayError.timeout }
     archivedCalls.append((archived, conversationID))
     if seededConversations != nil {
       seededConversations?.removeAll { $0.id == conversationID }
@@ -2605,6 +2608,44 @@ func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() a
     #expect(gateways.destination(for: gwStudio)?.store === studioStore)
     #expect(gateways.destination(for: gwStudio)?.store !== gateways.current)
   }
+}
+
+@Test @MainActor
+func aRefusedArchiveOnAnotherMacIsSaidAndACoordinatorIsNotOffered() async throws {
+  let macStudio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let gwStudio = GatewayID(rawValue: "gw-studio")!
+  let gwMacBook = GatewayID(rawValue: "gw-macbook")!
+  let repoMacBook = MockGatewayRepository(
+    gatewayID: gwMacBook.rawValue,
+    conversations: ["c1", "lead"].map { makeConversation(id: $0, title: $0, updatedAtMs: 1_000) },
+    channels: [
+      NessaChannel(
+        channelId: "ch", name: "Book", folder: "/b", coordinatorConversationId: "lead",
+        coordinatorOn: true)
+    ])
+  let gateways = makeMacGateways(
+    [(macStudio, MockGatewayRepository(gatewayID: gwStudio.rawValue)), (macBook, repoMacBook)],
+    registry: GatewayRegistry())
+  await gateways.sync(
+    desktops: [macStudio, macBook], currentDesktopID: macStudio.id, organization: nil,
+    instance: "phone-1")
+  let chat = GatewayItemID(gateway: gwMacBook, raw: "c1")
+  let ready = await waitUntil {
+    gateways.canArchive(chat) && gateways.store(for: gwMacBook)?.channels.isEmpty == false
+  }
+  #expect(ready)
+
+  let menus = ChatMenus(gateways: gateways) { _ in }
+  #expect(menus.offers(chat))
+  #expect(!menus.offers(GatewayItemID(gateway: gwMacBook, raw: "lead")))
+  #expect(!menus.offers(GatewayItemID(gateway: gwMacBook, raw: "")))
+
+  await repoMacBook.refuseArchiving()
+  await menus.perform(ChatRemoval(id: chat, action: .archive))
+  #expect(menus.failure != nil)
+  // Said once, not again when that Mac becomes the current one.
+  #expect(gateways.store(for: gwMacBook)?.error == nil)
 }
 
 @Test @MainActor

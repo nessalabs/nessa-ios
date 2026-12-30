@@ -135,6 +135,17 @@ struct HomePaths: Equatable {
     all.contains { keptChat(of: $0, projectTabs: projectTabs) == id }
   }
 
+  /// Goes back from the chat `id` and all that was opened from it, in every tab, and no
+  /// project's place opens at it again.
+  mutating func leave(chat id: GatewayItemID) {
+    for tab in NessaHomeTab.allCases {
+      if let index = self[tab].firstIndex(where: { $0.isAbout(chat: id) }) {
+        self[tab].removeSubrange(index...)
+      }
+    }
+    lastOpened = lastOpened.filter { !$0.value.isAbout(chat: id) }
+  }
+
   mutating func removeLast(in tab: NessaHomeTab) {
     if !self[tab].isEmpty { self[tab].removeLast() }
   }

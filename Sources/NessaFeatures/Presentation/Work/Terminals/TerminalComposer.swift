@@ -163,11 +163,7 @@ struct TerminalComposer: View {
       .disabled(dictation.active)
       .font(TerminalStyle.commandFont)
       .lineLimit(1...6)
-      .autocorrectionDisabled()
-      #if os(iOS)
-        .textInputAutocapitalization(.never)
-        .keyboardType(.asciiCapable)
-      #endif
+      .commandInput()
       .submitLabel(.send)
       .padding(.vertical, NessaSpacing.sm)
       trailing

@@ -176,11 +176,18 @@ struct NewChatRequest: Identifiable, Equatable {
 
   /// Leaves the chat `id` wherever a tab shows it or a project's place would open at it.
   func leave(chat id: GatewayItemID) {
-    for tab in NessaHomeTab.allCases {
-      let top = paths[tab].last
-      let shown = top?.conversationID == id ? top : nil
-      close(shown ?? .chat(id: id, focusComposer: false), in: tab)
-    }
+    var left = paths
+    left.leave(chat: id)
+    guard left != paths else { return }
+    if left.active != paths.active { detailExpanded = false }
+    paths = left
+  }
+
+  /// Tasks are followed while the Tasks tab's own page shows, alone or beside something open,
+  /// or one task does.
+  func showsTasks(beside columns: WorkspaceColumns?) -> Bool {
+    if paths.tab == .tasks, paths.active.isEmpty || columns?.showsRoot == true { return true }
+    return [paths.active, columns?.list ?? []].contains { $0.last?.taskID != nil }
   }
 
   /// Moves the stack to `routes`, disabling animations only for in-place chat creation.
@@ -456,12 +463,9 @@ struct RouteDestinationView: View {
     case .account:
       if cloudStore.account == nil {
         AccountSignInScreen(
-          trouble: {
-            if case .failed(let failure) = cloudStore.phase {
-              return NessaCloudViewModel.sentence(failure)
-            }
-            return nil
-          }()
+          trouble: cloudStore.signInTrouble, signingIn: cloudStore.phase == .signingIn,
+          onStaySignedOut: cloudStore.endedElsewhere
+            ? { Task { await cloudStore.signOut() } } : nil
         ) { cloudStore.signIn(findingMacs: false) }
       } else {
         AccountView(cloud: cloudStore) { navigation.paths.replaceTop(.account, with: nil, in: tab) }

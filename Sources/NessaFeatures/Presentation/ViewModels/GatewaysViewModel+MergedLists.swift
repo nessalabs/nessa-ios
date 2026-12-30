@@ -669,3 +669,17 @@ extension GatewaysViewModel {
     return score
   }
 }
+
+extension GatewaysViewModel {
+  /// Every computer's archived chats, for telling one of many apart at once.
+  var archivedChats: Set<GatewayItemID> { chats { $0.archivedChats } }
+  /// Every computer's chats with a reply that wasn't looked at.
+  var unreadChats: Set<GatewayItemID> { chats { $0.unreadChats } }
+
+  private func chats(_ ids: (MessagesViewModel) -> [String]) -> Set<GatewayItemID> {
+    Set(
+      activeDestinations.flatMap { owner in
+        ids(owner.store).map { GatewayItemID(gateway: owner.gateway, raw: $0) }
+      })
+  }
+}

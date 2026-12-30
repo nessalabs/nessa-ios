@@ -32,16 +32,16 @@ struct ProjectCoordinator: View {
     let store = gateways.store(for: project.gateway)
     let working = Set(gateways.agentsGlance.ids(.working))
     let asking = Set(gateways.agentsGlance.ids(.needsYou))
+    let unread = Set(store?.unreadChats ?? [])
     let chats =
       isLoose
       ? store?.looseConversations : store?.conversations(inChannel: project.value.channelId)
 
     let rows = (chats ?? []).map { chat -> TodayChatRowValue in
       let id = GatewayItemID(gateway: project.gateway, raw: chat.id)
-      let state: TodayChatState =
-        asking.contains(id)
-        ? .asks
-        : working.contains(id) || chat.running ? .working(done: nil, total: nil) : .quiet
+      let state = TodayChatState.of(
+        asks: asking.contains(id), working: working.contains(id) || chat.running,
+        unread: unread.contains(chat.id))
       return TodayChatRowValue(
         id: id, title: Self.trimmed(chat.title) ?? "Untitled chat",
         detail: Self.trimmed(chat.preview) ?? "",

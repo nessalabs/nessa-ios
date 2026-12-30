@@ -70,6 +70,13 @@ struct PageTabList: Equatable {
     held = held.filter { !gateways.contains($0.key.gateway) }
   }
 
+  /// Ends the pages gone back from where no strip of tabs could close them.
+  static func left(_ old: [NessaRoute], for new: [NessaRoute]) {
+    for case .place(.page(let project, let address), let gateway) in Set(old).subtracting(new) {
+      _ = held[Key(gateway: gateway, project: project)]?.close(address)
+    }
+  }
+
   private(set) var list = PageTabList()
   private var pages: [String: PageModel] = [:]
 

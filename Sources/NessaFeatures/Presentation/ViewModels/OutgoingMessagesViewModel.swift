@@ -142,6 +142,15 @@ import Foundation
     }
   }
 
+  /// Where a first message handed back was going: the one for `wanted` if there is one, else
+  /// the first `among` accepts.
+  func returnedKey(for wanted: ReturnedKey, among known: (ReturnedKey) -> Bool) -> ReturnedKey? {
+    if returned[wanted] != nil { return wanted }
+    return returned.keys.filter(known).min {
+      ($0.entry?.description ?? "", $0.channel) < ($1.entry?.description ?? "", $1.channel)
+    }
+  }
+
   /// Takes back a first message whose chat couldn't be made, for the composer of `channel`.
   func takeReturned(channel: String?, entry: GatewayEntryKey? = nil) -> HomeFirstMessage? {
     returned.removeValue(forKey: ReturnedKey(entry: entry, channel: channel ?? ""))

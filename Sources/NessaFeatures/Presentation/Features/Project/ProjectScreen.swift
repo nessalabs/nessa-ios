@@ -22,7 +22,7 @@ struct ProjectScreen: View {
         ScrollView {
           VStack(alignment: .leading, spacing: metrics.groupGap) {
             if let coordinator = values.groups.coordinator {
-              ChatRow(chat: coordinator, removable: false, open: actions.openCoordinator)
+              ChatRow(chat: coordinator, open: actions.openCoordinator)
             }
             group("Needs you", values.groups.needsYou)
             group("Working", values.groups.working)

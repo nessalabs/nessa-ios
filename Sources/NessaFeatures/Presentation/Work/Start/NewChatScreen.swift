@@ -207,7 +207,34 @@ struct NewChatScreen: View {
       if composer.text.isEmpty { composer.text = draft }
     } else {
       composer.live(on: model.store.drafts, as: draftName)
+      takeBackReturned()
     }
+  }
+
+  /// A first message whose chat couldn't be made comes back to be sent again, with the computer
+  /// and the project it was meant for.
+  private func takeBackReturned() {
+    guard composer.text.isEmpty, composer.attachments.isEmpty else { return }
+    let outgoing = context.outgoing
+    let computers = [gateway] + context.computers().map(\.gatewayID).filter { $0 != gateway }
+    func computer(at entry: GatewayEntryKey?) -> GatewayID? {
+      computers.first { id in
+        guard let there = id == context.gateway ? context : context.on(id) else { return false }
+        return there.entry == entry
+      }
+    }
+    let here = OutgoingMessagesViewModel.ReturnedKey(
+      entry: place.entry, channel: model.choices.project?.id ?? "")
+    guard let key = outgoing.returnedKey(for: here, among: { computer(at: $0.entry) != nil }),
+      let owner = computer(at: key.entry)
+    else { return }
+    if owner != gateway { move(to: owner) }
+    move(to: model.store.channels.first { $0.channelId == key.channel })
+    guard composer.text.isEmpty, composer.attachments.isEmpty,
+      let first = outgoing.takeReturned(channel: key.channel, entry: key.entry)
+    else { return }
+    composer.text = first.text
+    composer.attachments = first.attachments
   }
 
   private var draftName: String { DraftShelf.newChat(in: model.choices.project?.id ?? "") }

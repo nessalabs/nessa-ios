@@ -27,7 +27,7 @@ public enum StepsStyle {
   public static let stepPadding: CGFloat = 11
 
   /// Exact text: a command, a call's answer, a changed file.
-  public static let exactFill = NessaColor.surface
+  public static let exactFill = NessaColor.control
   public static let exactRadius: CGFloat = NessaRadius.row
   public static let exact = NessaType.mono
   public static let exactLeading: CGFloat = NessaSpacing.xxs

@@ -6,6 +6,8 @@ import SwiftUI
 struct ArtifactsCoordinator: View {
   let gateways: GatewaysViewModel
   let workForStore: (MessagesViewModel) -> ProjectWork
+  /// The page is in view: it is read when it comes there, and not before.
+  var isShown = true
   var selectedArtifactID: GatewayItemID? = nil
   let onOpenArtifact: (ArtifactTileValue) -> Void
 
@@ -64,12 +66,14 @@ struct ArtifactsCoordinator: View {
       }
     }
     .task(id: loadKey) {
+      guard isShown else { return }
       gather()
       await all { await $0.read() }
     }
   }
 
   private struct LoadKey: Hashable {
+    let isShown: Bool
     let filter: ComputerFilter
     let scopeRevisions: [GatewayID: Int]
     let projectCount: Int
@@ -79,6 +83,7 @@ struct ArtifactsCoordinator: View {
 
   private var loadKey: LoadKey {
     LoadKey(
+      isShown: isShown,
       filter: gateways.shownFilter,
       scopeRevisions: gateways.gatewayScopeRevisions,
       projectCount: gateways.projects.flatMap(\.channels).count,

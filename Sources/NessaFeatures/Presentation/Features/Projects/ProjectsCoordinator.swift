@@ -16,8 +16,7 @@ struct ProjectsCoordinator: View {
     let nowMs = Date().timeIntervalSince1970 * 1000
     let channelGroups = gateways.projects
     let channelsByID = Dictionary(
-      uniqueKeysWithValues: channelGroups.flatMap(\.channels).map { ($0.id, $0) }
-    )
+      channelGroups.flatMap(\.channels).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let values = buildValues(channelGroups: channelGroups, nowMs: nowMs)
     let actions = ProjectsActions(
       openProject: { id in
@@ -46,38 +45,49 @@ struct ProjectsCoordinator: View {
     let activityByProject = gateways.projectActivity(on: channelGroups)
     let workingSet = Set(gateways.agentsGlance.ids(.working))
     let needsYouSet = Set(gateways.agentsGlance.ids(.needsYou))
+    let (archived, unread) = (gateways.archivedChats, gateways.unreadChats)
+    let chatsByProject = Dictionary(
+      grouping: gateways.recents.filter { !archived.contains($0.id) },
+      by: {
+        GatewayItemID(gateway: $0.gateway, raw: $0.value.channelId ?? NessaChannel.defaultID)
+      })
+    func chatState(_ chat: GatewayItem<NessaConversation>) -> TodayChatState {
+      .of(
+        asks: needsYouSet.contains(chat.id),
+        working: workingSet.contains(chat.id) || chat.value.running,
+        unread: unread.contains(chat.id))
+    }
 
     let groups: [ProjectsGroupValue] = channelGroups.enumerated().map { index, group in
       let rows: [ProjectRowValue] = group.channels.map { item in
         let store = gateways.store(for: item.gateway)
-        let projectChats = store?.conversations(inChannel: item.value.channelId) ?? []
+        let projectChats = chatsByProject[item.id] ?? []
         let workingAgents: [TodayChatRowValue] = projectChats.compactMap { chat in
-          let chatID = GatewayItemID(gateway: item.gateway, raw: chat.id)
-          let asks = needsYouSet.contains(chatID)
-          guard asks || workingSet.contains(chatID) || chat.running else { return nil }
-          let state: TodayChatState = asks
-            ? .asks
-            : .working(done: nil, total: nil)
-          let title = Self.displayTitle(for: chat)
-          let detail = chat.preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Working…"
+          let state = chatState(chat)
+          guard state != .done, state != .quiet else { return nil }
+          let title = Self.displayTitle(for: chat.value)
+          let detail = chat.value.preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Working…"
           return TodayChatRowValue(
-            id: chatID,
+            id: chat.id,
             title: title,
             detail: detail.isEmpty ? "Working…" : detail,
-            age: TodayValues.formatAge(updatedAtMs: chat.updatedAtMs, nowMs: nowMs),
-            agent: store?.knownAgent(for: chat.id),
+            age: TodayValues.formatAge(updatedAtMs: chat.value.updatedAtMs, nowMs: nowMs),
+            agent: store?.knownAgent(for: chat.value.id),
             state: state,
-            isSelected: chatID == selectedChatID
+            isSelected: chat.id == selectedChatID
           )
         }
 
         let activity = activityByProject[item.id]
         let age = activity?.latestMs.map { TodayValues.formatAge(updatedAtMs: $0, nowMs: nowMs) }
+        let replies = projectChats.filter { unread.contains($0.id) }.count
         let detail: String
         if !workingAgents.isEmpty {
           detail = ProjectRowValue.summary(of: workingAgents)
         } else if activity?.waiting == true {
           detail = "Needs you"
+        } else if replies > 0 {
+          detail = replies == 1 ? "1 new reply" : "\(replies) new replies"
         } else {
           detail = item.value.folder.isEmpty ? "Project" : item.value.folder
         }
@@ -99,18 +109,10 @@ struct ProjectsCoordinator: View {
     }
 
     let unassignedChats: [TodayChatRowValue] = gateways.recents.compactMap { item in
-      let store = gateways.store(for: item.gateway)
       guard (item.value.channelId ?? NessaChannel.defaultID) == NessaChannel.defaultID,
-        store?.archivedChats.contains(item.value.id) != true
+        !archived.contains(item.id)
       else { return nil }
-      let state: TodayChatState
-      if needsYouSet.contains(item.id) {
-        state = .asks
-      } else if workingSet.contains(item.id) || item.value.running {
-        state = .working(done: nil, total: nil)
-      } else {
-        state = .quiet
-      }
+      let store = gateways.store(for: item.gateway)
       let preview = item.value.preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       return TodayChatRowValue(
         id: item.id,
@@ -118,7 +120,7 @@ struct ProjectsCoordinator: View {
         detail: preview.isEmpty ? "Chat" : preview,
         age: TodayValues.formatAge(updatedAtMs: item.value.updatedAtMs, nowMs: nowMs),
         agent: store?.knownAgent(for: item.value.id),
-        state: state,
+        state: chatState(item),
         isSelected: item.id == selectedChatID
       )
     }

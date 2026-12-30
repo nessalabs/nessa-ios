@@ -35,8 +35,11 @@ struct SettingsCoordinator: View {
 
 /// The Account page before anyone is signed in.
 struct AccountSignInScreen: View {
-  /// Why the last try didn’t get anyone in.
+  /// Why nobody is signed in any more, or why the last try didn’t get anyone in.
   var trouble: String? = nil
+  var signingIn = false
+  /// Offered once the account was signed out from elsewhere.
+  var onStaySignedOut: (() -> Void)? = nil
   let onSignIn: () -> Void
 
   var body: some View {
@@ -45,9 +48,15 @@ struct AccountSignInScreen: View {
         icon: .person,
         title: "Sign in to Nessa",
         subtitle: trouble ?? "Sign in to sync your account and list your Macs.",
-        actionTitle: "Sign in",
+        actionTitle: signingIn ? "Signing in…" : "Sign in",
         action: onSignIn
       )
+      .disabled(signingIn)
+    } foot: {
+      if let onStaySignedOut {
+        NessaMainButton("Stay signed out", variant: .quiet, action: onStaySignedOut)
+          .workFoot()
+      }
     }
   }
 }

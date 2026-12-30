@@ -67,6 +67,8 @@ struct QuestionDeck: View {
       .onChange(of: current.key) { _, _ in
         selectedOptionID = nil
       }
+      // One being answered stays in front when another arrives.
+      .onChange(of: selectedOptionID) { _, picked in if picked != nil { chosenKey = current.key } }
       .answerFailureAlert($failure)
     }
   }
@@ -109,6 +111,7 @@ struct QuestionDeck: View {
         }
 
         if let request = question.request { RequestContents(request: request) }
+        GrantLines(question.grants)
 
         if !question.options.isEmpty {
           NessaOptionList(
