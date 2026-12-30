@@ -138,9 +138,11 @@ public struct NessaAnswerBar<ID: Hashable>: View {
           Text(NessaOptionLetter.at(index))
             .fontWeight(.semibold)
             .foregroundStyle(
-              isPicked || answer.id == suggested ? NessaColor.ink : NessaColor.quietInk)
+              isPicked
+                ? NessaColor.ground
+                : answer.id == suggested ? NessaColor.ink : NessaColor.quietInk)
             .frame(width: NessaAnswerBarStyle.letter, height: NessaAnswerBarStyle.letter)
-            .background(isPicked ? NessaColor.control : .clear, in: Circle())
+            .background(isPicked ? NessaColor.ink : .clear, in: Circle())
             .overlay {
               if picked == nil, answer.id == suggested {
                 Circle().strokeBorder(

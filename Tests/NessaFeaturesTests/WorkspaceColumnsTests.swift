@@ -417,7 +417,8 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   }
   func settle(_ old: [GatewayItemID], _ new: [GatewayItemID]) {
     navigation.settleTodayQuestion(
-      from: .init(waiting: old, beside: true), to: .init(waiting: new, beside: true))
+      from: .init(listed: old, waiting: old, beside: true),
+      to: .init(listed: new, waiting: new, beside: true))
   }
   #expect(columns()?.detail == nil)
   settle([], Array(ids[0..<3]))
@@ -446,4 +447,28 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   let chat = NessaRoute.chat(id: ids[1], focusComposer: false)
   navigation.append(chat, in: .today)
   #expect(columns()?.detail == chat)
+}
+
+@MainActor @Test func todayOpensOnItsFirstQuestionHoweverLateItIsRead() {
+  let navigation = AppNavigation()
+  let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
+  var last = AppNavigation.TodayQuestions(listed: [], waiting: [], beside: true)
+  func settle(listed: [GatewayItemID], waiting: [GatewayItemID]) {
+    let next = AppNavigation.TodayQuestions(listed: listed, waiting: waiting, beside: true)
+    navigation.settleTodayQuestion(from: last, to: next)
+    last = next
+  }
+  let listed = Array(ids[0..<3])
+  settle(listed: listed, waiting: [])
+  #expect(navigation.todayQuestion == nil)
+  settle(listed: listed, waiting: [ids[2]])
+  #expect(navigation.todayQuestion == ids[2])
+  settle(listed: listed, waiting: [ids[1], ids[2]])
+  #expect(navigation.todayQuestion == ids[1])
+  settle(listed: listed, waiting: listed)
+  #expect(navigation.todayQuestion == ids[0])
+  // One that starts to wait later takes nothing over.
+  settle(listed: [ids[3]] + listed, waiting: listed)
+  settle(listed: [ids[3]] + listed, waiting: [ids[3]] + listed)
+  #expect(navigation.todayQuestion == ids[0])
 }

@@ -164,7 +164,8 @@ private let threeQuestions = [
   let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
   var form = DecisionFormModel(questions: decision.questions)
   form.pick(allow.id)
-  let submission = try #require(form.go())
+  let sent = form.go()
+  let submission = try #require(sent)
   #expect(submission == [allow])
 
   await model.answer(permission, option: try #require(submission.first), in: id)

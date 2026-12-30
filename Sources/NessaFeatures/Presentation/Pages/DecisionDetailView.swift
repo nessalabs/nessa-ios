@@ -104,6 +104,8 @@ struct DecisionDetailView: View {
       .padding(.top, NessaSpacing.sm)
       .padding(.bottom, NessaSpacing.xl)
     }
+    // An answer scrolled to by its letter stops above the bar's fade.
+    .safeAreaPadding(.bottom, MessagesStyle.headerFade)
     .messagesScrollEdges()
     .messagesAmbientGround()
   }
