@@ -29,10 +29,12 @@ struct ProjectRowValue: Identifiable, Sendable, Equatable {
     self.isSelected = isSelected
   }
 
-  /// How many of its agents work, and how many of them wait for an answer.
+  /// How many of its agents work, and how many wait for an answer; empty while none does.
   static func summary(of agents: [TodayChatRowValue]) -> String {
     let asking = agents.filter { $0.state == .asks }.count
-    let working = agents.count - asking
+    let working = agents.filter {
+      if case .working = $0.state { true } else { false }
+    }.count
     var parts: [String] = []
     if working > 0 { parts.append("\(working) working") }
     if asking > 0 { parts.append(asking == 1 ? "1 question" : "\(asking) questions") }

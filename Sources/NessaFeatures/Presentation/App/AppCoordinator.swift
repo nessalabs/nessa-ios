@@ -96,7 +96,7 @@ struct AppCoordinator: View {
       }
       .onChange(of: navigation.paths.active) { old, new in
         if NessaRoute.dismissesKeyboard(from: old, to: new) { NessaKeyboard.dismiss() }
-        navigation.pruneProjectTabs()
+        navigation.pruneProjectTabs(left: old)
       }
   }
 
@@ -587,7 +587,7 @@ struct AppCoordinator: View {
           }
         },
         onOpenProjectChats: { project in
-          navigation.append(.projectThreads(project), in: .projects, after: rootBase)
+          navigation.openThreads(of: project, in: .projects, after: rootBase)
         },
         onOpenChat: { chatID in
           navigation.append(.chat(id: chatID, focusComposer: false), in: .projects, after: rootBase)

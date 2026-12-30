@@ -49,13 +49,12 @@ struct ProjectsCoordinator: View {
     let groups: [ProjectsGroupValue] = channelGroups.enumerated().map { index, group in
       let rows: [ProjectRowValue] = group.channels.map { item in
         let store = gateways.store(for: item.gateway)
-        let projectChats = (store?.visibleConversations ?? []).filter {
-          $0.channelId == item.value.id
-        }
+        let projectChats = store?.conversations(inChannel: item.value.channelId) ?? []
         let workingAgents: [TodayChatRowValue] = projectChats.compactMap { chat in
           let chatID = GatewayItemID(gateway: item.gateway, raw: chat.id)
-          guard workingSet.contains(chatID) || chat.running else { return nil }
-          let state: TodayChatState = needsYouSet.contains(chatID)
+          let asks = needsYouSet.contains(chatID)
+          guard asks || workingSet.contains(chatID) || chat.running else { return nil }
+          let state: TodayChatState = asks
             ? .asks
             : .working(done: nil, total: nil)
           let title = Self.displayTitle(for: chat)

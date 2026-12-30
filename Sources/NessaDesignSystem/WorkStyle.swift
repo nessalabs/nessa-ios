@@ -222,10 +222,13 @@ public struct WorkButtonStyle: ButtonStyle {
       .font(WorkStyle.button)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
-      .foregroundStyle(primary ? NessaColor.ground : WorkStyle.ink)
+      .foregroundStyle(primary ? MessagesStyle.outgoingInk : WorkStyle.ink)
       .padding(.horizontal, NessaSpacing.md)
       .frame(maxWidth: .infinity, minHeight: WorkStyle.buttonHeight)
-      .background(primary ? NessaColor.ink : NessaColor.control, in: Capsule())
+      .background(
+        primary
+          ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(NessaColor.control),
+        in: Capsule())
       .opacity(enabled ? (configuration.isPressed ? NessaMotion.pressOpacity : 1) : NessaMotion.disabledOpacity)
       .animation(NessaMotion.press, value: configuration.isPressed)
   }

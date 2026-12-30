@@ -49,6 +49,16 @@ struct TodayProjectsValuesTests {
     #expect(ProjectRowValue.summary(of: working) == "2 working")
     #expect(ProjectRowValue.summary(of: working + [asking]) == "2 working, 1 question")
     #expect(ProjectRowValue.summary(of: [asking, asking]) == "2 questions")
+
+    // The project's own page says the same, its coordinator's question included.
+    let coordinator = TodayChatRowValue(
+      id: GatewayItemID(gateway: gateway, raw: "lead"), title: "Coordinator", detail: "",
+      age: "now", agent: nil, state: .asks, isSelected: false)
+    let page = ProjectValues(
+      name: "home",
+      groups: .build(coordinator: coordinator, chats: working + [asking, coordinator]))
+    #expect(page.detail == ProjectRowValue.summary(of: working + [asking, coordinator]))
+    #expect(ProjectValues(name: "home").detail == nil)
   }
 
   @Test func projectStackHandlesZeroOneAndTwentyWorkingAgents() {

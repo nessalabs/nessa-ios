@@ -45,6 +45,14 @@ struct NewChatRequest: Identifiable, Equatable {
     show([.projectThreads(project)], reduceMotion: reduceMotion)
   }
 
+  /// Opens a project's chats on top of `base`.
+  func openThreads(
+    of project: GatewayItem<NessaChannel>, in tab: NessaHomeTab, after base: [NessaRoute]? = nil
+  ) {
+    setProjectTab(.threads, for: project.id)
+    append(.projectThreads(project), in: tab, after: base)
+  }
+
   /// Opens a project on an opened Duo at its coordinator, whatever was open there before.
   func openProject(_ project: GatewayItem<NessaChannel>, reduceMotion: Bool) {
     paths.remember(nil, for: project.id, tab: .threads)
@@ -237,10 +245,11 @@ struct NewChatRequest: Identifiable, Equatable {
     }
   }
 
-  /// Removes `projectTabs` entries for projects no longer present in any tab's stack.
-  func pruneProjectTabs() {
+  /// Removes `projectTabs` entries for projects no longer present in any tab's stack. One in
+  /// `left`, the stack just gone from, keeps its place while its screen slides away.
+  func pruneProjectTabs(left: [NessaRoute] = []) {
     let open = Set(
-      paths.all.compactMap { route -> GatewayItemID? in
+      (paths.all + left).compactMap { route -> GatewayItemID? in
         if case .projectThreads(let item) = route { return item.id }
         return nil
       }
@@ -386,7 +395,7 @@ struct RouteDestinationView: View {
           },
           onShowThreads: {
             if isWideWorkspace {
-              navigation.append(.projectThreads(item), in: tab, after: base)
+              navigation.openThreads(of: item, in: tab, after: base)
             } else {
               navigation.turn(route, to: .threads, of: item, in: tab)
             }
@@ -396,7 +405,6 @@ struct RouteDestinationView: View {
               project: item.id, opensAt: GatewayItemID(gateway: item.gateway, raw: rawID)
             )
           },
-          showsThreadsButton: isWideWorkspace,
           work: work(at: owner)
         )
         .modifier(

@@ -24,6 +24,8 @@ public struct NessaPhoneShell<Content: View, BottomBar: View>: View {
   }
 
   public var body: some View {
+    let below = max(screenInsets.bottom, NessaSpacing.xs)
+    let bar = NessaMetrics.phone.bottomBarHeight
     ZStack(alignment: .bottom) {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -31,7 +33,17 @@ public struct NessaPhoneShell<Content: View, BottomBar: View>: View {
       if showsBottomBar {
         bottomBar
           .padding(.horizontal, NessaMetrics.phone.pageMargin)
-          .padding(.bottom, max(screenInsets.bottom, NessaSpacing.xs))
+          .padding(.bottom, below)
+          // What scrolls under the bar is gone before the screen's edge.
+          .background(alignment: .bottom) {
+            LinearGradient(
+              stops: [
+                .init(color: NessaColor.ground.opacity(0), location: 0),
+                .init(color: NessaColor.ground, location: bar / (bar + below)),
+              ], startPoint: .top, endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+          }
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
     }

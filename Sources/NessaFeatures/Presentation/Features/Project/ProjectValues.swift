@@ -64,12 +64,9 @@ struct ProjectValues: Sendable, Equatable {
 
   /// What goes on in it, in one quiet line; nil while nothing does.
   var detail: String? {
-    let asks = groups.needsYou.count
-    let parts = [
-      groups.working.isEmpty ? nil : "\(groups.working.count) working",
-      asks == 0 ? nil : asks == 1 ? "1 question" : "\(asks) questions",
-    ].compactMap(\.self)
-    return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    let agents = [groups.coordinator].compactMap(\.self) + groups.needsYou + groups.working
+    let summary = ProjectRowValue.summary(of: agents)
+    return summary.isEmpty ? nil : summary
   }
 }
 

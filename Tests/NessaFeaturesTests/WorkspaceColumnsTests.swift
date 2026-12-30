@@ -248,6 +248,22 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(navigation.paths[.projects] == [.channel(project)])
 }
 
+@MainActor @Test func aProjectGoneFromKeepsItsPlaceWhileItSlidesAway() {
+  let navigation = AppNavigation()
+  navigation.openThreads(of: project, in: .projects)
+  #expect(navigation.activeProjectTab(for: project.id) == .threads)
+  navigation.setProjectTab(.handoffs, for: project.id)
+  navigation.paths[.projects] = []
+  navigation.pruneProjectTabs(left: [threads])
+  #expect(navigation.activeProjectTab(for: project.id) == .handoffs)
+  // Opened again it starts at its chats, and the next step elsewhere forgets it.
+  navigation.openThreads(of: project, in: .projects)
+  #expect(navigation.activeProjectTab(for: project.id) == .threads)
+  navigation.paths[.projects] = []
+  navigation.pruneProjectTabs()
+  #expect(navigation.projectTabs.isEmpty)
+}
+
 @Test func aListHasHalfTheWindowUntilSomethingOpensBesideIt() {
   func width(sidebar: Bool, open: Bool) -> Double {
     Double(

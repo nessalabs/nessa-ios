@@ -57,7 +57,7 @@ public struct NessaMainButton: View {
       .padding(.horizontal, NessaSpacing.md)
       .padding(.vertical, NessaSpacing.xs)
       .frame(maxWidth: isFullWidth ? .infinity : nil, minHeight: metrics.mainButtonHeight)
-      .background(backgroundColor, in: Capsule())
+      .background(fill, in: Capsule())
       .frame(minHeight: max(metrics.mainButtonHeight, metrics.minTapTarget))
       .contentShape(Rectangle())
     }
@@ -66,15 +66,15 @@ public struct NessaMainButton: View {
 
   private var foregroundColor: Color {
     switch variant {
-    case .primary: NessaColor.ground
+    case .primary: MessagesStyle.outgoingInk
     case .quiet: NessaColor.ink
     }
   }
 
-  private var backgroundColor: Color {
+  private var fill: AnyShapeStyle {
     switch variant {
-    case .primary: NessaColor.ink
-    case .quiet: NessaColor.control
+    case .primary: AnyShapeStyle(MessagesStyle.outgoingFill)
+    case .quiet: AnyShapeStyle(NessaColor.control)
     }
   }
 }

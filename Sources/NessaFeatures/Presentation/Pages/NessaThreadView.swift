@@ -10,7 +10,6 @@ struct NessaThreadView: View {
   @State private var dictation: DictationViewModel
   let autoFocusComposer: Bool
   let titleOverride: String?
-  let projectThreads: (count: Int, waiting: Bool, action: () -> Void)?
   /// Opens what the chat's steps name: its changed files and the places beside it.
   let work: WorkContext?
   init(
@@ -18,7 +17,6 @@ struct NessaThreadView: View {
     gatewayEntry: GatewayEntryKey? = nil,
     dictation: DictationViewModel, autoFocusComposer: Bool = false, fadesIn: Bool = false,
     titleOverride: String? = nil,
-    projectThreads: (count: Int, waiting: Bool, action: () -> Void)? = nil,
     work: WorkContext? = nil
   ) {
     self.store = store
@@ -30,7 +28,6 @@ struct NessaThreadView: View {
     // instead of showing them in one frame.
     _revealed = State(initialValue: !fadesIn)
     self.titleOverride = titleOverride
-    self.projectThreads = projectThreads
     self.work = work
     _dictation = State(initialValue: dictation)
   }
@@ -207,16 +204,7 @@ struct NessaThreadView: View {
     if composer.reply != nil {
       return [NessaAction("Close replies", icon: .close) { composer.reply = nil }]
     }
-    var actions = [
-      NessaAction("Chat details", icon: .details, chosen: details) { details.toggle() }
-    ]
-    if let projectThreads {
-      actions.append(
-        NessaAction(
-          "Chats, \(projectThreads.count)\(projectThreads.waiting ? ", one waiting on you" : "")",
-          icon: .chats, run: projectThreads.action))
-    }
-    return actions
+    return [NessaAction("Chat details", icon: .details, chosen: details) { details.toggle() }]
   }
   private var overlayOpen: Bool { composer.reply != nil || messageContext.selection != nil }
   private var replyBubbleCount: Int {

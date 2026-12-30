@@ -33,7 +33,7 @@ public enum NessaColor {
   /// Quiet buttons and avatars (`#262626` dark, `#E8E8EA` light).
   public static let control = dynamic(dark: 0x262626, light: 0xE8E8EA)
 
-  /// Primary text and primary button ground (`#FAFAFA` dark, `#0A0A0A` light).
+  /// Primary text and the New button's ground (`#FAFAFA` dark, `#0A0A0A` light).
   public static let ink = dynamic(dark: 0xFAFAFA, light: 0x0A0A0A)
 
   /// Second lines, ages, and group titles (`#A1A1A1` dark, `#6B6B6E` light).
