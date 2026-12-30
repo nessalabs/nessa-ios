@@ -69,7 +69,7 @@ public struct BrowserPagesScreen<Mark: View>: View {
           .padding(.horizontal, horizontalMargin)
           .padding(.vertical, NessaSpacing.md)
         }
-        .refreshable { await onRefresh() }
+        .nessaPullToRefresh { await onRefresh() }
       }
     } foot: {
       NessaField(

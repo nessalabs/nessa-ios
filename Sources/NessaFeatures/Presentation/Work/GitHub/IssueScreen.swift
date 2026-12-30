@@ -39,7 +39,7 @@ struct IssueScreen: View {
           .padding(.bottom, NessaSpacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await read() }
+        .nessaPullToRefresh { await read() }
         .messagesScrollEdges()
       }
     } foot: {

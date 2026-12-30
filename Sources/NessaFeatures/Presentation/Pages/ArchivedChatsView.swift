@@ -39,7 +39,7 @@ struct ArchivedChatsView: View {
     .listStyle(.plain).scrollContentBackground(.hidden)
     .environment(\.defaultMinListRowHeight, 0)
     .task(id: store.connected) { await store.loadArchived() }
-    .refreshable { await store.loadArchived() }
+    .nessaPullToRefresh { await store.loadArchived() }
     .messagesScrollEdges()
     .messagesAmbientGround()
     .screenBar("Archived")

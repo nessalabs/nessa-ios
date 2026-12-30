@@ -33,7 +33,7 @@ struct ProjectScreen: View {
           .padding(.top, NessaSpacing.xs)
           .padding(.bottom, NessaSpacing.xl)
         }
-        .refreshable { await actions.refresh() }
+        .nessaPullToRefresh { await actions.refresh() }
       }
     }
   }

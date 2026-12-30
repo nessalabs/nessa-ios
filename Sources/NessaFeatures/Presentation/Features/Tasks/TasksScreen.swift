@@ -88,7 +88,7 @@ struct TasksScreen: View {
         .padding(.bottom, NessaSpacing.xl)
       }
       .scrollDismissesKeyboard(.interactively)
-      .refreshable { await actions.refresh() }
+      .nessaPullToRefresh { await actions.refresh() }
     }
   }
 

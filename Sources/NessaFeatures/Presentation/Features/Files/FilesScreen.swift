@@ -144,7 +144,7 @@ struct FilesScreen<Found: View>: View {
         .padding(.horizontal, metrics.pageMargin)
         .padding(.bottom, NessaSpacing.xl)
       }
-      .refreshable {
+      .nessaPullToRefresh {
         await actions.refresh()
       }
     }

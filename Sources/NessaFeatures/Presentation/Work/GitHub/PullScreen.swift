@@ -29,7 +29,7 @@ struct PullScreen: View {
             context.open(.pullFiles(item))
           }
         }
-        .refreshable { await read() }
+        .nessaPullToRefresh { await read() }
         .messagesScrollEdges()
       }
     } foot: {

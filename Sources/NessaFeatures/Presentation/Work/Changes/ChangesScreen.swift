@@ -202,7 +202,7 @@ private struct ChangedFilesList: View {
       .padding(.bottom, NessaSpacing.xs)
     }
     .messagesScrollEdges()
-    .refreshable { await review.refresh() }
+    .nessaPullToRefresh { await review.refresh() }
   }
 }
 

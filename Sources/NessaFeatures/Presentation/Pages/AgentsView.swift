@@ -91,7 +91,7 @@ struct AgentsView: View {
     .environment(\.defaultMinListRowHeight, 0)
     .contentMargins(.bottom, NessaSpacing.xl, for: .scrollContent)
     .onChange(of: showing) { _, now in if now == nil { group = nil } }
-    .refreshable {
+    .nessaPullToRefresh {
       await gateways.refreshAll()
     }
     // An alert, centred with its own Cancel: a confirmation dialog on iOS 26 is a popover

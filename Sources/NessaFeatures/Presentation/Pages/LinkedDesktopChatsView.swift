@@ -68,7 +68,7 @@ struct LinkedDesktopChatsView: View {
     .messagesScrollEdges()
     .messagesAmbientGround()
     .screenBar(title)
-    .refreshable { await store.refreshChats(for: desktopID) }
+    .nessaPullToRefresh { await store.refreshChats(for: desktopID) }
     .task(id: desktopID) { await store.refreshChats(for: desktopID) }
     .foregroundStyle(MessagesStyle.foreground)
   }

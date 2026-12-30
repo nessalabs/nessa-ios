@@ -53,7 +53,7 @@ struct HandoffsScreen: View {
           .padding(.top, NessaSpacing.md)
           .padding(.bottom, NessaSpacing.xl)
         }
-        .refreshable {
+        .nessaPullToRefresh {
           await actions.refresh()
         }
       }

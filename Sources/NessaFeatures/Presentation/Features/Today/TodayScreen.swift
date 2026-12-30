@@ -60,7 +60,7 @@ struct TodayScreen<Undelivered: View>: View {
           .padding(.top, NessaSpacing.xs)
           .padding(.bottom, NessaSpacing.xl)
         }
-        .refreshable {
+        .nessaPullToRefresh {
           await actions.refresh()
         }
       }

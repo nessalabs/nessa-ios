@@ -34,7 +34,7 @@ public struct NessaEmptyPlace: View {
       GeometryReader { room in
         ScrollView { place.frame(maxWidth: .infinity, minHeight: room.size.height) }
           // The place may give way to a spinner meanwhile, which must not end the reading.
-          .refreshable { await Task { await refresh?() }.value }
+          .nessaPullToRefresh { await Task { await refresh?() }.value }
       }
     }
   }

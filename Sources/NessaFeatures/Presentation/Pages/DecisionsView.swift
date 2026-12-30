@@ -62,7 +62,7 @@ struct DecisionsView: View {
       .padding(.top, NessaSpacing.xs)
       .padding(.bottom, NessaSpacing.xl)
     }
-    .refreshable {
+    .nessaPullToRefresh {
       await gateways.refreshAll()
     }
     .messagesScrollEdges()
