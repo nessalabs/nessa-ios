@@ -1786,6 +1786,44 @@ func mountNonCurrentEarlyReturnAbortsMountInsteadOfStickingInConnecting() async 
 }
 
 @Test @MainActor
+func refreshingOneComputersPageReconnectsThatComputer() async throws {
+  let studio = makeDesktop(name: "Studio", linkedAtMs: 1_000)
+  let macBook = makeDesktop(name: "MacBook", linkedAtMs: 2_000)
+  let keyMacBook = GatewayEntryKey(macBook.id)
+  let gwMacBook = try #require(GatewayID(rawValue: "gw-macbook"))
+  let repoStudio = MockGatewayRepository(gatewayID: "gw-studio")
+  let repoMacBook = MockGatewayRepository(gatewayID: gwMacBook.rawValue)
+  let registry = GatewayRegistry(
+    probeSleep: { _ in try await Task.sleep(for: .seconds(600)) }
+  )
+  let gateways = makeMacGatewaysWithPreferences(
+    [(studio, repoStudio), (macBook, repoMacBook)],
+    preferences: InMemoryChatPreferences(), registry: registry)
+  await gateways.sync(
+    desktops: [studio, macBook], currentDesktopID: studio.id, organization: nil,
+    instance: "phone-1")
+  let bothLive = await waitUntil {
+    gateways.current.connected && gateways.store(for: gwMacBook)?.connected == true
+  }
+  #expect(bothLive)
+
+  // MacBook goes away while Studio stays connected.
+  let mount = await registry.machineState(for: keyMacBook)?.mount ?? 1
+  await registry.reportOutcome(key: keyMacBook, event: .away(mount: mount, atMs: 5_000))
+  let away = await waitUntil { gateways.store(for: gwMacBook)?.connected == false }
+  #expect(away)
+
+  // Reloading every computer's lists reads the connected ones and leaves it away.
+  await gateways.refreshAll()
+  #expect(gateways.store(for: gwMacBook)?.connected == false)
+
+  await gateways.refresh(gwMacBook)
+  let back = await waitUntil { gateways.store(for: gwMacBook)?.connected == true }
+  #expect(back)
+  #expect(await repoStudio.connectCount == 1)
+}
+
+@Test @MainActor
 func admitDoesNotOverwriteExpectedGatewayIDOnWrongGateway() async {
   let macA = makeDesktop(name: "Studio", linkedAtMs: 1_000)
   let macB = makeDesktop(name: "MacBook", linkedAtMs: 2_000)

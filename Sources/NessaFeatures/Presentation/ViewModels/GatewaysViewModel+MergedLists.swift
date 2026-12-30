@@ -607,12 +607,27 @@ extension GatewaysViewModel {
       await reconnectCurrent()
       return
     }
-    for entry in connected {
-      do {
-        try await entry.store.refreshList()
-      } catch {
-        entry.store.error = error.localizedDescription
-      }
+    for entry in connected { await readList(of: entry.store) }
+  }
+
+  /// Pull-to-refresh on a page of one computer: reads its chats again, or reconnects it,
+  /// whatever the other computers do.
+  func refresh(_ gateway: GatewayID) async {
+    guard let owner = destination(for: gateway) else { return }
+    if owner.store.connected {
+      await readList(of: owner.store)
+    } else if let key = owner.entry {
+      await reconnect(key)
+    } else {
+      await reconnectCurrent()
+    }
+  }
+
+  private func readList(of store: MessagesViewModel) async {
+    do {
+      try await store.refreshList()
+    } catch {
+      store.error = error.localizedDescription
     }
   }
 

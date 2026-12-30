@@ -21,7 +21,7 @@ struct ProjectCoordinator: View {
           openChat: onOpenChat,
           openCoordinator: { onOpenCoordinator(project) },
           newChat: onNewChat,
-          refresh: { await gateways.refreshAll() }))
+          refresh: { await gateways.refresh(project.gateway) }))
     }
   }
 
@@ -30,8 +30,7 @@ struct ProjectCoordinator: View {
 
   private func values(nowMs: Double) -> ProjectValues {
     let store = gateways.store(for: project.gateway)
-    let working = Set(gateways.agentsGlance.ids(.working))
-    let asking = Set(gateways.agentsGlance.ids(.needsYou))
+    let asking = Set(store?.agentsGlance.ids(.needsYou) ?? [])
     let unread = Set(store?.unreadChats ?? [])
     let chats =
       isLoose
@@ -40,7 +39,7 @@ struct ProjectCoordinator: View {
     let rows = (chats ?? []).map { chat -> TodayChatRowValue in
       let id = GatewayItemID(gateway: project.gateway, raw: chat.id)
       let state = TodayChatState.of(
-        asks: asking.contains(id), working: working.contains(id) || chat.running,
+        asks: asking.contains(chat.id), working: chat.running,
         unread: unread.contains(chat.id))
       return TodayChatRowValue(
         id: id, title: Self.trimmed(chat.title) ?? "Untitled chat",
