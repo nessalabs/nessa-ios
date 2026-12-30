@@ -12,7 +12,7 @@ struct NessaIconImage: View {
   }
 
   var body: some View {
-    NessaPicture.of(Key(name: name, size: size)) {
+    NessaPicture.of(Key(name: name, size: size), template: true) {
       NessaIcon(name, size: size).foregroundStyle(.black)
     }?
     .renderingMode(.template)

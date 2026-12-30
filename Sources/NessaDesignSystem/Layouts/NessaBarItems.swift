@@ -68,6 +68,22 @@ public struct NessaEdgeTabs<Tab: Hashable>: ToolbarContent {
   }
 }
 
+extension View {
+  /// Keeps the bar's title where it is while the page scrolls; the system would tuck it away,
+  /// and leave it so on the next page.
+  @ViewBuilder public func nessaBarStays() -> some View {
+    #if os(iOS) && compiler(>=6.4)
+      if #available(iOS 27.0, *) {
+        toolbarMinimizationBehavior(.never, for: .navigationBar)
+      } else {
+        self
+      }
+    #else
+      self
+    #endif
+  }
+}
+
 /// Tells what it holds which side of the window the system keeps for controls; nil where it
 /// keeps none, as on a plain iPhone.
 public struct NessaBarEdgeReader<Content: View>: View {

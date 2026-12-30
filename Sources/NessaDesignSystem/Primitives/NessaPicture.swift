@@ -10,7 +10,7 @@ import SwiftUI
   #endif
 
   static func of<Content: View>(
-    _ key: some Hashable, @ViewBuilder content: () -> Content
+    _ key: some Hashable, template: Bool = false, @ViewBuilder content: () -> Content
   ) -> Image? {
     let key = AnyHashable(key)
     if drawn[key] == nil {
@@ -18,7 +18,9 @@ import SwiftUI
       // The sharpest screen; the others scale it down.
       renderer.scale = 3
       #if canImport(UIKit)
-        drawn[key] = renderer.uiImage
+        // A menu asks the picture itself whether it takes the menu's color.
+        drawn[key] =
+          template ? renderer.uiImage?.withRenderingMode(.alwaysTemplate) : renderer.uiImage
       #else
         drawn[key] = renderer.nsImage
       #endif

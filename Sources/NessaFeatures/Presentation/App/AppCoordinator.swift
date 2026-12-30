@@ -514,6 +514,7 @@ struct AppCoordinator: View {
           destination(for: route, in: tab)
             .environment(\.nessaPushed, true)
             .nessaChevronBackButton()
+            .nessaBarStays()
             .nessaTabBarHidden(hidesTabs(beside: route))
             .onDisappear { left(route) }
         }

@@ -141,31 +141,13 @@ public struct NessaLeadingBarItem<Content: View>: ToolbarContent {
     content.frame(maxWidth: maxWidth, alignment: .leading).fixedSize()
   }
 
-  #if os(iOS)
-    @ToolbarContentBuilder private var bare: some ToolbarContent {
+  public var body: some ToolbarContent {
+    #if os(iOS)
       if #available(iOS 26.0, *) {
         ToolbarItem(placement: .topBarLeading) { sized }.sharedBackgroundVisibility(.hidden)
       } else {
         ToolbarItem(placement: .topBarLeading) { sized }
       }
-    }
-  #endif
-
-  public var body: some ToolbarContent {
-    #if os(iOS)
-      #if compiler(>=6.4)
-        if #available(iOS 27.1, *) {
-          // Buttons step into the overflow menu before the title does, as over a keyboard.
-          ToolbarItem(placement: .topBarLeading) { sized }
-            .sharedBackgroundVisibility(.hidden)
-            .axisBehavior(.horizontalOnly)
-            .visibilityPriority(.high)
-        } else {
-          bare
-        }
-      #else
-        bare
-      #endif
       ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
     #else
       ToolbarItem(placement: .navigation) { sized }
