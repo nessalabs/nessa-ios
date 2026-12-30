@@ -34,7 +34,7 @@ struct ArtifactsScreen<Picture: View>: View {
   @State private var showingSearch = false
 
   private let columns = [
-    GridItem(.adaptive(minimum: 156), spacing: NessaSpacing.sm),
+    GridItem(.adaptive(minimum: 156), spacing: NessaSpacing.sm, alignment: .top),
   ]
 
   var body: some View {
