@@ -49,7 +49,8 @@ struct ChangeGuideScreen: View {
     }
   }
   private var title: String {
-    guard let guide = review.guide, let page else { return "Guide" }
+    // Alone the page's own words stand under it.
+    guard column != .alone, let guide = review.guide, let page else { return "Guide" }
     return GuidePages(guide).name(page, of: guide).short
   }
   private var detail: String? {
@@ -60,8 +61,9 @@ struct ChangeGuideScreen: View {
   /// The words beside the code lead on; without them the code does.
   private var onward: (title: String, run: () -> Void)? {
     guard column == .alone || chrome.wide, let guide = review.guide, let page else { return nil }
-    let pages = GuidePages(guide).pages
-    guard let index = pages.firstIndex(of: page), index + 1 < pages.count else { return nil }
-    return (index == 0 ? "Start" : "Next part", { review.guidePage = index + 1 })
+    let pages = GuidePages(guide)
+    guard let index = pages.pages.firstIndex(of: page), let title = pages.onward(from: index)
+    else { return nil }
+    return (title, { review.guidePage = index + 1 })
   }
 }

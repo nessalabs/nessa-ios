@@ -41,8 +41,7 @@ struct NewChatRequest: Identifiable, Equatable {
   func openPlace(_ tab: ProjectPageTab, of project: GatewayItem<NessaChannel>, reduceMotion: Bool)
   {
     setProjectTab(tab, for: project.id)
-    paths.tab = .projects
-    show([.projectThreads(project)], reduceMotion: reduceMotion)
+    show([.projectThreads(project)], in: .projects, reduceMotion: reduceMotion)
   }
 
   /// Opens a project's chats on top of `base`.
@@ -176,15 +175,21 @@ struct NewChatRequest: Identifiable, Equatable {
   }
 
   /// Opens what the sidebar picked in place of whatever was open, as the sidebar closes.
-  func show(_ routes: [NessaRoute], reduceMotion: Bool) {
+  func show(_ routes: [NessaRoute], in tab: NessaHomeTab? = nil, reduceMotion: Bool) {
     detailExpanded = false
-    navigate(to: routes, in: paths.tab)
+    let target = tab ?? paths.tab
+    // One step: a tab switched to first would flash its own list before what was picked.
+    withTransaction(NessaRoute.transaction(from: paths[target], to: routes)) {
+      var next = paths
+      next.tab = target
+      next[target] = routes
+      paths = next
+    }
     closeSidebar(reduceMotion: reduceMotion)
   }
 
   func openChannel(_ channel: GatewayItem<NessaChannel>, reduceMotion: Bool) {
-    paths.tab = .projects
-    show([.channel(channel)], reduceMotion: reduceMotion)
+    show([.channel(channel)], in: .projects, reduceMotion: reduceMotion)
   }
 
   /// Opens a chat just started: beside its project's chats on an opened Duo, on top of what is
@@ -198,19 +203,16 @@ struct NewChatRequest: Identifiable, Equatable {
       return
     }
     if let project {
-      paths.tab = .projects
       setProjectTab(.threads, for: project.id)
       paths.remember(chat, for: project.id, tab: .threads)
-      show([.projectThreads(project), chat], reduceMotion: reduceMotion)
+      show([.projectThreads(project), chat], in: .projects, reduceMotion: reduceMotion)
     } else {
-      paths.tab = .today
-      show([chat], reduceMotion: reduceMotion)
+      show([chat], in: .today, reduceMotion: reduceMotion)
     }
   }
 
   func openChat(_ id: GatewayItemID, reduceMotion: Bool) {
-    paths.tab = .today
-    show([.chat(id: id, focusComposer: false)], reduceMotion: reduceMotion)
+    show([.chat(id: id, focusComposer: false)], in: .today, reduceMotion: reduceMotion)
   }
 
   func openAlerted(_ target: WorkAlertsModel.Target, reduceMotion: Bool) {
@@ -218,8 +220,7 @@ struct NewChatRequest: Identifiable, Equatable {
     case .chat(let id):
       openChat(id, reduceMotion: reduceMotion)
     case .handoff(let id, let gateway):
-      paths.tab = .today
-      show([.place(.handoff(id), on: gateway)], reduceMotion: reduceMotion)
+      show([.place(.handoff(id), on: gateway)], in: .today, reduceMotion: reduceMotion)
     }
   }
 

@@ -27,6 +27,13 @@ struct GuidePages {
     }
   }
 
+  /// What the button on the page at `index` says; nil on the last one.
+  func onward(from index: Int) -> String? {
+    guard index + 1 < count else { return nil }
+    if pages[index + 1] == .smaller { return "Smaller changes" }
+    return index == 0 ? "Start" : "Next part"
+  }
+
   /// The page whose code is read beside `page`: the overview has none and leads to the first part.
   func code(beside page: Page) -> Page { page == .overview && count > 1 ? pages[1] : page }
 

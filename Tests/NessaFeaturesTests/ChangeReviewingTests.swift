@@ -73,4 +73,6 @@ private func file(_ path: String, new: String = "n") -> ChangedFile {
   #expect(pages.code(beside: pages[2]) == .part(1))
   #expect(pages.groups(pages[2], of: guide, in: list).flatMap(\.files) == [.init("b", lines: 1...2)])
   #expect(pages.code(beside: pages[3]) == .smaller)
+  #expect(
+    (0..<pages.count).map(pages.onward(from:)) == ["Start", "Next part", "Smaller changes", nil])
 }

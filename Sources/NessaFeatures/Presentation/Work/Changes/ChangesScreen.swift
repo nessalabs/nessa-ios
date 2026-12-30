@@ -136,10 +136,10 @@ struct ChangesScreen: View {
 
   @ViewBuilder private var foot: some View {
     if review.showsGuide, let guide = review.guide {
-      let last = review.guidePage >= GuidePages(guide).count - 1
+      let onward = GuidePages(guide).onward(from: review.guidePage)
       let next: (title: String, run: () -> Void) = (
-        last ? "Files" : review.guidePage == 0 ? "Start" : "Next part",
-        { if last { review.showsGuide = false } else { review.guidePage += 1 } }
+        onward ?? "Files",
+        { if onward == nil { review.showsGuide = false } else { review.guidePage += 1 } }
       )
       if column == .list {
         Button(next.title, action: next.run).buttonStyle(WorkButtonStyle(primary: true)).workFoot()
