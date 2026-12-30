@@ -6,6 +6,8 @@ import SwiftUI
 struct TodayCoordinator: View {
   let gateways: GatewaysViewModel
   var selectedChatID: GatewayItemID? = nil
+  var questionsBeside = false
+  var shownQuestionID: GatewayItemID? = nil
   let onOpenChat: (GatewayItemID) -> Void
   let onOpenQuestion: (GatewayItemID) -> Void
   let onOpenSearch: () -> Void
@@ -63,7 +65,8 @@ struct TodayCoordinator: View {
     }
 
     return TodayValues(
-      questions: questions, working: working,
+      questions: questions, questionsBeside: questionsBeside, shownQuestionID: shownQuestionID,
+      working: working,
       hasUndelivered: UndeliveredChats.any(in: gateways))
   }
 

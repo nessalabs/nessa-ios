@@ -94,7 +94,7 @@ public struct NessaDetailColumn<Title: View, Content: View>: View {
   }
 
   public var body: some View {
-    HStack(spacing: 0) {
+    HStack(alignment: .top, spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 0) {
           NessaActionButtons(chrome.leading, in: .title)
@@ -113,8 +113,9 @@ public struct NessaDetailColumn<Title: View, Content: View>: View {
       NessaEdgeRail(places: chrome.places, actions: actions + chrome.end)
         .modifier(StepsAside(hidden: hidden))
     }
-    // With less room than the edge's icons need, such as behind a sheet's keyboard, what does
-    // not fit is cut at the foot: centred, the title and the icons would slide up.
+    // With less room than the edge's icons need, such as over a keyboard, what does not fit is
+    // cut at the foot: centred, here or in the row above, the title and the icons would slide up
+    // and a message box at the foot would slide under the keyboard.
     .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     .background(NessaColor.ground)
     .ignoresSafeArea(.container, edges: [.top, .trailing])

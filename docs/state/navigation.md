@@ -55,7 +55,10 @@ A chat that is gone leaves every tab with all that was opened from it. New chat 
 On wide workspaces (`WorkspaceStyle.fits`), `WorkspaceColumns` projects the active tab's
 stack into list and detail columns so folding, opening, or rotating preserves the person's
 place. There the tab's own page stands as the list, the sidebar steps aside for Settings, and
-the right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
+what opens takes one half while the list, with the sidebar where it is shown, takes the other
+(`NessaWorkspaceLayout`); with the sidebar away, a list beside something open is narrower.
+Today opens beside its first waiting question (`AppNavigation.settleTodayQuestion`), which stays
+while it waits and is followed by the next. The right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
 A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone the
 same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
 **Browser**, and **Handoffs** — start empty (`NessaEmptyPlace`) instead of forcing the
@@ -82,6 +85,12 @@ flowchart TD
   Sidebar --> Settings[Settings + Appearance]
   NewChat --> Thread[NessaThreadView]
 ```
+
+A question's page (`DecisionDetailView`) lists every answer with a letter. Its bar
+(`NessaAnswerBar`) goes with the recommended answer until another is picked by its letter or its
+card; nothing is preselected for leave to run a tool, or where an answer grants the agent more
+from then on. An answer gone with waits four seconds, in which Undo takes it back; leaving the
+page or the app sends it at once.
 
 Agents combines listed chats with known waiting permission reviews. An announcement
 can omit an older review, so a previously read waiting review still matters.

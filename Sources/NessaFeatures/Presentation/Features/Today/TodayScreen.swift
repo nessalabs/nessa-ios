@@ -36,7 +36,19 @@ struct TodayScreen<Undelivered: View>: View {
         ScrollView {
           VStack(alignment: .leading, spacing: metrics.groupGap) {
             undelivered.padding(.horizontal, -metrics.pageMargin)
-            if values.showsQuestionsSection {
+            if values.questionsBeside {
+              NessaFoldingGroup(
+                title: "Needs you",
+                items: values.questions,
+                initialLimit: TodayValues.questionsInitialLimit,
+                isFoldable: false,
+                showAllLabel: { _ in "Show more" }
+              ) { question in
+                QuestionRow(question: question, chosen: question.id == values.shownQuestionID) {
+                  actions.openQuestion(question)
+                }
+              }
+            } else if values.showsQuestionsSection {
               QuestionDeck(
                 questions: values.questions,
                 onOpenQuestion: actions.openQuestion,

@@ -95,7 +95,7 @@ struct QuestionDeck: View {
 
           if question.review != nil {
             NessaIconButton(
-              .file,
+              .details,
               variant: .filled,
               accessibilityLabel: "Open full question"
             ) {

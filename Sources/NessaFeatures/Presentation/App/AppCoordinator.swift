@@ -66,6 +66,13 @@ struct AppCoordinator: View {
     navigation.columns(for: navigation.paths, wide: wide, project: project(of:))
   }
 
+  private var todayQuestions: AppNavigation.TodayQuestions {
+    AppNavigation.TodayQuestions(
+      waiting: needsPairing
+        ? [] : gateways.decisions.filter { $0.permission != nil }.map(\.id),
+      beside: wide && navigation.paths.tab == .today && navigation.paths.active.isEmpty)
+  }
+
   private var activeAppearance: NessaAppearance {
     NessaAppearance(rawValue: appearanceRaw) ?? .system
   }
@@ -245,6 +252,9 @@ struct AppCoordinator: View {
     alerting
       .onChange(of: navigation.showsTasks(beside: columns), initial: true) { _, visible in
         gateways.setTasksVisible(visible)
+      }
+      .onChange(of: todayQuestions, initial: true) { old, new in
+        navigation.settleTodayQuestion(from: old, to: new)
       }
       .onChange(of: columns?.detail == nil) { _, closed in
         if closed { navigation.detailExpanded = false }
@@ -610,6 +620,8 @@ struct AppCoordinator: View {
         TodayCoordinator(
           gateways: gateways,
           selectedChatID: columns?.detail?.conversationID,
+          questionsBeside: wide,
+          shownQuestionID: navigation.asked(in: columns?.detail),
           onOpenChat: { chatID in
             navigation.append(.chat(id: chatID, focusComposer: false), in: .today, after: rootBase)
           },

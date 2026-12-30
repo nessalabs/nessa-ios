@@ -327,6 +327,8 @@ struct DecisionPager: View {
             return answer
           }
         )
+        // Another question in the same chat is another page, with nothing picked yet.
+        .id(permission.review)
       } else {
         ScrollView { DecisionsView.emptyState }
           .padding(.horizontal, MessagesStyle.horizontal)

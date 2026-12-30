@@ -27,18 +27,25 @@ struct WorkspaceColumns: Equatable {
   /// - Parameters:
   ///   - path: Active tab's navigation stack.
   ///   - rooted: Whether the tab's own page stands as the list wherever the path names none.
+  ///   - opensAt: What stands beside the tab's own page until something is opened from it.
   ///   - projectTab: Active `ProjectPageTab` for a project (defaults to `.threads`).
   ///   - remembered: Last opened detail route for `(projectID, tab)`, or `nil` when none.
   ///   - project: Resolves the project a chat belongs to, whose list then stands beside the chat.
   init(
     _ path: [NessaRoute],
     rooted: Bool = false,
+    opensAt: NessaRoute? = nil,
     projectTab: (GatewayItemID) -> ProjectPageTab = { _ in .threads },
     remembered: (GatewayItemID, ProjectPageTab) -> NessaRoute? = { _, _ in nil },
     project: (GatewayItemID) -> GatewayItem<NessaChannel>?
   ) {
     guard let top = path.last else {
       showsRoot = rooted
+      if rooted, let opensAt {
+        detail = opensAt
+        // What it opens takes its place, as if opened from the tab's own page.
+        detailBase = []
+      }
       return
     }
     if rooted, !path.contains(where: \.isList) || path.count == 1 && !top.standsAlone {

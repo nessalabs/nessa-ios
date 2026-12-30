@@ -19,6 +19,8 @@ struct NewChatRequest: Identifiable, Equatable {
   var projectTabs: [GatewayItemID: ProjectPageTab] = [:]
   /// The decision a pager moved on to by itself, and the one it was opened at.
   var paged: (from: GatewayItemID, to: GatewayItemID)?
+  /// The question an opened Duo shows beside Today's own page.
+  private(set) var todayQuestion: GatewayItemID?
   /// Whether the slide-over sidebar drawer is uncovered (phone / closed Duo / upright Duo).
   var sidebarOpen = false
   /// Whether the docked sidebar is shown beside the columns on a landscape workspace.
@@ -76,6 +78,8 @@ struct NewChatRequest: Identifiable, Equatable {
     return WorkspaceColumns(
       paths.active,
       rooted: paths.tab != .projects || paths.active.isEmpty,
+      opensAt: paths.tab == .today
+        ? todayQuestion.map { .decision(id: $0, project: nil) } : nil,
       projectTab: { [projectTabs] in projectTabs[$0] ?? .threads },
       remembered: { paths.remembered(for: $0, tab: $1) },
       project: project
@@ -99,6 +103,29 @@ struct NewChatRequest: Identifiable, Equatable {
   func asked(in shown: NessaRoute?) -> GatewayItemID? {
     guard case .decision(let id, _) = shown else { return nil }
     return paged?.from == id ? paged?.to : id
+  }
+
+  /// The questions Today has, and whether one is read beside its own page.
+  struct TodayQuestions: Equatable {
+    var waiting: [GatewayItemID]
+    var beside: Bool
+  }
+
+  /// Keeps the question beside Today while it waits, whatever arrives before it, and moves to
+  /// the one after it once it is gone.
+  func settleTodayQuestion(from old: TodayQuestions, to new: TodayQuestions) {
+    let read = asked(in: todayQuestion.map { .decision(id: $0, project: nil) })
+    // The pager open there moved on by itself.
+    if old.beside, new.beside, let read, new.waiting.contains(read) { return }
+    if let todayQuestion, new.waiting.contains(todayQuestion) { return }
+    guard let read, !new.waiting.contains(read) else {
+      todayQuestion = read ?? new.waiting.first
+      return
+    }
+    todayQuestion =
+      DecisionPager.next(
+        after: read, in: old.waiting.filter { $0 == read || new.waiting.contains($0) })
+      ?? new.waiting.first
   }
 
   /// Selects a bottom/rail tab: reselecting the active tab pops back to its root; switching
