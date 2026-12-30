@@ -6,7 +6,7 @@ import SwiftUI
 struct SearchCoordinator: View {
   let gateways: GatewaysViewModel
   let onOpenChat: (GatewayItemID) -> Void
-  var onClose: (() -> Void)? = nil
+  var onClose: () -> Void = {}
 
   @State private var query = ""
 
@@ -15,10 +15,7 @@ struct SearchCoordinator: View {
     let allItems = buildItems(nowMs: nowMs)
     let filtered = SearchValues.filter(allItems, query: query)
     let values = SearchValues(query: query, results: filtered)
-    let actions = SearchActions(
-      openChat: { id in onOpenChat(id) },
-      close: onClose.map { callback in { callback() } }
-    )
+    let actions = SearchActions(openChat: onOpenChat, close: onClose)
 
     SearchScreen(query: $query, values: values, actions: actions)
   }

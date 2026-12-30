@@ -68,11 +68,11 @@ struct SearchValues: Sendable, Equatable {
 @MainActor
 struct SearchActions {
   let openChat: (GatewayItemID) -> Void
-  let close: (() -> Void)?
+  let close: () -> Void
 
   init(
     openChat: @escaping (GatewayItemID) -> Void = { _ in },
-    close: (() -> Void)? = nil
+    close: @escaping () -> Void = {}
   ) {
     self.openChat = openChat
     self.close = close
