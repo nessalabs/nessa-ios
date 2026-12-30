@@ -234,3 +234,15 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(detail() == nil)
   #expect(!navigation.detailExpanded)
 }
+
+@MainActor @Test func aPhoneTurnsAProjectsPageInPlace() {
+  let navigation = AppNavigation()
+  navigation.append(.channel(project), in: .projects)
+  navigation.turn(.channel(project), to: .files, of: project, in: .projects)
+  #expect(navigation.paths[.projects] == [threads])
+  #expect(navigation.activeProjectTab(for: project.id) == .files)
+  navigation.turn(threads, to: .browser, of: project, in: .projects)
+  #expect(navigation.paths[.projects] == [threads])
+  navigation.turn(threads, to: nil, of: project, in: .projects)
+  #expect(navigation.paths[.projects] == [.channel(project)])
+}

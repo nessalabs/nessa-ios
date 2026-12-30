@@ -19,6 +19,10 @@ struct TodayScreen: View {
         accessibilityLabel: "Search chats",
         action: actions.openSearch
       )
+      if let openSettings = actions.openSettings {
+        NessaIconButton(
+          .person, variant: .filled, accessibilityLabel: "Settings", action: openSettings)
+      }
     } content: {
       if values.isEmpty {
         NessaEmptyPlace(

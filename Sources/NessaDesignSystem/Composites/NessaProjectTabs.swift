@@ -60,7 +60,7 @@ public struct NessaProjectTabs<Tab: Hashable>: View {
             .frame(minWidth: metrics.minTapTarget, minHeight: metrics.minTapTarget)
             .contentShape(Rectangle())
           }
-          .buttonStyle(.plain)
+          .buttonStyle(.nessaPress)
           .accessibilityLabel(item.title)
           .accessibilityAddTraits(isSelected ? .isSelected : [])
         }

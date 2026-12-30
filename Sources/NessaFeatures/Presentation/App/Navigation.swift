@@ -141,6 +141,17 @@ struct NewChatRequest: Identifiable, Equatable {
     }
   }
 
+  /// Turns a project's page on a phone to another of its places; nil is its coordinator. Back
+  /// still leads to where the project was opened from.
+  func turn(
+    _ route: NessaRoute, to place: ProjectPageTab?, of project: GatewayItem<NessaChannel>,
+    in tab: NessaHomeTab
+  ) {
+    if let place { setProjectTab(place, for: project.id) }
+    let next = place == nil ? NessaRoute.channel(project) : .projectThreads(project)
+    if next != route { replace(route, with: next, in: tab) }
+  }
+
   /// Leaves `route` for good: its place no longer opens at it.
   func close(_ route: NessaRoute, in tab: NessaHomeTab) {
     remember(nil, insteadOf: route, in: tab)
@@ -373,14 +384,25 @@ struct RouteDestinationView: View {
               entry: owner.entry, store: owner.store
             )
           },
-          onShowThreads: { navigation.append(.projectThreads(item), in: tab, after: base) },
+          onShowThreads: {
+            if isWideWorkspace {
+              navigation.append(.projectThreads(item), in: tab, after: base)
+            } else {
+              navigation.turn(route, to: .threads, of: item, in: tab)
+            }
+          },
           onShown: { rawID in
             navigation.paths.note(
               project: item.id, opensAt: GatewayItemID(gateway: item.gateway, raw: rawID)
             )
           },
+          showsThreadsButton: isWideWorkspace,
           work: work(at: owner)
         )
+        .modifier(
+          PlacesAbove(tabs: isWideWorkspace ? nil : projectTabs(of: item, at: owner)) {
+            navigation.turn(route, to: $0, of: item, in: tab)
+          })
       }
 
     case .projectThreads(let item):
@@ -390,14 +412,11 @@ struct RouteDestinationView: View {
           if isWideWorkspace {
             projectPlace(navigation.activeProjectTab(for: item.id), of: item, at: owner)
           } else {
-            let tabs = ProjectPageTab.workspaceSideTabs(
-              work: dependencies.work(for: owner.store),
-              linked: GitHubReads.shared.linked(repository))
+            let tabs = projectTabs(of: item, at: owner)
             ProjectPages(
               name: item.value.name, tabs: tabs,
-              tab: Binding(
-                get: { ProjectPageTab.shown(navigation.activeProjectTab(for: item.id), of: tabs) },
-                set: { navigation.setProjectTab($0, for: item.id) })
+              tab: ProjectPageTab.shown(navigation.activeProjectTab(for: item.id), of: tabs),
+              onSelect: { navigation.turn(route, to: $0, of: item, in: tab) }
             ) { projectPlace($0, of: item, at: owner) }
           }
         }
@@ -489,6 +508,15 @@ struct RouteDestinationView: View {
     }
   }
 
+  private func projectTabs(
+    of item: GatewayItem<NessaChannel>, at owner: GatewaysViewModel.Destination
+  ) -> [ProjectPageTab] {
+    ProjectPageTab.workspaceSideTabs(
+      work: dependencies.work(for: owner.store),
+      linked: GitHubReads.shared.linked(
+        GitHubReads.Project(gateway: item.gateway, id: item.value.channelId)))
+  }
+
   @ViewBuilder
   private func projectPlace(
     _ activePlace: ProjectPageTab, of item: GatewayItem<NessaChannel>,
@@ -561,5 +589,21 @@ struct RouteDestinationView: View {
         }
       }
     )
+  }
+}
+
+/// The row of a project's places over its coordinator chat, on a phone.
+private struct PlacesAbove: ViewModifier {
+  let tabs: [ProjectPageTab]?
+  let onSelect: (ProjectPageTab?) -> Void
+
+  func body(content: Content) -> some View {
+    if let tabs {
+      content.messagesBar(edge: .top) {
+        ProjectPlacesRow(tabs: tabs, selection: Binding(get: { nil }, set: onSelect))
+      }
+    } else {
+      content
+    }
   }
 }

@@ -19,6 +19,8 @@ struct ChannelChatsView: View {
   let onShowThreads: () -> Void
   /// Says which chat the project opened at.
   let onShown: (String) -> Void
+  /// Off where the project's places stand in a row above the chat.
+  var showsThreadsButton = true
   var work: WorkContext? = nil
   /// The coordinator chat, kept once chosen so new activity in another thread
   /// never swaps the chat out from under the reader.
@@ -46,7 +48,8 @@ struct ChannelChatsView: View {
           dictation: dictation,
           autoFocusComposer: false,
           titleOverride: channel.name,
-          projectThreads: (count: threads.count, waiting: hasWaiting, action: onShowThreads),
+          projectThreads: showsThreadsButton
+            ? (count: threads.count, waiting: hasWaiting, action: onShowThreads) : nil,
           work: work
         )
         .id(coordinator)
@@ -101,7 +104,9 @@ struct ChannelChatsView: View {
     .screenBar(channel.name)
     .toolbar {
       ToolbarItem(placement: .automatic) {
-        ProjectThreadsButton(count: threads, waiting: waiting, action: onShowThreads)
+        if showsThreadsButton {
+          ProjectThreadsButton(count: threads, waiting: waiting, action: onShowThreads)
+        }
       }
     }
   }

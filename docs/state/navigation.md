@@ -53,8 +53,8 @@ On wide workspaces (`WorkspaceStyle.fits`), `WorkspaceColumns` projects the acti
 stack into list and detail columns so folding, opening, or rotating preserves the person's
 place. There the tab's own page stands as the list, the sidebar steps aside for Settings, and
 the right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
-A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone
-`ProjectPages` shows the same places as one row of icons. Non-chat project places — **Files**, **GitHub**, **Terminal**,
+A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone the
+same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
 **Browser**, and **Handoffs** — start empty (`NessaEmptyPlace`) instead of forcing the
 coordinator chat beside every list, and `HomePaths` remembers the last opened detail per
 `(project, place)`.

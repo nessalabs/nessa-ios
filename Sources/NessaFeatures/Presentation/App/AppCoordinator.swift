@@ -554,7 +554,8 @@ struct AppCoordinator: View {
           onOpenQuestion: { chatID in
             navigation.append(.decision(id: chatID, project: nil), in: .today, after: rootBase)
           },
-          onOpenSearch: { showingSearch = true }
+          onOpenSearch: { showingSearch = true },
+          onOpenSettings: wide ? nil : { navigation.append(.settings, in: .today) }
         )
       }
 

@@ -1,24 +1,45 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// A project on a phone: its places as one row of icons, and the chosen one under it. On an
-/// opened Duo the places stand on the right edge instead, and each fills the list's column.
+/// A project's places on a phone, as one row of icons: its coordinator first, then its chats
+/// and the rest. On an opened Duo they stand on the right edge instead.
+struct ProjectPlacesRow: View {
+  let tabs: [ProjectPageTab]
+  /// Nil is the coordinator.
+  @Binding var selection: ProjectPageTab?
+  @Environment(\.nessaMetrics) private var metrics
+
+  var body: some View {
+    NessaProjectTabs(items: items, selection: $selection)
+      .padding(.horizontal, metrics.pageMargin)
+  }
+
+  private var items: [NessaProjectTabs<ProjectPageTab?>.Item] {
+    var items = [
+      NessaProjectTabs<ProjectPageTab?>.Item(id: nil, title: "Coordinator", icon: .chat)
+    ]
+    for tab in tabs {
+      items.append(.init(id: tab, title: tab.title, icon: tab == .threads ? .chats : tab.icon))
+    }
+    return items
+  }
+}
+
+/// One of those places under the row, on a phone. The coordinator is a chat, so it is a screen
+/// of its own with the same row at its top.
 struct ProjectPages<Page: View>: View {
   let name: String
   let tabs: [ProjectPageTab]
-  @Binding var tab: ProjectPageTab
+  let tab: ProjectPageTab
+  let onSelect: (ProjectPageTab?) -> Void
   @ViewBuilder let page: (ProjectPageTab) -> Page
-  @Environment(\.nessaMetrics) private var metrics
 
   var body: some View {
     NessaScreenFrame(name) {
       EmptyView()
     } content: {
       VStack(spacing: NessaSpacing.xs) {
-        NessaProjectTabs(
-          items: tabs.map { .init(id: $0, title: $0.title, icon: $0.icon) }, selection: $tab
-        )
-        .padding(.horizontal, metrics.pageMargin)
+        ProjectPlacesRow(tabs: tabs, selection: Binding(get: { tab }, set: onSelect))
         page(tab)
           .id(tab)
           .environment(\.nessaEmbedded, true)

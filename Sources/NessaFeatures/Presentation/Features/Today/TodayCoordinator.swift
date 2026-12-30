@@ -9,6 +9,7 @@ struct TodayCoordinator: View {
   let onOpenChat: (GatewayItemID) -> Void
   let onOpenQuestion: (GatewayItemID) -> Void
   let onOpenSearch: () -> Void
+  var onOpenSettings: (() -> Void)? = nil
 
   var body: some View {
     let nowMs = Date().timeIntervalSince1970 * 1000
@@ -22,6 +23,7 @@ struct TodayCoordinator: View {
         }
       },
       openSearch: { onOpenSearch() },
+      openSettings: onOpenSettings,
       refresh: { await gateways.refreshAll() }
     )
 

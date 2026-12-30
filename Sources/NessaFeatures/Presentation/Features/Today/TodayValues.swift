@@ -155,6 +155,8 @@ struct TodayActions {
   let openQuestion: (GatewayItemID) -> Void
   let answerQuestion: (GatewayItemID, String) -> Void
   let openSearch: () -> Void
+  /// Nil where a sidebar leads there.
+  let openSettings: (() -> Void)?
   let refresh: () async -> Void
 
   init(
@@ -162,12 +164,14 @@ struct TodayActions {
     openQuestion: @escaping (GatewayItemID) -> Void = { _ in },
     answerQuestion: @escaping (GatewayItemID, String) -> Void = { _, _ in },
     openSearch: @escaping () -> Void = {},
+    openSettings: (() -> Void)? = nil,
     refresh: @escaping () async -> Void = {}
   ) {
     self.openChat = openChat
     self.openQuestion = openQuestion
     self.answerQuestion = answerQuestion
     self.openSearch = openSearch
+    self.openSettings = openSettings
     self.refresh = refresh
   }
 }
