@@ -1,16 +1,24 @@
 import Foundation
 
-/// The decision sheet's tabbed form: the answers (domain) plus which question's tab is in
-/// view. An answer moves on to the next unanswered tab, so a form is answered tab by tab.
+/// A decision's form: the answers (domain) plus which question's tab is in view. An answer is
+/// picked first and then gone with, which moves on to the next question still open.
 struct DecisionFormModel: Equatable {
   typealias Question = NessaDecision.Question
 
   private(set) var answers: NessaDecisionAnswers
   /// The question in view.
   private(set) var tab = 0
+  /// Whether the agent's recommendation may be gone with unpicked.
+  private let suggests: Bool
 
-  init(questions: [Question]) {
+  init(questions: [Question], suggests: Bool = true) {
     answers = NessaDecisionAnswers(questions: questions)
+    self.suggests = suggests
+  }
+
+  /// What an answer gives the agent from then on is picked by the person, never by default.
+  init(_ decision: NessaDecision) {
+    self.init(questions: decision.questions, suggests: decision.grants.isEmpty)
   }
 
   var questions: [Question] { answers.questions }
@@ -30,12 +38,33 @@ struct DecisionFormModel: Equatable {
     tab = index
   }
 
-  /// Chooses `choiceID` for the question at `index`, then moves on to the next question still
-  /// unanswered (after this one, wrapping). Once all are answered the tab stays put.
-  mutating func select(_ choiceID: NessaDecision.Choice.ID, at index: Int) {
-    guard answers.select(choiceID, at: index) else { return }
+  /// The answer picked for the question in view.
+  var picked: NessaDecision.Choice.ID? { answers.selection(at: tab) }
+
+  /// The answer the question in view is gone with until one is picked.
+  var suggested: NessaDecision.Choice.ID? {
+    guard suggests, let current, let index = current.recommendedIndex,
+      current.choices.indices.contains(index)
+    else { return nil }
+    return current.choices[index].id
+  }
+
+  /// Picks an answer for the question in view. Nothing is sent and nothing moves.
+  mutating func pick(_ choiceID: NessaDecision.Choice.ID) {
+    answers.select(choiceID, at: tab)
+  }
+
+  /// Goes with the answer picked, or the suggested one, and moves on to the next question still
+  /// open (after this one, wrapping). Once none is, returns every answer, to be sent.
+  mutating func go() -> [NessaPermission.Option]? {
+    guard let choice = picked ?? suggested else { return nil }
+    answers.select(choice, at: tab)
     let count = questions.count
-    let order = (1...count).map { (index + $0) % count }
-    if let next = order.first(where: { !answers.isAnswered($0) }) { tab = next }
+    let order = (1...count).map { (tab + $0) % count }
+    guard let next = order.first(where: { !answers.isAnswered($0) }) else {
+      return answers.submission
+    }
+    tab = next
+    return nil
   }
 }

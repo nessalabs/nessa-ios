@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Column widths and rail geometry for ``NessaWorkspaceShell``.
 public enum NessaWorkspaceLayout {
-  /// How much of the window the list takes.
+  /// How much of the window the list takes. Beside the sidebar the two always take one half and
+  /// what opens the other, so nothing but a guide moves the line off an opened Duo's fold.
   public enum ListRoom: Equatable, Sendable {
     /// Half the window, up to an opened Duo's fold: nothing is open beside it.
     case window
@@ -12,10 +13,10 @@ public enum NessaWorkspaceLayout {
     case narrow
   }
 
-  /// Landscape sidebar column width (`220 pt`).
-  public static let sidebarWidth: CGFloat = 220
-  /// Landscape list column width when the sidebar is visible (`304 pt`).
-  public static let listWidth: CGFloat = 304
+  /// Landscape sidebar column width (`208 pt`).
+  public static let sidebarWidth: CGFloat = 208
+  /// The least a list beside the sidebar takes, in windows whose half has no room for both.
+  public static let leastListWidth: CGFloat = 240
   /// Landscape list column width when the sidebar is hidden (`340 pt`).
   public static let wideListWidth: CGFloat = 340
   /// Upright Duo list column width (`300 pt`).
@@ -29,18 +30,13 @@ public enum NessaWorkspaceLayout {
   public static func resolvedListWidth(
     window: CGFloat, upright: Bool, sidebarShown: Bool, room: ListRoom
   ) -> CGFloat {
-    let beside = besideWidth(upright: upright, sidebarShown: sidebarShown)
-    let sidebar = sidebarShown && !upright ? sidebarWidth : 0
-    return switch room {
-    case .window: max(beside, (window / 2).rounded())
-    case .shared: max(beside, ((window - sidebar) / 2).rounded())
-    case .narrow: beside
+    let half = (window / 2).rounded()
+    if sidebarShown && !upright {
+      let rest = max(leastListWidth, half - sidebarWidth - dividerWidth)
+      return room == .shared ? max(rest, ((window - sidebarWidth) / 2).rounded()) : rest
     }
-  }
-
-  private static func besideWidth(upright: Bool, sidebarShown: Bool) -> CGFloat {
-    if upright { return uprightListWidth }
-    return sidebarShown ? listWidth : wideListWidth
+    let narrow = upright ? uprightListWidth : wideListWidth
+    return room == .narrow ? narrow : max(narrow, half)
   }
 }
 
@@ -178,9 +174,9 @@ private struct WorkspaceShellPreviewSlot: View {
     listShown: true,
     detailExpanded: false
   ) {
-    WorkspaceShellPreviewSlot(label: "Sidebar\n220", color: NessaColor.accent)
+    WorkspaceShellPreviewSlot(label: "Sidebar", color: NessaColor.accent)
   } list: {
-    WorkspaceShellPreviewSlot(label: "List\n304", color: NessaColor.added)
+    WorkspaceShellPreviewSlot(label: "List", color: NessaColor.added)
   } detail: {
     WorkspaceShellPreviewSlot(label: "Detail", color: NessaColor.warning)
   }

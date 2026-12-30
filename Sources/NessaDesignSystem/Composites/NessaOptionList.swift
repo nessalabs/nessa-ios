@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// The letter an answer goes by, on its card and in ``NessaAnswerBar``: A, B, C and on.
+public enum NessaOptionLetter {
+  public static func at(_ index: Int) -> String {
+    UnicodeScalar(UInt8(ascii: "A") + UInt8(index % 26)).description
+  }
+}
+
 /// Selectable answer cards for agent questions, highlighting the chosen option with
 /// `NessaColor.optionChosen` and an explicit check mark (never color-only).
 public struct NessaOptionList<OptionID: Hashable>: View {
@@ -34,21 +41,24 @@ public struct NessaOptionList<OptionID: Hashable>: View {
 
   private let options: [Option]
   private let place: Place
+  private let isLettered: Bool
   @Binding private var selection: OptionID?
 
   public init(
     options: [Option],
     on place: Place = .card,
+    isLettered: Bool = false,
     selection: Binding<OptionID?>
   ) {
     self.options = options
     self.place = place
+    self.isLettered = isLettered
     self._selection = selection
   }
 
   public var body: some View {
     VStack(spacing: place == .page ? NessaSpacing.sm : NessaSpacing.xs) {
-      ForEach(options) { option in
+      ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
         let isSelected = selection == option.id
         let shape = RoundedRectangle(cornerRadius: metrics.answerRadius, style: .continuous)
 
@@ -58,6 +68,7 @@ public struct NessaOptionList<OptionID: Hashable>: View {
           }
         } label: {
           HStack(alignment: .top, spacing: NessaSpacing.sm) {
+            if isLettered { NessaLetterTile(NessaOptionLetter.at(index)) }
             VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
               heading(option)
 
@@ -96,6 +107,7 @@ public struct NessaOptionList<OptionID: Hashable>: View {
           .contentShape(shape)
         }
         .buttonStyle(.nessaPress)
+        .id(option.id)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
     }

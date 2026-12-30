@@ -39,8 +39,7 @@ struct WorkspaceSidebar<Title: View>: View {
       HStack(spacing: NessaSpacing.xs) {
         NessaIconButton(
           .person, variant: .filled, accessibilityLabel: "Settings", action: actions.settings)
-        Spacer(minLength: 0)
-        NessaMainButton("New chat", icon: .plus, isFullWidth: false, action: actions.newChat)
+        NessaMainButton("New chat", icon: .plus, action: actions.newChat)
           .disabled(!values.canStart)
       }
     }

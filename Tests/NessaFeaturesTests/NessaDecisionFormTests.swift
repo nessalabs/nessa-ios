@@ -1,4 +1,5 @@
 import Foundation
+import NessaDesignSystem
 import SwiftUI
 import Testing
 
@@ -72,9 +73,29 @@ private let threeQuestions = [
   #expect(decision.questions[0].prompt == "Ship it?")
   #expect(!form.showsTabs)
 
-  form.select("deny", at: 0)
-  #expect(form.tab == 0)
-  #expect(form.answers.submission == [permission.options[1]])
+  // Leave to run something is never gone with by default.
+  #expect(form.suggested == nil && form.go() == nil)
+  form.pick("deny")
+  #expect(form.picked == "deny")
+  #expect(form.go() == [permission.options[1]])
+}
+
+@Test func aFormGoesWithTheRecommendedAnswerUntilOneIsPicked() {
+  let asked = NessaDecision.Question(
+    id: "q", header: nil, prompt: "Which?", choices: [choice("a"), choice("b")],
+    recommendedIndex: 1)
+  var form = DecisionFormModel(questions: [asked])
+  #expect(form.suggested == "b" && form.picked == nil)
+  var unpicked = form
+  #expect(unpicked.go()?.map(\.id) == ["b"])
+  form.pick("a")
+  #expect(form.go()?.map(\.id) == ["a"])
+
+  // Where an answer gives the agent more to do from then on, the person picks it.
+  var granting = DecisionFormModel(questions: [asked], suggests: false)
+  #expect(granting.suggested == nil && granting.go() == nil)
+  granting.pick("b")
+  #expect(granting.go()?.map(\.id) == ["b"])
 }
 
 @Test func decisionFormWithSeveralQuestionsShowsLabelledTabs() {
@@ -84,27 +105,26 @@ private let threeQuestions = [
   #expect(form.tab == 0 && form.current?.id == "env")
 }
 
-@Test func decisionFormAnswerAdvancesToNextUnansweredTab() {
+@Test func goingWithAnAnswerMovesToTheNextOpenQuestion() {
   var form = DecisionFormModel(questions: threeQuestions)
-  form.select("production", at: 0)
-  #expect(form.tab == 1)
+  // Picking alone moves nothing.
+  form.pick("production")
+  #expect(form.tab == 0)
+  #expect(form.go() == nil && form.tab == 1)
 
   // Answering the last question first wraps back to the one still open.
   form.show(tab: 2)
-  form.select("no", at: 2)
-  #expect(form.tab == 1)
+  form.pick("no")
+  #expect(form.go() == nil && form.tab == 1)
 
-  // All answered: the tab stays put, also when an answer is changed.
-  form.select("tonight", at: 1)
-  #expect(form.tab == 1)
-  form.show(tab: 0)
-  form.select("staging", at: 0)
-  #expect(form.tab == 0)
+  // The last answer sends them all.
+  form.pick("tonight")
+  #expect(form.go()?.map(\.id) == ["production", "tonight", "no"])
 
   // An unknown choice or tab changes nothing.
-  form.select("nope", at: 2)
+  form.pick("nope")
   form.show(tab: 9)
-  #expect(form.tab == 0)
+  #expect(form.tab == 1 && form.picked == "tonight")
 }
 
 @MainActor @Test func aChoiceSaysItsCostThenWhatSpeaksForAndAgainstIt() {
@@ -112,16 +132,24 @@ private let threeQuestions = [
     id: "a", label: "A", consequence: nil, undo: .easy, effort: .small, pros: ["Fast"],
     cons: ["Rough"], option: .init(id: "a", label: "A", effect: "allow"))
   #expect(
-    DecisionOptionsSheet.notes(on: choice) == ["Easy to undo, Small effort", "+ Fast", "− Rough"])
+    DecisionDetailView.notes(on: choice) == ["Easy to undo, Small effort", "+ Fast", "− Rough"])
 }
 
-@MainActor @Test func decisionSheetSubmitReadsSubmit() {
-  #expect(DecisionOptionsSheet.submitTitle == "Submit")
+@MainActor @Test func theRecommendedAnswerSaysWhatItDoesThenWhy() {
+  let choice = NessaDecision.Choice(
+    id: "a", label: "A", consequence: "Keeps it.", undo: nil, effort: nil, pros: [], cons: [],
+    option: .init(id: "a", label: "A", effect: "allow"))
+  #expect(DecisionDetailView.rationale(of: choice, reason: "It works.") == "Keeps it.\nIt works.")
+  #expect(DecisionDetailView.rationale(of: choice, reason: nil) == "Keeps it.")
+}
+
+@Test func answersAreLetteredInOrder() {
+  #expect((0..<4).map(NessaOptionLetter.at) == ["A", "B", "C", "D"])
 }
 
 // MARK: - Submit path
 
-/// One question answered in the sheet sends that permission's chosen option for its chat: the
+/// One question answered on its page sends that permission's chosen option for its chat: the
 /// same `answer(_:option:in:)` the detail view's `onAnswer` calls.
 @Test @MainActor func singleQuestionSubmissionAnswersThePermissionInItsChat() async throws {
   let model = MessagesViewModel(
@@ -135,8 +163,9 @@ private let threeQuestions = [
 
   let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
   var form = DecisionFormModel(questions: decision.questions)
-  form.select(allow.id, at: 0)
-  let submission = try #require(form.answers.submission)
+  form.pick(allow.id)
+  let sent = form.go()
+  let submission = try #require(sent)
   #expect(submission == [allow])
 
   await model.answer(permission, option: try #require(submission.first), in: id)
@@ -178,4 +207,37 @@ private let threeQuestions = [
   #expect(!NessaRoute.opensInPlace(from: [.agents], to: [.agents, started]))
   #expect(!NessaRoute.opensInPlace(from: [started], to: []))
   #expect(!NessaRoute.opensInPlace(from: [], to: [.decisions]))
+}
+
+// MARK: - The answer gone with unpicked
+
+@Test func onlyARecommendationThatGrantsNothingIsGoneWithUnpicked() {
+  func value(grants: [String], recommended: Bool) -> TodayQuestionValue {
+    TodayQuestionValue(
+      id: GatewayItemID(gateway: GatewayID(rawValue: "gw-1")!, raw: "c1"), title: "Which?",
+      prompt: "", sourceLabel: "", agent: nil, grants: grants,
+      options: [
+        TodayQuestionOptionValue(id: "a", title: "A"),
+        TodayQuestionOptionValue(id: "b", title: "B", isRecommended: recommended),
+      ])
+  }
+  #expect(value(grants: [], recommended: true).suggestedOptionID == "b")
+  #expect(value(grants: [], recommended: false).suggestedOptionID == nil)
+  #expect(value(grants: ["Runs commands"], recommended: true).suggestedOptionID == nil)
+
+  func decision(grants: [String]) -> NessaDecision {
+    NessaDecision(
+      question: "Which?", summary: nil, background: nil, steps: [], recommendedIndex: 0,
+      reason: nil, choices: [choice("a")], toolName: "ask", commandOrSpec: nil, grants: grants)
+  }
+  #expect(decision(grants: []).suggestedChoice?.id == "a")
+  #expect(decision(grants: ["Runs commands"]).suggestedChoice == nil)
+}
+
+@MainActor @Test func aChatThatAsksAgainWaitsAgain() {
+  #expect(!DecisionPager.isAnswered(review: "r1", taken: nil))
+  #expect(DecisionPager.isAnswered(review: "r1", taken: "r1"))
+  // Its next question isn't read yet, then is.
+  #expect(DecisionPager.isAnswered(review: nil, taken: "r1"))
+  #expect(!DecisionPager.isAnswered(review: "r2", taken: "r1"))
 }

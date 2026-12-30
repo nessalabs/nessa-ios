@@ -399,10 +399,103 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
         window: 951, upright: false, sidebarShown: sidebar, room: room))
   }
   #expect(width(sidebar: false, .window) == 476)
-  #expect(width(sidebar: true, .window) == 476)
+  // Beside the sidebar the two share one half, whatever is open on the other.
+  #expect(width(sidebar: true, .window) == 267)
   #expect(width(sidebar: false, .narrow) == 340)
-  #expect(width(sidebar: true, .narrow) == 304)
+  #expect(width(sidebar: true, .narrow) == 267)
   // The guide's words and its code, half and half of what the sidebar leaves.
   #expect(width(sidebar: false, .shared) == 476)
-  #expect(width(sidebar: true, .shared) == 366)
+  #expect(width(sidebar: true, .shared) == 372)
+}
+
+@MainActor @Test func anOpenedDuoShowsAWaitingQuestionBesideToday() {
+  let navigation = AppNavigation()
+  navigation.paths.tab = .today
+  let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
+  func columns(wide: Bool = true) -> WorkspaceColumns? {
+    navigation.columns(for: navigation.paths, wide: wide) { _ in nil }
+  }
+  func settle(_ old: [GatewayItemID], _ new: [GatewayItemID]) {
+    navigation.settleTodayQuestion(
+      from: .init(listed: old, waiting: old, complete: true, beside: true),
+      to: .init(listed: new, waiting: new, complete: true, beside: true))
+  }
+  #expect(columns()?.detail == nil)
+  settle([], Array(ids[0..<3]))
+  #expect(columns()?.detail == .decision(id: ids[0], project: nil))
+  #expect(columns()?.showsRoot == true)
+  #expect(columns(wide: false) == nil)
+
+  // One that arrives before it leaves it open; once it is gone the next one is.
+  settle(Array(ids[0..<3]), [ids[3], ids[0], ids[1], ids[2]])
+  #expect(navigation.todayQuestion == ids[0])
+  settle([ids[3], ids[0], ids[1], ids[2]], [ids[3], ids[1], ids[2]])
+  #expect(navigation.todayQuestion == ids[1])
+
+  // Its page moved on by itself: that page stays, and is followed once it closes.
+  navigation.paged = (from: ids[1], to: ids[2])
+  settle([ids[3], ids[1], ids[2]], [ids[3], ids[2]])
+  #expect(navigation.todayQuestion == ids[1])
+  #expect(navigation.asked(in: columns()?.detail) == ids[2])
+  settle([ids[3], ids[2]], [ids[3]])
+  #expect(navigation.todayQuestion == ids[3])
+  settle([ids[3]], [])
+  #expect(columns()?.detail == nil)
+
+  // What is opened from Today takes its place.
+  settle([], [ids[0]])
+  let chat = NessaRoute.chat(id: ids[1], focusComposer: false)
+  navigation.append(chat, in: .today)
+  #expect(columns()?.detail == chat)
+}
+
+@MainActor @Test func todayOpensOnItsFirstQuestionHoweverLateItIsRead() {
+  let navigation = AppNavigation()
+  let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
+  var last = AppNavigation.TodayQuestions(
+    listed: [], waiting: [], complete: true, beside: true)
+  func settle(listed: [GatewayItemID], waiting: [GatewayItemID]) {
+    let next = AppNavigation.TodayQuestions(
+      listed: listed, waiting: waiting, complete: true, beside: true)
+    navigation.settleTodayQuestion(from: last, to: next)
+    last = next
+  }
+  let listed = Array(ids[0..<3])
+  settle(listed: listed, waiting: [])
+  #expect(navigation.todayQuestion == nil)
+  settle(listed: listed, waiting: [ids[2]])
+  #expect(navigation.todayQuestion == ids[2])
+  settle(listed: listed, waiting: [ids[1], ids[2]])
+  #expect(navigation.todayQuestion == ids[1])
+  settle(listed: listed, waiting: listed)
+  #expect(navigation.todayQuestion == ids[0])
+  // One that starts to wait later takes nothing over.
+  settle(listed: [ids[3]] + listed, waiting: listed)
+  settle(listed: [ids[3]] + listed, waiting: [ids[3]] + listed)
+  #expect(navigation.todayQuestion == ids[0])
+}
+
+@MainActor @Test func todayOpensOnItsFirstQuestionThoughTheRestIsListedLater() {
+  let navigation = AppNavigation()
+  let ids = ["a", "b", "c", "new"].map { GatewayItemID(gateway: project.id.gateway, raw: $0) }
+  var last = AppNavigation.TodayQuestions(
+    listed: [], waiting: [], complete: true, beside: true)
+  func settle(_ listed: [GatewayItemID], waiting: [GatewayItemID], complete: Bool) {
+    let next = AppNavigation.TodayQuestions(
+      listed: listed, waiting: waiting, complete: complete, beside: true)
+    navigation.settleTodayQuestion(from: last, to: next)
+    last = next
+  }
+  let listed = Array(ids[0..<3])
+  settle([ids[2]], waiting: [ids[2]], complete: false)
+  #expect(navigation.todayQuestion == ids[2])
+  settle(listed, waiting: [ids[2]], complete: true)
+  #expect(navigation.todayQuestion == ids[2])
+  settle(listed, waiting: listed, complete: true)
+  #expect(navigation.todayQuestion == ids[0])
+
+  // The computer went away and came back with one that is really new.
+  settle(listed, waiting: listed, complete: false)
+  settle([ids[3]] + listed, waiting: [ids[3]] + listed, complete: true)
+  #expect(navigation.todayQuestion == ids[0])
 }

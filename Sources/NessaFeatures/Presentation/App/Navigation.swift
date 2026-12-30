@@ -19,6 +19,12 @@ struct NewChatRequest: Identifiable, Equatable {
   var projectTabs: [GatewayItemID: ProjectPageTab] = [:]
   /// The decision a pager moved on to by itself, and the one it was opened at.
   var paged: (from: GatewayItemID, to: GatewayItemID)?
+  /// The question an opened Duo shows beside Today's own page.
+  private(set) var todayQuestion: GatewayItemID?
+  /// The chats listed before it when it opened, whose own questions were not read yet.
+  private var todayUnread: Set<GatewayItemID> = []
+  /// It opened before everything that waited was listed.
+  private var todayArriving = false
   /// Whether the slide-over sidebar drawer is uncovered (phone / closed Duo / upright Duo).
   var sidebarOpen = false
   /// Whether the docked sidebar is shown beside the columns on a landscape workspace.
@@ -76,6 +82,8 @@ struct NewChatRequest: Identifiable, Equatable {
     return WorkspaceColumns(
       paths.active,
       rooted: paths.tab != .projects || paths.active.isEmpty,
+      opensAt: paths.tab == .today
+        ? todayQuestion.map { .decision(id: $0, project: nil) } : nil,
       projectTab: { [projectTabs] in projectTabs[$0] ?? .threads },
       remembered: { paths.remembered(for: $0, tab: $1) },
       project: project
@@ -99,6 +107,54 @@ struct NewChatRequest: Identifiable, Equatable {
   func asked(in shown: NessaRoute?) -> GatewayItemID? {
     guard case .decision(let id, _) = shown else { return nil }
     return paged?.from == id ? paged?.to : id
+  }
+
+  /// What waits on Today, and whether one question is read beside its own page.
+  struct TodayQuestions: Equatable {
+    /// Every chat that waits, first to last, whether or not what it asks is known yet.
+    var listed: [GatewayItemID]
+    /// Those of them whose question can be read.
+    var waiting: [GatewayItemID]
+    /// Whether their computers have said everything that waits there.
+    var complete: Bool
+    var beside: Bool
+  }
+
+  /// Keeps the question beside Today while it waits, whatever arrives before it, and moves to
+  /// the one after it once it is gone.
+  func settleTodayQuestion(from old: TodayQuestions, to new: TodayQuestions) {
+    let read = asked(in: todayQuestion.map { .decision(id: $0, project: nil) })
+    guard let read else {
+      todayQuestion = new.waiting.first
+      todayUnread = Set(new.listed.prefix { $0 != todayQuestion }).subtracting(new.waiting)
+      todayArriving = !new.complete
+      return
+    }
+    // The rest of what waited when it opened.
+    if todayArriving {
+      if new.listed.contains(read) { todayUnread.formUnion(new.listed.prefix { $0 != read }) }
+      todayArriving = !new.complete
+    }
+    // Listed first all along, and only read after the one that opened.
+    if read == todayQuestion, let first = new.waiting.prefix(while: { $0 != read })
+      .first(where: todayUnread.contains)
+    {
+      todayQuestion = first
+      return
+    }
+    // The pager open there moved on by itself.
+    if old.beside, new.beside, new.waiting.contains(read) { return }
+    if let todayQuestion, new.waiting.contains(todayQuestion) { return }
+    todayUnread = []
+    todayArriving = false
+    guard !new.waiting.contains(read) else {
+      todayQuestion = read
+      return
+    }
+    todayQuestion =
+      DecisionPager.next(
+        after: read, in: old.waiting.filter { $0 == read || new.waiting.contains($0) })
+      ?? new.waiting.first
   }
 
   /// Selects a bottom/rail tab: reselecting the active tab pops back to its root; switching

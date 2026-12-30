@@ -74,6 +74,7 @@ import Testing
   let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
   #expect(decision.question == "Run tests?")
   #expect(decision.commandOrSpec == "pnpm test")
-  #expect(decision.recommendedIndex == 0)
+  // Nobody recommended letting it run.
+  #expect(decision.recommendedIndex == nil)
   #expect(decision.choices.count == 2)
 }

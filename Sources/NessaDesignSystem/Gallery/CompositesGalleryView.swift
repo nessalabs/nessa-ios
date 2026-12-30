@@ -190,8 +190,11 @@ public struct CompositesGalleryView: View {
     return VStack(alignment: .leading, spacing: NessaSpacing.sm) {
       NessaGroupTitle("Option list")
       NessaCard {
-        NessaOptionList(options: options, selection: $selectedOption)
+        NessaOptionList(options: options, isLettered: true, selection: $selectedOption)
       }
+      NessaAnswerBar(
+        answers: options.map { .init(id: $0.id, title: $0.title) }, picked: selectedOption,
+        suggested: "keep", phase: .choosing, onPick: { selectedOption = $0 }, onGo: {}, onUndo: {})
     }
   }
 }

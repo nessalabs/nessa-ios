@@ -94,7 +94,7 @@ struct TodayQuestionOptionValue: Identifiable, Sendable, Equatable {
 }
 
 /// Plain value for one waiting question shown in Today's question deck.
-struct TodayQuestionValue: Sendable, Equatable {
+struct TodayQuestionValue: Identifiable, Sendable, Equatable {
   /// The chat it waits in.
   let id: GatewayItemID
   /// The review it is; nil where the agent asks in the chat itself, which is answered there.
@@ -129,6 +129,12 @@ struct TodayQuestionValue: Sendable, Equatable {
     self.sourceLabel = sourceLabel
     self.agent = agent
     self.options = options
+  }
+
+  /// The answer that may be gone with unpicked: never where one lets the agent do more from then
+  /// on.
+  var suggestedOptionID: String? {
+    grants.isEmpty ? options.first(where: \.isRecommended)?.id : nil
   }
 
   /// Names this very question: the next one in the same chat has another key.
@@ -169,17 +175,25 @@ struct TodayQuestionValue: Sendable, Equatable {
 /// Plain screen state for ``TodayScreen``.
 struct TodayValues: Sendable, Equatable {
   static let workingInitialLimit = 5
+  static let questionsInitialLimit = 4
 
   let questions: [TodayQuestionValue]
+  /// A question is read and answered beside the list, which then only names each one.
+  let questionsBeside: Bool
+  let shownQuestionID: GatewayItemID?
   let working: [TodayChatRowValue]
   /// Chats made here wait to be taken by a computer.
   let hasUndelivered: Bool
 
   init(
     questions: [TodayQuestionValue] = [],
+    questionsBeside: Bool = false,
+    shownQuestionID: GatewayItemID? = nil,
     working: [TodayChatRowValue] = [],
     hasUndelivered: Bool = false
   ) {
+    self.questionsBeside = questionsBeside
+    self.shownQuestionID = shownQuestionID
     self.hasUndelivered = hasUndelivered
     self.questions = questions
     self.working = working

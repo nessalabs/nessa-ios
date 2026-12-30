@@ -1,88 +1,154 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Design-doc reader for one decision: the question, the agent's recommendation,
-/// the Markdown background, what the agent checked, and the exact request, with Decide at
-/// the foot, which raises the answers at any point while reading.
+/// Design-doc reader for one decision: the question, the exact request, every answer in full, the
+/// Markdown background and what the agent checked. The bar at the foot answers at any point while
+/// reading: it goes with the recommended answer, or with the one picked by its letter or its card.
 struct DecisionDetailView: View {
-  let permission: NessaPermission
   let source: DecisionSource
-  let background: String?
-  var queuePosition: (current: Int, total: Int)? = nil
-  var onOpenThread: (() -> Void)? = nil
+  let queuePosition: (current: Int, total: Int)?
+  let onOpenThread: (() -> Void)?
   /// Sends the answer. The page stays as it is until the gateway has taken it.
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
-  @State private var deciding = false
+  private let decision: NessaDecision
+  @State private var form: DecisionFormModel
+  @State private var isBusy = false
   @Environment(\.nessaMetrics) private var metrics
-  /// The submitted choice, sent once the sheet has finished sliding away so the
-  /// move to the next decision doesn't fight the dismissal.
-  @State private var submitted: NessaPermission.Option?
-  @State private var sending = false
-  @State private var failure: String?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(
+    permission: NessaPermission, source: DecisionSource, background: String?,
+    queuePosition: (current: Int, total: Int)? = nil, onOpenThread: (() -> Void)? = nil,
+    onAnswer: @escaping (NessaPermission.Option) async -> DecisionAnswer
+  ) {
+    self.source = source
+    self.queuePosition = queuePosition
+    self.onOpenThread = onOpenThread
+    self.onAnswer = onAnswer
+    let decision = NessaDecision.from(permission: permission, fallbackBackground: background)
+    self.decision = decision
+    _form = State(initialValue: DecisionFormModel(decision))
+  }
 
   var body: some View {
-    let decision = NessaDecision.from(permission: permission, fallbackBackground: background)
-    WorkScreen(title: source.chatName, actions: actions) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: NessaSpacing.xl) {
-          header(decision)
-          GrantLines(decision.grants)
-          if let choice = decision.recommendedChoice, let reason = decision.reason, !reason.isEmpty {
-            recommendation(choice.label, reason: reason)
-          }
-          if let body = decision.background, !body.isEmpty {
-            MessageMarkdown(body, editorial: true)
-              .font(NessaDocumentStyle.body)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          if !decision.steps.isEmpty {
-            section("What \(source.agentName) checked") { steps(decision.steps) }
-          }
-          if let spec = decision.commandOrSpec, !spec.isEmpty {
-            section(DecisionCategoryPill.label(for: decision.toolName)) {
-              NessaCard {
-                Text(spec)
-                  .nessaFont(.mono)
-                  .lineSpacing(MessagesStyle.permissionRequestLineSpacing)
-                  .textSelection(.enabled)
-              }
+    ScrollViewReader { scroll in
+      WorkScreen(title: source.chatName, actions: actions) {
+        page
+      } foot: {
+        if let question = form.current {
+          AnswerBar(
+            answers: question.choices.map { .init(id: $0.id, title: $0.label) },
+            picked: form.picked, suggested: form.suggested, isBusy: $isBusy,
+            onPick: { id in
+              form.pick(id)
+              withAnimation(reduceMotion ? nil : NessaMotion.standard()) { scroll.scrollTo(id) }
+            },
+            // The wire answers a decision with one option (its one `OwnerAsk` question), so the
+            // form built from it returns exactly one.
+            onGo: { _ in form.go()?.first?.id },
+            onSend: send
+          )
+          .padding(.vertical, NessaSpacing.xxs)
+          .workFoot()
+        }
+      }
+    }
+    .foregroundStyle(MessagesStyle.foreground)
+  }
+
+  private var page: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: NessaSpacing.xl) {
+        header(decision)
+        GrantLines(decision.grants)
+        if let spec = decision.commandOrSpec, !spec.isEmpty {
+          section(DecisionCategoryPill.label(for: decision.toolName)) {
+            NessaCard {
+              Text(spec)
+                .nessaFont(.mono)
+                .lineSpacing(MessagesStyle.permissionRequestLineSpacing)
+                .textSelection(.enabled)
             }
           }
         }
-        .padding(.horizontal, MessagesStyle.horizontal)
-        .padding(.top, NessaSpacing.sm)
-        .padding(.bottom, NessaSpacing.xl)
+        answers.disabled(isBusy)
+        if let body = decision.background, !body.isEmpty {
+          MessageMarkdown(body, editorial: true)
+            .font(NessaDocumentStyle.body)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if !decision.steps.isEmpty {
+          section("What \(source.agentName) checked") { steps(decision.steps) }
+        }
       }
-      .messagesScrollEdges()
-      .messagesAmbientGround()
-    } foot: {
-      decideButton
+      .padding(.horizontal, MessagesStyle.horizontal)
+      .padding(.top, NessaSpacing.sm)
+      .padding(.bottom, NessaSpacing.xl)
     }
-    .sheet(isPresented: $deciding, onDismiss: sendSubmitted) {
-      DecisionOptionsSheet(decision: decision) { answers in
-        // The wire answers a decision with one option (its one `OwnerAsk` question), so the
-        // form built from it returns exactly one.
-        submitted = answers.first
-        deciding = false
+    // An answer scrolled to by its letter stops above the bar's fade.
+    .safeAreaPadding(.bottom, MessagesStyle.headerFade)
+    .messagesScrollEdges()
+    .messagesAmbientGround()
+  }
+
+  /// Every answer with its letter, what it does and, on the recommended one, why. A decision with
+  /// several questions shows them one tab at a time.
+  @ViewBuilder private var answers: some View {
+    if form.showsTabs {
+      MessagesSegmentedControl(
+        labels: form.tabLabels,
+        selectedIndex: Binding(get: { form.tab }, set: { form.show(tab: $0) }),
+        accessibilityLabel: "Questions",
+        marked: form.answers.answered,
+        oneLineLabels: true)
+    }
+    if let question = form.current {
+      VStack(alignment: .leading, spacing: NessaSpacing.sm) {
+        if form.showsTabs {
+          Text(question.prompt)
+            .nessaFont(.question)
+            .foregroundStyle(NessaColor.ink)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        NessaOptionList(
+          options: question.choices.enumerated().map { index, choice in
+            let isRecommended = question.recommendedIndex == index
+            return NessaOptionList<String>.Option(
+              id: choice.id, title: choice.label,
+              rationale: Self.rationale(
+                of: choice, reason: isRecommended ? decision.reason : nil),
+              isRecommended: isRecommended, notes: Self.notes(on: choice))
+          },
+          on: .page,
+          isLettered: true,
+          selection: Binding(
+            get: { form.picked }, set: { id in if let id { form.pick(id) } }))
       }
     }
-    .answerFailureAlert($failure)
-    .foregroundStyle(MessagesStyle.foreground)
+  }
+
+  /// What an answer does, then why the agent would take it.
+  static func rationale(of choice: NessaDecision.Choice, reason: String?) -> String? {
+    let lines = [choice.consequence, reason].compactMap(\.self).filter { !$0.isEmpty }
+    return lines.isEmpty ? nil : lines.joined(separator: "\n")
+  }
+
+  /// How hard a choice is to take back and to do, then what speaks for and against it.
+  static func notes(on choice: NessaDecision.Choice) -> [String] {
+    let cost = [choice.undo?.label, choice.effort?.label].compactMap(\.self)
+    return (cost.isEmpty ? [] : [cost.joined(separator: ", ")])
+      + choice.pros.map { "+ \($0)" } + choice.cons.map { "− \($0)" }
   }
 
   private var actions: [NessaAction] {
     onOpenThread.map { [NessaAction("Open chat", icon: .chats, run: $0)] } ?? []
   }
 
-  private func sendSubmitted() {
-    guard let option = submitted else { return }
-    submitted = nil
-    sending = true
-    Task {
-      let answer = await onAnswer(option)
-      sending = false
-      if case .failed(let words) = answer { failure = words }
+  private func send(_ answer: String) async -> DecisionAnswer {
+    guard let option = decision.choices.first(where: { $0.id == answer })?.option else {
+      return .taken
     }
+    return await onAnswer(option)
   }
 
   private func header(_ decision: NessaDecision) -> some View {
@@ -118,24 +184,6 @@ struct DecisionDetailView: View {
     return "\(queuePosition.current) of \(queuePosition.total)"
   }
 
-  /// The agent's pick and why (`OwnerAsk.recommended` + `reason`).
-  private func recommendation(_ label: String, reason: String) -> some View {
-    section("Recommended") {
-      NessaCard {
-        VStack(alignment: .leading, spacing: NessaSpacing.xs) {
-          Text(label)
-            .nessaFont(.textSemibold)
-            .foregroundStyle(NessaColor.ink)
-          Text(reason)
-            .nessaFont(.secondLine)
-            .foregroundStyle(NessaColor.quietInk)
-            .lineSpacing(NessaSpacing.xxs)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-      }
-    }
-  }
-
   private func steps(_ steps: [String]) -> some View {
     NessaCard {
       VStack(alignment: .leading, spacing: NessaSpacing.sm) {
@@ -159,15 +207,5 @@ struct DecisionDetailView: View {
       NessaGroupTitle(title)
       content()
     }
-  }
-
-  private var decideButton: some View {
-    Button { deciding = true } label: {
-      Text(sending ? "Sending…" : "Decide").frame(maxWidth: .infinity)
-    }
-    .buttonStyle(.nessaPrimary)
-    .disabled(sending)
-    .accessibilityHint("Shows the answers")
-    .workFoot()
   }
 }
