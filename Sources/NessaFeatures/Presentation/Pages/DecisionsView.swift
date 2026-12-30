@@ -244,6 +244,7 @@ struct DecisionPager: View {
   /// The decision being answered, shown until the pager moves on though the store has already
   /// dropped it.
   @State private var answering: (id: GatewayItemID, permission: NessaPermission)?
+  @State private var takenCount = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(
@@ -291,7 +292,11 @@ struct DecisionPager: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .messagesAmbientGround()
-    .sensoryFeedback(.success, trigger: answered.count)
+    .sensoryFeedback(.success, trigger: takenCount)
+    // Beside Today a pager stays for long: a chat that asks again is waiting again.
+    .onChange(of: gateways.agentsGlance.ids(.needsYou)) { _, waiting in
+      answered.formIntersection(waiting)
+    }
     .onChange(of: current, initial: true) { _, current in onShow(current) }
   }
 
@@ -314,13 +319,17 @@ struct DecisionPager: View {
               answering = nil
               return answer
             }
-            answered.insert(id)
+            takenCount += 1
+            if gateways.agentsGlance.ids(.needsYou).contains(id) { answered.insert(id) }
             let waiting = Set(self.queue)
             // Its place in the list it was answered in says which comes next.
             if let next = Self.next(after: id, in: before.filter { $0 == id || waiting.contains($0) })
               ?? self.queue.first
             {
-              withAnimation(reduceMotion ? nil : NessaMotion.enter) { current = next }
+              withAnimation(reduceMotion ? nil : NessaMotion.enter) {
+                current = next
+                answering = nil
+              }
             } else {
               onDone()
             }
