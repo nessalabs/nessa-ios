@@ -5,12 +5,20 @@ public struct NessaPressStyle: ButtonStyle {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.isEnabled) private var isEnabled
   private let scale: CGFloat
-  public init(scale: CGFloat = NessaMotion.pressScale) { self.scale = scale }
+  /// False where the control draws being disabled itself.
+  private let dimsDisabled: Bool
+  public init(scale: CGFloat = NessaMotion.pressScale, dimsDisabled: Bool = true) {
+    self.scale = scale
+    self.dimsDisabled = dimsDisabled
+  }
   public func makeBody(configuration: Configuration) -> some View {
     let pressed = configuration.isPressed && isEnabled
     configuration.label
       .scaleEffect(pressed && !reduceMotion ? scale : 1)
-      .opacity(isEnabled ? (pressed ? NessaMotion.pressOpacity : 1) : NessaMotion.disabledOpacity)
+      .opacity(
+        isEnabled || !dimsDisabled
+          ? (pressed ? NessaMotion.pressOpacity : 1) : NessaMotion.disabledOpacity
+      )
       .animation(reduceMotion ? nil : NessaMotion.press, value: pressed)
   }
 }
@@ -52,11 +60,11 @@ public struct NessaPrimaryButtonStyle: ButtonStyle {
     let pressed = configuration.isPressed && isEnabled
     configuration.label
       .font(MessagesStyle.title)
-      .foregroundStyle(isEnabled ? MessagesStyle.outgoingInk : NessaColor.mutedForeground)
+      .foregroundStyle(isEnabled ? MessagesStyle.outgoingInk : NessaColor.quietInk)
       .padding(.horizontal, NessaSpacing.lg)
       .frame(minHeight: MessagesStyle.controlHeight)
       .background(
-        isEnabled ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(NessaColor.muted),
+        isEnabled ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(NessaColor.control),
         in: Capsule())
       .scaleEffect(pressed && !reduceMotion ? NessaMotion.pressScale : 1)
       .opacity(pressed ? NessaMotion.pressOpacity : 1)

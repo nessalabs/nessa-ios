@@ -115,7 +115,7 @@ struct TaskDetailScreen: View {
     } foot: {
       if let detail, detail.canComment {
         HStack(spacing: NessaSpacing.xs) {
-          NessaField("Add a comment", text: $commentDraft) {
+          NessaField("Add a comment", text: $commentDraft, isRound: true) {
             submitComment()
           }
           NessaIconButton(
@@ -128,7 +128,7 @@ struct TaskDetailScreen: View {
         }
         .padding(.horizontal, metrics.pageMargin)
         .padding(.vertical, NessaSpacing.xs)
-        .background(NessaColor.ground)
+        .messagesBarGround()
       }
     }
   }
@@ -139,15 +139,15 @@ struct TaskDetailScreen: View {
     }
     var items: [NessaPropertyItem] = [
       NessaPropertyItem(
-        id: "status", label: "Status", value: detail.status.displayTitle,
+        id: "status", label: "Status", value: detail.status.title,
         choices: detail.moves.isEmpty
-          ? [] : statuses.map { .init(id: $0.rawValue, title: $0.displayTitle) },
+          ? [] : statuses.map { .init(id: $0.rawValue, title: $0.title) },
         chosen: detail.status.rawValue
       ),
       NessaPropertyItem(
-        id: "priority", label: "Priority", value: detail.priority.displayTitle,
+        id: "priority", label: "Priority", value: detail.priority.title,
         choices: detail.canChangePriority
-          ? NessaTaskPriority.menuOrder.map { .init(id: $0.rawValue, title: $0.displayTitle) } : [],
+          ? NessaTaskPriority.menuOrder.map { .init(id: $0.rawValue, title: $0.title) } : [],
         chosen: detail.priority.rawValue
       ),
       NessaPropertyItem(id: "project", label: "Project", value: detail.projectName),

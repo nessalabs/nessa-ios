@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// Pure drawing screen for choosing System, Light, or Dark appearance using
-/// `NessaScreenFrame`, `NessaSegments`, and `NessaPropertyList`.
+/// `NessaScreenFrame` and `NessaSegments`.
 struct AppearanceScreen: View {
   @Environment(\.nessaMetrics) private var metrics
 
@@ -28,20 +28,6 @@ struct AppearanceScreen: View {
                   .foregroundStyle(NessaColor.quietInk)
               }
             }
-          }
-
-          VStack(alignment: .leading, spacing: NessaSpacing.xs) {
-            NessaGroupTitle("Active setting")
-            NessaPropertyList(
-              items: [
-                NessaPropertyItem(id: "mode", label: "Mode", value: appearance.title),
-                NessaPropertyItem(
-                  id: "follow-system",
-                  label: "Follows system",
-                  value: appearance == .system ? "On" : "Off"
-                ),
-              ]
-            )
           }
         }
         .padding(.horizontal, metrics.pageMargin)

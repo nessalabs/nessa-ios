@@ -23,8 +23,6 @@ public struct PrimitivesGalleryView: View {
   @State private var selectedRowIndex = 0
   @State private var searchQuery = "NessaDesignSystem"
   @State private var emptyQuery = ""
-  @State private var alertsEnabled = true
-  @State private var soundEnabled = false
   @State private var stackTaps = 0
 
   public init(initialMetrics: NessaMetrics = .phone) {
@@ -45,7 +43,6 @@ public struct PrimitivesGalleryView: View {
         progressAndAvatarsSection
         avatarStackSection
         groupTitlesSection
-        switchesSection
         emptyPlaceSection
       }
       .padding(.horizontal, metricsChoice.metrics.pageMargin)
@@ -86,12 +83,6 @@ public struct PrimitivesGalleryView: View {
         VStack(spacing: NessaSpacing.sm) {
           NessaMainButton("Send answer", variant: .primary) {}
           NessaMainButton("Review changes", variant: .quiet, icon: .diff) {}
-          NessaButtonPair(
-            secondaryTitle: "Cancel",
-            secondaryAction: {},
-            primaryTitle: "Merge",
-            primaryAction: {}
-          )
         }
       }
     }
@@ -263,22 +254,6 @@ public struct PrimitivesGalleryView: View {
           NessaCountLabel("4m ago")
           NessaCountLabel("+13", style: .pill)
           NessaCountLabel(8, style: .pill)
-        }
-      }
-    }
-  }
-
-  private var switchesSection: some View {
-    VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-      NessaGroupTitle("Switches")
-      NessaCard {
-        VStack(spacing: NessaSpacing.sm) {
-          NessaSwitch(
-            "Question alerts",
-            detail: "Notify when an agent asks for input",
-            isOn: $alertsEnabled
-          )
-          NessaSwitch("Completion sound", isOn: $soundEnabled)
         }
       }
     }

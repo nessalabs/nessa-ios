@@ -49,7 +49,7 @@ struct WorkScreen<Content: View, Foot: View>: View {
       .toolbar {
         BarTitle(
           title, detail: detail,
-          maxWidth: actions.count > 1 ? StepsStyle.titleWidthCrowded : StepsStyle.titleWidth)
+          maxWidth: actions.count > 1 ? StepsStyle.titleWidthCrowded : MessagesStyle.barTitleMaxWidth)
         ToolbarItemGroup(placement: .automatic) { NessaActionButtons(actions, in: .bar) }
       }
   }

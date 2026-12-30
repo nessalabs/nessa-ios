@@ -52,7 +52,7 @@ struct ChatHeader: ViewModifier {
         .toolbar {
           ChatBarTitle(
             title: title, width: actions.count > 1
-              ? StepsStyle.titleWidthCrowded : StepsStyle.titleWidth, hidden: hidden)
+              ? StepsStyle.titleWidthCrowded : MessagesStyle.barTitleMaxWidth, hidden: hidden)
           if !hidden {
             ToolbarItemGroup(placement: .automatic) {
               NessaActionButtons(actions, in: .bar)

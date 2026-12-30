@@ -1,41 +1,22 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// One page under Settings: its large title in the content, under a bar that shows only the
-/// back button, then its cards with the settings gap between them.
+/// One page under Settings: its cards with the settings gap between them.
 struct SettingsPage<Content: View>: View {
+  @Environment(\.nessaMetrics) private var metrics
   let title: String
-  /// Shown in place of the large title, as the Account page's disc and name.
-  var showsTitle = true
   @ViewBuilder let content: Content
-  @Environment(\.nessaScreenPlacement) private var column
 
   var body: some View {
-    if column == .alone {
-      page
-        .navigationTitle(title)
-        .nessaInlineNavigationTitle()
-        .toolbar {
-          // The title is the page's own, in its content; the bar keeps only the back button.
-          ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
-    } else {
-      page.screenBar(title)
-    }
-  }
-
-  private var page: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        if showsTitle, column == .alone { NessaSettingsLargeTitle(title) }
+    NessaScreenFrame(title) {
+      ScrollView {
         VStack(alignment: .leading, spacing: SettingsStyle.groupGap) { content }
+          .padding(.horizontal, metrics.pageMargin)
+          .padding(.top, NessaSpacing.sm)
+          .padding(.bottom, NessaSpacing.xl)
       }
-      .padding(.horizontal, SettingsStyle.gutter)
-      .padding(.bottom, NessaSpacing.xl)
+      .messagesScrollEdges()
     }
-    .messagesScrollEdges()
-    .foregroundStyle(MessagesStyle.foreground)
-    .messagesAmbientGround()
   }
 }
 
@@ -44,8 +25,8 @@ struct SettingsSection<Content: View>: View {
   let header: String?
   @ViewBuilder let content: Content
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if let header { NessaSettingsSectionHeader(header) }
+    VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+      if let header { NessaGroupTitle(header) }
       NessaSettingsCard { content }
     }
   }
@@ -78,9 +59,8 @@ struct SettingsNote: View {
   init(_ text: String) { self.text = text }
   var body: some View {
     Text(text)
-      .font(SettingsStyle.identityDetail)
-      .foregroundStyle(SettingsStyle.valueInk)
-      .padding(.horizontal, SettingsStyle.sectionHeaderInset - SettingsStyle.gutter)
+      .nessaFont(.secondLine)
+      .foregroundStyle(NessaColor.quietInk)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

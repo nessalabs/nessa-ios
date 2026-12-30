@@ -2560,11 +2560,8 @@ func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() a
   let path: [NessaRoute] = [
     .settings,
     .archived(gwStudio),
-    .tasks(project: nil),
-    .tasks(project: GatewayItemID(gateway: gwStudio, raw: "ch-studio")),
     .chat(id: GatewayItemID(gateway: gwStudio, raw: "c1"), focusComposer: false),
     .channel(macBookProject),
-    .tasks(project: GatewayItemID(gateway: gwMacBook, raw: "ch-1")),
     .archived(gwMacBook),
     .chat(id: GatewayItemID(gateway: gwMacBook, raw: "c1"), focusComposer: false),
   ]
@@ -2583,12 +2580,10 @@ func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() a
     NessaRoute.pruning(path, removing: affected) == [
       .settings,
       .archived(gwStudio),
-      .tasks(project: nil),
-      .tasks(project: GatewayItemID(gateway: gwStudio, raw: "ch-studio")),
       .chat(id: GatewayItemID(gateway: gwStudio, raw: "c1"), focusComposer: false),
     ])
 
-  // Switching the current Mac never turns Studio's Archived or project Tasks into MacBook's: they
+  // Switching the current Mac never turns Studio's Archived or a task of its into MacBook's: they
   // name Studio, and resolve to Studio's store (or are pruned with it).
   let scopesBeforeSwitch = gateways.gatewayScopeRevisions
   await gateways.sync(
@@ -2599,7 +2594,10 @@ func realScopeBumpOnOneMacPrunesOnlyItsRoutesAndArchivedAndTasksKeepTheirMac() a
   }
   #expect(switched)
   let afterSwitch = NessaRoute.pruning(
-    [.archived(gwStudio), .tasks(project: GatewayItemID(gateway: gwStudio, raw: "ch-studio"))],
+    [
+      .archived(gwStudio),
+      .task(GatewayItemID(gateway: gwStudio, raw: "iss_1")),
+    ],
     removing: GatewaysViewModel.affectedGateways(
       from: scopesBeforeSwitch, to: gateways.gatewayScopeRevisions))
   for route in afterSwitch {
@@ -2642,6 +2640,16 @@ func archiveAndDeleteAreUnavailableOnceTheOwningNonCurrentMacDrops() async throw
   #expect(gateways.current.connected)
   #expect(!gateways.canArchive(macBookC1))
   #expect(!gateways.canDelete(macBookC1))
+
+  // Asked for all the same, nothing is done and no screen is left.
+  var gone: [GatewayItemID] = []
+  let menus = ChatMenus(gateways: gateways) { gone.append($0) }
+  for action in ChatRemoval.Action.allCases {
+    let ask = ChatRemoval(id: macBookC1, action: action)
+    #expect(!ask.possible(in: gateways))
+    await menus.perform(ask)
+  }
+  #expect(gone.isEmpty)
 }
 
 @Test @MainActor
@@ -3460,89 +3468,6 @@ func leavingTasksClearsATaskErrorSoItNeverShowsLater() async throws {
   #expect(gateways.taskError() == nil)
 }
 
-@Test @MainActor
-func newTaskStillOffersTheChooserWhenTheChosenMacGoesOffline() async throws {
-  let setup = try await makeTwoConnectedMacsWithTasks(studioTasks: [], macBookTasks: [])
-  let gateways = setup.gateways
-  let ready = await waitUntil {
-    gateways.tasks(for: setup.studio.id)?.abilities.contains(.create) == true
-      && gateways.tasks(for: setup.macBook.id)?.abilities.contains(.create) == true
-  }
-  #expect(ready)
-  gateways.setLastUsedComputer(setup.macBook.id)
-  let model = NewTaskModel(gateways: gateways)
-  guard case .ready(let before) = model.resolution else {
-    Issue.record("Expected the last-used MacBook to be the default")
-    return
-  }
-  #expect(before.gateway == setup.macBook.id)
-
-  // The last-used MacBook goes offline while Studio stays live.
-  let macBookStore = try #require(gateways.store(for: setup.macBook.id))
-  await macBookStore.manualDisconnect()
-  #expect(!macBookStore.connected)
-
-  // Home's default rule: a last-used Mac that isn't connected yields to the only connected
-  // one, which the sheet's chooser chip shows and lets the person change.
-  #expect(model.canCreate)
-  #expect(model.canChooseComputer)
-  #expect(model.start()?.gateway == setup.studio.id)
-  model.sheetDestination = nil
-
-  // A Mac the person picked (or filtered to) that went offline is never swapped out: New task
-  // is still offered, and it asks, saying why, instead of opening anywhere.
-  for pick in [true, false] {
-    if pick {
-      model.target.picked = setup.macBook.id
-    } else {
-      model.target.picked = nil
-      gateways.setFilter(.one(setup.macBook.id))
-    }
-    #expect(model.canCreate)
-    #expect(model.blockedReason == "MacBook isn’t connected")
-    #expect(model.start() == nil)
-    #expect(model.asking)
-    #expect(model.sheetDestination == nil)
-    model.cancelAsk()
-  }
-  #expect(!model.canCreate(on: setup.macBook.id))
-  #expect(model.canCreate(on: setup.studio.id))
-
-  // Picking Studio opens the sheet there; MacBook stays last used until a task is made.
-  let chosen = model.choose(setup.studio.id)
-  #expect(chosen?.gateway == setup.studio.id)
-  #expect(model.sheetDestination?.gateway == setup.studio.id)
-  #expect(gateways.lastUsedComputer == setup.macBook.id)
-
-  // Inside the sheet, switching to the offline MacBook is refused; the sheet keeps Studio.
-  model.switchSheet(to: setup.macBook.id)
-  #expect(model.sheetDestination?.gateway == setup.studio.id)
-}
-
-@Test @MainActor
-func newTaskSheetCanMoveToAnotherComputerBeforeCreating() async throws {
-  let setup = try await makeTwoConnectedMacsWithTasks(studioTasks: [], macBookTasks: [])
-  let gateways = setup.gateways
-  let ready = await waitUntil {
-    gateways.tasks(for: setup.studio.id)?.abilities.contains(.create) == true
-      && gateways.tasks(for: setup.macBook.id)?.abilities.contains(.create) == true
-  }
-  #expect(ready)
-  gateways.setLastUsedComputer(setup.studio.id)
-  let model = NewTaskModel(gateways: gateways)
-  #expect(model.start()?.gateway == setup.studio.id)
-
-  model.switchSheet(to: setup.macBook.id)
-  let destination = try #require(model.sheetDestination)
-  #expect(destination.gateway == setup.macBook.id)
-  let created = await model.create(
-    NessaTaskDraft(projectID: NessaChannel.defaultID, title: "On MacBook"), on: destination)
-  #expect(created != nil)
-  #expect(await setup.macBook.repo.createdTaskDrafts.count == 1)
-  #expect(await setup.studio.repo.createdTaskDrafts.isEmpty)
-  #expect(gateways.lastUsedComputer == setup.macBook.id)
-}
-
 @MainActor
 private func waitUntilAsync(
   timeout: Duration = .seconds(3),
@@ -3681,72 +3606,4 @@ func taskDetailActionsHitTheOwningStore() async throws {
   #expect(await setup.studio.repo.movedTasks.isEmpty)
   #expect(await setup.studio.repo.priorityUpdates.isEmpty)
   #expect(await setup.studio.repo.commentedTasks.isEmpty)
-}
-
-@Test @MainActor
-func newTaskChooserAsksNeverFallsBackAndRemembersLastUsedOnlyAfterSuccess() async throws {
-  let setup = try await makeTwoConnectedMacsWithTasks(
-    studioTasks: [],
-    macBookTasks: []
-  )
-  let gateways = setup.gateways
-  let abilitiesReady = await waitUntil {
-    gateways.tasks(for: setup.studio.id)?.abilities.contains(.create) == true
-      && gateways.tasks(for: setup.macBook.id)?.abilities.contains(.create) == true
-  }
-  #expect(abilitiesReady)
-
-  let model = NewTaskModel(gateways: gateways)
-
-  // 2 connected Macs, filter .all, no lastUsed -> .ask; never silently picks a Mac.
-  guard case .ask = model.resolution else {
-    Issue.record("Expected .ask with two connected Macs and no filter/lastUsed")
-    return
-  }
-  #expect(model.canCreate)
-  #expect(model.start() == nil)
-  #expect(model.asking == true)
-  #expect(model.sheetDestination == nil)
-  #expect(gateways.lastUsedComputer == nil)
-
-  // Cancelling leaves lastUsed untouched.
-  model.cancelAsk()
-  #expect(model.asking == false)
-  #expect(gateways.lastUsedComputer == nil)
-
-  // Choosing MacBook opens the sheet targeting MacBook, but still does NOT set lastUsed yet.
-  let chosen = model.choose(setup.macBook.id)
-  #expect(chosen?.gateway == setup.macBook.id)
-  #expect(model.sheetDestination?.gateway == setup.macBook.id)
-  #expect(gateways.lastUsedComputer == nil)
-
-  // A failed create does NOT update lastUsedComputer.
-  await setup.macBook.repo.setFailTaskCreates(true)
-  let draft = NessaTaskDraft(projectID: NessaChannel.defaultID, title: "Ship Slice 8")
-  let failed = await model.create(draft, on: try #require(chosen))
-  #expect(failed == nil)
-  #expect(gateways.lastUsedComputer == nil)
-  #expect(gateways.tasks(for: setup.macBook.id)?.error != nil)
-  gateways.clearTaskError(for: setup.macBook.id)
-
-  // A successful create hits MacBook's repo (not Studio) and NOW updates lastUsedComputer.
-  await setup.macBook.repo.setFailTaskCreates(false)
-  let created = await model.create(draft, on: try #require(chosen))
-  #expect(created != nil)
-  #expect(gateways.lastUsedComputer == setup.macBook.id)
-  #expect(await setup.macBook.repo.createdTaskDrafts.count == 2)
-  #expect(await setup.studio.repo.createdTaskDrafts.isEmpty)
-
-  // When the chosen computer is unavailable, NewTaskModel never falls back to another Mac.
-  let missingID = try #require(GatewayID(rawValue: "gw-offline"))
-  let fixedUnavailable = NewTaskModel(gateways: gateways, fixedGateway: missingID)
-  guard case .unavailable(let id) = fixedUnavailable.resolution else {
-    Issue.record("Expected .unavailable for missing gateway")
-    return
-  }
-  #expect(id == missingID)
-  #expect(!fixedUnavailable.canCreate)
-  #expect(fixedUnavailable.start() == nil)
-  #expect(fixedUnavailable.sheetDestination == nil)
-  #expect(await setup.studio.repo.createdTaskDrafts.isEmpty)
 }

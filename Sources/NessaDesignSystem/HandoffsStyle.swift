@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Chats handed from one person to another.
 public enum HandoffsStyle {
-  public static let person: CGFloat = 36
   public static let largePerson: CGFloat = 44
   public static let title = Font.system(.title3, weight: .semibold)
   public static let detail = Font.system(.footnote)

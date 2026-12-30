@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Single-line text and search field on `NessaColor.surface` ground with an optional
-/// leading icon and clear button.
+/// leading icon and clear button. A round one is written in at a screen's foot, as a message is.
 public struct NessaField: View {
   @Environment(\.nessaMetrics) private var metrics
   @FocusState private var isFocused: Bool
@@ -10,6 +10,7 @@ public struct NessaField: View {
   private let prompt: String
   private let leadingIcon: NessaIconName?
   private let clearAccessibilityLabel: String
+  private let isRound: Bool
   private let onSubmit: (() -> Void)?
 
   public init(
@@ -17,12 +18,14 @@ public struct NessaField: View {
     text: Binding<String>,
     leadingIcon: NessaIconName? = nil,
     clearAccessibilityLabel: String = "Clear text",
+    isRound: Bool = false,
     onSubmit: (() -> Void)? = nil
   ) {
     self.prompt = prompt
     self._text = text
     self.leadingIcon = leadingIcon
     self.clearAccessibilityLabel = clearAccessibilityLabel
+    self.isRound = isRound
     self.onSubmit = onSubmit
   }
 
@@ -65,7 +68,8 @@ public struct NessaField: View {
     .frame(minHeight: max(metrics.messageBoxMinHeight, metrics.minTapTarget))
     .background(
       NessaColor.surface,
-      in: RoundedRectangle(cornerRadius: NessaRadius.control, style: .continuous)
+      in: RoundedRectangle(
+        cornerRadius: isRound ? NessaRadius.sheet : NessaRadius.control, style: .continuous)
     )
   }
 }

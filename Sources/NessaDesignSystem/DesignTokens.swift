@@ -20,5 +20,5 @@ public enum NessaDocumentStyle {
   /// The tinted wash behind a decision's category label.
   public static let categoryWash = NessaColor.accent.opacity(0.14)
   /// A finished checklist item's box.
-  public static let taskDoneInk = Color(hex: 0x5E6AD2)
+  public static let taskDoneInk = NessaColor.accentInk
 }

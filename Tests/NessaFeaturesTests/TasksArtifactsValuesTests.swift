@@ -273,4 +273,41 @@ struct TasksArtifactsValuesTests {
       #expect(shown.map(\.artifactID) == [item])
     }
   }
+
+  @Test func theTasksPageSaysWhatItCouldNotRead() {
+    typealias Phase = TasksViewModel.Phase
+    let live = (connected: true, phase: Phase.live)
+    #expect(TasksReach.of([live, live]) == .all)
+    #expect(TasksReach.of([live, (connected: true, phase: .loading)]) == .loading)
+    #expect(TasksReach.of([live, (connected: true, phase: .offline("Away"))]) == .partly("Away"))
+    #expect(TasksReach.of([(connected: false, phase: .live)]) == .partly(TaskCopy.disconnected))
+    #expect(TasksReach.of([(connected: true, phase: .unsupported)]) == .partly(TaskCopy.unsupported))
+    // A computer without tasks doesn't stand in the way of one that has them.
+    #expect(TasksReach.of([live, (connected: true, phase: .unsupported)]) == .all)
+  }
+
+  @Test func aNewTaskStartsWhereItsComputerLetsItStart() {
+    let project = GatewayItemID(gateway: studio, raw: "ios")
+    #expect(NewTaskFormValue(projectID: project).statuses == [.todo])
+    #expect(NewTaskFormValue(projectID: project, backlogComputers: [laptop]).statuses == [.todo])
+    #expect(
+      NewTaskFormValue(projectID: project, backlogComputers: [studio]).statuses
+        == [.todo, .backlog])
+  }
+
+  @Test func aNewTaskStartsInTheProjectShownOrOnTheComputerLastUsed() {
+    let ids = [studio, laptop].flatMap { gateway in
+      [NessaChannel.defaultID, "ios"].map { GatewayItemID(gateway: gateway, raw: $0) }
+    }
+    let projects = ids.map { TaskFilterChoice(id: $0, title: $0.raw) }
+    func start(_ filtered: GatewayItemID?, _ lastUsed: GatewayID?) -> GatewayItemID? {
+      NewTaskFormValue.starting(among: projects, filtered: filtered, lastUsed: lastUsed)
+    }
+    #expect(start(nil, nil) == ids[1])
+    #expect(start(nil, laptop) == ids[3])
+    #expect(start(ids[0], laptop) == ids[0])
+    // Filtered to a project that takes no tasks.
+    #expect(start(GatewayItemID(gateway: studio, raw: "gone"), nil) == ids[1])
+    #expect(NewTaskFormValue.starting(among: [], filtered: nil, lastUsed: studio) == nil)
+  }
 }

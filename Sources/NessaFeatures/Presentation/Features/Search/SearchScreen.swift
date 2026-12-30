@@ -12,7 +12,7 @@ struct SearchScreen: View {
   let actions: SearchActions
 
   var body: some View {
-    NessaScreenFrame("Search", back: actions.close) {
+    NessaSheetFrame(title: "Search", onClose: actions.close) {
       VStack(spacing: NessaSpacing.sm) {
         NessaField(
           "Search chats",

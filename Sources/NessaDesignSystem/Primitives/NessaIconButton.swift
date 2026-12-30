@@ -40,29 +40,37 @@ public struct NessaIconButton: View {
   }
 
   public var body: some View {
-    let diameter = size ?? metrics.roundButtonSize
-    let iconSize = max((diameter * 0.48).rounded(), 14)
-
     Button(action: action) {
-      NessaIcon(icon, size: iconSize)
-        .foregroundStyle(NessaColor.ink)
-        .frame(width: diameter, height: diameter)
-        .background(backgroundColor, in: Circle())
-        .frame(
-          minWidth: max(diameter, metrics.minTapTarget),
-          minHeight: max(diameter, metrics.minTapTarget)
-        )
-        .contentShape(Circle())
+      if inSystemBar {
+        // The bar rounds a bare icon itself and stretches one that brings its size.
+        NessaIcon(icon, size: WorkStyle.tabIcon)
+          .foregroundStyle(variant == .selected ? NessaColor.accentInk : NessaColor.ink)
+      } else {
+        round
+      }
     }
     .buttonStyle(.nessaPress)
     .accessibilityLabel(accessibilityLabel)
     .accessibilityAddTraits(variant == .selected ? .isSelected : [])
   }
 
+  private var round: some View {
+    let diameter = size ?? metrics.roundButtonSize
+    return NessaIcon(icon, size: max((diameter * 0.48).rounded(), 14))
+      .foregroundStyle(NessaColor.ink)
+      .frame(width: diameter, height: diameter)
+      .background(backgroundColor, in: Circle())
+      .frame(
+        minWidth: max(diameter, metrics.minTapTarget),
+        minHeight: max(diameter, metrics.minTapTarget)
+      )
+      .contentShape(Circle())
+  }
+
   private var backgroundColor: Color {
     switch variant {
     case .quiet: .clear
-    case .filled: inSystemBar ? .clear : NessaColor.control
+    case .filled: NessaColor.control
     case .selected: NessaColor.optionChosen
     }
   }

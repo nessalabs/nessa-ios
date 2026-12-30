@@ -9,7 +9,6 @@ public struct NessaSettingsCard<Content: View>: View {
     VStack(spacing: 0) { content }
       .background(SettingsStyle.cardFill, in: shape)
       .clipShape(shape)
-      .overlay(shape.strokeBorder(SettingsStyle.cardRim, lineWidth: SettingsStyle.cardRimWidth))
   }
 }
 
@@ -20,22 +19,6 @@ public struct NessaSettingsDivider: View {
   public var body: some View {
     Rectangle().fill(SettingsStyle.divider).frame(height: SettingsStyle.dividerHeight)
       .padding(.leading, inset)
-  }
-}
-
-/// A section's quiet uppercase label over its card.
-public struct NessaSettingsSectionHeader: View {
-  private let text: String
-  public init(_ text: String) { self.text = text }
-  public var body: some View {
-    Text(text.uppercased())
-      .font(SettingsStyle.sectionHeader)
-      .tracking(SettingsStyle.sectionHeaderTracking)
-      .foregroundStyle(SettingsStyle.sectionHeaderInk)
-      .padding(.horizontal, SettingsStyle.sectionHeaderInset - SettingsStyle.gutter)
-      .padding(.bottom, SettingsStyle.sectionHeaderGap)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -238,84 +221,5 @@ public struct NessaSettingsRow: View {
     .padding(.vertical, SettingsStyle.rowVertical)
     .frame(maxWidth: .infinity, minHeight: SettingsStyle.rowHeight, alignment: .leading)
     .contentShape(Rectangle())
-  }
-}
-
-/// An account's row: its disc, its name, and one line under it, opening its page.
-public struct NessaSettingsIdentityRow: View {
-  private let mark: NessaGraphiteDisc.Mark
-  private let title: String
-  private let detail: String?
-  private let busy: Bool
-  private let chosen: Bool
-  private let action: () -> Void
-
-  public init(
-    _ title: String, detail: String?, mark: NessaGraphiteDisc.Mark, busy: Bool = false,
-    chosen: Bool = false, action: @escaping () -> Void
-  ) {
-    self.title = title
-    self.detail = detail
-    self.mark = mark
-    self.busy = busy
-    self.chosen = chosen
-    self.action = action
-  }
-
-  public var body: some View {
-    Button(action: action) {
-      HStack(spacing: SettingsStyle.identityGap) {
-        NessaGraphiteDisc(mark, size: SettingsStyle.identityDisc)
-        VStack(alignment: .leading, spacing: SettingsStyle.identityLineGap) {
-          Text(title)
-            .font(SettingsStyle.identityName)
-            .tracking(SettingsStyle.rowTitleTracking)
-            .foregroundStyle(NessaColor.foreground)
-            .lineLimit(1)
-          if let detail {
-            Text(detail)
-              .font(SettingsStyle.identityDetail)
-              .foregroundStyle(SettingsStyle.valueInk)
-              .lineLimit(1)
-              .truncationMode(.middle)
-          }
-        }
-        Spacer(minLength: NessaSpacing.xs)
-        if busy {
-          ProgressView().controlSize(.small)
-        } else {
-          Image(systemName: "chevron.right")
-            .font(SettingsStyle.chevron)
-            .foregroundStyle(SettingsStyle.chevronInk)
-            .accessibilityHidden(true)
-        }
-      }
-      .padding(.horizontal, SettingsStyle.identityHorizontal)
-      .padding(.vertical, SettingsStyle.identityVertical)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(NessaSettingsRowStyle(chosen: chosen))
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(chosen ? .isSelected : [])
-  }
-}
-
-/// A page's own large title, set in its content under the bar's back button.
-public struct NessaSettingsLargeTitle: View {
-  private let text: String
-  public init(_ text: String) { self.text = text }
-  public var body: some View {
-    Text(text)
-      .font(SettingsStyle.largeTitle)
-      .tracking(SettingsStyle.largeTitleTracking)
-      .foregroundStyle(NessaColor.foreground)
-      .lineLimit(1)
-      .minimumScaleFactor(0.7)
-      .padding(.horizontal, SettingsStyle.titleInset)
-      .padding(.top, SettingsStyle.largeTitleTop)
-      .padding(.bottom, SettingsStyle.largeTitleBottom)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityAddTraits(.isHeader)
   }
 }

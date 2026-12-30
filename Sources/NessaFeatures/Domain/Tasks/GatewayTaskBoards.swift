@@ -12,21 +12,6 @@ public struct GatewayTaskGroup: Hashable, Sendable, Identifiable {
   }
 }
 
-/// One computer's task groups when the Tasks list sections by computer (2+ computers,
-/// filter `.all`), or a single unheaded section otherwise.
-public struct GatewayTaskSection: Hashable, Sendable, Identifiable {
-  public var id: String { computer?.gatewayID.rawValue ?? "all" }
-  public let computer: Computer?
-  public let headed: Bool
-  public let groups: [GatewayTaskGroup]
-
-  public init(computer: Computer?, headed: Bool, groups: [GatewayTaskGroup]) {
-    self.computer = computer
-    self.headed = headed
-    self.groups = groups
-  }
-}
-
 /// Per-gateway task boards merged across computers.
 ///
 /// Colliding raw task IDs and `#n` numbers across different gateways remain distinct via
@@ -89,65 +74,5 @@ public struct GatewayTaskBoards: Hashable, Sendable {
       }
       return GatewayTaskGroup(status: status, tasks: sorted)
     }
-  }
-
-  /// Sections tasks by computer when showing `.all` across 2+ computers; otherwise returns a
-  /// single unheaded section for the filtered tasks.
-  public func sections(
-    tab: NessaTaskTab,
-    query: String = "",
-    projectID: String? = nil,
-    priority: NessaTaskPriority? = nil,
-    computers: [Computer],
-    filter: ComputerFilter
-  ) -> [GatewayTaskSection] {
-    let applyPriority: ([GatewayTaskGroup]) -> [GatewayTaskGroup] = { groups in
-      guard let priority else { return groups }
-      return groups.compactMap { group in
-        let held = group.tasks.filter { $0.value.priority == priority }
-        return held.isEmpty ? nil : GatewayTaskGroup(status: group.status, tasks: held)
-      }
-    }
-
-    if computers.count < 2 || filter != .all {
-      let matchedComputer: Computer?
-      switch filter {
-      case .all:
-        matchedComputer = nil
-      case .one(let gatewayID):
-        matchedComputer = computers.first(where: { $0.gatewayID == gatewayID })
-      }
-      let filtered = applyPriority(
-        groups(tab: tab, query: query, projectID: projectID, filter: filter))
-      return filtered.isEmpty
-        ? []
-        : [GatewayTaskSection(computer: matchedComputer, headed: false, groups: filtered)]
-    }
-
-    let known = Set(computers.map(\.gatewayID))
-    var result: [GatewayTaskSection] = []
-    for computer in computers {
-      let filtered = applyPriority(
-        groups(tab: tab, query: query, projectID: projectID, filter: .one(computer.gatewayID)))
-      if !filtered.isEmpty {
-        result.append(GatewayTaskSection(computer: computer, headed: true, groups: filtered))
-      }
-    }
-
-    let unknownGateways = boards.keys
-      .filter { !known.contains($0) }
-      .sorted { $0.rawValue.utf8.lexicographicallyPrecedes($1.rawValue.utf8) }
-    if !unknownGateways.isEmpty {
-      var restBoards: [GatewayID: NessaTaskBoard] = [:]
-      for gw in unknownGateways { restBoards[gw] = boards[gw] }
-      let rest = applyPriority(
-        GatewayTaskBoards(restBoards).groups(
-          tab: tab, query: query, projectID: projectID, filter: .all))
-      if !rest.isEmpty {
-        result.append(GatewayTaskSection(computer: nil, headed: false, groups: rest))
-      }
-    }
-
-    return result
   }
 }

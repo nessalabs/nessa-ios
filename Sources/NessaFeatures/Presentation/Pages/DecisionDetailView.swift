@@ -167,7 +167,7 @@ struct DecisionDetailView: View {
     }
     .buttonStyle(.nessaPrimary)
     .disabled(sending)
+    .accessibilityHint("Shows the answers")
     .workFoot()
-    .accessibilityLabel(sending ? "Sending your answer" : "Open decision options")
   }
 }

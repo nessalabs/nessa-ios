@@ -31,8 +31,6 @@ public struct CompositesGalleryView: View {
   @State private var homeTab: HomeTab = .today
   @State private var projectPlace: ProjectPlace = .coordinator
   @State private var sidePlace: ProjectPlace = .chats
-  @State private var draft = ""
-  @State private var terminalDraft = "swift test"
   @State private var sheetExpanded = false
   @State private var selectedOption: String? = "keep"
 
@@ -48,8 +46,6 @@ public struct CompositesGalleryView: View {
         bottomBarSection
         projectTabsSection
         sideIconsSection
-        messageBoxSection
-        stepListSection
         propertyListSection
         sheetFrameSection
         foldingGroupSection
@@ -122,48 +118,6 @@ public struct CompositesGalleryView: View {
             ])
         }
         .frame(height: 420)
-      }
-    }
-  }
-
-  private var messageBoxSection: some View {
-    VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-      NessaGroupTitle("Message box")
-      VStack(spacing: NessaSpacing.xs) {
-        NessaMessageBox(
-          placeholder: "Message",
-          text: $draft,
-          onAttach: {},
-          onVoice: {},
-          onSend: {}
-        )
-        NessaMessageBox(
-          placeholder: "Run command",
-          text: $terminalDraft,
-          mode: .singleLine,
-          onSend: {}
-        )
-      }
-    }
-  }
-
-  private var stepListSection: some View {
-    let steps: [NessaStepList.Step] = [
-      .init(id: "1", title: "Define semantic tokens", detail: "Dark and light appearances", status: .done),
-      .init(id: "2", title: "Create primitives", status: .done),
-      .init(id: "3", title: "Build composites", detail: "9 shared composites", status: .working),
-      .init(id: "4", title: "Assemble adaptive layouts", status: .coming),
-    ]
-
-    return VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-      NessaGroupTitle("Step list")
-      VStack(spacing: NessaSpacing.sm) {
-        NessaCard {
-          NessaStepList(steps: steps, style: .compact)
-        }
-        NessaCard {
-          NessaStepList(steps: steps, style: .full)
-        }
       }
     }
   }

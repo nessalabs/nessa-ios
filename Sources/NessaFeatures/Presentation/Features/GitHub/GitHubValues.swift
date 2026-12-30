@@ -155,28 +155,6 @@ struct GitHubValues: Sendable, Equatable {
     self.isLoading = isLoading
     self.error = error
   }
-
-  static func filterPulls(_ pulls: [GitHubPullRowValue], query: String) -> [GitHubPullRowValue] {
-    let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    guard !needle.isEmpty else { return pulls }
-    return pulls.filter {
-      $0.title.lowercased().contains(needle)
-        || $0.author.lowercased().contains(needle)
-        || $0.branchSummary.lowercased().contains(needle)
-        || "#\($0.number)".contains(needle)
-    }
-  }
-
-  static func filterIssues(_ issues: [GitHubIssueRowValue], query: String) -> [GitHubIssueRowValue] {
-    let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    guard !needle.isEmpty else { return issues }
-    return issues.filter {
-      $0.title.lowercased().contains(needle)
-        || $0.author.lowercased().contains(needle)
-        || $0.labels.contains(where: { $0.lowercased().contains(needle) })
-        || "#\($0.number)".contains(needle)
-    }
-  }
 }
 
 /// Callbacks passed from ``GitHubCoordinator`` into ``GitHubScreen``.

@@ -37,98 +37,7 @@ public enum WorkStyle {
   public static let tabHeight: CGFloat = NessaSpacing.minTapTarget
   public static let tabIcon: CGFloat = 21
   public static let tabGap: CGFloat = 14
-  /// The row's own margin, past which nothing is hidden.
-  public static let tabInset = horizontal - tabGap / 2
-  public static let tabFade: CGFloat = 28
   public static let tabTitle = Font.system(.callout, weight: .semibold)
-}
-
-/// A project's pages as icons, only the open one with its name. It scrolls where the column is
-/// narrower than the row, and keeps the open one in its middle, clear
-/// of the faded edges.
-public struct NessaIconTabs<ID: Hashable>: View {
-  public struct Item: Identifiable {
-    public let id: ID
-    public let icon: NessaIconName
-    public let title: String
-    public init(id: ID, icon: NessaIconName, title: String) {
-      self.id = id
-      self.icon = icon
-      self.title = title
-    }
-  }
-  private let items: [Item]
-  @Binding private var selection: ID
-  @State private var more = (before: false, after: false)
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  public init(_ items: [Item], selection: Binding<ID>) {
-    self.items = items
-    _selection = selection
-  }
-
-  public var body: some View {
-    ScrollViewReader { reader in
-      ScrollView(.horizontal) {
-        HStack(spacing: 0) {
-          ForEach(items) { item in
-            let chosen = item.id == selection
-            Button {
-              withAnimation(reduceMotion ? nil : NessaMotion.morph) { selection = item.id }
-            } label: {
-              HStack(spacing: NessaSpacing.xs) {
-                NessaIcon(item.icon, size: WorkStyle.tabIcon)
-                if chosen { Text(item.title).font(WorkStyle.tabTitle).lineLimit(1).fixedSize() }
-              }
-              .foregroundStyle(chosen ? WorkStyle.ink : WorkStyle.quietInk)
-              .padding(.horizontal, WorkStyle.tabGap / 2)
-              .frame(minHeight: WorkStyle.tabHeight)
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(.nessaPress)
-            .accessibilityLabel(item.title)
-            .accessibilityAddTraits(chosen ? .isSelected : [])
-            .id(item.id)
-          }
-        }
-        .padding(.horizontal, WorkStyle.tabInset)
-      }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .onScrollGeometryChange(for: [Bool].self) { geometry in
-        [
-          geometry.visibleRect.minX > WorkStyle.tabInset,
-          geometry.visibleRect.maxX < geometry.contentSize.width - WorkStyle.tabInset,
-        ]
-      } action: { _, hidden in
-        more = (hidden[0], hidden[1])
-      }
-      // The open tab's name makes it wider once it is chosen.
-      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, _ in
-        reader.scrollTo(selection, anchor: .center)
-      }
-      // Icons past an edge fade there, so the row reads as one that goes on.
-      .mask {
-        HStack(spacing: 0) {
-          fade(more.before, from: .leading)
-          Rectangle()
-          fade(more.after, from: .trailing)
-        }
-      }
-      .onChange(of: selection, initial: true) { _, chosen in
-        withAnimation(reduceMotion ? nil : NessaMotion.standard()) { reader.scrollTo(chosen, anchor: .center) }
-      }
-    }
-    .sensoryFeedback(.selection, trigger: selection)
-  }
-
-  private func fade(_ on: Bool, from edge: UnitPoint) -> some View {
-    LinearGradient(
-      colors: [.black.opacity(on ? 0 : 1), .black], startPoint: edge,
-      endPoint: edge == .leading ? .trailing : .leading
-    )
-    .frame(width: WorkStyle.tabFade)
-  }
 }
 
 /// A list's quiet group name.
@@ -198,21 +107,7 @@ public struct WorkRow<Mark: View>: View {
   }
 }
 
-extension View {
-  /// Lights the row of the thing open beside its list, `outset` past the row's own sides.
-  public func workChosen(_ chosen: Bool, outset: CGFloat = NessaSpacing.xs) -> some View {
-    background {
-      if chosen {
-        RoundedRectangle(cornerRadius: WorkStyle.rowRadius, style: .continuous)
-          .fill(WorkStyle.chosenFill)
-          .padding(.horizontal, -outset)
-      }
-    }
-    .accessibilityAddTraits(chosen ? .isSelected : [])
-  }
-}
-
-/// A screen's one or two large actions, side by side at one size; `primary` is the light one.
+/// A screen's one or two large actions, side by side at one size; `primary` is the blue one.
 public struct WorkButtonStyle: ButtonStyle {
   private let primary: Bool
   @Environment(\.isEnabled) private var enabled
@@ -222,14 +117,15 @@ public struct WorkButtonStyle: ButtonStyle {
       .font(WorkStyle.button)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
-      .foregroundStyle(primary ? MessagesStyle.outgoingInk : WorkStyle.ink)
+      .foregroundStyle(
+        !enabled ? NessaColor.quietInk : primary ? MessagesStyle.outgoingInk : WorkStyle.ink)
       .padding(.horizontal, NessaSpacing.md)
       .frame(maxWidth: .infinity, minHeight: WorkStyle.buttonHeight)
       .background(
-        primary
+        primary && enabled
           ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(NessaColor.control),
         in: Capsule())
-      .opacity(enabled ? (configuration.isPressed ? NessaMotion.pressOpacity : 1) : NessaMotion.disabledOpacity)
+      .opacity(enabled && configuration.isPressed ? NessaMotion.pressOpacity : 1)
       .animation(NessaMotion.press, value: configuration.isPressed)
   }
 }

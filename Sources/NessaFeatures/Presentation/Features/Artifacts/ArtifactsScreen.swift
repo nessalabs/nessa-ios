@@ -152,7 +152,8 @@ struct ArtifactsScreen<Picture: View>: View {
             Text(tile.title)
               .nessaFont(.textSemibold)
               .foregroundStyle(NessaColor.ink)
-              .lineLimit(2)
+              // Neighbours stay equally tall.
+              .lineLimit(2, reservesSpace: true)
               .multilineTextAlignment(.leading)
 
             HStack(spacing: NessaSpacing.xxs) {

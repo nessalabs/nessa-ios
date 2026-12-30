@@ -75,19 +75,15 @@ struct AppCoordinator: View {
       && organizationStore.organization == nil
   }
 
-  /// Tasks are visible when the Tasks tab's own page is, alone or beside something open, or a
-  /// Tasks screen.
+  /// Tasks are visible, and every live computer's task feed is followed, while the Tasks tab's own
+  /// page shows, alone or beside something open, or one task does.
   private var isTasksScreenVisible: Bool {
     if navigation.paths.tab == .tasks,
       navigation.paths.active.isEmpty || columns?.showsRoot == true
     {
       return true
     }
-    return [navigation.paths.active, columns?.list ?? []].contains { path in
-      NessaRoute.showsTasks(path, chosen: navigation.projectTabs) {
-        gateways.tasks(for: $0)?.available == true
-      }
-    }
+    return [navigation.paths.active, columns?.list ?? []].contains { $0.last?.taskID != nil }
   }
 
   private var chatsOnScreen: Set<GatewayItemID> {

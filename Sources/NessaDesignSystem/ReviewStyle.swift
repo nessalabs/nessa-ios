@@ -9,14 +9,12 @@ public enum ReviewStyle {
   public static let markRingInk = WorkStyle.faintInk
   public static let rowHeight: CGFloat = 48
   public static let rowTitle = Font.system(.callout)
-  public static let folderGap: CGFloat = 14
   public static let tabGap: CGFloat = 22
   public static let tab = Font.system(.callout)
   public static let chosenTab = Font.system(.callout, weight: .semibold)
   public static let guideTitle = Font.system(.title2, weight: .semibold)
   public static let guideText = Font.system(.callout)
   public static let guideLineSpacing: CGFloat = 4
-  public static let bullet: CGFloat = 4
   /// How far a note stands in from the numbers' edge.
   public static let noteLeading: CGFloat = 40
   public static let noteRadius: CGFloat = NessaRadius.card

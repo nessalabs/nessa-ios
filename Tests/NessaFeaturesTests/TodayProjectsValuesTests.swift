@@ -41,6 +41,46 @@ struct TodayProjectsValuesTests {
     #expect(!withQuestion.isEmpty)
   }
 
+  private func waiting(_ permission: NessaPermission?) -> TodayQuestionValue {
+    TodayQuestionValue(
+      GatewaysViewModel.MergedDecision(
+        id: GatewayItemID(gateway: gateway, raw: "c1"), permission: permission,
+        source: DecisionSource(
+          chatName: "Fix sync", agentName: "Claude", projectName: "nessa-ios", updatedAtMs: 1,
+          preview: "Shall I go on?"),
+        computerLabel: "Studio"),
+      agent: "claude")
+  }
+
+  private func permission(
+    _ review: String, tool: String = "Bash", arguments: String = #"{"command":"rm -rf build"}"#
+  ) -> NessaPermission {
+    NessaPermission(
+      review: review, executionId: "t1", permissionId: review, title: "Run a command",
+      toolName: tool, argumentsJson: arguments,
+      options: [.init(id: "allow", label: "Allow", effect: "allow")])
+  }
+
+  @Test func aQuestionTheAgentAsksInItsChatIsAnsweredThere() {
+    let asked = waiting(nil)
+    #expect(asked.review == nil)
+    #expect(asked.options.isEmpty)
+    #expect(asked.title == "Fix sync")
+    #expect(asked.prompt == "Shall I go on?")
+    #expect(asked.sourceLabel == "nessa-ios · Studio")
+  }
+
+  @Test func anApprovalOnTodayCarriesWhatItWouldLetTheAgentDo() {
+    let asked = waiting(permission("r1"))
+    #expect(asked.review == "r1")
+    #expect(asked.request != nil)
+    #expect(asked.options.map(\.id) == ["allow"])
+    #expect(!asked.options.contains(where: \.isRecommended))
+    // The next review in the same chat is another question.
+    #expect(asked.id == waiting(permission("r2")).id)
+    #expect(asked.key != waiting(permission("r2")).key)
+  }
+
   @Test func aProjectCountsWaitingAgentsApartFromWorkingOnes() {
     let working = makeWorkingChats(count: 2)
     let asking = TodayChatRowValue(

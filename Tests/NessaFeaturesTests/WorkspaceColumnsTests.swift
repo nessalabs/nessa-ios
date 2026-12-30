@@ -181,6 +181,45 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(!rooted([chat]).fillsWindow)
 }
 
+@Test func settingsLeadBackFromEveryTab() {
+  // Opened over a project, whose list has no way back of its own.
+  #expect(columns([.settings]).listBack == [])
+  #expect(columns([threads, .settings]).listBack == [threads])
+}
+
+@Test func whatIsShownWithoutBeingInThePathIsWhereItsScreensOpenFrom() {
+  #expect(columns([threads]).detailBase == [threads, .channel(project)])
+  #expect(
+    columns([threads], projectTab: { _ in .files }, remembered: { _, _ in projectFile }).detailBase
+      == [threads, projectFile])
+  #expect(rooted([.settings]).detailBase == [.settings, .appearance])
+  #expect(columns([threads, chat]).detailBase == nil)
+}
+
+@MainActor @Test func aProjectsChatsAreGoneBackToWhereTheyAreAlreadyOpen() {
+  let navigation = AppNavigation()
+  navigation.paths[.projects] = [threads, chat]
+  navigation.openThreads(of: project, in: .projects)
+  #expect(navigation.paths[.projects] == [threads])
+  navigation.paths[.today] = [chat]
+  navigation.openThreads(of: project, in: .today)
+  #expect(navigation.paths[.today] == [chat, threads])
+}
+
+@MainActor @Test func aRemovedChatIsLeftInEveryTabAndNotOpenedAtAgain() {
+  let id = GatewayItemID(gateway: mac, raw: "c")
+  let navigation = AppNavigation()
+  navigation.paths[.today] = [chat]
+  navigation.paths[.tasks] = [loose]
+  navigation.paths[.projects] = [threads]
+  navigation.paths.remember(chat, for: project.id, tab: .threads)
+  navigation.leave(chat: id)
+  #expect(navigation.paths[.today] == [])
+  #expect(navigation.paths[.tasks] == [loose])
+  #expect(navigation.paths[.projects] == [threads])
+  #expect(navigation.paths.remembered(for: project.id, tab: .threads) == nil)
+}
+
 @Test func chatsInNoProjectHaveNoCoordinatorToOpenAt() {
   let loose = GatewayItem(gateway: mac, value: NessaChannel.noProject)
   let shown = columns([.projectThreads(loose)])

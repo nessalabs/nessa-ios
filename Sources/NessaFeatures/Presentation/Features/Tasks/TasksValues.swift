@@ -31,7 +31,7 @@ struct TaskCardValue: Identifiable, Hashable, Sendable {
   var metadataSummary: String {
     var parts: [String] = []
     if priority != .none {
-      parts.append(priority.displayTitle)
+      parts.append(priority.title)
     }
     if !projectName.isEmpty {
       parts.append(projectName)
@@ -152,7 +152,7 @@ enum TasksFeedBuilder {
       let visible = Array(items.prefix(limit))
       return TaskStatusGroupValue(
         status: status,
-        title: status.displayTitle,
+        title: status.title,
         tasks: visible,
         totalCount: items.count,
         hasMore: items.count > visible.count
@@ -241,35 +241,24 @@ struct NewTaskFormValue: Equatable, Sendable {
     return [.todo, .backlog]
   }
 
+  /// The project a new task starts with: the one the list shows, else one on the computer last used,
+  /// else the first there is.
+  static func starting(
+    among projects: [TaskFilterChoice<GatewayItemID>], filtered: GatewayItemID?, lastUsed: GatewayID?
+  ) -> GatewayItemID? {
+    let ids = projects.map(\.id)
+    if let filtered, ids.contains(filtered) { return filtered }
+    let named = ids.filter { $0.raw != NessaChannel.defaultID }
+    return named.first { $0.gateway == lastUsed } ?? ids.first { $0.gateway == lastUsed }
+      ?? named.first ?? ids.first
+  }
+
   var canSubmit: Bool {
     !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && projectID != nil
   }
 }
 
-extension NessaTaskStatus {
-  var displayTitle: String {
-    switch self {
-    case .working: "Working"
-    case .review: "In review"
-    case .todo: "To do"
-    case .backlog: "Backlog"
-    case .done: "Done"
-    case .canceled: "Canceled"
-    }
-  }
-}
-
 extension NessaTaskPriority {
-  var displayTitle: String {
-    switch self {
-    case .urgent: "Urgent"
-    case .high: "High"
-    case .medium: "Medium"
-    case .low: "Low"
-    case .none: "No priority"
-    }
-  }
-
   var sortRank: Int {
     switch self {
     case .urgent: 0

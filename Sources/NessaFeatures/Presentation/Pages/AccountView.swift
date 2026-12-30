@@ -12,7 +12,7 @@ struct AccountView: View {
   @State private var confirming: CloudDevice?
 
   var body: some View {
-    SettingsPage(title: "Account", showsTitle: false) {
+    SettingsPage(title: "Account") {
       if let account = cloud.account {
         identity(account)
         if !cloud.devices.isEmpty {
@@ -88,5 +88,13 @@ struct AccountView: View {
         Button("Cancel", role: .cancel) {}
       }
     }
+  }
+}
+
+/// The account's disc: the first letter of the name it goes by.
+enum AccountMark {
+  static func of(_ account: CloudAccount) -> NessaGraphiteDisc.Mark {
+    guard account.isNamed, let letter = account.shortName.first else { return .symbol("person") }
+    return .monogram(String(letter))
   }
 }

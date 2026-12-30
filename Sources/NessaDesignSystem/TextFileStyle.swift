@@ -21,7 +21,6 @@ public enum TextFileStyle {
   public static let note = Font.system(.footnote)
   public static let noteInk = NessaColor.quietInk
   public static let ink = NessaDocumentStyle.bodyInk
-  public static let background = NessaColor.ground
 
   /// A markdown file's headings: steps from a title down to the body heading.
   public static func heading(_ level: Int) -> Font {

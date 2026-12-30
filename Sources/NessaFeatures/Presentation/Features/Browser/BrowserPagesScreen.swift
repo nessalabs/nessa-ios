@@ -77,6 +77,7 @@ public struct BrowserPagesScreen<Mark: View>: View {
       )
       .padding(.horizontal, horizontalMargin)
       .padding(.vertical, NessaSpacing.xs)
+      .messagesBarGround()
     }
   }
 

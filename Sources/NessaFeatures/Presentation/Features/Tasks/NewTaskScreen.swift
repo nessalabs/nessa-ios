@@ -40,7 +40,6 @@ struct NewTaskScreen: View {
             action: onSubmit
           )
           .disabled(!form.canSubmit || isSubmitting)
-          .opacity(form.canSubmit && !isSubmitting ? 1 : 0.45)
         }
         .padding(metrics.pageMargin)
       }
@@ -62,14 +61,14 @@ struct NewTaskScreen: View {
         chosen: form.projectID?.token
       ),
       NessaPropertyItem(
-        id: "status", label: "Status", value: form.status.displayTitle,
+        id: "status", label: "Status", value: form.status.title,
         choices: form.statuses.count > 1
-          ? form.statuses.map { .init(id: $0.rawValue, title: $0.displayTitle) } : [],
+          ? form.statuses.map { .init(id: $0.rawValue, title: $0.title) } : [],
         chosen: form.status.rawValue
       ),
       NessaPropertyItem(
-        id: "priority", label: "Priority", value: form.priority.displayTitle,
-        choices: NessaTaskPriority.menuOrder.map { .init(id: $0.rawValue, title: $0.displayTitle) },
+        id: "priority", label: "Priority", value: form.priority.title,
+        choices: NessaTaskPriority.menuOrder.map { .init(id: $0.rawValue, title: $0.title) },
         chosen: form.priority.rawValue
       ),
     ]

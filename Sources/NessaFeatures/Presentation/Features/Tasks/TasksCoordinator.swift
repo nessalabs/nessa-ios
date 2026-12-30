@@ -80,7 +80,7 @@ struct TasksCoordinator: View {
         selection: $filter.agentName),
       NessaFilterSection(
         "Priority", all: "Every priority",
-        options: options.priorities.map { .init(id: "\($0)", title: $0.displayTitle) },
+        options: options.priorities.map { .init(id: "\($0)", title: $0.title) },
         selection: Binding(
           get: { filter.priority.map { "\($0)" } },
           set: { id in filter.priority = options.priorities.first { "\($0)" == id } })),
@@ -151,8 +151,8 @@ struct TasksCoordinator: View {
       }
     }
     newTaskForm = NewTaskFormValue(
-      projectID: choices.first { $0.id == filter.projectID }?.id
-        ?? choices.first { $0.id.raw != NessaChannel.defaultID }?.id ?? choices.first?.id,
+      projectID: NewTaskFormValue.starting(
+        among: choices, filtered: filter.projectID, lastUsed: gateways.lastUsedComputer),
       projects: choices,
       backlogComputers: Set(
         owners.filter { $0.tasks.abilities.contains(.setStatus) }.map(\.gateway))
@@ -178,6 +178,7 @@ struct TasksCoordinator: View {
       creatingTask = false
       if let created {
         showingNewTask = false
+        gateways.setLastUsedComputer(owner.gateway)
         onOpenTask(GatewayItemID(gateway: owner.gateway, raw: created.id))
       } else {
         createError = owner.tasks.error ?? "Couldn’t create task."

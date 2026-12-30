@@ -360,22 +360,6 @@ struct RouteDestinationView: View {
         shown: navigation.asked(in: shown) ?? shown?.conversationID
       )
 
-    case .tasks(let project):
-      if let project {
-        GatewayRouteContent(destination: gateways.destination(for: project.gateway)) { _ in
-          TasksView(
-            gateways: gateways, project: project, shown: shown?.taskID,
-            onOpen: { navigation.append(.task($0), in: tab, after: base) }
-          )
-        }
-      } else {
-        TasksCoordinator(
-          gateways: gateways,
-          selectedTaskID: shown?.taskID,
-          onOpenTask: { navigation.append(.task($0), in: tab, after: base) }
-        )
-      }
-
     case .task(let id):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
         TaskDetailCoordinator(
@@ -565,7 +549,7 @@ struct RouteDestinationView: View {
     case .terminals: TerminalsCoordinator(context: context)
     case .browser: BrowserCoordinator(context: context)
     case .handoffs: HandoffsCoordinator(context: context)
-    case .threads, .tasks, .artifacts: projectChats(of: item)
+    case .threads: projectChats(of: item)
     }
   }
 

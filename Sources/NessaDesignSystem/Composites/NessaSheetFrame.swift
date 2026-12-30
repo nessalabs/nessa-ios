@@ -33,9 +33,6 @@ public struct NessaSheetFrame<Content: View>: View {
 
     VStack(spacing: 0) {
       header
-      Rectangle()
-        .fill(NessaColor.hairline)
-        .frame(height: 1)
       content
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -17,15 +17,12 @@ public enum MessagesStyle {
   public static let photoSwipeExit: CGFloat = 1.3
   public static let photoSwipeAnimation = Animation.easeOut(duration: 0.20)
   public static let photoSwipeReturnAnimation = Animation.spring(duration: 0.25, bounce: 0.12)
-  public static let tapbackYellowLight = Color(hex: 0xFFDD78)
-  public static let tapbackYellow = Color(hex: 0xFCA728)
   public static let tapbackCyanLight = Color(hex: 0x79E8FF)
   public static let tapbackCyan = Color(hex: 0x009DEB)
   public static let tapbackRedLight = Color(hex: 0xFFAD96)
   public static let tapbackRed = Color(hex: 0xFF4138)
   public static let tapbackPurpleLight = Color(hex: 0xD8B1FF)
   public static let tapbackPurple = Color(hex: 0x9761D8)
-  public static let tapbackSymbolFont = Font.system(size: 26, weight: .bold)
   public static let tapbackLetters = Font.system(size: 14, weight: .black, design: .rounded)
   public static let tapbackPunctuation = Font.system(size: 30, weight: .black, design: .rounded)
   public static let tapbackBadgeWidth: CGFloat = 42
@@ -49,7 +46,6 @@ public enum MessagesStyle {
   public static let reactionSelectorGap: CGFloat = 10
   public static let reactionSelectorFace = Font.system(size: 23, weight: .medium)
   public static let reactionFont = Font.system(size: 24)
-  public static let reactionBadgeFont = Font.system(size: 16)
   public static let reactionPickerWidth: CGFloat = 400
   public static let reactionPaletteControl: CGFloat = 44
   public static let reactionPaletteSpacing: CGFloat = 6
@@ -109,7 +105,6 @@ public enum MessagesStyle {
   public static let photoHeight: CGFloat = 340
   public static let photoPlaceholderHeight: CGFloat = 160
   public static let photoRadius: CGFloat = 20
-  public static let headerBlurOpacity: Double = 0.9
   public static let background = NessaColor.ground
   public static let danger = NessaColor.destructive
   public static let incoming = NessaColor.surface
@@ -174,19 +169,15 @@ public enum MessagesStyle {
     default: return Font.system(.body, weight: .semibold)
     }
   }
-  public static let detailsTitle = Font.system(.title, weight: .bold)
   public static let headerName = Font.system(.subheadline, weight: .semibold)
   public static let title = Font.system(.body, weight: .semibold)
   public static let preview = Font.system(.subheadline)
   public static let caption = Font.system(.caption)
   public static let icon = Font.system(size: 21, weight: .regular)
-  public static let pinControlSize: CGFloat = 32
-  public static let pinControlIcon = Font.system(size: 15, weight: .semibold)
   public static let smallIcon = Font.system(size: 12, weight: .semibold)
   public static let horizontal: CGFloat = 20
   public static let previewWidth: CGFloat = 340
   public static let previewHeight: CGFloat = 480
-  public static let detailsAvatar: CGFloat = 64
   public static let sendButton: CGFloat = 30
   /// The square inside the composer's Stop button.
   public static let stopGlyph: CGFloat = 10
@@ -260,18 +251,13 @@ public enum MessagesStyle {
   public static let sidebarTitle = Font.system(.title, design: .serif, weight: .regular)
   /// The title's margin below the safe area.
   public static let sidebarTitleTop: CGFloat = NessaSpacing.lg
-  /// The settings page's rows and the gap above each group of them.
-  public static let settingsRowHeight: CGFloat = 52
-  public static let settingsGroupGap: CGFloat = NessaSpacing.lg
   public static let sidebarSection = Font.system(.footnote)
   public static let sidebarRow = Font.system(.body)
   public static let sidebarRowHeight: CGFloat = 44
   public static let sidebarIcon: CGFloat = 22
-  /// A screen's title set in its bar beside the back button, as Agents does.
-  public static let barTitle = Font.system(.title2, weight: .bold)
   /// The widest a bar title grows before it truncates, leaving room for the back button and
   /// one trailing control so a long title never pushes them into the overflow menu.
-  public static let barTitleMaxWidth: CGFloat = 220
+  public static let barTitleMaxWidth: CGFloat = 236
   /// The filter chips above a list.
   public static let chipHeight: CGFloat = 34
   public static let chipInset: CGFloat = 14

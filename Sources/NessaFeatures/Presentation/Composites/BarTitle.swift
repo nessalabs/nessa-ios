@@ -16,25 +16,9 @@ struct BarTitle: ToolbarContent {
   }
 
   var body: some ToolbarContent {
-    NessaLeadingBarItem(maxWidth: maxWidth) { BarTitleText(text: text, detail: detail) }
-  }
-}
-
-private struct BarTitleText: View {
-  let text: String
-  let detail: String?
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text(text).font(detail == nil ? MessagesStyle.barTitle : MessagesStyle.headerName)
-        .foregroundStyle(MessagesStyle.foreground)
-      if let detail {
-        Text(detail).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
-      }
+    NessaLeadingBarItem(maxWidth: maxWidth) {
+      NessaScreenTitle(text, detail: detail).environment(\.nessaPushed, true)
     }
-    .lineLimit(1)
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
   }
 }
 

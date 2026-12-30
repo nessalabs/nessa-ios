@@ -140,10 +140,13 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
     .background(NessaColor.ground)
   }
 
-  private var framed: some View {
-    VStack(spacing: 0) {
-      content.frame(maxWidth: .infinity, maxHeight: .infinity)
-      foot
+  /// A foot that holds nothing by its type would take the whole height.
+  @ViewBuilder private var framed: some View {
+    let filled = content.frame(maxWidth: .infinity, maxHeight: .infinity)
+    if Foot.self == EmptyView.self {
+      filled
+    } else {
+      filled.messagesBar(edge: .bottom) { foot }
     }
   }
 

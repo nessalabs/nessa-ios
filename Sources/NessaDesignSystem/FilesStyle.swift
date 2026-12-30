@@ -1,21 +1,10 @@
 import SwiftUI
 
-/// A project's folders and files as a tree, and the field that searches them.
+/// A project's folders and files as a list, and the field that searches them.
 public enum FilesStyle {
   public static let rowHeight: CGFloat = NessaSpacing.minTapTarget
-  public static let gap: CGFloat = NessaSpacing.xs
-  public static let inset: CGFloat = NessaSpacing.xs
   public static let icon: CGFloat = 19
   public static let chevron: CGFloat = 14
-  private static let step: CGFloat = 18
-  private static let narrowStep: CGFloat = 12
-  /// Deeper than this, rows stop moving in: their names need the width.
-  private static let deepest = 7
-
-  /// How far in a row stands, less in a narrow column.
-  public static func indent(_ depth: Int, narrow: Bool) -> CGFloat {
-    CGFloat(min(depth, deepest)) * (narrow ? narrowStep : step)
-  }
 }
 
 /// A one-line field on a gray ground: a search, or a find in a file.

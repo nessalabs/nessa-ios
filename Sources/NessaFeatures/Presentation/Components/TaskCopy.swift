@@ -27,29 +27,6 @@ extension NessaTaskPriority {
   }
 }
 
-extension NessaTaskActivityFilter {
-  var title: String {
-    switch self {
-    case .comments: "Comments"
-    case .all: "All activity"
-    }
-  }
-
-  /// The one quiet line above the entries, if any: that nothing passes the filter, that older
-  /// entries stayed on the Mac (`moreEntries`), or both in one sentence, so an empty Comments
-  /// tab never claims there are no comments when older ones may be on the Mac.
-  func note(isEmpty: Bool, moreEntries: Bool) -> String? {
-    switch (self, isEmpty, moreEntries) {
-    case (.comments, true, false): "No comments yet."
-    case (.comments, true, true): "No recent comments. Earlier activity is on your Mac."
-    case (.comments, false, true): "Earlier comments may be on your Mac."
-    case (.all, true, false): "No activity yet."
-    case (.all, _, true): "Earlier activity is on your Mac."
-    case (_, false, false): nil
-    }
-  }
-}
-
 extension NessaTaskTab {
   var title: String {
     switch self {

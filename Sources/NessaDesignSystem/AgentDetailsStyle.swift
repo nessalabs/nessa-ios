@@ -6,7 +6,6 @@ public enum AgentDetailsStyle {
   public static let tabHeight: CGFloat = 40
   public static let tabInset: CGFloat = 3
   public static let tabLabel = Font.system(.footnote, weight: .semibold)
-  public static let statusPillHeight: CGFloat = 22
 }
 
 /// A raised Nessa card: the card surface, a hairline edge, continuous corners.

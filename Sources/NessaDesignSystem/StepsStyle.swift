@@ -27,7 +27,7 @@ public enum StepsStyle {
   public static let stepPadding: CGFloat = 11
 
   /// Exact text: a command, a call's answer, a changed file.
-  public static let exactFill = NessaColor.ground
+  public static let exactFill = NessaColor.surface
   public static let exactRadius: CGFloat = NessaRadius.row
   public static let exact = NessaType.mono
   public static let exactLeading: CGFloat = NessaSpacing.xxs
@@ -59,7 +59,6 @@ public enum StepsStyle {
   public static let fieldLines = 1...6
 
   /// The chat's name beside Back, with one action at the bar's other end, or two.
-  public static let titleWidth: CGFloat = 236
   public static let titleWidthCrowded: CGFloat = 184
   public static let titleGap: CGFloat = 10
 }
