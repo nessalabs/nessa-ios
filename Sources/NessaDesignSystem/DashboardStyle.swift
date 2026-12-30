@@ -22,12 +22,12 @@ public enum DashboardStyle {
 
   /// One quantity is always the first; what it is compared with is the gray after it.
   public static let inks: [Color] = [
-    NessaColor.accentInk, Color(hex: 0x6B6B70), Color(hex: 0x57C27A), Color(hex: 0xE0A34A),
+    NessaColor.accentInk, NessaColor.quietInk, NessaColor.added, Color(hex: 0xE0A34A),
     Color(hex: 0xCB6846), Color(hex: 0x9B7BD4),
   ]
   public static func ink(_ index: Int) -> Color { inks[index % inks.count] }
   public static let restInk = inks[1]
-  public static let track = Color(hex: 0x1C1C1E)
+  public static let track = NessaColor.surface
 
   public static let chart: CGFloat = 160
   public static let donut: CGFloat = 148
@@ -37,7 +37,7 @@ public enum DashboardStyle {
   public static let meter: CGFloat = 6
   public static let swatch: CGFloat = 9
   public static let swatchRadius: CGFloat = 2.5
-  public static let rowHeight: CGFloat = 44
+  public static let rowHeight: CGFloat = NessaSpacing.minTapTarget
 }
 
 /// How much of a whole something is, as a thin bar.

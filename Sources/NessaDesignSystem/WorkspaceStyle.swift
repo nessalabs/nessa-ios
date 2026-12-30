@@ -61,7 +61,7 @@ public struct NessaWorkspace<Sidebar: View, List: View, Detail: View>: View {
       }
       detail.frame(maxWidth: .infinity)
     }
-    .background(NessaColor.background.ignoresSafeArea())
+    .background(NessaColor.ground.ignoresSafeArea())
   }
 
   private var line: some View {

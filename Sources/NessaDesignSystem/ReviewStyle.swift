@@ -19,7 +19,7 @@ public enum ReviewStyle {
   public static let bullet: CGFloat = 4
   /// How far a note stands in from the numbers' edge.
   public static let noteLeading: CGFloat = 40
-  public static let noteRadius: CGFloat = 16
+  public static let noteRadius: CGFloat = NessaRadius.card
   public static let noteButtonHeight: CGFloat = 36
   public static let noteText = Font.system(.subheadline)
   public static let quote = Font.system(.caption, design: .monospaced)
@@ -36,10 +36,10 @@ public struct ReviewedMark: View {
     ZStack {
       Circle().strokeBorder(ReviewStyle.markRingInk, lineWidth: ReviewStyle.markRing)
         .opacity(reviewed ? 0 : 1)
-      Circle().fill(NessaColor.foreground).opacity(reviewed ? 1 : 0)
+      Circle().fill(NessaColor.ink).opacity(reviewed ? 1 : 0)
       if reviewed {
         NessaIcon(.check, size: size * ReviewStyle.markIcon / ReviewStyle.mark, weight: ReviewStyle.markStroke)
-          .foregroundStyle(NessaColor.background)
+          .foregroundStyle(NessaColor.ground)
           .transition(.scale(scale: 0.5).combined(with: .opacity))
       }
     }
@@ -54,10 +54,10 @@ public struct WorkRoundButtonStyle: ButtonStyle {
   public init(lit: Bool = false) { self.lit = lit }
   public func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .foregroundStyle(lit ? NessaColor.background : WorkStyle.ink)
+      .foregroundStyle(lit ? NessaColor.ground : WorkStyle.ink)
       .frame(width: WorkStyle.buttonHeight, height: WorkStyle.buttonHeight)
-      .background(lit ? NessaColor.foreground : NessaColor.muted, in: Circle())
-      .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+      .background(lit ? NessaColor.ink : NessaColor.control, in: Circle())
+      .opacity(enabled ? (configuration.isPressed ? NessaMotion.pressOpacity : 1) : NessaMotion.disabledOpacity)
       .animation(NessaMotion.press, value: configuration.isPressed)
       .contentShape(Circle())
   }

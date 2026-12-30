@@ -8,33 +8,33 @@ public enum WorkStyle {
   public static let rowInset: CGFloat = 10
   public static let rowHeight: CGFloat = 56
   public static let rowGap: CGFloat = NessaSpacing.sm
-  public static let rowRadius: CGFloat = 14
+  public static let rowRadius: CGFloat = NessaRadius.row
   public static let rowIcon: CGFloat = 20
   public static let rowTitle = Font.system(.subheadline, weight: .medium)
   public static let rowDetail = Font.system(.footnote)
   public static let group = Font.system(.footnote)
   public static let body = Font.system(.subheadline)
   public static let heading = Font.system(.title3, weight: .semibold)
-  public static let ink = NessaColor.foreground
-  public static let quietInk = NessaColor.mutedForeground
+  public static let ink = NessaColor.ink
+  public static let quietInk = NessaColor.quietInk
   /// Ages, counts and group names.
-  public static let faintInk = Color(hex: 0x8E8E93)
+  public static let faintInk = NessaColor.quietInk
   /// The row whose thing is open beside the list, on an opened Duo.
-  public static let chosenFill = Color(hex: 0x232325)
+  public static let chosenFill = NessaColor.selected
   /// A card, a field or a message on the ground.
-  public static let cardFill = NessaColor.card
-  public static let fieldFill = Color(hex: 0x1C1C1E)
-  public static let cardRadius: CGFloat = 18
-  public static let fieldRadius: CGFloat = 14
-  public static let fieldHeight: CGFloat = 44
+  public static let cardFill = NessaColor.surface
+  public static let fieldFill = NessaColor.surface
+  public static let cardRadius: CGFloat = NessaRadius.card
+  public static let fieldRadius: CGFloat = NessaRadius.row
+  public static let fieldHeight: CGFloat = NessaSpacing.minTapTarget
   public static let buttonHeight: CGFloat = 50
   public static let button = Font.system(.callout, weight: .semibold)
-  public static let addedInk = Color(hex: 0x57C27A)
-  public static let removedInk = Color(hex: 0xF0716B)
-  public static let addedFill = addedInk.opacity(0.13)
-  public static let removedFill = removedInk.opacity(0.13)
+  public static let addedInk = NessaColor.added
+  public static let removedInk = NessaColor.removed
+  public static let addedFill = NessaColor.addedWash
+  public static let removedFill = NessaColor.removedWash
   public static let chosenLineFill = NessaColor.accent.opacity(0.22)
-  public static let tabHeight: CGFloat = 44
+  public static let tabHeight: CGFloat = NessaSpacing.minTapTarget
   public static let tabIcon: CGFloat = 21
   public static let tabGap: CGFloat = 14
   /// The row's own margin, past which nothing is hidden.
@@ -222,11 +222,11 @@ public struct WorkButtonStyle: ButtonStyle {
       .font(WorkStyle.button)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
-      .foregroundStyle(primary ? NessaColor.background : WorkStyle.ink)
+      .foregroundStyle(primary ? NessaColor.ground : WorkStyle.ink)
       .padding(.horizontal, NessaSpacing.md)
       .frame(maxWidth: .infinity, minHeight: WorkStyle.buttonHeight)
-      .background(primary ? NessaColor.foreground : NessaColor.muted, in: Capsule())
-      .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+      .background(primary ? NessaColor.ink : NessaColor.control, in: Capsule())
+      .opacity(enabled ? (configuration.isPressed ? NessaMotion.pressOpacity : 1) : NessaMotion.disabledOpacity)
       .animation(NessaMotion.press, value: configuration.isPressed)
   }
 }

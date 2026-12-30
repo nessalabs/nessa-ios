@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A project's folders and files as a tree, and the field that searches them.
 public enum FilesStyle {
-  public static let rowHeight: CGFloat = 44
+  public static let rowHeight: CGFloat = NessaSpacing.minTapTarget
   public static let gap: CGFloat = NessaSpacing.xs
   public static let inset: CGFloat = NessaSpacing.xs
   public static let icon: CGFloat = 19

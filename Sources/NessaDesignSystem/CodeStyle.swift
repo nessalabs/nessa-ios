@@ -15,8 +15,8 @@ public enum CodeStyle {
   public static let edge: CGFloat = 3
   public static let numberGap: CGFloat = 9
   public static let trailing: CGFloat = 10
-  public static let gapHeight: CGFloat = 44
-  public static let ink = NessaColor.foreground
+  public static let gapHeight: CGFloat = NessaSpacing.minTapTarget
+  public static let ink = NessaColor.ink
   public static let numberInk = WorkStyle.faintInk
   public static let chosenInk = NessaColor.accentInk
   /// Under words that are looked for, over a chosen line's ground too.

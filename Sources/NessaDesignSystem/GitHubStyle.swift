@@ -6,7 +6,7 @@ public enum GitHubStyle {
   public static let mergedInk = Color(hex: 0xA78BFA)
   public static let sectionGap: CGFloat = 18
   /// A check or a review: one line, tall enough to tap.
-  public static let lineHeight: CGFloat = 44
+  public static let lineHeight: CGFloat = NessaSpacing.minTapTarget
   public static let lineIcon: CGFloat = 19
   public static let lineGap: CGFloat = 11
   public static let disclosure: CGFloat = 16

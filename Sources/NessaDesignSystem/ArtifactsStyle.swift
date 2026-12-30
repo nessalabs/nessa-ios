@@ -8,10 +8,10 @@ public enum ArtifactsStyle {
   public static let smallPicture: CGFloat = 80
   /// Alone in its row, at the largest text sizes.
   public static let widePicture: CGFloat = 180
-  public static let pictureRadius: CGFloat = 14
+  public static let pictureRadius: CGFloat = NessaRadius.row
   /// The light ring around the one open beside the list, and its distance from the picture.
   public static let ring: CGFloat = 2
-  public static let ringInk = NessaColor.foreground
+  public static let ringInk = NessaColor.ink
   public static let columnGap: CGFloat = NessaSpacing.sm
   public static let rowGap: CGFloat = NessaSpacing.md
   public static let nameGap: CGFloat = 7

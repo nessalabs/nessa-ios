@@ -3,7 +3,7 @@ import SwiftUI
 /// Measurements in points, taken from the 440-point-wide Messages references.
 public enum MessagesStyle {
   /// Archiving is quiet and undoable: a neutral grey, never a hue.
-  public static let archiveAction = Color(hex: 0x636366)
+  public static let archiveAction = NessaColor.quietInk
   public static let tapbackPinkLight = Color(hex: 0xFFB3DB)
   public static let tapbackPink = Color(hex: 0xFA3A96)
   public static let tapbackBackground = Color(hex: 0x18A4ED)
@@ -110,18 +110,18 @@ public enum MessagesStyle {
   public static let photoPlaceholderHeight: CGFloat = 160
   public static let photoRadius: CGFloat = 20
   public static let headerBlurOpacity: Double = 0.9
-  public static let background = NessaColor.background
+  public static let background = NessaColor.ground
   public static let danger = NessaColor.destructive
-  public static let incoming = NessaColor.card
+  public static let incoming = NessaColor.surface
   public static let outgoing = NessaColor.accent
   /// The sent bubble lit from above: the accent settling into a deeper step at its foot.
   public static let outgoingFill = LinearGradient(
     colors: [NessaColor.accent, NessaColor.accentDeep], startPoint: .top, endPoint: .bottom)
   public static let link = NessaColor.accentInk
-  public static let secondary = NessaColor.mutedForeground
-  public static let separator = NessaColor.muted
-  public static let foreground = NessaColor.foreground
-  public static let control = NessaColor.muted
+  public static let secondary = NessaColor.quietInk
+  public static let separator = NessaColor.control
+  public static let foreground = NessaColor.ink
+  public static let control = NessaColor.control
   /// The chat header's ground takes this much below the bar to be gone.
   public static let headerFade: CGFloat = 24
   /// The bottom bar's ground reaches this far above the bar.
@@ -153,9 +153,9 @@ public enum MessagesStyle {
   public static let markdownQuoteBar: CGFloat = 3
   public static let markdownCodeRadius: CGFloat = 8
   public static let markdownCodeInset: CGFloat = 8
-  public static let markdownCodeFill = NessaColor.foreground.opacity(0.06)
+  public static let markdownCodeFill = NessaColor.ink.opacity(0.06)
   public static let markdownRule: CGFloat = 0.5
-  public static let markdownCode = Font.system(.footnote, design: .monospaced)
+  public static let markdownCode = NessaType.mono
   /// A task item's box in a reply's list.
   public static let markdownTaskBox = Font.system(.subheadline)
   /// A table's cells: a step below the body so a few columns fit the bubble.
@@ -297,7 +297,7 @@ public struct MessagesGlass: ViewModifier {
       content.glassEffect(.regular, in: Capsule())
     } else {
       content.background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.12), lineWidth: 0.5))
+        .overlay(Capsule().stroke(NessaColor.hairline, lineWidth: 0.5))
     }
   }
 }
@@ -309,7 +309,7 @@ public struct MessagesComposerSurface: ViewModifier {
       content.glassEffect(.regular, in: shape)
     } else {
       content.background(.ultraThinMaterial, in: shape)
-        .overlay(shape.stroke(.white.opacity(0.12), lineWidth: 0.5))
+        .overlay(shape.stroke(NessaColor.hairline, lineWidth: 0.5))
     }
   }
 }
