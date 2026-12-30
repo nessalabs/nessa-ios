@@ -120,7 +120,7 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
     Group {
       switch placement {
       case .alone where embedded:
-        framed.toolbar { ToolbarItemGroup(placement: .automatic) { inSystemBar } }
+        framed.toolbar { NessaBarItems { trailing } }
       case .alone where pushed: underSystemBar
       case .alone: page
       case .list:
@@ -172,11 +172,9 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
       #endif
       .toolbar {
         NessaLeadingBarItem { title }
-        ToolbarItemGroup(placement: .automatic) { inSystemBar }
+        NessaBarItems { trailing }
       }
   }
-
-  private var inSystemBar: some View { trailing.environment(\.nessaInSystemBar, true) }
 
   private var named: some View {
     HStack(spacing: NessaSpacing.xs) {

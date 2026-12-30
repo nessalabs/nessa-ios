@@ -497,8 +497,13 @@ struct AppCoordinator: View {
   private var pairsAlone: Bool { needsPairing && navigation.paths.active.isEmpty }
 
   /// An opened page has the foot to itself, and the edge a Duo's clock stands in. The other edge
-  /// holds nothing else, so there the tabs stay.
-  private var hidesTabsBesidePage: Bool { shell != .sideBar(.leading) }
+  /// holds nothing else, so there the tabs stay, except where a project's places take it.
+  private func hidesTabs(beside route: NessaRoute) -> Bool {
+    switch route {
+    case .channel, .projectThreads: true
+    default: shell != .sideBar(.leading)
+    }
+  }
 
   private func tabStack(tab: NessaHomeTab) -> some View {
     NavigationStack(path: pathBinding(for: tab)) {
@@ -509,7 +514,7 @@ struct AppCoordinator: View {
           destination(for: route, in: tab)
             .environment(\.nessaPushed, true)
             .nessaChevronBackButton()
-            .nessaTabBarHidden(hidesTabsBesidePage)
+            .nessaTabBarHidden(hidesTabs(beside: route))
             .onDisappear { left(route) }
         }
     }

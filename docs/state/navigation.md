@@ -66,7 +66,10 @@ Today opens beside its first waiting question (`AppNavigation.settleTodayQuestio
 computer's first announcement is read (`GatewaysViewModel.waitsAreRead`), so no other question
 shows before it; a computer out of reach for some seconds is not waited for. It stays while it waits and is followed by the next. The right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
 A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone the
-same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
+same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Where the system
+keeps the window's outer edge for controls (a closed Duo, or half of an opened one) they stand
+there instead of the tabs (`NessaEdgeTabs`), below Back and the page's own buttons
+(`NessaBarItems`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
 **Browser**, and **Handoffs** — start empty (`NessaEmptyPlace`) instead of forcing the
 coordinator chat beside every list, and `HomePaths` remembers the last opened detail per
 `(project, place)`.

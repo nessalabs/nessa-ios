@@ -85,8 +85,10 @@ public struct NessaTabShell<ID: Hashable, Page: View>: View {
       })
   }
 
+  private static var iconSize: CGFloat { 24 }
+
   private func label(_ title: String, icon: NessaIconName) -> some View {
-    Label { Text(title) } icon: { NessaIconImage(icon) }
+    Label { Text(title) } icon: { NessaIconImage(icon, size: Self.iconSize) }
   }
 }
 
@@ -99,20 +101,6 @@ extension View {
       self
     #endif
   }
-}
-
-/// A Nessa icon where only a picture is taken, as in the system's tab bar, in the color given
-/// there.
-private struct NessaIconImage: View {
-  private let name: NessaIconName
-  init(_ name: NessaIconName) { self.name = name }
-
-  var body: some View {
-    NessaPicture.of(name) { NessaIcon(name, size: Self.size).foregroundStyle(.black) }?
-      .renderingMode(.template)
-  }
-
-  private static let size: CGFloat = 24
 }
 
 /// The system's count is red; ours is as quiet as every other one.

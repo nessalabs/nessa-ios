@@ -29,8 +29,7 @@ public struct NessaAction: Identifiable {
 public struct NessaActionButtons: View {
   /// Where the icons stand, which decides how much room each takes.
   public enum Place {
-    /// The system's own bar, which rounds a bare icon itself and stretches one that brings
-    /// its size.
+    /// The system's own bar, which gives each icon its size and its glass.
     case bar
     /// Beside a title.
     case title
@@ -63,7 +62,7 @@ public struct NessaActionButtons: View {
           }
         }
       }
-      .buttonStyle(.nessaPress)
+      .modifier(Press(own: place != .bar))
       .disabled(!action.enabled)
       .accessibilityLabel(action.id)
       .accessibilityAddTraits(action.chosen ? .isSelected : [])
@@ -73,7 +72,7 @@ public struct NessaActionButtons: View {
   @ViewBuilder private func label(_ action: NessaAction) -> some View {
     switch place {
     case .bar:
-      icon(action, lit: action.chosen ? NessaColor.accentInk : NessaColor.ink)
+      NessaBarLabel(name: action.id, icon: action.icon, lit: action.chosen)
     case .title:
       icon(action, lit: action.chosen ? NessaColor.accentInk : NessaColor.ink)
         // Columns of an opened Duo have less room.
@@ -88,6 +87,14 @@ public struct NessaActionButtons: View {
         .frame(width: WorkStyle.tabHeight)
         .frame(minHeight: WorkScreenStyle.edgeMark, maxHeight: WorkStyle.tabHeight)
         .contentShape(Rectangle())
+    }
+  }
+
+  /// The system's bar answers a press itself.
+  private struct Press: ViewModifier {
+    let own: Bool
+    func body(content: Content) -> some View {
+      if own { content.buttonStyle(.nessaPress) } else { content }
     }
   }
 

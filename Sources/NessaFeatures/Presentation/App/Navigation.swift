@@ -470,7 +470,7 @@ struct RouteDestinationView: View {
           work: work(at: owner)
         )
         .modifier(
-          PlacesAbove(tabs: isWideWorkspace ? nil : projectTabs(of: item, at: owner)) {
+          PlacesAround(tabs: isWideWorkspace ? nil : projectTabs(of: item, at: owner)) {
             navigation.turn(route, to: $0, of: item, in: tab)
           })
       }
@@ -663,21 +663,5 @@ struct RouteDestinationView: View {
         }
       }
     )
-  }
-}
-
-/// The row of a project's places over its coordinator chat, on a phone.
-private struct PlacesAbove: ViewModifier {
-  let tabs: [ProjectPageTab]?
-  let onSelect: (ProjectPageTab?) -> Void
-
-  func body(content: Content) -> some View {
-    if let tabs {
-      content.messagesBar(edge: .top) {
-        ProjectPlacesRow(tabs: tabs, selection: Binding(get: { nil }, set: onSelect))
-      }
-    } else {
-      content
-    }
   }
 }
