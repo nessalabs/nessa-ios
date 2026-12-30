@@ -43,6 +43,14 @@ extension EnvironmentValues {
   }
 }
 
+extension View {
+  /// The whole of a page, also while there is nothing to show yet: what holds no view leaves
+  /// nothing to hang the page's title on, nor the task that would bring its content.
+  public func nessaFillsPage() -> some View {
+    ZStack { self }.frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
 /// Standard screen title block pairing a primary heading with an optional quiet subtitle.
 public struct NessaScreenTitle: View {
   private let title: String
@@ -141,7 +149,7 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
 
   /// A foot that holds nothing by its type would take the whole height.
   @ViewBuilder private var framed: some View {
-    let filled = content.frame(maxWidth: .infinity, maxHeight: .infinity)
+    let filled = content.nessaFillsPage()
     if Foot.self == EmptyView.self {
       filled
     } else {

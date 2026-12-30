@@ -25,7 +25,7 @@ struct WorkScreen<Content: View, Foot: View>: View {
 
   private var framed: some View {
     VStack(spacing: 0) {
-      content.frame(maxWidth: .infinity, maxHeight: .infinity)
+      content.nessaFillsPage()
       foot
     }
   }
@@ -34,7 +34,7 @@ struct WorkScreen<Content: View, Foot: View>: View {
 
   /// A bar that holds nothing by its type would take the whole height.
   @ViewBuilder private var overFoot: some View {
-    let filled = content.frame(maxWidth: .infinity, maxHeight: .infinity)
+    let filled = content.nessaFillsPage()
     if Foot.self == EmptyView.self {
       filled
     } else {
