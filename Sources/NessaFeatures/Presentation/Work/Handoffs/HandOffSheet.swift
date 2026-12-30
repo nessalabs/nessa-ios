@@ -54,7 +54,6 @@ struct HandOffSheet: View {
       }
     }
     .presentationDetents([.medium])
-    .preferredColorScheme(.dark)
     .interactiveDismissDisabled(busy)
     .onAppear { typing = true }
   }

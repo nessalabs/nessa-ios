@@ -17,10 +17,12 @@ struct AppCoordinator: View {
 
   @AppStorage("nessaGatewayAddress") private var address = "ws://127.0.0.1:7420/connection"
   @AppStorage("nessaSurfaceInstance") private var instance = ""
+  @AppStorage(NessaAppearance.storageKey) private var appearanceRaw = NessaAppearance.system.rawValue
   @State private var pairing = false
   @State private var pairingMac: CloudMac?
   @State private var organizationNext = false
   @State private var signingIn = false
+  @State private var showingSearch = false
   @State private var loaded = false
   @State private var fixed = false
 
@@ -57,6 +59,10 @@ struct AppCoordinator: View {
   private var showsSidebarBeside: Bool { shell.supportsSidebarBeside && navigation.sidebarBeside }
   private var columns: WorkspaceColumns? {
     navigation.columns(for: navigation.paths, wide: wide, project: project(of:))
+  }
+
+  private var activeAppearance: NessaAppearance {
+    NessaAppearance(rawValue: appearanceRaw) ?? .system
   }
 
   private var needsPairing: Bool {
@@ -98,8 +104,19 @@ struct AppCoordinator: View {
     ShellChooser(shell: $shell, windowSize: $windowSize) { activeShell, fullSize in
       shellContent(for: activeShell, size: fullSize)
     }
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(activeAppearance.colorScheme)
     .tint(NessaColor.ink)
+    .sheet(isPresented: $showingSearch) {
+      SearchCoordinator(
+        gateways: gateways,
+        onOpenChat: { chatID in
+          showingSearch = false
+          navigation.openChat(chatID, reduceMotion: reduceMotion)
+        },
+        onClose: { showingSearch = false }
+      )
+      .presentationBackground(NessaColor.ground)
+    }
     .sheet(
       isPresented: $pairing,
       onDismiss: {
@@ -492,24 +509,67 @@ struct AppCoordinator: View {
   private func tabRoot(for tab: NessaHomeTab) -> some View {
     switch tab {
     case .today:
-      homeScreen(tab: .today)
-    case .projects:
-      homeScreen(tab: .projects)
-    case .tasks:
-      TasksView(
-        gateways: gateways,
-        project: nil,
-        shown: columns?.detail?.taskID,
-        onOpen: { navigation.append(.task($0), in: .tasks) }
-      )
-    case .artifacts:
-      NessaScreenFrame("Artifacts", isTabTitle: true) {
-        NessaEmptyPlace(
-          icon: .artifact,
-          title: "Artifacts",
-          subtitle: "Files, previews, and outputs made by agents across your projects will appear here."
+      if needsPairing {
+        homeScreen(tab: .today)
+      } else {
+        TodayCoordinator(
+          gateways: gateways,
+          selectedChatID: columns?.detail?.conversationID,
+          onOpenChat: { chatID in
+            navigation.append(.chat(id: chatID, focusComposer: false), in: .today)
+          },
+          onOpenQuestion: { chatID in
+            navigation.append(.decision(id: chatID, project: nil), in: .today)
+          },
+          onOpenSearch: { showingSearch = true }
         )
       }
+
+    case .projects:
+      ProjectsCoordinator(
+        gateways: gateways,
+        selectedProjectID: {
+          if case .channel(let item) = columns?.detail { return item.id }
+          if case .projectThreads(let item) = columns?.list.last { return item.id }
+          return nil
+        }(),
+        selectedChatID: columns?.detail?.conversationID,
+        onOpenProject: { project in
+          navigation.append(.channel(project), in: .projects)
+        },
+        onOpenProjectChats: { project in
+          navigation.append(.projectThreads(project), in: .projects)
+        },
+        onOpenChat: { chatID in
+          navigation.append(.chat(id: chatID, focusComposer: false), in: .projects)
+        },
+        onOpenSearch: { showingSearch = true }
+      )
+
+    case .tasks:
+      TasksCoordinator(
+        gateways: gateways,
+        selectedTaskID: columns?.detail?.taskID,
+        onOpenTask: { navigation.append(.task($0), in: .tasks) }
+      )
+
+    case .artifacts:
+      ArtifactsCoordinator(
+        gateways: gateways,
+        workForStore: { dependencies.work(for: $0) },
+        selectedArtifactID: {
+          if case .place(.artifact(let id, _), let gw) = columns?.detail {
+            return GatewayItemID(gateway: gw, raw: id)
+          }
+          return nil
+        }(),
+        onOpenArtifact: { tile in
+          navigation.append(
+            .place(.artifact(tile.artifactID, chat: tile.chatID), on: tile.gateway),
+            in: .artifacts
+          )
+        }
+      )
     }
   }
 
@@ -581,6 +641,7 @@ struct AppCoordinator: View {
       tab: tab,
       base: base,
       shown: shown,
+      isWideWorkspace: wide,
       dependencies: dependencies,
       gateways: gateways,
       linkStore: linkStore,

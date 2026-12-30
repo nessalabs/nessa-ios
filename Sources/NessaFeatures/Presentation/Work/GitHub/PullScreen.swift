@@ -218,7 +218,6 @@ private struct CommentSheet: View {
       }
     }
     .presentationDetents([.medium, .large])
-    .preferredColorScheme(.dark)
     .onAppear { focused = true }
   }
 }

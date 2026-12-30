@@ -32,6 +32,7 @@ enum NessaRoute: Hashable {
   case devices
   case macDetail(UUID)
   case alerts
+  case appearance
   case about
   /// One gateway's chats archived from Agents.
   case archived(GatewayID)
@@ -91,7 +92,7 @@ enum NessaRoute: Hashable {
     case .place(_, let gateway):
       return gateway
     case .decisions, .agents, .settings, .account, .organization, .devices,
-      .macDetail, .alerts, .about, .linkedChats, .linkedChat:
+      .macDetail, .alerts, .appearance, .about, .linkedChats, .linkedChat:
       return nil
     }
   }
