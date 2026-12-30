@@ -11,6 +11,7 @@ import SwiftUI
   let entry: GatewayEntryKey?
   /// The reviews of its chats' changes, which the list, a file and the notes share.
   let reviews: ChangeReviews
+  let openFiles: OpenFiles
   let makeDictation: () -> DictationViewModel
   let open: (ProjectPlace) -> Void
   /// Shows a place instead of the open one, such as the next file; Back still leads to the list.

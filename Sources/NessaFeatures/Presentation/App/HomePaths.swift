@@ -74,6 +74,13 @@ struct HomePaths: Equatable {
   /// Every screen open across all four tabs.
   var all: [NessaRoute] { today + projects + tasks + artifacts }
 
+  /// Every screen that stays as it was left since `old`: those open, and those a project's places
+  /// would open at again. On a phone Back leaves that memory for an opened Duo, but not the screen.
+  func kept(since old: HomePaths, wide: Bool) -> [NessaRoute] {
+    let left = wide ? [] : Set(old.all).subtracting(all)
+    return all + lastOpened.values.filter { !left.contains($0) }
+  }
+
   /// Selects `next`: reselecting the active tab pops back to its root; switching tabs preserves
   /// each tab's stack.
   mutating func select(tab next: NessaHomeTab) {

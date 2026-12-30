@@ -10,6 +10,7 @@ struct AppCoordinator: View {
   @State private var organizationStore: OrganizationSignInViewModel
   @State private var outgoing: OutgoingMessagesViewModel
   @State private var reviews: ChangeReviews
+  @State private var openFiles = OpenFiles()
   @State private var alerts: WorkAlertsModel
   @State private var homeComposer: HomeComposerModel
   @State private var homeDictation: DictationViewModel
@@ -241,6 +242,7 @@ struct AppCoordinator: View {
       .onChange(of: chatsOnScreen, initial: true) { _, shown in alerts.shown = shown }
       .onChange(of: navigation.paths) { old, new in
         if !wide { PageTabs.left(old.all, for: new.all) }
+        openFiles.keep(new.kept(since: old, wide: wide))
         let seen = navigation.chatsOnScreen(in: old, wide: wide, project: project(of:))
         for chat in old.all.compactMap({ old.keptChat(of: $0, projectTabs: navigation.projectTabs) })
         where !seen.contains(chat) {
@@ -662,6 +664,7 @@ struct AppCoordinator: View {
       organizationStore: organizationStore,
       outgoing: outgoing,
       reviews: reviews,
+      openFiles: openFiles,
       alerts: alerts,
       navigation: navigation,
       canConnect: loaded || fixed,
@@ -814,6 +817,7 @@ struct AppCoordinator: View {
     WorkContext(
       gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
       outgoing: outgoing, entry: owner.entry, reviews: reviews,
+      openFiles: openFiles,
       makeDictation: dependencies.makeDictationViewModel,
       open: { _ in }, replace: { _ in }, openChat: { _ in },
       close: { navigation.newChat = nil },

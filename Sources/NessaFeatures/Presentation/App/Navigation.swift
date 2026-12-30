@@ -370,6 +370,7 @@ struct RouteDestinationView: View {
   let organizationStore: OrganizationSignInViewModel
   let outgoing: OutgoingMessagesViewModel
   let reviews: ChangeReviews
+  let openFiles: OpenFiles
   let alerts: WorkAlertsModel
   let navigation: AppNavigation
   let canConnect: Bool
@@ -648,6 +649,7 @@ struct RouteDestinationView: View {
     WorkContext(
       gateway: owner.gateway, store: owner.store, work: dependencies.work(for: owner.store),
       outgoing: outgoing, entry: owner.entry, reviews: reviews,
+      openFiles: openFiles,
       makeDictation: dependencies.makeDictationViewModel,
       open: { place in
         if case .newChat(let project, let draft) = place {

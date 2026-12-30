@@ -187,6 +187,49 @@ func nothingOfAFilesOldTextIsKeptOnceItHasNone(_ next: ProjectFilePart) async th
   #expect(model.choice.lines == nil && !model.finding)
 }
 
+@MainActor @Test func anOpenFileStaysAsItWasReadUntilItIsGoneBackFrom() throws {
+  let mac = try #require(GatewayID(rawValue: "mac"))
+  let project = GatewayItemID(gateway: mac, raw: "p")
+  let route = NessaRoute.place(.file(project: "p", path: "README.md"), on: mac)
+  let files = OpenFiles()
+  func file() -> FileModel { files.file("README.md", of: "p", at: nil, on: mac, port: nil) }
+  func write() {
+    file().asSource = true
+    file().composer.text = "Why"
+  }
+  var isAsWritten: Bool { file().asSource && file().composer.text == "Why" }
+  var paths = HomePaths()
+  func move(wide: Bool, _ change: (inout HomePaths) -> Void) {
+    let old = paths
+    change(&paths)
+    files.keep(paths.kept(since: old, wide: wide))
+  }
+
+  // Folding makes the screen anew, and with it asks for the file again.
+  move(wide: false) {
+    $0.remember(route, for: project, tab: .files)
+    $0[.projects] = [route]
+  }
+  write()
+  move(wide: false) { $0.tab = .tasks }
+  #expect(isAsWritten)
+
+  // On an opened Duo another place of the project stands in front, and leads back to it.
+  move(wide: true) { $0[.projects] = [] }
+  #expect(isAsWritten)
+
+  // Back on a phone leaves the place's memory as it is.
+  move(wide: false) { $0[.projects] = [route] }
+  move(wide: false) { $0[.projects] = [] }
+  #expect(paths.remembered(for: project, tab: .files) == route)
+  #expect(!file().asSource && file().composer.text.isEmpty)
+
+  // Closing it on an opened Duo clears that memory.
+  write()
+  move(wide: true) { $0.remember(nil, for: project, tab: .files) }
+  #expect(!file().asSource && file().composer.text.isEmpty)
+}
+
 @Test func aSearchAsksNoMoreThanTheComputerTakes() {
   #expect(GatewayProjectFiles.asked(" invoice \n total ") == "invoice total")
   let many = GatewayProjectFiles.asked(Array(repeating: "a", count: 40).joined(separator: " "))

@@ -8,8 +8,6 @@ struct FileScreen: View {
   let path: String
   let line: Int?
   @State private var model: FileModel
-  /// Kept here, as the box it is typed in makes room while finding.
-  @State private var composer = ComposerDraftViewModel()
   @State private var copies = 0
   /// For a moment after copying, so the button shows it was done.
   @State private var copied = false
@@ -20,7 +18,8 @@ struct FileScreen: View {
     self.path = path
     self.line = line
     _model = State(
-      initialValue: FileModel(port: context.work.files, project: project, path: path, line: line))
+      initialValue: context.openFiles.file(
+        path, of: project, at: line, on: context.gateway, port: context.work.files))
   }
 
   var body: some View {
@@ -35,10 +34,11 @@ struct FileScreen: View {
         case .code: reading
         }
       }
+      // A keyboard covers the foot of an opened Duo's edge, where the file's buttons stand.
+      .scrollDismissesKeyboard(model.finding ? .immediately : .interactively)
     } foot: {
       if model.code != nil, !model.finding {
-        FileAskBar(
-          context: context, project: project, path: path, model: model, composer: composer)
+        FileAskBar(context: context, project: project, path: path, model: model)
       }
     }
     .sensoryFeedback(.success, trigger: copies)
@@ -129,25 +129,71 @@ private struct FileCutNote: View {
 /// Words to find in the open file, how many lines hold them, and the way through those.
 private struct FileFindBar: View {
   @Bindable var model: FileModel
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    HStack(spacing: 0) {
-      WorkField("Find in file", text: $model.words, startsFocused: true) { model.move(1) }
-      if let find = model.find, !model.words.isEmpty {
-        Text(find.found.isEmpty ? "None" : "\(find.at + 1) of \(find.found.count)")
-          .font(WorkStyle.rowDetail.monospacedDigit())
-          .foregroundStyle(WorkStyle.quietInk)
-          .lineLimit(1)
-          .fixedSize()
-          .padding(.leading, NessaSpacing.sm)
+    Group {
+      if textSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 0) {
+            field
+            done
+          }
+          HStack(spacing: 0) {
+            count
+            Spacer(minLength: 0)
+            steps
+          }
+        }
+      } else {
+        HStack(spacing: 0) {
+          field
+          count
+          steps
+          done
+        }
       }
-      step("Previous", by: -1, turned: 180)
-      step("Next", by: 1, turned: 0)
     }
     .padding(.horizontal, NessaSpacing.sm)
     .padding(.vertical, NessaSpacing.xs)
     .background(NessaColor.background)
     .task(id: model.words) { await model.search() }
+  }
+
+  private var field: some View {
+    // Folding makes this anew; words already there are being read, so no keyboard comes up.
+    WorkField("Find in file", text: $model.words, startsFocused: model.words.isEmpty) {
+      model.move(1)
+    }
+  }
+
+  @ViewBuilder private var count: some View {
+    if let find = model.find, !model.words.isEmpty {
+      Text(find.found.isEmpty ? "None" : "\(find.at + 1) of \(find.found.count)")
+        .font(WorkStyle.rowDetail.monospacedDigit())
+        .foregroundStyle(WorkStyle.quietInk)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .layoutPriority(1)
+        .padding(.leading, NessaSpacing.sm)
+    }
+  }
+
+  @ViewBuilder private var steps: some View {
+    step("Previous", by: -1, turned: 180)
+    step("Next", by: 1, turned: 0)
+  }
+
+  private var done: some View {
+    Button(action: model.toggleFind) {
+      Text("Done")
+        .font(WorkStyle.body)
+        .foregroundStyle(WorkStyle.ink)
+        .fixedSize()
+        .frame(minWidth: WorkStyle.fieldHeight, minHeight: WorkStyle.fieldHeight)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.nessaPress)
   }
 
   private func step(_ name: String, by step: Int, turned degrees: Double) -> some View {

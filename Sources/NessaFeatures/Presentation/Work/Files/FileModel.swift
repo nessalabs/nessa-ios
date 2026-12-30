@@ -16,17 +16,25 @@ import Observation
   var asSource: Bool
   private(set) var find: FileFind?
   var words = ""
+  /// What is being asked about the file, kept while finding takes the place of its box.
+  @ObservationIgnored let composer = ComposerDraftViewModel()
 
-  private let reader: ProjectFileReader?
+  @ObservationIgnored private var reader: ProjectFileReader?
+  private let project: String
   private let path: String
   private let line: Int?
 
   init(port: (any ProjectFilesGateway)?, project: String, path: String, line: Int?) {
-    reader = port.map { ProjectFileReader(port: $0, project: project) }
+    self.project = project
     self.path = path
     self.line = line
     choice = LineChoice(line)
     asSource = line != nil
+    use(port)
+  }
+
+  func use(_ port: (any ProjectFilesGateway)?) {
+    reader = port.map { ProjectFileReader(port: $0, project: project) }
   }
 
   var document: [MarkdownBlock]? {
