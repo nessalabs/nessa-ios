@@ -61,13 +61,10 @@ struct HandoffsScreen: View {
     } label: {
       NessaListRow(
         title: row.title,
-        detail: "\(row.person) · \(row.stageLabel)",
+        detail: row.detail,
         isSelected: row.isSelected
       ) {
-        NessaIcon(.handoff, size: 20)
-          .foregroundStyle(NessaColor.ink)
-          .frame(width: metrics.avatarSize, height: metrics.avatarSize)
-          .background(NessaColor.control, in: Circle())
+        PersonDisc(row.person, size: metrics.avatarSize)
       } trailing: {
         if let age = row.age {
           NessaCountLabel(age)
@@ -88,10 +85,8 @@ private enum HandoffsPreviewFixtures {
         id: "h-1",
         title: "Investigate flaky sync test",
         person: "Alex",
-        stageLabel: "Waiting for your answer",
-        note: "Reproduces on iOS 18 simulator after reconnect.",
+        detail: "Alex, 1.2 MB",
         age: "5m",
-        isOffer: true,
         isSelected: true
       )
     ],
@@ -100,9 +95,8 @@ private enum HandoffsPreviewFixtures {
         id: "h-2",
         title: "Release notes draft",
         person: "Sam",
-        stageLabel: "With Sam",
-        age: "2h",
-        wish: .takeBack
+        detail: "Sam has it now",
+        age: "2h"
       )
     ]
   )

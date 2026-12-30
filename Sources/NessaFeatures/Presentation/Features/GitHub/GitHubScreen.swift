@@ -17,6 +17,10 @@ struct GitHubScreen: View {
     )
 
     NessaScreenFrame("GitHub", detail: values.repositoryName) {
+      if let newIssue = actions.newIssue {
+        NessaIconButton(.plus, variant: .filled, accessibilityLabel: "New issue", action: newIssue)
+      }
+    } content: {
       VStack(alignment: .leading, spacing: NessaSpacing.sm) {
         NessaSegments(options: GitHubSegment.allCases, selection: segmentBinding) { $0.rawValue }
           .padding(.horizontal, metrics.pageMargin)
@@ -33,7 +37,9 @@ struct GitHubScreen: View {
       NessaEmptyPlace(
         icon: .pull,
         title: "Couldn't load GitHub",
-        subtitle: error
+        subtitle: error,
+        actionTitle: "Try again",
+        action: { Task { await actions.refresh() } }
       )
     } else if values.isLoading && values.pulls.isEmpty && values.issues.isEmpty {
       ProgressView()
@@ -56,31 +62,19 @@ struct GitHubScreen: View {
                 } label: {
                   NessaListRow(
                     title: pull.title,
-                    detail: "#\(pull.number) · \(pull.author) · \(pull.branchSummary)",
+                    detail: ["#\(pull.number)", pull.standing].filter { !$0.isEmpty }
+                      .joined(separator: ", "),
                     isSelected: pull.isSelected
                   ) {
                     NessaIcon(.pull, size: 20)
                       .foregroundStyle(checksColor(pull.checksState))
                   } trailing: {
-                    VStack(alignment: .trailing, spacing: NessaSpacing.xxs) {
-                      NessaCountLabel(pull.age)
-                      HStack(spacing: NessaSpacing.xxs) {
-                        if pull.additions > 0 {
-                          Text("+\(pull.additions)")
-                            .nessaFont(.count)
-                            .foregroundStyle(NessaColor.added)
-                        }
-                        if pull.deletions > 0 {
-                          Text("-\(pull.deletions)")
-                            .nessaFont(.count)
-                            .foregroundStyle(NessaColor.removed)
-                        }
-                      }
-                    }
+                    NessaCountLabel(pull.age)
                   }
                 }
                 .buttonStyle(.nessaPress)
               }
+              if values.isCut { cutNote }
             }
             .padding(.horizontal, metrics.pageMargin)
             .padding(.bottom, NessaSpacing.xl)
@@ -106,7 +100,8 @@ struct GitHubScreen: View {
                 } label: {
                   NessaListRow(
                     title: issue.title,
-                    detail: "#\(issue.number) · \(issue.author)",
+                    detail: (["#\(issue.number)"] + issue.labels.prefix(1))
+                      .joined(separator: ", "),
                     isSelected: issue.isSelected
                   ) {
                     NessaIcon(.issue, size: 20)
@@ -117,6 +112,7 @@ struct GitHubScreen: View {
                 }
                 .buttonStyle(.nessaPress)
               }
+              if values.isCut { cutNote }
             }
             .padding(.horizontal, metrics.pageMargin)
             .padding(.bottom, NessaSpacing.xl)
@@ -127,6 +123,14 @@ struct GitHubScreen: View {
         }
       }
     }
+  }
+
+  private var cutNote: some View {
+    Text("Only the newest are here. GitHub has the rest.")
+      .nessaFont(.secondLine)
+      .foregroundStyle(NessaColor.quietInk)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.vertical, NessaSpacing.sm)
   }
 
   private func checksColor(_ state: GitHubCheck.State) -> Color {

@@ -4,21 +4,32 @@ import SwiftUI
 /// Actions emitted by ``ArtifactsScreen`` to its coordinator.
 struct ArtifactsActions {
   let openArtifact: (ArtifactTileValue) -> Void
+  let readMore: () async -> Void
   let refresh: () async -> Void
+}
+
+/// What is still to be read after the artifacts shown.
+enum ArtifactsMore: Equatable {
+  /// It is read once the end is on screen; the number is how many were read so far.
+  case after(Int)
+  /// Reading on failed, and waits to be asked again.
+  case stuck
 }
 
 /// Pure drawing screen for the top-level Artifacts tab: responsive grid of `NessaCard` tiles
 /// from all projects, newest first, with kind filtering, search, and lit active tile state.
-struct ArtifactsScreen: View {
+struct ArtifactsScreen<Picture: View>: View {
   @Environment(\.nessaMetrics) private var metrics
 
   let tiles: [ArtifactTileValue]
   @Binding var filter: ArtifactListFilter
   let projects: [NessaFilterSection.Option]
   @Binding var searchQuery: String
+  let more: ArtifactsMore?
   let isLoading: Bool
   let errorMessage: String?
   let actions: ArtifactsActions
+  @ViewBuilder let picture: (ArtifactTileValue) -> Picture
 
   @State private var showingSearch = false
 
@@ -51,7 +62,7 @@ struct ArtifactsScreen: View {
       }
     } content: {
       ScrollView {
-        VStack(alignment: .leading, spacing: NessaSpacing.md) {
+        LazyVStack(alignment: .leading, spacing: NessaSpacing.md) {
           if showingSearch {
             NessaField(
               "Search artifacts",
@@ -70,6 +81,7 @@ struct ArtifactsScreen: View {
               }
             }
           }
+          if let more { rest(more) }
         }
         .padding(.horizontal, metrics.pageMargin)
         .padding(.top, NessaSpacing.xs)
@@ -78,6 +90,17 @@ struct ArtifactsScreen: View {
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await actions.refresh() }
     }
+  }
+
+  @ViewBuilder
+  private func rest(_ more: ArtifactsMore) -> some View {
+    Group {
+      switch more {
+      case .after(let count): ProgressView().task(id: count) { await actions.readMore() }
+      case .stuck: NessaMainButton("Load more") { Task { await actions.readMore() } }
+      }
+    }
+    .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget)
   }
 
   @ViewBuilder
@@ -114,19 +137,11 @@ struct ArtifactsScreen: View {
     } label: {
       NessaCard(padding: NessaSpacing.sm) {
         VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-          ZStack {
-            RoundedRectangle(cornerRadius: NessaRadius.control, style: .continuous)
-              .fill(tile.isSelected ? NessaColor.lit : NessaColor.control)
-              .frame(height: 96)
-
-            VStack(spacing: NessaSpacing.xxs) {
-              NessaIcon(tile.icon, size: 26, weight: 1.5)
-                .foregroundStyle(tile.isSelected ? NessaColor.ink : NessaColor.quietInk)
-              Text(tile.kindLabel)
-                .nessaFont(.age)
-                .foregroundStyle(NessaColor.quietInk)
-            }
-          }
+          picture(tile)
+            .frame(maxWidth: .infinity)
+            .frame(height: 104)
+            .background(NessaColor.control)
+            .clipShape(RoundedRectangle(cornerRadius: NessaRadius.control, style: .continuous))
 
           VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
             Text(tile.title)
@@ -215,10 +230,11 @@ private struct ArtifactsScreenPreview: View {
       filter: $filter,
       projects: [.init(id: "ios", title: "nessa-ios")],
       searchQuery: $query,
+      more: nil,
       isLoading: false,
       errorMessage: nil,
-      actions: ArtifactsActions(openArtifact: { _ in }, refresh: {})
-    )
+      actions: ArtifactsActions(openArtifact: { _ in }, readMore: {}, refresh: {})
+    ) { NessaIcon($0.icon, size: 26) }
   }
 }
 

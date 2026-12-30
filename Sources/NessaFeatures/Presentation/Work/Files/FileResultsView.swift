@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What a search found: files by name, and under a file the lines that hold the words.
 struct FileResultsView: View {
-  let model: FilesModel
+  let model: FileSearch
   let shown: String?
   let open: (String, Int?) -> Void
 
@@ -23,7 +23,7 @@ struct FileResultsView: View {
     }
   }
 
-  private func list(_ results: FilesModel.Results) -> some View {
+  private func list(_ results: FileSearch.Results) -> some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         ForEach(results.groups) { group in

@@ -27,7 +27,11 @@ struct BrowserCoordinator: View {
         show(url.absoluteString)
       },
       onRefresh: load
-    )
+    ) { page in
+      SiteMarkView(
+        title: page.title, address: page.address, gateway: context.place.gateway,
+        project: context.project.channelId, browser: context.place.work.browser)
+    }
     .task(id: context.project.channelId) { await load() }
   }
 

@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// The pages open on the computer and those seen earlier; one opens in ``BrowserScreen``.
-public struct BrowserPagesScreen: View {
+public struct BrowserPagesScreen<Mark: View>: View {
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.nessaScreenPlacement) private var placement
 
@@ -11,19 +11,22 @@ public struct BrowserPagesScreen: View {
   private let onSelectPage: (String) -> Void
   private let onSubmitAddress: () -> Void
   private let onRefresh: () async -> Void
+  private let mark: (BrowserPageRowValue) -> Mark
 
   public init(
     values: BrowserScreenValues,
     query: Binding<String>,
     onSelectPage: @escaping (String) -> Void = { _ in },
     onSubmitAddress: @escaping () -> Void = {},
-    onRefresh: @escaping () async -> Void = {}
+    onRefresh: @escaping () async -> Void = {},
+    @ViewBuilder mark: @escaping (BrowserPageRowValue) -> Mark
   ) {
     self.values = values
     self._query = query
     self.onSelectPage = onSelectPage
     self.onSubmitAddress = onSubmitAddress
     self.onRefresh = onRefresh
+    self.mark = mark
   }
 
   public var body: some View {
@@ -91,11 +94,10 @@ public struct BrowserPagesScreen: View {
         trailingText: page.timeText ?? "",
         isSelected: values.selectedAddress == page.address
       ) {
-        NessaIcon(.site, size: 18)
-          .foregroundStyle(page.isOpenOnComputer ? NessaColor.ink : NessaColor.quietInk)
+        mark(page)
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.nessaPress)
   }
 }
 
@@ -116,7 +118,7 @@ private struct BrowserPagesScreenPreview: View {
   )
 
   var body: some View {
-    BrowserPagesScreen(values: values, query: $query)
+    BrowserPagesScreen(values: values, query: $query) { _ in NessaIcon(.site, size: 18) }
   }
 }
 
@@ -131,6 +133,6 @@ private struct BrowserPagesScreenPreview: View {
 }
 
 #Preview("Browser — Empty") {
-  BrowserPagesScreen(values: BrowserScreenValues(), query: .constant(""))
+  BrowserPagesScreen(values: BrowserScreenValues(), query: .constant("")) { _ in EmptyView() }
     .preferredColorScheme(.dark)
 }

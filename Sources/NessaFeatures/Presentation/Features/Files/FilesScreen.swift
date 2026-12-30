@@ -3,13 +3,19 @@ import SwiftUI
 
 /// Project folder and file browser using plain monochrome line icons and breadcrumbs.
 ///
-/// Pure drawing view: takes only a search query binding, ``FilesValues``, and ``FilesActions``.
-struct FilesScreen: View {
+/// Pure drawing view: takes a search query binding, ``FilesValues``, ``FilesActions``, and what
+/// a search found, shown in place of the folder while there are words to look for.
+struct FilesScreen<Found: View>: View {
   @Environment(\.nessaMetrics) private var metrics
 
   @Binding var searchQuery: String
   let values: FilesValues
   let actions: FilesActions
+  @ViewBuilder let found: Found
+
+  private var searching: Bool {
+    !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
 
   var body: some View {
     NessaScreenFrame(
@@ -18,19 +24,19 @@ struct FilesScreen: View {
       back: values.currentPath.isEmpty ? nil : actions.navigateUp
     ) {
       VStack(spacing: NessaSpacing.xs) {
-        if values.breadcrumbs.count > 1 {
+        if values.breadcrumbs.count > 1, !searching {
           breadcrumbStrip
         }
 
         NessaField(
-          "Filter files",
+          "Search files and code",
           text: $searchQuery,
           leadingIcon: .search,
-          clearAccessibilityLabel: "Clear file filter"
+          clearAccessibilityLabel: "Clear search"
         )
         .padding(.horizontal, metrics.pageMargin)
 
-        contentBody
+        if searching { found } else { contentBody }
       }
       .padding(.top, NessaSpacing.xxs)
     }
@@ -73,7 +79,9 @@ struct FilesScreen: View {
       NessaEmptyPlace(
         icon: .folder,
         title: "Couldn't read files",
-        subtitle: error
+        subtitle: error,
+        actionTitle: "Try again",
+        action: { Task { await actions.refresh() } }
       )
     } else if values.isLoading && values.entries.isEmpty {
       ProgressView()
@@ -81,12 +89,7 @@ struct FilesScreen: View {
     } else if values.entries.isEmpty {
       NessaEmptyPlace(
         icon: .folder,
-        title: searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          ? "Empty folder"
-          : "No matching files",
-        subtitle: searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          ? "This folder has no files yet."
-          : "Try a different filename or path."
+        title: "Empty folder"
       )
     } else {
       ScrollView {
@@ -120,6 +123,11 @@ struct FilesScreen: View {
             }
             .buttonStyle(.nessaPress)
           }
+          if values.hasMore {
+            ProgressView()
+              .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget)
+              .task(id: values.entries.count) { await actions.readMore() }
+          }
         }
         .padding(.horizontal, metrics.pageMargin)
         .padding(.bottom, NessaSpacing.xl)
@@ -148,12 +156,12 @@ private enum FilesPreviewFixtures {
 }
 
 #Preview("Files — Dark") {
-  FilesScreen(searchQuery: .constant(""), values: FilesPreviewFixtures.sample, actions: FilesActions())
+  FilesScreen(searchQuery: .constant(""), values: FilesPreviewFixtures.sample, actions: FilesActions()) {}
     .preferredColorScheme(.dark)
 }
 
 #Preview("Files — Light") {
-  FilesScreen(searchQuery: .constant(""), values: FilesPreviewFixtures.sample, actions: FilesActions())
+  FilesScreen(searchQuery: .constant(""), values: FilesPreviewFixtures.sample, actions: FilesActions()) {}
     .preferredColorScheme(.light)
 }
 #endif

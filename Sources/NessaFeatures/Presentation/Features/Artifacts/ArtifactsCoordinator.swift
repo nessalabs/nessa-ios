@@ -1,22 +1,41 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Coordinates the top-level Artifacts tab: fans out `artifacts.list` across every connected
-/// project plus unprojected (`projectId: ""`) on all filtered gateways, merges newest first
-/// via ``ArtifactsAggregator``, and hands plain values and closures to ``ArtifactsScreen``.
+/// The Artifacts tab: the lists of every connected project, and of what is in none, read part by
+/// part and shown as one, newest first.
 struct ArtifactsCoordinator: View {
   let gateways: GatewaysViewModel
   let workForStore: (MessagesViewModel) -> ProjectWork
   var selectedArtifactID: GatewayItemID? = nil
   let onOpenArtifact: (ArtifactTileValue) -> Void
 
-  @State private var sources: [ArtifactsAggregator.SourceResult] = []
+  @State private var lists: [ProjectList] = []
   @State private var filter = ArtifactListFilter()
   @State private var searchQuery = ""
-  @State private var isLoading = false
-  @State private var errorMessage: String?
+
+  /// What one project made.
+  @MainActor private final class ProjectList {
+    let gateway: GatewayID
+    let project: NessaChannel?
+    let port: any ArtifactsGateway
+    let model: ArtifactsModel
+    init(gateway: GatewayID, project: NessaChannel?, port: any ArtifactsGateway, model: ArtifactsModel) {
+      self.gateway = gateway
+      self.project = project
+      self.port = port
+      self.model = model
+    }
+    var id: String { project?.channelId ?? "" }
+    func read() async { await model.read(ArtifactFilter(sort: .newest), from: port, in: id) }
+    func readMore() async { await model.readMore(from: port, in: id) }
+  }
 
   var body: some View {
+    let sources = lists.map {
+      ArtifactsAggregator.SourceResult(
+        gateway: $0.gateway, projectID: $0.project?.channelId,
+        projectName: $0.project?.name ?? "Not in a project", items: $0.model.items.value ?? [])
+    }
     let tiles = ArtifactsAggregator.merge(
       sources,
       selectedID: selectedArtifactID,
@@ -29,15 +48,24 @@ struct ArtifactsCoordinator: View {
       filter: $filter,
       projects: ArtifactsAggregator.projects(in: sources).map { .init(id: $0.id, title: $0.title) },
       searchQuery: $searchQuery,
-      isLoading: isLoading && tiles.isEmpty,
-      errorMessage: tiles.isEmpty ? errorMessage : nil,
+      more: more,
+      isLoading: lists.contains { if case .loading = $0.model.items { true } else { false } },
+      errorMessage: failure,
       actions: ArtifactsActions(
         openArtifact: onOpenArtifact,
-        refresh: { await loadAllProjects() }
+        readMore: { await all { await $0.readMore() } },
+        refresh: { await all { await $0.read() } }
       )
-    )
+    ) { tile in
+      if let list = lists.first(where: {
+        $0.gateway == tile.gateway && $0.project?.channelId == tile.projectID
+      }), let artifact = list.model.items.value?.first(where: { $0.id == tile.artifactID }) {
+        ArtifactPicture(artifact: artifact, port: list.port)
+      }
+    }
     .task(id: loadKey) {
-      await loadAllProjects()
+      gather()
+      await all { await $0.read() }
     }
   }
 
@@ -55,94 +83,42 @@ struct ArtifactsCoordinator: View {
     )
   }
 
-  private struct FetchTarget: Sendable {
-    let gateway: GatewayID
-    let projectID: String?
-    let projectName: String
-    let port: any ArtifactsGateway
+  private var more: ArtifactsMore? {
+    let unread = lists.filter(\.model.hasMore)
+    guard !unread.isEmpty else { return nil }
+    if unread.contains(where: \.model.stuck) { return .stuck }
+    return .after(lists.reduce(0) { $0 + ($1.model.items.value?.count ?? 0) })
   }
 
-  private func loadAllProjects() async {
+  /// Said only when no list could be read.
+  private var failure: String? {
+    let reasons = lists.compactMap { list -> String? in
+      if case .failed(let reason) = list.model.items { return reason }
+      return nil
+    }
+    return reasons.count == lists.count ? reasons.first : nil
+  }
+
+  /// The lists there are to read; one that was read before keeps what it has.
+  private func gather() {
     let shown = gateways.shownFilter
-    let destinations = gateways.activeDestinations.filter { shown.shows($0.gateway) }
-
-    var targets: [FetchTarget] = []
-    for owner in destinations {
-      guard let port = workForStore(owner.store).artifacts else { continue }
-      // Unprojected artifacts (`projectId: ""` -> "Not in a project").
-      targets.append(
-        FetchTarget(
-          gateway: owner.gateway,
-          projectID: nil,
-          projectName: "Not in a project",
-          port: port
-        )
-      )
-      for channel in owner.store.channels where !channel.channelId.isEmpty {
-        targets.append(
-          FetchTarget(
-            gateway: owner.gateway,
-            projectID: channel.channelId,
-            projectName: channel.name,
-            port: port
-          )
-        )
-      }
-    }
-
-    guard !targets.isEmpty else {
-      sources = []
-      isLoading = false
-      errorMessage = nil
-      return
-    }
-
-    isLoading = true
-    errorMessage = nil
-
-    var collected: [ArtifactsAggregator.SourceResult] = []
-    var firstFailure: String?
-
-    await withTaskGroup(of: Result<ArtifactsAggregator.SourceResult, any Error>.self) { group in
-      for target in targets {
-        group.addTask {
-          do {
-            let page = try await target.port.artifacts(
-              in: target.projectID ?? "",
-              matching: ArtifactFilter(sort: .newest),
-              after: nil
-            )
-            return .success(
-              ArtifactsAggregator.SourceResult(
-                gateway: target.gateway,
-                projectID: target.projectID,
-                projectName: target.projectName,
-                items: page.items
-              )
-            )
-          } catch {
-            return .failure(error)
-          }
+    lists = gateways.activeDestinations.filter { shown.shows($0.gateway) }.flatMap { owner in
+      guard let port = workForStore(owner.store).artifacts else { return [ProjectList]() }
+      let projects = owner.store.channels.filter { !$0.channelId.isEmpty }
+      return ([nil] + projects).map { project in
+        let before = lists.first {
+          $0.gateway == owner.gateway && $0.project?.channelId == project?.channelId
         }
-      }
-
-      for await outcome in group {
-        switch outcome {
-        case .success(let result):
-          collected.append(result)
-        case .failure(let error):
-          if firstFailure == nil {
-            firstFailure = WorkCopy.reason(error)
-          }
-        }
+        return ProjectList(
+          gateway: owner.gateway, project: project, port: port,
+          model: before?.model ?? ArtifactsModel())
       }
     }
+  }
 
-    guard !Task.isCancelled else { return }
-    sources = collected
-    isLoading = false
-    if collected.isEmpty, let firstFailure {
-      errorMessage = firstFailure
+  private func all(_ read: @escaping @MainActor (ProjectList) async -> Void) async {
+    await withTaskGroup(of: Void.self) { group in
+      for list in lists { group.addTask { await read(list) } }
     }
   }
 }

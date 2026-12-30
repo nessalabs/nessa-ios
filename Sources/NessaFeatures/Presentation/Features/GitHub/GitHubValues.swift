@@ -15,6 +15,8 @@ struct GitHubPullRowValue: Identifiable, Sendable, Equatable {
   let branchSummary: String
   let stateLabel: String
   let checksState: GitHubCheck.State
+  /// What stands in its way, or that nothing does.
+  let standing: String
   let additions: Int
   let deletions: Int
   let age: String
@@ -28,6 +30,7 @@ struct GitHubPullRowValue: Identifiable, Sendable, Equatable {
     branchSummary: String,
     stateLabel: String,
     checksState: GitHubCheck.State,
+    standing: String = "",
     additions: Int,
     deletions: Int,
     age: String,
@@ -40,6 +43,7 @@ struct GitHubPullRowValue: Identifiable, Sendable, Equatable {
     self.branchSummary = branchSummary
     self.stateLabel = stateLabel
     self.checksState = checksState
+    self.standing = standing
     self.additions = additions
     self.deletions = deletions
     self.age = age
@@ -65,6 +69,7 @@ struct GitHubPullRowValue: Identifiable, Sendable, Equatable {
       branchSummary: "\(pull.branch) → \(pull.base)",
       stateLabel: stateLabel,
       checksState: pull.checks,
+      standing: pull.standing.text,
       additions: pull.additions,
       deletions: pull.deletions,
       age: TodayValues.formatAge(updatedAtMs: pull.updatedAtMs, nowMs: nowMs),
@@ -128,6 +133,8 @@ struct GitHubValues: Sendable, Equatable {
   let segment: GitHubSegment
   let pulls: [GitHubPullRowValue]
   let issues: [GitHubIssueRowValue]
+  /// GitHub has more than these.
+  let isCut: Bool
   let isLoading: Bool
   let error: String?
 
@@ -136,6 +143,7 @@ struct GitHubValues: Sendable, Equatable {
     segment: GitHubSegment = .pulls,
     pulls: [GitHubPullRowValue] = [],
     issues: [GitHubIssueRowValue] = [],
+    isCut: Bool = false,
     isLoading: Bool = false,
     error: String? = nil
   ) {
@@ -143,6 +151,7 @@ struct GitHubValues: Sendable, Equatable {
     self.segment = segment
     self.pulls = pulls
     self.issues = issues
+    self.isCut = isCut
     self.isLoading = isLoading
     self.error = error
   }
@@ -176,17 +185,20 @@ struct GitHubActions {
   let selectSegment: (GitHubSegment) -> Void
   let openPull: (GitHubItem) -> Void
   let openIssue: (GitHubItem) -> Void
+  let newIssue: (() -> Void)?
   let refresh: () async -> Void
 
   init(
     selectSegment: @escaping (GitHubSegment) -> Void = { _ in },
     openPull: @escaping (GitHubItem) -> Void = { _ in },
     openIssue: @escaping (GitHubItem) -> Void = { _ in },
+    newIssue: (() -> Void)? = nil,
     refresh: @escaping () async -> Void = {}
   ) {
     self.selectSegment = selectSegment
     self.openPull = openPull
     self.openIssue = openIssue
+    self.newIssue = newIssue
     self.refresh = refresh
   }
 }

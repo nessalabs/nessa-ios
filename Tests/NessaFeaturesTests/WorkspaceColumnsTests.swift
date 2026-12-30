@@ -212,3 +212,23 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   phone.openStarted(started, in: project, wide: false, reduceMotion: true)
   #expect(phone.paths[.tasks] == [route])
 }
+
+@MainActor @Test func aPlaceReopensAtWhatWasShownLastAndForgetsWhatWasClosed() {
+  let navigation = AppNavigation()
+  let page = NessaRoute.place(.page(project: "p", address: "a"), on: mac)
+  let next = NessaRoute.place(.page(project: "p", address: "b"), on: mac)
+  func detail() -> NessaRoute? {
+    navigation.columns(for: navigation.paths, wide: true) { _ in project }?.detail
+  }
+  navigation.openPlace(.browser, of: project, reduceMotion: true)
+  navigation.append(page, in: .projects, after: [threads])
+  navigation.replace(page, with: next, in: .projects)
+  navigation.openPlace(.files, of: project, reduceMotion: true)
+  navigation.openPlace(.browser, of: project, reduceMotion: true)
+  #expect(detail() == next)
+  navigation.append(next, in: .projects, after: [threads])
+  navigation.detailExpanded = true
+  navigation.close(next, in: .projects)
+  #expect(detail() == nil)
+  #expect(!navigation.detailExpanded)
+}

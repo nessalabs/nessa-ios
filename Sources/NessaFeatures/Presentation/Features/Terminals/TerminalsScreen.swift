@@ -9,17 +9,20 @@ public struct TerminalsScreen: View {
   private let values: TerminalsScreenValues
   private let onSelectTerminal: (String) -> Void
   private let onNewTerminal: () -> Void
+  private let onClose: (String) -> Void
   private let onRetry: () -> Void
 
   public init(
     values: TerminalsScreenValues,
     onSelectTerminal: @escaping (String) -> Void = { _ in },
     onNewTerminal: @escaping () -> Void = {},
+    onClose: @escaping (String) -> Void = { _ in },
     onRetry: @escaping () -> Void = {}
   ) {
     self.values = values
     self.onSelectTerminal = onSelectTerminal
     self.onNewTerminal = onNewTerminal
+    self.onClose = onClose
     self.onRetry = onRetry
   }
 
@@ -85,7 +88,12 @@ public struct TerminalsScreen: View {
           .foregroundStyle(terminal.isRunning ? NessaColor.ink : NessaColor.quietInk)
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.nessaPress)
+    .contextMenu {
+      Button(terminal.isRunning ? "Stop and close" : "Close", role: .destructive) {
+        onClose(terminal.id)
+      }
+    }
   }
 }
 

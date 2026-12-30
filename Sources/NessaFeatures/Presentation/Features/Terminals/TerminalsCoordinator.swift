@@ -16,6 +16,7 @@ struct TerminalsCoordinator: View {
   @State private var newCommandDraft = ""
   @State private var isCreating = false
   @State private var createError: String?
+  @State private var closeFailure: String?
 
   private struct Following: Hashable {
     let project: String
@@ -32,6 +33,7 @@ struct TerminalsCoordinator: View {
           createError = nil
           showingNewSheet = true
         },
+        onClose: close,
         onRetry: { attempt += 1 }
       )
     }
@@ -42,6 +44,10 @@ struct TerminalsCoordinator: View {
     ) {
       await follow()
     }
+    .alert(
+      closeFailure ?? "",
+      isPresented: Binding(get: { closeFailure != nil }, set: { if !$0 { closeFailure = nil } })
+    ) {}
     .sheet(isPresented: $showingNewSheet) {
       NewTerminalScreen(
         values: NewTerminalValues(
@@ -66,6 +72,7 @@ struct TerminalsCoordinator: View {
       from: terminals,
       projectID: project,
       projectChatIDs: Set(store.conversations(inChannel: project).map(\.id)),
+      chatName: { id in store.conversations.first { $0.id == id }.map { _ in store.chatName(id) } },
       selectedTerminalID: open,
       canCreate: context.place.work.terminals != nil && store.connected,
       now: now
@@ -98,6 +105,15 @@ struct TerminalsCoordinator: View {
       if !Task.isCancelled {
         isLoading = false
         errorMessage = WorkCopy.reason(error)
+      }
+    }
+  }
+
+  /// Stops what still runs in it, too.
+  private func close(_ id: String) {
+    Task {
+      do { try await context.place.work.terminals?.close(id) } catch {
+        closeFailure = "Couldn’t close the terminal."
       }
     }
   }

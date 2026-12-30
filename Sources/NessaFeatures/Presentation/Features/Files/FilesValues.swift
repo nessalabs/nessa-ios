@@ -62,6 +62,8 @@ struct FilesValues: Sendable, Equatable {
   let currentPath: String
   let breadcrumbs: [FileBreadcrumbSegment]
   let entries: [FileEntryRowValue]
+  /// The folder goes on after these.
+  let hasMore: Bool
   let isLoading: Bool
   let error: String?
 
@@ -70,6 +72,7 @@ struct FilesValues: Sendable, Equatable {
     currentPath: String = "",
     breadcrumbs: [FileBreadcrumbSegment]? = nil,
     entries: [FileEntryRowValue] = [],
+    hasMore: Bool = false,
     isLoading: Bool = false,
     error: String? = nil
   ) {
@@ -77,6 +80,7 @@ struct FilesValues: Sendable, Equatable {
     self.currentPath = currentPath
     self.breadcrumbs = breadcrumbs ?? Self.breadcrumbs(for: currentPath)
     self.entries = entries
+    self.hasMore = hasMore
     self.isLoading = isLoading
     self.error = error
   }
@@ -135,17 +139,20 @@ struct FilesActions {
   let openFolder: (String) -> Void
   let openFile: (String) -> Void
   let navigateUp: () -> Void
+  let readMore: () async -> Void
   let refresh: () async -> Void
 
   init(
     openFolder: @escaping (String) -> Void = { _ in },
     openFile: @escaping (String) -> Void = { _ in },
     navigateUp: @escaping () -> Void = {},
+    readMore: @escaping () async -> Void = {},
     refresh: @escaping () async -> Void = {}
   ) {
     self.openFolder = openFolder
     self.openFile = openFile
     self.navigateUp = navigateUp
+    self.readMore = readMore
     self.refresh = refresh
   }
 }

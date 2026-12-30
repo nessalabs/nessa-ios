@@ -102,8 +102,10 @@ public struct NessaSidebarRow<Mark: View>: View {
   }
 
   private var spoken: String {
-    [title, count > 0 ? "\(count) waiting" : nil, asks ? "waiting on you" : nil]
-      .compactMap(\.self).joined(separator: ", ")
+    let parts: [String?] = [
+      title, count > 0 ? "\(count) waiting" : nil, asks ? "waiting on you" : nil,
+    ]
+    return parts.compactMap { $0 }.joined(separator: ", ")
   }
 }
 

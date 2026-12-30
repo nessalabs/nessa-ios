@@ -125,8 +125,20 @@ struct NewChatRequest: Identifiable, Equatable {
     var still = Transaction()
     still.disablesAnimations = true
     withTransaction(still) {
+      if case .projectThreads(let project) = paths[tab].dropLast().last, paths[tab].last == route {
+        paths.remember(next, for: project.id, tab: activeProjectTab(for: project.id))
+      }
       paths.replaceTop(route, with: next, in: tab)
     }
+  }
+
+  /// Leaves `route` for good: its place no longer opens at it.
+  func close(_ route: NessaRoute, in tab: NessaHomeTab) {
+    if case .projectThreads(let project) = paths[tab].dropLast().last, paths[tab].last == route {
+      paths.remember(nil, for: project.id, tab: activeProjectTab(for: project.id))
+    }
+    detailExpanded = false
+    paths.replaceTop(route, with: nil, in: tab)
   }
 
   /// Moves the stack to `routes`, disabling animations only for in-place chat creation.
@@ -366,19 +378,27 @@ struct RouteDestinationView: View {
 
     case .projectThreads(let item):
       GatewayRouteContent(destination: gateways.destination(for: item.gateway)) { owner in
-        if isWideWorkspace {
-          projectPlace(navigation.activeProjectTab(for: item.id), of: item, at: owner)
-        } else {
-          let tabs = ProjectPageTab.workspaceSideTabs(
-            work: dependencies.work(for: owner.store),
-            linked: GitHubReads.shared.linked(
-              GitHubReads.Project(gateway: item.gateway, id: item.value.channelId)))
-          ProjectPages(
-            name: item.value.name, tabs: tabs,
-            tab: Binding(
-              get: { ProjectPageTab.shown(navigation.activeProjectTab(for: item.id), of: tabs) },
-              set: { navigation.setProjectTab($0, for: item.id) })
-          ) { projectPlace($0, of: item, at: owner) }
+        let repository = GitHubReads.Project(gateway: item.gateway, id: item.value.channelId)
+        Group {
+          if isWideWorkspace {
+            projectPlace(navigation.activeProjectTab(for: item.id), of: item, at: owner)
+          } else {
+            let tabs = ProjectPageTab.workspaceSideTabs(
+              work: dependencies.work(for: owner.store),
+              linked: GitHubReads.shared.linked(repository))
+            ProjectPages(
+              name: item.value.name, tabs: tabs,
+              tab: Binding(
+                get: { ProjectPageTab.shown(navigation.activeProjectTab(for: item.id), of: tabs) },
+                set: { navigation.setProjectTab($0, for: item.id) })
+            ) { projectPlace($0, of: item, at: owner) }
+          }
+        }
+        // Whether GitHub is one of the places.
+        .task(id: owner.store.connected) {
+          let work = dependencies.work(for: owner.store)
+          guard owner.store.connected, work.github != nil, let files = work.files else { return }
+          _ = try? await GitHubReads.shared.readRepository(of: repository, from: files)
         }
       }
 
@@ -468,94 +488,13 @@ struct RouteDestinationView: View {
     at owner: GatewaysViewModel.Destination
   ) -> some View {
     let channel = item.value
-    let projectWork = dependencies.work(for: owner.store)
-    let repoKey = GitHubReads.Project(gateway: item.gateway, id: channel.channelId)
-
+    let context = ProjectPageContext(place: work(at: owner), project: channel, active: true)
     switch activePlace {
-    case .files:
-      if let filesGateway = projectWork.files {
-        FilesCoordinator(
-          gateway: filesGateway,
-          projectID: channel.channelId,
-          selectedPath: {
-            if case .place(.file(_, let path, _), _) = shown { return path }
-            return nil
-          }(),
-          onOpenFile: { path in
-            navigation.append(
-              .place(.file(project: channel.channelId, path: path), on: item.gateway),
-              in: tab, after: base
-            )
-          }
-        )
-      } else {
-        projectChats(of: item)
-      }
-
-    case .github:
-      if let githubGateway = projectWork.github,
-        let repo = GitHubReads.shared.repositories[repoKey] ?? nil
-      {
-        GitHubCoordinator(
-          gateway: githubGateway,
-          repository: repo,
-          selectedItem: {
-            switch shown {
-            case .place(.pull(let pr, _), _): return pr
-            case .place(.issue(let issue, _), _): return issue
-            default: return nil
-            }
-          }(),
-          onOpenPull: { pr in
-            navigation.append(
-              .place(.pull(pr, project: channel.channelId), on: item.gateway),
-              in: tab, after: base
-            )
-          },
-          onOpenIssue: { issue in
-            navigation.append(
-              .place(.issue(issue, project: channel.channelId), on: item.gateway),
-              in: tab, after: base
-            )
-          }
-        )
-      } else {
-        projectChats(of: item)
-      }
-
-    case .terminals:
-      TerminalsCoordinator(
-        context: ProjectPageContext(place: work(at: owner), project: channel, active: true)
-      )
-
-    case .browser:
-      BrowserCoordinator(
-        context: ProjectPageContext(place: work(at: owner), project: channel, active: true)
-      )
-
-    case .handoffs:
-      if let handoffsGateway = projectWork.handoffs {
-        HandoffsCoordinator(
-          gateway: handoffsGateway,
-          isChatInProject: { chatID in
-            owner.store.conversations.first(where: { $0.id == chatID })?.channelId
-              == channel.channelId
-          },
-          selectedHandoffID: {
-            if case .place(.handoff(let id, _), _) = shown { return id }
-            return nil
-          }(),
-          onOpenHandoff: { handoff in
-            navigation.append(
-              .place(.handoff(handoff.id, project: channel.channelId), on: item.gateway),
-              in: tab, after: base
-            )
-          }
-        )
-      } else {
-        projectChats(of: item)
-      }
-
+    case .files: FilesCoordinator(context: context)
+    case .github: GitHubCoordinator(context: context)
+    case .terminals: TerminalsCoordinator(context: context)
+    case .browser: BrowserCoordinator(context: context)
+    case .handoffs: HandoffsCoordinator(context: context)
     case .threads, .tasks, .artifacts: projectChats(of: item)
     }
   }
@@ -604,7 +543,7 @@ struct RouteDestinationView: View {
         navigation.paths[tab] = NessaRoute.opening(chat: chat, in: base ?? navigation.paths[tab])
       },
       close: {
-        if let currentRoute { navigation.paths.replaceTop(currentRoute, with: nil, in: tab) }
+        if let currentRoute { navigation.close(currentRoute, in: tab) }
       },
       shown: shown?.place,
       opened: base.map { $0.count < navigation.paths[tab].count } ?? false,

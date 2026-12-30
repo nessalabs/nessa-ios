@@ -1,74 +1,95 @@
-import Foundation
+import NessaDesignSystem
 import SwiftUI
 
-/// Coordinator that loads project folders via ``ProjectFilesGateway`` and projects
-/// ``FilesValues`` into ``FilesScreen``.
+/// A project's files: one folder at a time, read part by part, and a search over the names and
+/// the text of all of them.
 struct FilesCoordinator: View {
-  let gateway: any ProjectFilesGateway
-  let projectID: String
-  var selectedPath: String? = nil
-  let onOpenFile: (String) -> Void
+  let context: ProjectPageContext
 
-  @State private var currentPath = ""
-  @State private var searchQuery = ""
+  @State private var search: FileSearch
+  @State private var folder = ""
   @State private var branch: String?
-  @State private var rawFiles: [ProjectFile] = []
-  @State private var isLoading = false
+  @State private var page = WorkPage<ProjectFile>(items: [])
+  @State private var isLoading = true
   @State private var error: String?
 
+  init(context: ProjectPageContext) {
+    self.context = context
+    _search = State(
+      initialValue: FileSearch(
+        port: context.place.work.files, project: context.project.channelId))
+  }
+
+  private struct Reading: Hashable {
+    let folder: String
+    let connected: Bool
+  }
+
   var body: some View {
-    let filtered = filteredEntries
-    let values = FilesValues(
-      branch: branch,
-      currentPath: currentPath,
-      entries: filtered.map { FileEntryRowValue.from($0, isSelected: $0.path == selectedPath) },
-      isLoading: isLoading,
-      error: error
-    )
-    let actions = FilesActions(
-      openFolder: { path in
-        searchQuery = ""
-        currentPath = path
-      },
-      openFile: { path in onOpenFile(path) },
-      navigateUp: {
-        if let parent = FilesValues.parentPath(of: currentPath) {
-          searchQuery = ""
-          currentPath = parent
-        }
-      },
-      refresh: { await loadDirectory(path: currentPath) }
-    )
-
-    FilesScreen(searchQuery: $searchQuery, values: values, actions: actions)
-      .task(id: currentPath) {
-        await loadDirectory(path: currentPath)
-      }
-      .task(id: projectID) {
-        if let repo = try? await gateway.repository(of: projectID) {
-          branch = repo.branch
-        }
-      }
-  }
-
-  private var filteredEntries: [ProjectFile] {
-    let sorted = FilesValues.sortEntries(rawFiles)
-    let needle = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    guard !needle.isEmpty else { return sorted }
-    return sorted.filter {
-      $0.name.lowercased().contains(needle) || $0.path.lowercased().contains(needle)
+    @Bindable var search = search
+    FilesScreen(
+      searchQuery: $search.words,
+      values: FilesValues(
+        branch: branch, currentPath: folder,
+        entries: FilesValues.sortEntries(page.items).map {
+          FileEntryRowValue.from($0, isSelected: $0.path == shown)
+        },
+        hasMore: page.next != nil, isLoading: isLoading, error: error),
+      actions: FilesActions(
+        openFolder: { folder = $0 },
+        openFile: { open($0, nil) },
+        navigateUp: { folder = FilesValues.parentPath(of: folder) ?? "" },
+        readMore: { await read(after: page.next) },
+        refresh: { await read() })
+    ) {
+      FileResultsView(model: search, shown: shown, open: open)
     }
+    .task(id: Reading(folder: folder, connected: context.place.store.connected)) {
+      page = WorkPage(items: [])
+      await read()
+    }
+    .task(id: context.place.store.connected) {
+      branch =
+        (try? await context.place.work.files?.repository(of: context.project.channelId))?.branch
+        ?? branch
+    }
+    .task(id: search.words) { await search.search() }
   }
 
-  private func loadDirectory(path: String) async {
+  /// The file open beside this list.
+  private var shown: String? {
+    if case .file(_, let path, _) = context.place.shown { return path }
+    return nil
+  }
+
+  private func open(_ path: String, _ line: Int?) {
+    context.place.open(.file(project: context.project.channelId, path: path, line: line))
+  }
+
+  private func read(after: String? = nil) async {
+    guard let port = context.place.work.files else {
+      isLoading = false
+      error = WorkCopy.notOffered
+      return
+    }
+    let asked = folder
     isLoading = true
-    error = nil
-    defer { isLoading = false }
     do {
-      let page = try await gateway.files(in: projectID, at: path, after: nil)
-      rawFiles = page.items
+      let read = try await port.files(in: context.project.channelId, at: asked, after: after)
+      guard asked == folder, !Task.isCancelled else { return }
+      if after == nil {
+        page = read
+      } else if after == page.next {
+        let known = Set(page.items.map(\.path))
+        page.items += read.items.filter { !known.contains($0.path) }
+        page.next = read.next
+      }
+      error = nil
+      isLoading = false
     } catch {
-      self.error = error.localizedDescription
+      guard asked == folder, !Task.isCancelled else { return }
+      self.error = FileCopy.reason(error)
+      isLoading = false
     }
   }
 }

@@ -22,10 +22,6 @@ struct ArtifactTileValue: Identifiable, Hashable, Sendable {
   var icon: NessaIconName {
     kind.displayIcon
   }
-
-  var kindLabel: String {
-    kind.displayTitle
-  }
 }
 
 /// The kinds of artifact the list can be narrowed to.
@@ -169,26 +165,6 @@ enum ArtifactsAggregator {
 }
 
 extension LibraryArtifact.Kind {
-  var displayTitle: String {
-    switch self {
-    case .document: "Document"
-    case .page: "Page"
-    case .dashboard: "Dashboard"
-    case .text: "Text"
-    case .word: "Word"
-    case .spreadsheet: "Sheet"
-    case .slides: "Slides"
-    case .pdf: "PDF"
-    case .image: "Image"
-    case .video: "Video"
-    case .audio: "Audio"
-    case .code: "Code"
-    case .data: "Data"
-    case .archive: "Archive"
-    case .other: "File"
-    }
-  }
-
   var displayIcon: NessaIconName {
     switch self {
     case .page, .dashboard: .site

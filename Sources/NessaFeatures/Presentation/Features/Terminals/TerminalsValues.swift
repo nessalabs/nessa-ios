@@ -25,13 +25,14 @@ public struct TerminalRowValue: Identifiable, Equatable, Sendable {
     self.exitStatus = exitStatus
   }
 
-  /// Human-readable description of a terminal's current status or how it ended.
-  public static func outcome(for terminal: NessaTerminal) -> String {
+  /// What a row says under the name. While it runs: what the program says about itself, else the chat that started it, else
+  /// where it runs.
+  public static func outcome(for terminal: NessaTerminal, chat: String? = nil) -> String {
     if let status = terminal.status, !status.isEmpty {
       return status
     }
     if terminal.running {
-      return "Running"
+      return chat ?? terminal.folder.split(separator: "/").last.map(String.init) ?? "Running"
     }
     if let code = terminal.exitStatus {
       return code == 0 ? "Ended cleanly" : "Ended with code \(code)"
@@ -74,6 +75,7 @@ public struct TerminalsScreenValues: Equatable, Sendable {
     from all: [NessaTerminal],
     projectID: String,
     projectChatIDs: Set<String> = [],
+    chatName: (String) -> String? = { _ in nil },
     selectedTerminalID: String? = nil,
     canCreate: Bool = true,
     now: Date = .now
@@ -84,7 +86,8 @@ public struct TerminalsScreenValues: Equatable, Sendable {
         TerminalRowValue(
           id: terminal.id,
           title: terminal.title,
-          outcomeText: TerminalRowValue.outcome(for: terminal),
+          outcomeText: TerminalRowValue.outcome(
+            for: terminal, chat: terminal.chat.flatMap(chatName)),
           ageText: RelativeAge.short(sinceMs: terminal.changedAtMs, now: now),
           isRunning: true,
           exitStatus: terminal.exitStatus
@@ -94,7 +97,8 @@ public struct TerminalsScreenValues: Equatable, Sendable {
         TerminalRowValue(
           id: terminal.id,
           title: terminal.title,
-          outcomeText: TerminalRowValue.outcome(for: terminal),
+          outcomeText: TerminalRowValue.outcome(
+            for: terminal, chat: terminal.chat.flatMap(chatName)),
           ageText: RelativeAge.short(sinceMs: terminal.changedAtMs, now: now),
           isRunning: false,
           exitStatus: terminal.exitStatus

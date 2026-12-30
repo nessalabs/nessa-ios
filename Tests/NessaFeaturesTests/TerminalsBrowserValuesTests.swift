@@ -47,49 +47,47 @@ import Testing
   let values = TerminalsScreenValues.build(from: terminals, projectID: "proj-1", now: now)
 
   #expect(values.running.map(\.id) == ["t-running"])
-  #expect(values.running.first?.outcomeText == "Running")
+  #expect(values.running.first?.outcomeText == "repo")
+  #expect(TerminalRowValue.outcome(for: terminals[2], chat: "Fix sync") == "Fix sync")
 
   #expect(values.finished.map(\.id) == ["t-new-done", "t-old-done"])
   #expect(values.finished[0].outcomeText == "Ended cleanly")
   #expect(values.finished[1].outcomeText == "Ended with code 65")
 }
 
-@Test func browserTabsStateSupportsMultiTabLifecycleAndExpandedMode() {
-  var state = BrowserTabsState()
-  #expect(state.tabs.isEmpty)
-  #expect(state.activeTab == nil)
+@Test func aPageOpensInItsOwnTabOnce() {
+  var tabs = PageTabList()
+  #expect(tabs.show("a") == nil)
+  #expect(tabs.show("b") == nil)
+  #expect(tabs.show("a") == nil)
+  #expect(tabs.addresses == ["a", "b"])
+}
 
-  // Cannot expand when no tab is open.
-  state.setExpanded(true)
-  #expect(!state.isExpanded)
+@Test func closingATabShowsTheOneAfterItOrTheOneBefore() {
+  var tabs = PageTabList()
+  for address in ["a", "b", "c"] { _ = tabs.show(address) }
+  #expect(tabs.close("b") == "c")
+  #expect(tabs.close("c") == "a")
+  #expect(tabs.close("a") == nil)
+  #expect(tabs.addresses.isEmpty)
+}
 
-  // Open two tabs.
-  let first = state.open(address: "http://localhost:3000", title: "Localhost", id: "tab-1")
-  let second = state.open(address: "https://github.com/nessalabs/nessa-ios", title: "GitHub", id: "tab-2")
-  #expect(state.tabs.count == 2)
-  #expect(state.activeTabID == second.id)
+@Test func tooManyTabsGiveUpTheOneShownLongestAgo() {
+  var tabs = PageTabList()
+  let first = (0..<PageTabList.kept).map(String.init)
+  for address in first { #expect(tabs.show(address) == nil) }
+  _ = tabs.show("0")
+  #expect(tabs.show("new") == "1")
+  #expect(tabs.addresses == first.filter { $0 != "1" } + ["new"])
+}
 
-  // Re-opening an already open address activates the existing tab without duplicating.
-  let reopened = state.open(address: "http://localhost:3000")
-  #expect(reopened.id == first.id)
-  #expect(state.tabs.count == 2)
-  #expect(state.activeTabID == first.id)
-
-  // Expand full-screen browser mode.
-  state.setExpanded(true)
-  #expect(state.isExpanded)
-
-  // Closing the active tab selects the remaining tab and preserves expanded mode.
-  state.close(first.id)
-  #expect(state.tabs.count == 1)
-  #expect(state.activeTabID == second.id)
-  #expect(state.isExpanded)
-
-  // Closing the last tab clears activeTab and exits expanded mode.
-  state.close(second.id)
-  #expect(state.tabs.isEmpty)
-  #expect(state.activeTab == nil)
-  #expect(!state.isExpanded)
+@Test func aNewTabBecomesTheAddressTypedInIt() {
+  var tabs = PageTabList()
+  for address in ["a", ""] { _ = tabs.show(address) }
+  tabs.move("", to: "b")
+  #expect(tabs.addresses == ["a", "b"])
+  tabs.move("b", to: "a")
+  #expect(tabs.addresses == ["a", "b"])
 }
 
 @Test func browserScreenValuesSplitsOpenAndVisitedPages() {

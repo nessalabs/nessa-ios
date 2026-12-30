@@ -8,12 +8,16 @@ public struct NessaColumnChrome {
   public var places: [NessaAction]
   /// Last on the right edge, after the screen's own actions: filling the whole width.
   public var end: [NessaAction]
+  /// Whether the column has the whole width to itself.
+  public var wide: Bool
   public init(
-    leading: [NessaAction] = [], places: [NessaAction] = [], end: [NessaAction] = []
+    leading: [NessaAction] = [], places: [NessaAction] = [], end: [NessaAction] = [],
+    wide: Bool = false
   ) {
     self.leading = leading
     self.places = places
     self.end = end
+    self.wide = wide
   }
 }
 

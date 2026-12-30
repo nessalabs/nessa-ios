@@ -34,7 +34,8 @@ import WebKit
   /// Opens an address no web view can, such as a mail or App Store one.
   @ObservationIgnored var leave: (URL) -> Void = { _ in }
   private let project: String
-  private let browser: (any BrowserGateway)?
+  /// The computer as it is reached now; a page outlives one connection.
+  @ObservationIgnored var browser: (any BrowserGateway)?
   @ObservationIgnored private var sites: [String: any LocalPageSite] = [:]
   @ObservationIgnored private var watched: [NSKeyValueObservation] = []
   @ObservationIgnored private var opening: Task<Void, Never>?

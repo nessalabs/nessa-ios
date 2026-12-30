@@ -38,7 +38,7 @@ fi
 # Enforce NessaDesignSystem internal layer order:
 # Tokens -> Primitives -> Composites -> Layouts
 PRIMITIVES_RE="\\b(NessaIconButton|NessaMainButton|NessaButtonPair|NessaSegments|NessaListRow|NessaCard|NessaField|NessaProgressRing|NessaAgentAvatar|NessaAvatarStack|NessaGroupTitle|NessaCountLabel|NessaSwitch|NessaEmptyPlace|NessaLetterTile)\\b"
-COMPOSITES_RE="\\b(NessaBottomBar|NessaProjectTabs|NessaEdgeRail|NessaActionButtons|NessaAction|NessaFilterMenu|NessaFilterSection|NessaSidebarFrame|NessaSidebarRow|NessaSidebarHeading|NessaMessageBox|NessaStepList|NessaPropertyList|NessaPropertyRow|NessaPropertyItem|NessaSheetFrame|NessaFoldingGroup|NessaOptionList)\\b"
+COMPOSITES_RE="\\b(NessaBottomBar|NessaProjectTabs|NessaEdgeRail|NessaActionButtons|NessaAction|NessaFilterMenu|NessaFilterSection|NessaTabStrip|NessaSidebarFrame|NessaSidebarRow|NessaSidebarHeading|NessaMessageBox|NessaStepList|NessaPropertyList|NessaPropertyRow|NessaPropertyItem|NessaSheetFrame|NessaFoldingGroup|NessaOptionList)\\b"
 LAYOUTS_RE="\\b(NessaScreenFrame|NessaScreenPlacement|NessaPhoneShell|NessaWorkspaceShell|NessaWorkspaceLayout|NessaClosedDuoShell|NessaListColumn|NessaDetailColumn|NessaColumnChrome|NessaLeadingBarItem|nessaPanel)\\b"
 
 if [[ -d "$DS/Tokens" ]] && search -n "$PRIMITIVES_RE|$COMPOSITES_RE|$LAYOUTS_RE" "$DS/Tokens"; then

@@ -236,9 +236,14 @@ struct AppCoordinator: View {
           await alerts.entered()
         }
       }
+      .onChange(of: scenePhase) { _, phase in
+        guard phase != .inactive else { return }
+        Task { await PageTabs.moved(toBackground: phase == .background) }
+      }
       .onChange(of: gateways.gatewayScopeRevisions) { oldScopes, newScopes in
         let affected = GatewaysViewModel.affectedGateways(from: oldScopes, to: newScopes)
         navigation.prune(removing: affected)
+        PageTabs.drop(affected)
         gateways.noteScopeChange()
       }
   }
@@ -364,7 +369,8 @@ struct AppCoordinator: View {
         leading: (listFirst || navigation.detailExpanded ? [] : reveal)
           + back(to: columns.detailBack),
         places: columns.fillsWindow || needsPairing ? [] : railPlaces(of: columns),
-        end: columns.fillsWindow || !hasList || columns.detail == nil ? [] : [expand])
+        end: columns.fillsWindow || !hasList || columns.detail == nil ? [] : [expand],
+        wide: navigation.detailExpanded)
       if needsPairing {
         column(.detail, chrome) { homeScreen(tab: .today) }
       } else if let detail = columns.detail {
