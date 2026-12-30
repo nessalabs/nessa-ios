@@ -352,6 +352,7 @@ struct AppCoordinator: View {
       sidebarShown: beside,
       sidebarDrawerOpen: sidebarOpenBinding,
       listShown: hasList,
+      detailOpen: columns.detail != nil || needsPairing,
       detailExpanded: navigation.detailExpanded
     ) {
       workspaceSidebar(

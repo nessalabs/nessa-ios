@@ -1,3 +1,4 @@
+import NessaDesignSystem
 import Testing
 
 @testable import NessaFeatures
@@ -245,4 +246,16 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   #expect(navigation.paths[.projects] == [threads])
   navigation.turn(threads, to: nil, of: project, in: .projects)
   #expect(navigation.paths[.projects] == [.channel(project)])
+}
+
+@Test func aListHasHalfTheWindowUntilSomethingOpensBesideIt() {
+  func width(sidebar: Bool, open: Bool) -> Double {
+    Double(
+      NessaWorkspaceLayout.resolvedListWidth(
+        window: 951, upright: false, sidebarShown: sidebar, detailOpen: open))
+  }
+  #expect(width(sidebar: false, open: false) == 476)
+  #expect(width(sidebar: true, open: false) == 476)
+  #expect(width(sidebar: false, open: true) == 340)
+  #expect(width(sidebar: true, open: true) == 304)
 }
