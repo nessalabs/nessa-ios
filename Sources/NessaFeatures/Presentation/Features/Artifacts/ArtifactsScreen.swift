@@ -1,0 +1,237 @@
+import NessaDesignSystem
+import SwiftUI
+
+/// Actions emitted by ``ArtifactsScreen`` to its coordinator.
+struct ArtifactsActions {
+  let openArtifact: (ArtifactTileValue) -> Void
+  let refresh: () -> Void
+}
+
+/// Pure drawing screen for the top-level Artifacts tab: responsive grid of `NessaCard` tiles
+/// from all projects, newest first, with kind filtering, search, and lit active tile state.
+struct ArtifactsScreen: View {
+  @Environment(\.nessaMetrics) private var metrics
+
+  let tiles: [ArtifactTileValue]
+  @Binding var bucket: ArtifactKindBucket
+  @Binding var searchQuery: String
+  let isLoading: Bool
+  let errorMessage: String?
+  let actions: ArtifactsActions
+
+  @State private var showingSearch = false
+
+  private let columns = [
+    GridItem(.adaptive(minimum: 156), spacing: NessaSpacing.sm),
+  ]
+
+  var body: some View {
+    NessaScreenFrame("Artifacts", isTabTitle: true) {
+      HStack(spacing: NessaSpacing.xs) {
+        NessaIconButton(
+          .search,
+          variant: showingSearch ? .selected : .quiet,
+          accessibilityLabel: showingSearch ? "Hide search" : "Search artifacts"
+        ) {
+          showingSearch.toggle()
+          if !showingSearch { searchQuery = "" }
+        }
+
+        NessaIconButton(
+          .reload,
+          variant: .quiet,
+          accessibilityLabel: "Reload artifacts",
+          action: actions.refresh
+        )
+      }
+    } content: {
+      ScrollView {
+        VStack(alignment: .leading, spacing: NessaSpacing.md) {
+          if showingSearch {
+            NessaField(
+              "Search artifacts",
+              text: $searchQuery,
+              leadingIcon: .search,
+              clearAccessibilityLabel: "Clear artifact search"
+            )
+          }
+
+          ScrollView(.horizontal, showsIndicators: false) {
+            NessaSegments(
+              options: ArtifactKindBucket.allCases,
+              selection: $bucket,
+              title: \.title
+            )
+          }
+
+          if tiles.isEmpty {
+            emptyState
+          } else {
+            LazyVGrid(columns: columns, spacing: NessaSpacing.sm) {
+              ForEach(tiles) { tile in
+                artifactTileButton(tile)
+              }
+            }
+          }
+        }
+        .padding(.horizontal, metrics.pageMargin)
+        .padding(.top, NessaSpacing.xs)
+        .padding(.bottom, NessaSpacing.xl)
+      }
+      .scrollDismissesKeyboard(.interactively)
+      .refreshable {
+        actions.refresh()
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var emptyState: some View {
+    if isLoading {
+      ProgressView()
+        .frame(maxWidth: .infinity, minHeight: 200)
+    } else if let errorMessage {
+      NessaEmptyPlace(
+        icon: .artifact,
+        title: "Couldn’t load artifacts",
+        subtitle: errorMessage,
+        actionTitle: "Try again",
+        action: actions.refresh
+      )
+    } else if bucket != .all || !searchQuery.isEmpty {
+      NessaEmptyPlace(
+        icon: .artifact,
+        title: "No matching artifacts",
+        subtitle: "Try a different filter or search term."
+      )
+    } else {
+      NessaEmptyPlace(
+        icon: .artifact,
+        title: "No artifacts yet",
+        subtitle: "Documents, pages, images, and dashboards made by agents across your projects will appear here."
+      )
+    }
+  }
+
+  private func artifactTileButton(_ tile: ArtifactTileValue) -> some View {
+    Button {
+      actions.openArtifact(tile)
+    } label: {
+      NessaCard(padding: NessaSpacing.sm) {
+        VStack(alignment: .leading, spacing: NessaSpacing.sm) {
+          ZStack {
+            RoundedRectangle(cornerRadius: NessaRadius.control, style: .continuous)
+              .fill(tile.isSelected ? NessaColor.lit : NessaColor.control)
+              .frame(height: 96)
+
+            VStack(spacing: NessaSpacing.xxs) {
+              NessaIcon(tile.icon, size: 26, weight: 1.5)
+                .foregroundStyle(tile.isSelected ? NessaColor.ink : NessaColor.quietInk)
+              Text(tile.kindLabel)
+                .nessaFont(.age)
+                .foregroundStyle(NessaColor.quietInk)
+            }
+          }
+
+          VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+            Text(tile.title)
+              .nessaFont(.textSemibold)
+              .foregroundStyle(NessaColor.ink)
+              .lineLimit(2)
+              .multilineTextAlignment(.leading)
+
+            HStack(spacing: NessaSpacing.xxs) {
+              Text(tile.projectName)
+                .nessaFont(.age)
+                .foregroundStyle(NessaColor.quietInk)
+                .lineLimit(1)
+              Spacer(minLength: NessaSpacing.xxs)
+              Text(tile.age)
+                .nessaFont(.age)
+                .foregroundStyle(NessaColor.quietInk)
+                .lineLimit(1)
+            }
+          }
+        }
+      }
+      .overlay {
+        if tile.isSelected {
+          RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
+            .fill(NessaColor.selected.opacity(0.45))
+            .allowsHitTesting(false)
+        }
+      }
+    }
+    .buttonStyle(.nessaPress)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(tile.isSelected ? .isSelected : [])
+  }
+}
+
+// MARK: - Previews
+
+private struct ArtifactsScreenPreview: View {
+  @State private var bucket: ArtifactKindBucket = .all
+  @State private var query = ""
+
+  private var sampleTiles: [ArtifactTileValue] {
+    let gw = GatewayID(rawValue: "gw-1")!
+    return [
+      ArtifactTileValue(
+        id: GatewayItemID(gateway: gw, raw: "a-1"),
+        artifactID: "a-1",
+        gateway: gw,
+        title: "Architecture Audit Report",
+        name: "audit.md",
+        kind: .document,
+        projectID: "ios",
+        projectName: "nessa-ios",
+        age: "5m",
+        recordedAtMs: 1_700_000_300_000,
+        chatID: "c-1",
+        version: 2,
+        digest: "sha256:1",
+        sizeLabel: "14.2 KB",
+        isSelected: true
+      ),
+      ArtifactTileValue(
+        id: GatewayItemID(gateway: gw, raw: "a-2"),
+        artifactID: "a-2",
+        gateway: gw,
+        title: "Latency Dashboard",
+        name: "latency.dashboard.json",
+        kind: .dashboard,
+        projectID: "agent",
+        projectName: "nessa-agent",
+        age: "1h",
+        recordedAtMs: 1_700_000_200_000,
+        chatID: "c-2",
+        version: 1,
+        digest: "sha256:2",
+        sizeLabel: "42.0 KB",
+        isSelected: false
+      ),
+    ]
+  }
+
+  var body: some View {
+    ArtifactsScreen(
+      tiles: sampleTiles,
+      bucket: $bucket,
+      searchQuery: $query,
+      isLoading: false,
+      errorMessage: nil,
+      actions: ArtifactsActions(openArtifact: { _ in }, refresh: {})
+    )
+  }
+}
+
+#Preview("ArtifactsScreen — Dark") {
+  ArtifactsScreenPreview()
+    .preferredColorScheme(.dark)
+}
+
+#Preview("ArtifactsScreen — Light") {
+  ArtifactsScreenPreview()
+    .preferredColorScheme(.light)
+}
