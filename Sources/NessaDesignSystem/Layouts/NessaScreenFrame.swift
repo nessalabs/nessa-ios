@@ -91,7 +91,6 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.nessaPushed) private var pushed
   @Environment(\.nessaEmbedded) private var embedded
-  @Environment(\.nessaColumnChrome) private var chrome
 
   /// What the menu under a long press on Back calls this screen, also where no bar shows it.
   private let name: String
@@ -153,12 +152,10 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   private var page: some View {
     VStack(spacing: 0) {
       HStack(spacing: NessaSpacing.xs) {
-        NessaActionButtons(chrome.leading, in: .title)
         named.frame(maxWidth: .infinity, alignment: .leading)
         buttons
       }
-      .padding(.leading, chrome.leading.isEmpty ? metrics.pageMargin : NessaSpacing.xs)
-      .padding(.trailing, metrics.pageMargin)
+      .padding(.horizontal, metrics.pageMargin)
       .padding(.top, NessaSpacing.xs)
       .frame(minHeight: NessaSpacing.minTapTarget)
       .zIndex(1)

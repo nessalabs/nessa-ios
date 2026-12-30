@@ -27,7 +27,11 @@ struct TodayCoordinator: View {
       refresh: { await gateways.refreshAll() }
     )
 
-    TodayScreen(values: values, actions: actions) {
+    TodayScreen(
+      values: values, actions: actions,
+      computers: onOpenSettings != nil && gateways.showsComputerSwitcher
+        ? ComputerDisplay.filterSection(of: gateways) : nil
+    ) {
       UndeliveredChats(gateways: gateways, onOpen: onOpenChat)
     }
   }

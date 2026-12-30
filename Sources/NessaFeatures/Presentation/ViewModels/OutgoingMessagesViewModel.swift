@@ -49,8 +49,8 @@ import Foundation
   /// the composer they came from (keyed by Mac entry + channel, "" for none) so they are never
   /// stranded.
   private(set) var returned: [ReturnedKey: HomeFirstMessage] = [:]
-  /// Chats open on screen now.
-  @ObservationIgnored private var onScreen: Set<ScopeKey> = []
+  /// How many screens show each chat now: one opened over itself counts twice.
+  @ObservationIgnored private var onScreen: [ScopeKey: Int] = [:]
   /// What to do once the gateway has made a chat started here, such as remembering its Mac.
   @ObservationIgnored private var madeHandlers: [ScopeKey: @MainActor () -> Void] = [:]
 
@@ -126,9 +126,10 @@ import Foundation
   func onScreen(_ conversationID: String, entry: GatewayEntryKey? = nil, _ visible: Bool) {
     let key = ScopeKey(entry: entry, conversationID: conversationID)
     if visible {
-      onScreen.insert(key)
+      onScreen[key, default: 0] += 1
     } else {
-      onScreen.remove(key)
+      let left = onScreen[key, default: 0] - 1
+      onScreen[key] = left > 0 ? left : nil
       returnIfStranded(key)
     }
   }
@@ -241,7 +242,7 @@ import Foundation
   /// A chat that couldn't be made, with nobody looking at it, exists nowhere else: its message
   /// goes back to the composer it came from rather than being lost with it.
   private func returnIfStranded(_ key: ScopeKey) {
-    guard let chat = unmade[key], !onScreen.contains(key),
+    guard let chat = unmade[key], onScreen[key] == nil,
       let message = messages.first(where: {
         $0.entry == key.entry && $0.conversationID == key.conversationID
       }),

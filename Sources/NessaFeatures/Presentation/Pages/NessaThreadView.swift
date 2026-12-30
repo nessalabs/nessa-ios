@@ -60,6 +60,8 @@ struct NessaThreadView: View {
   @State private var revealed: Bool
   /// How the look for a sought message goes; nil when none does, or the reader moved on.
   @State private var seeking: Seeking?
+  /// The chat may be open twice, over itself: only the one in view looks for a message.
+  @State private var inView = false
   /// The message last found, in place and marked.
   @State private var found: ChatAddress.Turn?
   @State private var layoutClock = LayoutSettleClock()
@@ -348,17 +350,21 @@ struct NessaThreadView: View {
         actions: headerActions, hidden: messageContext.selection != nil))
     .task(id: changesKey) { await readChanges() }
     .task(id: current != nil) { await drawOlder() }
-    .task(id: sought) { await seek() }
+    .task(id: inView ? sought : nil) { if inView { await seek() } }
     .environment(\.filePreviews, files)
     .filePreview(files)
     // The details sheet covers the composer: its keyboard goes down first rather than staying
     // over it or rising again on return.
     .nessaDismissesKeyboard(onChangeOf: details)
     .onAppear {
+      inView = true
       composer.live(on: store.drafts, as: conversationID)
       outgoing.onScreen(conversationID, entry: gatewayEntry, true)
     }
-    .onDisappear { outgoing.onScreen(conversationID, entry: gatewayEntry, false) }
+    .onDisappear {
+      inView = false
+      outgoing.onScreen(conversationID, entry: gatewayEntry, false)
+    }
     // A chat the gateway hasn't made yet has nothing to watch; watching starts once it has.
     .task(id: WatchKey(revision: store.connectionRevision, made: !unmade)) {
       guard !unmade else { return }

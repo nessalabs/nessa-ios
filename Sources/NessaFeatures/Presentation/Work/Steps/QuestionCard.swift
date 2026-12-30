@@ -94,7 +94,6 @@ struct GrantLines: View {
 /// on its own page.
 struct DecisionCard: View {
   let permission: NessaPermission
-  var source: AskSource?
   let onRead: (() -> Void)?
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   private let decision: NessaDecision
@@ -102,11 +101,10 @@ struct DecisionCard: View {
   @State private var isBusy = false
 
   init(
-    permission: NessaPermission, source: AskSource? = nil, onRead: (() -> Void)?,
+    permission: NessaPermission, onRead: (() -> Void)?,
     onAnswer: @escaping (NessaPermission.Option) async -> DecisionAnswer
   ) {
     self.permission = permission
-    self.source = source
     self.onRead = onRead
     self.onAnswer = onAnswer
     let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
@@ -116,7 +114,6 @@ struct DecisionCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: StepsStyle.stepGap) {
-      if let source { source }
       AskTitle(title: decision.question, detail: decision.summary ?? (decision.grants.isEmpty ? nil : decision.reason))
       GrantLines(decision.grants)
       ForEach(Array(decision.choices.enumerated()), id: \.element.id) { index, choice in

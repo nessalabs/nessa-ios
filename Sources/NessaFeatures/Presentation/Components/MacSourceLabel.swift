@@ -1,20 +1,6 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Quiet trailing label naming which Mac owns a row when two or more Macs are present.
-struct MacSourceLabel: View {
-  let name: String
-
-  var body: some View {
-    Text(name)
-      .font(MessagesStyle.caption)
-      .foregroundStyle(MessagesStyle.secondary)
-      .lineLimit(1)
-      .truncationMode(.tail)
-      .layoutPriority(-1)
-  }
-}
-
 /// Per-computer header with its kind icon and optional non-connected status text,
 /// shown above a computer's project or task group when two or more computers are present.
 struct MacGroupHeader: View {

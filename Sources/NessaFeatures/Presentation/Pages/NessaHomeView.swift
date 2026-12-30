@@ -9,17 +9,17 @@ struct HomeFirstMessage: Equatable {
 
 
 /// The screen the app opens on: a greeting and a composer. Sending starts a new chat with
-/// that message; the sidebar holds every chat there already is.
+/// that message; Projects holds every chat there already is.
 struct NessaHomeView: View {
   var gateways: GatewaysViewModel
-  /// The draft and which computer a new chat goes to; shared with the sidebar's New chat.
+  /// The draft and which computer a new chat goes to.
   @Bindable var composer: HomeComposerModel
   var desktop: DesktopLinkViewModel
   var organization: OrganizationSignInViewModel
   var dictation: DictationViewModel
   @Binding var tab: NessaHomeTab
-  /// Shows the sidebar; nil while it stands beside Home.
-  let onMenu: (() -> Void)?
+  /// Before the other buttons at the top; nil where the sidebar stands beside Home.
+  let leading: NessaAction?
   let onPair: () -> Void
   let onSignIn: () -> Void
   let onCompose: (GatewaysViewModel.Destination) -> Void
@@ -402,16 +402,16 @@ struct NessaHomeView: View {
 
   private var topBar: some View {
     HStack {
-      if let onMenu {
-        Button(action: onMenu) {
-          NessaIcon(.menu)
+      if let leading {
+        Button(action: leading.run) {
+          NessaIcon(leading.icon)
             .frame(width: MessagesStyle.homeButton, height: MessagesStyle.homeButton)
             // The whole disc takes the tap, not only the icon's thin strokes.
             .contentShape(Circle())
             .messagesGlass()
         }
         .buttonStyle(.nessaPress)
-        .accessibilityLabel("Open sidebar")
+        .accessibilityLabel(leading.id)
       }
       Spacer()
       if tab == .projects {

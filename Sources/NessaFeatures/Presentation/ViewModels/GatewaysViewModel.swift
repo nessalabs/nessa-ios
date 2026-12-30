@@ -229,7 +229,7 @@ public final class GatewaysViewModel {
   }
 
   /// Reads every live computer's tasks again when its last read is older than
-  /// `taskCountsMaxAge`, so counts shown outside Tasks (sidebar, project pages) stay right.
+  /// `taskCountsMaxAge`, so counts shown outside Tasks (project pages) stay right.
   /// Computers being followed are already live and are left alone; a feed that ended is
   /// followed again.
   public func refreshTaskCounts() {

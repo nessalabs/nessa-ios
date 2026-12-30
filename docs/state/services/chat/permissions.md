@@ -50,7 +50,7 @@ flowchart TD
   Lost --> Card
 ```
 
-Agents combines announcement evidence with previously read waiting reviews, since
+`AgentsGlance` combines announcement evidence with previously read waiting reviews, since
 a bounded announcement can leave older reviews out. An announcement alone is not
 proof that all other chats have no waiting decisions.
 

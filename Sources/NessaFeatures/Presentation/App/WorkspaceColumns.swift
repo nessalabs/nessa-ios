@@ -135,7 +135,7 @@ extension NessaRoute {
   /// Whether the screen is a list that things open from, beside which an opened Duo shows them.
   var isList: Bool {
     switch self {
-    case .projectThreads, .decisions, .agents, .settings, .archived, .linkedChats: true
+    case .projectThreads, .settings, .archived, .linkedChats: true
     case .place(let place, _): place.column == .list
     default: false
     }

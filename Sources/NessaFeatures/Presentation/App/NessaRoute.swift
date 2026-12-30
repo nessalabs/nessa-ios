@@ -7,19 +7,15 @@ import SwiftUI
 /// resolves to its owning per-gateway store and never shows another Mac's content when the
 /// current Mac changes underneath it.
 enum NessaRoute: Hashable {
-  /// `inPlace`: a chat just started from Home or the sidebar's New chat, which takes Home's
-  /// place where it stands instead of sliding in over it (see `opensInPlace`).
+  /// `inPlace`: a chat just started from Home, which takes Home's place
+  /// where it stands instead of sliding in over it (see `opensInPlace`).
   case chat(id: GatewayItemID, focusComposer: Bool, inPlace: Bool = false)
   /// One project: its coordinator chat.
   case channel(GatewayItem<NessaChannel>)
   /// Every thread in one project.
   case projectThreads(GatewayItem<NessaChannel>)
-  /// Pending decisions waiting on the person.
-  case decisions
-  /// The decision pager opened on one decision, its queue limited to `project` when set.
-  case decision(id: GatewayItemID, project: GatewayItemID?)
-  /// Every agent at a glance.
-  case agents
+  /// The decision pager opened on one decision.
+  case decision(id: GatewayItemID)
   case task(GatewayItemID)
   /// A place in one computer's work: changes, a file, a pull request, a terminal and the rest.
   case place(ProjectPlace, on: GatewayID)
@@ -32,7 +28,7 @@ enum NessaRoute: Hashable {
   case alerts
   case appearance
   case about
-  /// One gateway's chats archived from Agents.
+  /// One gateway's archived chats.
   case archived(GatewayID)
   /// The chats an approved Mac shares, and one of them, read-only.
   case linkedChats(UUID)
@@ -46,6 +42,13 @@ enum NessaRoute: Hashable {
     return path + [.chat(id: id, focusComposer: false)]
   }
 
+  /// `path` with the chat `id` a link leads to on top, over what the link stands in, so Back
+  /// returns there even where the chat is open further down. A chat linking to itself stays.
+  static func following(chat id: GatewayItemID, in path: [NessaRoute]) -> [NessaRoute] {
+    if path.last?.conversationID == id { return path }
+    return path + [.chat(id: id, focusComposer: false)]
+  }
+
   var conversationID: GatewayItemID? {
     if case .chat(let id, _, _) = self { return id }
     return nil
@@ -54,7 +57,7 @@ enum NessaRoute: Hashable {
   /// Shows the chat `id`, a question in it or its changes: nothing once the chat is gone.
   func isAbout(chat id: GatewayItemID) -> Bool {
     switch self {
-    case .chat(let own, _, _), .decision(let own, _): own == id
+    case .chat(let own, _, _), .decision(let own): own == id
     case .place(let place, let gateway):
       switch place {
       case .changes(let chat), .changeGuide(let chat), .changedFile(let chat, _),
@@ -83,7 +86,7 @@ enum NessaRoute: Hashable {
       return id.gateway
     case .channel(let item), .projectThreads(let item):
       return item.gateway
-    case .decision(let id, _):
+    case .decision(let id):
       return id.gateway
     case .archived(let gateway):
       return gateway
@@ -91,7 +94,7 @@ enum NessaRoute: Hashable {
       return id.gateway
     case .place(_, let gateway):
       return gateway
-    case .decisions, .agents, .settings, .account, .organization, .devices,
+    case .settings, .account, .organization, .devices,
       .macDetail, .alerts, .appearance, .about, .linkedChats, .linkedChat:
       return nil
     }

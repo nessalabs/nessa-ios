@@ -24,6 +24,19 @@ private let project = GatewayItem(
   #expect(ProjectPageTab.shown(.threads, of: some) == .threads)
 }
 
+@Test func aLinkOpensItsChatOverTheLinkSoBackReturnsThere() {
+  let first = NessaRoute.chat(id: GatewayItemID(gateway: studio, raw: "c1"), focusComposer: false)
+  let second = NessaRoute.chat(id: GatewayItemID(gateway: studio, raw: "c2"), focusComposer: false)
+  let question = NessaRoute.place(.question(chat: "c1", review: "r1"), on: studio)
+  let id = GatewayItemID(gateway: studio, raw: "c1")
+  // Also where the chat is open further down, or the link stands in a question it asked.
+  #expect(NessaRoute.following(chat: id, in: [first, second]) == [first, second, first])
+  #expect(NessaRoute.following(chat: id, in: [first, question]) == [first, question, first])
+  #expect(NessaRoute.following(chat: id, in: []) == [first])
+  // A chat linking to its own message only goes to it.
+  #expect(NessaRoute.following(chat: id, in: [second, first]) == [second, first])
+}
+
 @Test func openingAChatGoesBackToItWhenItIsAlreadyOpen() {
   let chat = GatewayItemID(gateway: studio, raw: "c1")
   let open = NessaRoute.chat(id: chat, focusComposer: true)

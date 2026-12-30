@@ -1,39 +1,10 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// The chat something waits in, above its card where cards of several chats stand together. It
-/// opens the chat.
-struct AskSource: View {
-  let chatName: String
-  /// Nil in the default project.
-  let channelName: String?
-  /// Named where there is more than one Mac.
-  var macName: String? = nil
-  let onOpen: () -> Void
-
-  var body: some View {
-    Button(action: onOpen) {
-      HStack(spacing: NessaSpacing.xs) {
-        Text(chatName).lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        if let channelName { Text(channelName).lineLimit(1) }
-        if let macName { MacSourceLabel(name: macName) }
-        NessaIcon(.chevronRight, size: StepsStyle.lineChevron)
-      }
-      .font(StepsStyle.line)
-      .foregroundStyle(WorkStyle.quietInk)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.nessaPress)
-    .accessibilityHint("Opens the chat")
-  }
-}
-
 /// Whatever a review asks, as the card that fits: a decision by its choices, or leave to run
 /// something.
 struct ReviewCard: View {
   let permission: NessaPermission
-  var source: AskSource? = nil
   var changes: ChangeList? = nil
   var openChanges: () -> Void = {}
   var due: Date? = nil
@@ -44,10 +15,10 @@ struct ReviewCard: View {
 
   var body: some View {
     if NessaDecision.asks(permission) {
-      DecisionCard(permission: permission, source: source, onRead: onRead, onAnswer: onAnswer)
+      DecisionCard(permission: permission, onRead: onRead, onAnswer: onAnswer)
     } else {
       PermissionCard(
-        permission: permission, source: source, changes: changes, openChanges: openChanges,
+        permission: permission, changes: changes, openChanges: openChanges,
         due: due, onSay: onSay, onAnswer: onAnswer)
     }
   }
@@ -107,11 +78,9 @@ struct RequestContents: View {
 }
 
 /// A waiting permission review, answered in place: a plain question, exactly what would happen,
-/// and the answers. In a chat it stands alone; in the Agents view it also names the chat it
-/// waits in, and that name opens the chat.
+/// and the answers.
 struct PermissionCard: View {
   let permission: NessaPermission
-  var source: AskSource? = nil
   /// What the chat's work changed, shown with a push.
   var changes: ChangeList? = nil
   var openChanges: () -> Void = {}
@@ -130,7 +99,6 @@ struct PermissionCard: View {
   var body: some View {
     let request = ApprovalRequest(permission)
     VStack(alignment: .leading, spacing: StepsStyle.cardGap) {
-      if let source { source }
       AskTitle(title: request.title, detail: request.detail)
       RequestContents(request: request)
       if permission.push != nil, let changes {

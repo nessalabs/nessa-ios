@@ -1,3 +1,4 @@
+import Foundation
 import NessaDesignSystem
 import Testing
 
@@ -13,6 +14,7 @@ private let changes = NessaRoute.place(.changes(chat: "c"), on: mac)
 private let guide = NessaRoute.place(.changeGuide(chat: "c"), on: mac)
 private let file = NessaRoute.place(.changedFile(chat: "c", path: "a.swift"), on: mac)
 private let projectFile = NessaRoute.place(.file(project: "p", path: "Sources/App.swift"), on: mac)
+private let desktop = UUID()
 private let terminal = NessaRoute.place(.terminal("term-1"), on: mac)
 
 private func columns(
@@ -59,10 +61,10 @@ private func columns(
 }
 
 @Test func aListAloneTakesTheWidthUntilARowIsChosen() {
-  #expect(columns([.agents]).list == [])
-  #expect(columns([.agents]).detail == .agents)
-  #expect(columns([.agents, loose]).list == [.agents])
-  #expect(columns([.agents, loose]).detail == loose)
+  #expect(columns([.linkedChats(desktop)]).list == [])
+  #expect(columns([.linkedChats(desktop)]).detail == .linkedChats(desktop))
+  #expect(columns([.linkedChats(desktop), loose]).list == [.linkedChats(desktop)])
+  #expect(columns([.linkedChats(desktop), loose]).detail == loose)
 }
 
 @Test func aChatInNoProjectAndHomeStandAlone() {
@@ -252,14 +254,14 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   let id = GatewayItemID(gateway: mac, raw: "c")
   let navigation = AppNavigation()
   // Something was opened from it, which goes with it.
-  navigation.paths[.today] = [.agents, chat, changes, terminal]
+  navigation.paths[.today] = [.linkedChats(desktop), chat, changes, terminal]
   navigation.paths[.projects] = [threads, projectFile]
   // Chats is not the place in view, and would open at the chat once it is.
   navigation.openPlace(.files, of: project, reduceMotion: true)
   navigation.paths.remember(chat, for: project.id, tab: .threads)
   navigation.paths.remember(projectFile, for: project.id, tab: .files)
   navigation.leave(chat: id)
-  #expect(navigation.paths[.today] == [.agents])
+  #expect(navigation.paths[.today] == [.linkedChats(desktop)])
   #expect(navigation.paths.remembered(for: project.id, tab: .threads) == nil)
   #expect(navigation.paths.remembered(for: project.id, tab: .files) == projectFile)
 }
@@ -422,7 +424,7 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   }
   #expect(columns()?.detail == nil)
   settle([], Array(ids[0..<3]))
-  #expect(columns()?.detail == .decision(id: ids[0], project: nil))
+  #expect(columns()?.detail == .decision(id: ids[0]))
   #expect(columns()?.showsRoot == true)
   #expect(columns(wide: false) == nil)
 

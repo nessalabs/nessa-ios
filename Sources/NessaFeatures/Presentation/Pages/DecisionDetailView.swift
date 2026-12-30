@@ -63,7 +63,7 @@ struct DecisionDetailView: View {
         header(decision)
         GrantLines(decision.grants)
         if let spec = decision.commandOrSpec, !spec.isEmpty {
-          section(DecisionCategoryPill.label(for: decision.toolName)) {
+          section(DecisionCategory.label(for: decision.toolName)) {
             NessaCard {
               Text(spec)
                 .nessaFont(.mono)

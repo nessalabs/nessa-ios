@@ -5,12 +5,12 @@ import Testing
 struct HomePathsTests {
   @Test func eachTabKeepsItsOwnPath() {
     var paths = HomePaths()
-    paths[.today] = [.agents]
-    paths[.projects] = [.decisions, .settings]
-    #expect(paths.active == [.agents])
+    paths[.today] = [.alerts]
+    paths[.projects] = [.appearance, .settings]
+    #expect(paths.active == [.alerts])
     paths.tab = .projects
-    #expect(paths.active == [.decisions, .settings])
-    #expect(paths.all == [.agents, .decisions, .settings])
+    #expect(paths.active == [.appearance, .settings])
+    #expect(paths.all == [.alerts, .appearance, .settings])
   }
 
   @Test func allFourTabsKeepIndependentPaths() throws {
@@ -20,37 +20,37 @@ struct HomePathsTests {
 
     var paths = HomePaths()
     #expect(paths.tab == .today)
-    paths[.today] = [.decisions]
+    paths[.today] = [.appearance]
     paths[.projects] = [.settings]
     paths[.tasks] = [.task(taskID)]
     paths[.artifacts] = [artifactRoute]
 
-    #expect(paths.active == [.decisions])
+    #expect(paths.active == [.appearance])
     paths.tab = .projects
     #expect(paths.active == [.settings])
     paths.tab = .tasks
     #expect(paths.active == [.task(taskID)])
     paths.tab = .artifacts
     #expect(paths.active == [artifactRoute])
-    #expect(paths.all == [.decisions, .settings, .task(taskID), artifactRoute])
+    #expect(paths.all == [.appearance, .settings, .task(taskID), artifactRoute])
   }
 
   @Test func selectTabPopsToRootOnReselectAndPreservesStackOnSwitch() {
     var paths = HomePaths()
-    paths[.today] = [.agents, .settings]
-    paths[.projects] = [.decisions]
+    paths[.today] = [.alerts, .settings]
+    paths[.projects] = [.appearance]
 
     paths.select(tab: .projects)
     #expect(paths.tab == .projects)
-    #expect(paths[.today] == [.agents, .settings])
-    #expect(paths[.projects] == [.decisions])
+    #expect(paths[.today] == [.alerts, .settings])
+    #expect(paths[.projects] == [.appearance])
 
     paths.select(tab: .projects)
     #expect(paths.tab == .projects)
     #expect(paths[.projects].isEmpty)
 
     paths.select(tab: .today)
-    #expect(paths.active == [.agents, .settings])
+    #expect(paths.active == [.alerts, .settings])
   }
 
   @Test func onlyTheScreenOnTopIsReplacedOrTakenAway() {
@@ -161,7 +161,7 @@ struct HomePathsTests {
     let laptopProject = GatewayItemID(gateway: laptop, raw: "p2")
 
     var paths = HomePaths()
-    paths[.today] = [.decisions, .chat(id: studioChat, focusComposer: false)]
+    paths[.today] = [.appearance, .chat(id: studioChat, focusComposer: false)]
     paths[.projects] = [.chat(id: laptopChat, focusComposer: false)]
     paths[.tasks] = [.task(GatewayItemID(gateway: studio, raw: "t1")), .settings]
     paths[.artifacts] = [
@@ -173,7 +173,7 @@ struct HomePathsTests {
 
     paths.prune(removing: [studio])
 
-    #expect(paths[.today] == [.decisions])
+    #expect(paths[.today] == [.appearance])
     #expect(paths[.projects] == [.chat(id: laptopChat, focusComposer: false)])
     #expect(paths[.tasks] == [.settings])
     #expect(paths[.artifacts] == [.place(.artifact("a2"), on: laptop)])

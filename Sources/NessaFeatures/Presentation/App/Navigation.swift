@@ -26,7 +26,7 @@ struct NewChatRequest: Identifiable, Equatable {
   /// What waited when that was last settled.
   @ObservationIgnored private var todaySettled = TodayQuestions(
     waiting: [], isRead: false, beside: false)
-  /// Whether the slide-over sidebar drawer is uncovered (phone / closed Duo / upright Duo).
+  /// Whether the slide-over sidebar drawer is uncovered (upright Duo).
   var sidebarOpen = false
   /// Whether the docked sidebar is shown beside the columns on a landscape workspace.
   var sidebarBeside = true
@@ -84,7 +84,7 @@ struct NewChatRequest: Identifiable, Equatable {
       paths.active,
       rooted: paths.tab != .projects || paths.active.isEmpty,
       opensAt: paths.tab == .today
-        ? todayQuestion.map { .decision(id: $0, project: nil) } : nil,
+        ? todayQuestion.map { .decision(id: $0) } : nil,
       projectTab: { [projectTabs] in projectTabs[$0] ?? .threads },
       remembered: { paths.remembered(for: $0, tab: $1) },
       project: project
@@ -106,7 +106,7 @@ struct NewChatRequest: Identifiable, Equatable {
 
   /// The decision currently open beside a list.
   func asked(in shown: NessaRoute?) -> GatewayItemID? {
-    guard case .decision(let id, _) = shown else { return nil }
+    guard case .decision(let id) = shown else { return nil }
     return paged?.from == id ? paged?.to : id
   }
 
@@ -125,7 +125,7 @@ struct NewChatRequest: Identifiable, Equatable {
   func settleTodayQuestion(for new: TodayQuestions) {
     let old = todaySettled
     todaySettled = new
-    let read = asked(in: todayQuestion.map { .decision(id: $0, project: nil) })
+    let read = asked(in: todayQuestion.map { .decision(id: $0) })
     guard let read else {
       todayQuestion = new.isRead ? new.waiting.first : nil
       return
@@ -298,12 +298,11 @@ struct NewChatRequest: Identifiable, Equatable {
     }
   }
 
-  func openSidebar(wide: Bool, sidebarFits: Bool, reduceMotion: Bool) {
-    if wide && sidebarFits {
-      withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) { sidebarBeside = true }
-      return
+  /// Shows an opened Duo's sidebar: beside the columns where it `fits`, else over them.
+  func openSidebar(fits: Bool, reduceMotion: Bool) {
+    withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) {
+      if fits { sidebarBeside = true } else { sidebarOpen = true }
     }
-    withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) { sidebarOpen = true }
   }
 
   func closeSidebar(reduceMotion: Bool) {
@@ -385,7 +384,8 @@ struct RouteDestinationView: View {
   private func follow(_ address: ChatAddress, at owner: GatewaysViewModel.Destination) {
     let chat = GatewayItemID(gateway: owner.gateway, raw: address.chat)
     navigation.sought = address.turn.map { SoughtMessage(chat: chat, turn: $0) }
-    work(at: owner).openChat(address.chat)
+    navigation.navigate(
+      to: NessaRoute.following(chat: chat, in: base ?? navigation.paths[tab]), in: tab)
   }
 
   @ViewBuilder private var screen: some View {
@@ -402,21 +402,11 @@ struct RouteDestinationView: View {
         )
       }
 
-    case .decisions:
-      DecisionsView(
-        gateways: gateways,
-        onOpen: { id in navigation.append(.chat(id: id, focusComposer: false), in: tab, after: base) },
-        onInspect: { id, project in
-          navigation.append(.decision(id: id, project: project), in: tab, after: base)
-        },
-        shown: navigation.asked(in: shown)
-      )
-
-    case .decision(let id, let project):
+    case .decision(let id):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { _ in
-        // Opening the chat replaces the pager, so going back returns to the inbox.
+        // Opening the chat replaces the pager, so going back returns to Today.
         DecisionPager(
-          gateways: gateways, startID: id, project: project,
+          gateways: gateways, startID: id,
           onShow: { navigation.paged = (id, $0) },
           onDone: { navigation.paths.replaceTop(route, with: nil, in: tab) },
           onFollow: { address, gateway in
@@ -427,14 +417,6 @@ struct RouteDestinationView: View {
           navigation.append(.chat(id: opened, focusComposer: false), in: tab, after: base)
         }
       }
-
-    case .agents:
-      AgentsView(
-        gateways: gateways,
-        onOpen: { id in navigation.append(.chat(id: id, focusComposer: false), in: tab, after: base) },
-        onRead: { id in navigation.append(.decision(id: id, project: nil), in: tab, after: base) },
-        shown: navigation.asked(in: shown) ?? shown?.conversationID
-      )
 
     case .task(let id):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in

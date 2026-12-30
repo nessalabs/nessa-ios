@@ -177,11 +177,11 @@ private let threeQuestions = [
 @Test func routeChangesDismissTheKeyboardExceptIntoAComposingChat() throws {
   let gateway = try #require(GatewayID(rawValue: "gw-1"))
   let chat = GatewayItemID(gateway: gateway, raw: "c1")
-  #expect(NessaRoute.dismissesKeyboard(from: [], to: [.decisions]))
-  #expect(NessaRoute.dismissesKeyboard(from: [.decisions], to: []))
+  #expect(NessaRoute.dismissesKeyboard(from: [], to: [.appearance]))
+  #expect(NessaRoute.dismissesKeyboard(from: [.appearance], to: []))
   #expect(NessaRoute.dismissesKeyboard(from: [], to: [.chat(id: chat, focusComposer: false)]))
   #expect(!NessaRoute.dismissesKeyboard(from: [], to: [.chat(id: chat, focusComposer: true)]))
-  #expect(!NessaRoute.dismissesKeyboard(from: [.agents], to: [.agents]))
+  #expect(!NessaRoute.dismissesKeyboard(from: [.alerts], to: [.alerts]))
   // Home sent with the keyboard up: the chat it turns into takes the keyboard over, so the
   // route change leaves it up. Sent with it down, there is nothing to keep.
   #expect(
@@ -204,9 +204,9 @@ private let threeQuestions = [
   // An existing chat opened from the sidebar, or any deeper push or pop, slides as usual.
   #expect(!NessaRoute.opensInPlace(from: [], to: [opened]))
   #expect(!NessaRoute.transaction(from: [], to: [opened]).disablesAnimations)
-  #expect(!NessaRoute.opensInPlace(from: [.agents], to: [.agents, started]))
+  #expect(!NessaRoute.opensInPlace(from: [.alerts], to: [.alerts, started]))
   #expect(!NessaRoute.opensInPlace(from: [started], to: []))
-  #expect(!NessaRoute.opensInPlace(from: [], to: [.decisions]))
+  #expect(!NessaRoute.opensInPlace(from: [], to: [.appearance]))
 }
 
 // MARK: - The answer picked from the start

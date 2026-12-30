@@ -12,7 +12,7 @@ struct ProjectRowValue: Identifiable, Sendable, Equatable {
   let age: String?
   let workingAgents: [TodayChatRowValue]
   let isSelected: Bool
-  /// It stands in the sidebar too.
+  /// It stands before the others.
   let isPinned: Bool
 
   init(

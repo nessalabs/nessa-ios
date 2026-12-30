@@ -95,7 +95,7 @@ struct ProjectsScreen: View {
         .buttonStyle(.nessaPress)
         .contextMenu {
           Button(
-            project.isPinned ? "Unpin from the sidebar" : "Pin to the sidebar",
+            project.isPinned ? "Unpin" : "Pin to the top",
             systemImage: project.isPinned ? "pin.slash" : "pin"
           ) { actions.togglePin(project.id) }
         }

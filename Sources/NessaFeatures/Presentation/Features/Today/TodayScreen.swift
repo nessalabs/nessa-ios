@@ -11,6 +11,8 @@ struct TodayScreen<Undelivered: View>: View {
 
   let values: TodayValues
   let actions: TodayActions
+  /// Which computer's work every tab shows; nil with only one, or where the sidebar has it.
+  var computers: NessaFilterSection? = nil
   @ViewBuilder let undelivered: Undelivered
 
   var body: some View {
@@ -21,6 +23,7 @@ struct TodayScreen<Undelivered: View>: View {
         accessibilityLabel: "Search chats",
         action: actions.openSearch
       )
+      if let computers { NessaFilterMenu("Filter computers", sections: [computers]) }
       if let openSettings = actions.openSettings {
         NessaIconButton(
           .person, variant: .filled, accessibilityLabel: "Settings", action: openSettings)
