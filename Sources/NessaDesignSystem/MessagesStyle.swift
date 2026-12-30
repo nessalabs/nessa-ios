@@ -69,10 +69,11 @@ public enum MessagesStyle {
   public static let followDistance: CGFloat = 100
   /// How near the top of a chat the reader comes before the messages before it are read.
   public static let earlierReach: CGFloat = 800
-  /// Looking for one message in a chat: how long it goes without a word, how often it looks, when
-  /// it gives up, and how long it then says so.
+  /// Looking for one message in a chat: how long it goes without a word, how often it looks, how
+  /// long the chat may take to be read again, when it gives up, and how long it then says so.
   public static let seekQuiet: Double = 0.4
   public static let seekPause: Double = 0.05
+  public static let seekFresh: Double = 1.5
   public static let seekLimit: Double = 20
   public static let seekNotice: Double = 3
   /// How long a message found this way stays marked.

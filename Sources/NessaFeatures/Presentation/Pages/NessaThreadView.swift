@@ -147,9 +147,13 @@ struct NessaThreadView: View {
           await show(sought.turn)
           return
         }
-        if !current.earlier || store.earlierFailed(conversationID) || !store.connected { break }
-        drawAll()
-        if !store.loadingEarlier(conversationID) { store.loadEarlier(conversationID) }
+        if !current.earlier || store.earlierFailed(conversationID) || !store.connected {
+          // What is held may be older than the message: the chat is being read again.
+          if waited > MessagesStyle.seekFresh { break }
+        } else {
+          drawAll()
+          if !store.loadingEarlier(conversationID) { store.loadEarlier(conversationID) }
+        }
       }
       if waited > MessagesStyle.seekLimit { break }
       if now == .started, waited > MessagesStyle.seekQuiet { seeking = .slow }
