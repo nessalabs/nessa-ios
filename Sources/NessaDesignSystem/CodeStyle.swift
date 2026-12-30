@@ -8,7 +8,7 @@ public enum CodeStyle {
   public static let largestText = DynamicTypeSize.accessibility2
   public static let linePadding: CGFloat = 2.5
   /// One digit's width at the default text size; the numbers' column scales with the text.
-  public static let digitWidth: CGFloat = 7.3
+  public static let digitWidth: CGFloat = 7.5
   public static let numberTextStyle = Font.TextStyle.caption
   /// Files under a thousand lines all start their code at the same place.
   public static let fewestDigits = 3

@@ -132,7 +132,10 @@ private struct FileFindBar: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      WorkField("Find in file", text: $model.words, startsFocused: true) { model.move(1) }
+      // Folding makes this anew; words already there are being read, so no keyboard comes up.
+      WorkField("Find in file", text: $model.words, startsFocused: model.words.isEmpty) {
+        model.move(1)
+      }
       if let find = model.find, !model.words.isEmpty {
         Text(find.found.isEmpty ? "None" : "\(find.at + 1) of \(find.found.count)")
           .font(WorkStyle.rowDetail.monospacedDigit())

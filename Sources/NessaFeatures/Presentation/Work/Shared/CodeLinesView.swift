@@ -140,7 +140,7 @@ private struct CodeLineRow: View, Equatable {
     HStack(alignment: .firstTextBaseline, spacing: CodeStyle.numberGap) {
       Text(verbatim: number)
         .foregroundStyle(numberInk)
-        .lineLimit(1)
+        .fixedSize()
         .frame(width: numberWidth, alignment: .trailing)
       Text(colored).frame(maxWidth: .infinity, alignment: .leading)
     }
