@@ -53,4 +53,7 @@ extension NessaTurn {
   public func holds(_ execution: String) -> Bool {
     executions.contains(execution) || joined.contains { $0.executions.contains(execution) }
   }
+
+  /// It is read from its first message on, not only a later stretch of it.
+  public var isWhole: Bool { startsAt == nil }
 }

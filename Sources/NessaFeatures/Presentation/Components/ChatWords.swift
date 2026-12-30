@@ -58,16 +58,28 @@ struct ChatText: View {
 
   var body: some View {
     if ChatWords.nameChats(text) {
-      ChatWords.pieces(of: text) { chats?.named($0) }.reduce(Text(verbatim: "")) { line, piece in
+      let read = self.pieces
+      read.pieces.reduce(Text(verbatim: "")) { line, piece in
         switch piece {
         case .words(let words): line + Text(words)
         case .chat(let chat, let words):
           line + NessaAgentTile.inline(agent: chat.agent, size: tile) + Text(words)
         }
       }
+      .modifier(FindsNamedChats(unknown: read.unknown))
     } else {
       Text(text)
     }
+  }
+
+  private var pieces: (pieces: [ChatWords.Piece], unknown: Bool) {
+    var unknown = false
+    let pieces = ChatWords.pieces(of: text) { id in
+      let chat = chats?.named(id)
+      if chat == nil { unknown = true }
+      return chat
+    }
+    return (pieces, unknown)
   }
 }
 
@@ -79,7 +91,8 @@ struct ChatLine: View {
   @Environment(\.chatNames) private var chats
 
   var body: some View {
-    let name = chats?.named(chat) == nil ? "a chat that’s gone" : chat
+    let gone = chats?.named(chat) == nil
+    let name = gone ? "a chat that’s gone" : chat
     ChatText(
       AttributedString(before + name + after), tile: NessaAgentTileStyle.inlineCaption,
       relativeTo: .caption
@@ -88,6 +101,19 @@ struct ChatLine: View {
       .foregroundStyle(MessagesStyle.secondary)
       .tint(MessagesStyle.foreground)
       .fixedSize(horizontal: false, vertical: true)
+      .modifier(FindsNamedChats(unknown: gone))
+  }
+}
+
+/// A chat named here may be archived, which no list says until those are read.
+private struct FindsNamedChats: ViewModifier {
+  let unknown: Bool
+  @Environment(\.chatNames) private var chats
+
+  func body(content: Content) -> some View {
+    content.task(id: unknown && chats?.store.connected == true) {
+      if unknown { chats?.store.findNamedChats() }
+    }
   }
 }
 
@@ -100,6 +126,11 @@ enum ChatWords {
 
   /// A longer title would take the place of the words around it.
   static let longestTitle = 48
+
+  /// Whether something in it can be opened.
+  static func leads(_ text: AttributedString) -> Bool {
+    nameChats(text) || text.runs.contains { $0.link != nil }
+  }
 
   static func nameChats(_ text: AttributedString) -> Bool {
     text.runs.contains { run in

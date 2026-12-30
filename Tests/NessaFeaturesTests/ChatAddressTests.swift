@@ -50,6 +50,15 @@ func anAddressOfNoPlaceIsNone(text: String) {
     ])
 }
 
+@Test func anIdInsideALongerNameNamesNoChat() {
+  for text in ["x\(chat)", "\(chat)y", "run-\(chat)", "\(chat)_2", "nessa://session/\(chat)y"] {
+    #expect(!ChatAddress.named(in: text).contains { $0.address.chat == chat }, "\(text)")
+  }
+  for text in ["(\(chat))", "\"\(chat)\".", "chat:\(chat),\(chat)"] {
+    #expect(ChatAddress.named(in: text).first?.address.chat == chat, "\(text)")
+  }
+}
+
 @Test func anIdIsFoundAfterOtherLetters() {
   let text = "Ünïcode … \(chat) é"
   #expect(ChatAddress.named(in: text).map { String(text[$0.range]) } == [chat])

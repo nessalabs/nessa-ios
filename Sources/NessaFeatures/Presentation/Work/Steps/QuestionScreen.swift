@@ -6,24 +6,25 @@ struct QuestionScreen: View {
   let context: WorkContext
   let chat: String
   let review: String
-  /// The question as last seen. The store drops it as its answer is taken, before the page goes.
-  @State private var seen: NessaPermission?
+  /// The question while its answer from here is on its way: the store drops it as the answer is
+  /// taken, before the page goes. Answered elsewhere, it is simply no longer there.
+  @State private var answering: NessaPermission?
 
   private var waiting: NessaPermission? {
     context.store.reviews(in: chat).first { $0.review == review }
   }
 
   var body: some View {
-    let waiting = waiting
     ZStack {
-      if let permission = waiting ?? seen {
+      if let permission = answering ?? waiting {
         DecisionDetailView(
           permission: permission,
           source: context.store.decisionSource(for: chat),
           background: context.store.decisionBackground(for: chat)
         ) { option in
+          answering = permission
           let answer = await context.store.answer(permission, option: option, in: chat)
-          if answer == .taken { context.close() }
+          if answer == .taken { context.close() } else { answering = nil }
           return answer
         }
       } else {
@@ -31,9 +32,6 @@ struct QuestionScreen: View {
           NessaEmptyPlace(icon: .check, title: "This question no longer waits")
         }
       }
-    }
-    .onChange(of: waiting, initial: true) { _, waiting in
-      if let waiting { seen = waiting }
     }
   }
 }

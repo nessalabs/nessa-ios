@@ -92,14 +92,28 @@ struct MarkdownBlockView: View {
       Rectangle().fill(MessagesStyle.separator).frame(height: MessagesStyle.markdownRule)
     case .table(let columns, let header):
       MarkdownTable(rows: block.rows, columns: columns, header: header)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(block.text))
+        .modifier(TableReading(label: block.text, leads: block.rows.joined().contains(where: ChatWords.leads)))
     }
   }
 
   private func headingFont(_ level: Int) -> Font {
     if levelledHeadings { return TextFileStyle.heading(level) }
     return editorial ? NessaDocumentStyle.heading : MessagesStyle.markdownHeading(level)
+  }
+}
+
+/// A table is read out as one text, except where something in it can be opened: then cell by
+/// cell, as shown.
+private struct TableReading: ViewModifier {
+  let label: AttributedString
+  let leads: Bool
+
+  func body(content: Content) -> some View {
+    if leads {
+      content.accessibilityElement(children: .contain)
+    } else {
+      content.accessibilityElement(children: .ignore).accessibilityLabel(Text(label))
+    }
   }
 }
 

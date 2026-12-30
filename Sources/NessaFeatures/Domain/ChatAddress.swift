@@ -79,6 +79,12 @@ public struct ChatAddress: Hashable, Sendable {
         let whole = ChatAddress(String(decoding: bytes[start..<end], as: UTF8.self))
         range = start..<(whole == nil ? range.upperBound : end)
         address = whole ?? address
+      } else if range.lowerBound > done && isPlain(bytes[range.lowerBound - 1])
+        || range.upperBound < bytes.count && isPlain(bytes[range.upperBound])
+      {
+        // Part of some longer name.
+        at += 1
+        continue
       }
       let utf8 = text.utf8
       found.append(

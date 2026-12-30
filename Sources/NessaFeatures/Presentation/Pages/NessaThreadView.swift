@@ -60,6 +60,8 @@ struct NessaThreadView: View {
   @State private var revealed: Bool
   /// How the look for a sought message goes; nil when none does, or the reader moved on.
   @State private var seeking: Seeking?
+  /// Which look that is, so one that was called off leaves a newer one alone.
+  @State private var seeker: UUID?
   /// The chat may be open twice, over itself: only the one in view looks for a message.
   @State private var inView = false
   /// The message last found, in place and marked.
@@ -137,17 +139,24 @@ struct NessaThreadView: View {
     guard let sought else { return }
     defer { onSought(sought) }
     let began = Date()
+    let look = UUID()
+    seeker = look
     seeking = .started
     // The thread stops following its newest message meanwhile.
     readerScrolled = true
     while !Task.isCancelled, let now = seeking {
       let waited = Date().timeIntervalSince(began)
       if let current {
-        if current.messages.contains(where: { $0.holds(sought.turn.id) }) {
+        let ended =
+          !current.earlier || store.earlierFailed(conversationID) || !store.connected
+        // A turn read only from its middle on may still lack the very message.
+        if let turn = current.messages.first(where: { $0.holds(sought.turn.id) }),
+          turn.isWhole || ended || waited > MessagesStyle.seekLimit
+        {
           await show(sought.turn)
-          return
+          break
         }
-        if !current.earlier || store.earlierFailed(conversationID) || !store.connected {
+        if ended {
           // What is held may be older than the message: the chat is being read again.
           if waited > MessagesStyle.seekFresh { break }
         } else {
@@ -158,6 +167,10 @@ struct NessaThreadView: View {
       if waited > MessagesStyle.seekLimit { break }
       if now == .started, waited > MessagesStyle.seekQuiet { seeking = .slow }
       try? await Task.sleep(for: .seconds(MessagesStyle.seekPause))
+    }
+    if Task.isCancelled, seeker == look, seeking != nil {
+      seeking = nil
+      readerScrolled = false
     }
     guard !Task.isCancelled, seeking != nil else { return }
     seeking = .missing
