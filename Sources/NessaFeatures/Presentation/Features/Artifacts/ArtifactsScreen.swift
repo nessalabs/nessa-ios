@@ -135,7 +135,7 @@ struct ArtifactsScreen<Picture: View>: View {
     Button {
       actions.openArtifact(tile)
     } label: {
-      NessaCard(padding: NessaSpacing.sm) {
+      NessaCard(padding: NessaSpacing.sm, isSelected: tile.isSelected) {
         VStack(alignment: .leading, spacing: NessaSpacing.sm) {
           picture(tile)
             .frame(maxWidth: .infinity)
@@ -162,13 +162,6 @@ struct ArtifactsScreen<Picture: View>: View {
                 .lineLimit(1)
             }
           }
-        }
-      }
-      .overlay {
-        if tile.isSelected {
-          RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
-            .fill(NessaColor.selected.opacity(0.45))
-            .allowsHitTesting(false)
         }
       }
     }

@@ -75,7 +75,7 @@ struct ProjectsCoordinator: View {
         let age = activity?.latestMs.map { TodayValues.formatAge(updatedAtMs: $0, nowMs: nowMs) }
         let detail: String
         if !workingAgents.isEmpty {
-          detail = workingAgents.count == 1 ? "1 agent working" : "\(workingAgents.count) agents working"
+          detail = ProjectRowValue.summary(of: workingAgents)
         } else if activity?.waiting == true {
           detail = "Needs you"
         } else {

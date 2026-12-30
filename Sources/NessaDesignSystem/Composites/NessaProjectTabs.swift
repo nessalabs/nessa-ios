@@ -29,56 +29,70 @@ public struct NessaProjectTabs<Tab: Hashable>: View {
   }
 
   public var body: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: NessaSpacing.xxs) {
-        ForEach(items) { item in
-          let isSelected = item.id == selection
-
-          Button {
-            withAnimation(reduceMotion ? nil : NessaMotion.morph) {
-              selection = item.id
-            }
-          } label: {
-            HStack(spacing: NessaSpacing.xs) {
-              NessaIcon(item.icon, size: 18)
-              if isSelected {
-                Text(item.title)
-                  .nessaFont(.secondLine)
-                  .lineLimit(1)
-              }
-            }
-            .foregroundStyle(isSelected ? NessaColor.ink : NessaColor.quietInk)
-            .padding(.horizontal, isSelected ? NessaSpacing.sm : NessaSpacing.xs)
-            .frame(minWidth: metrics.projectTabHeight, minHeight: metrics.projectTabHeight)
-            .background {
-              if isSelected {
-                Capsule()
-                  .fill(NessaColor.lit)
-                  .matchedGeometryEffect(id: "projectTab", in: activePill)
-              }
-            }
-            .frame(minWidth: metrics.minTapTarget, minHeight: metrics.minTapTarget)
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.nessaPress)
-          .accessibilityLabel(item.title)
-          .accessibilityAddTraits(isSelected ? .isSelected : [])
-        }
-      }
-      .padding(.horizontal, 3)
-      .background {
-        if dynamicTypeSize.isAccessibilitySize {
-          Capsule()
-            .fill(NessaColor.surface)
-        } else {
-          Capsule()
-            .fill(NessaColor.surface)
-            .frame(height: metrics.projectTabStripHeight)
-        }
-      }
+    // Every place in view where the row fits, spread over its whole width; otherwise it scrolls.
+    ViewThatFits(in: .horizontal) {
+      row.frame(maxWidth: .infinity)
+      ScrollView(.horizontal, showsIndicators: false) { row }
     }
     .accessibilityElement(children: .contain)
   }
+
+  private var row: some View {
+    HStack(spacing: 0) {
+      ForEach(items) { tab($0) }
+    }
+    .padding(.horizontal, 3)
+    .background {
+      if dynamicTypeSize.isAccessibilitySize {
+        Capsule()
+          .fill(NessaColor.surface)
+      } else {
+        Capsule()
+          .fill(NessaColor.surface)
+          .frame(height: metrics.projectTabStripHeight)
+      }
+    }
+  }
+
+  private func tab(_ item: Item) -> some View {
+    let isSelected = item.id == selection
+
+    return Button {
+      withAnimation(reduceMotion ? nil : NessaMotion.morph) {
+        selection = item.id
+      }
+    } label: {
+      HStack(spacing: NessaSpacing.xs) {
+        NessaIcon(item.icon, size: 18)
+        if isSelected {
+          Text(item.title)
+            .nessaFont(.secondLine)
+            .lineLimit(1)
+            .fixedSize()
+        }
+      }
+      .foregroundStyle(isSelected ? NessaColor.ink : NessaColor.quietInk)
+      .padding(.horizontal, isSelected ? NessaSpacing.sm : 0)
+      .frame(minHeight: metrics.projectTabHeight)
+      .background {
+        if isSelected {
+          Capsule()
+            .fill(NessaColor.lit)
+            .matchedGeometryEffect(id: "projectTab", in: activePill)
+        }
+      }
+      .frame(
+        minWidth: Self.narrowest, maxWidth: isSelected ? nil : .infinity,
+        minHeight: metrics.minTapTarget)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.nessaPress)
+    .accessibilityLabel(item.title)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  /// Seven places and the chosen one's name fit a phone's width at this one.
+  private static var narrowest: CGFloat { 32 }
 }
 
 // MARK: - Previews

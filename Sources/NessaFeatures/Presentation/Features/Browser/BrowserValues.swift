@@ -57,9 +57,10 @@ public struct BrowserScreenValues: Equatable, Sendable {
     matching query: String = "",
     selectedAddress: String? = nil,
     isLoading: Bool = false,
-    errorMessage: String? = nil
+    errorMessage: String? = nil,
+    now: Date = .now
   ) -> BrowserScreenValues {
-    let filtered = BrowserPages(entries, matching: query)
+    let filtered = BrowserPages(entries, matching: query, now: now)
 
     let openRows = filtered.open.map { entry in
       let short = BrowserAddress.short(entry.address)
@@ -75,14 +76,15 @@ public struct BrowserScreenValues: Equatable, Sendable {
     let visitedRows = filtered.visits.flatMap { group in
       group.pages.map { entry in
         let short = BrowserAddress.short(entry.address)
-        let time = Date(timeIntervalSince1970: entry.visitedAtMs / 1000)
-          .formatted(date: .omitted, time: .shortened)
+        // As old as it is, like every other list: a bare time says nothing about the day.
+        let age = TodayValues.formatAge(
+          updatedAtMs: entry.visitedAtMs, nowMs: now.timeIntervalSince1970 * 1000)
         return BrowserPageRowValue(
           id: entry.id,
           title: entry.title.isEmpty ? short : entry.title,
           address: entry.address,
           shortAddress: short,
-          timeText: time,
+          timeText: age,
           isOpenOnComputer: false
         )
       }

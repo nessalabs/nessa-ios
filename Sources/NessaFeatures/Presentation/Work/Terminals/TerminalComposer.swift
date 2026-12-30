@@ -205,6 +205,7 @@ struct TerminalComposer: View {
         Image(systemName: "arrow.up").font(MessagesStyle.title)
           // Its circle keeps one size.
           .dynamicTypeSize(.large)
+          .foregroundStyle(MessagesStyle.outgoingInk)
           .frame(width: MessagesStyle.sendButton, height: MessagesStyle.sendButton)
           .background(MessagesStyle.outgoingFill, in: Circle())
       }

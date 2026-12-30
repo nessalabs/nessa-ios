@@ -48,9 +48,9 @@ struct TaskDetailScreen: View {
               VStack(alignment: .leading, spacing: NessaSpacing.xs) {
                 NessaGroupTitle("Description")
                 NessaCard {
-                  Text(detail.description)
+                  MessageMarkdown(detail.description)
                     .nessaFont(.text)
-                    .foregroundStyle(NessaColor.ink)
+                    .tint(MessagesStyle.link)
                     .textSelection(.enabled)
                 }
               }
@@ -77,9 +77,9 @@ struct TaskDetailScreen: View {
                             .nessaFont(.age)
                             .foregroundStyle(NessaColor.quietInk)
                         }
-                        Text(entry.body)
+                        MessageMarkdown(entry.body)
                           .nessaFont(.secondLine)
-                          .foregroundStyle(NessaColor.quietInk)
+                          .tint(MessagesStyle.link)
                       }
                     }
                   }

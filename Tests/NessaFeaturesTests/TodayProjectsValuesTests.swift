@@ -41,6 +41,16 @@ struct TodayProjectsValuesTests {
     #expect(!withQuestion.isEmpty)
   }
 
+  @Test func aProjectCountsWaitingAgentsApartFromWorkingOnes() {
+    let working = makeWorkingChats(count: 2)
+    let asking = TodayChatRowValue(
+      id: GatewayItemID(gateway: gateway, raw: "asks"), title: "Signing", detail: "", age: "now",
+      agent: nil, state: .asks, isSelected: false)
+    #expect(ProjectRowValue.summary(of: working) == "2 working")
+    #expect(ProjectRowValue.summary(of: working + [asking]) == "2 working, 1 question")
+    #expect(ProjectRowValue.summary(of: [asking, asking]) == "2 questions")
+  }
+
   @Test func projectStackHandlesZeroOneAndTwentyWorkingAgents() {
     let projectID = GatewayItemID(gateway: gateway, raw: "proj-1")
 
@@ -54,7 +64,7 @@ struct TodayProjectsValuesTests {
     let one = ProjectRowValue(
       id: projectID,
       name: "nessa-ios",
-      detail: "1 agent working",
+      detail: "1 working",
       workingAgents: makeWorkingChats(count: 1)
     )
     #expect(one.avatarStackItems.count == 1)
@@ -66,7 +76,7 @@ struct TodayProjectsValuesTests {
     let twenty = ProjectRowValue(
       id: projectID,
       name: "nessa-ios",
-      detail: "20 agents working",
+      detail: "20 working",
       workingAgents: makeWorkingChats(count: 20)
     )
     #expect(twenty.avatarStackItems.count == 20)

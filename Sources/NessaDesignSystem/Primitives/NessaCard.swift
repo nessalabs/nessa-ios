@@ -1,21 +1,25 @@
 import SwiftUI
 
 /// Neutral surface card with `NessaColor.surface` ground, `nessaMetrics.cardRadius`
-/// (or an explicit radius override), and no outline.
+/// (or an explicit radius override), and no outline. The one that is open beside its list
+/// stands on a stronger ground.
 public struct NessaCard<Content: View>: View {
   @Environment(\.nessaMetrics) private var metrics
 
   private let cornerRadius: CGFloat?
   private let padding: CGFloat
+  private let isSelected: Bool
   private let content: Content
 
   public init(
     cornerRadius: CGFloat? = nil,
     padding: CGFloat = NessaSpacing.cardPadding,
+    isSelected: Bool = false,
     @ViewBuilder content: () -> Content
   ) {
     self.cornerRadius = cornerRadius
     self.padding = padding
+    self.isSelected = isSelected
     self.content = content()
   }
 
@@ -26,7 +30,7 @@ public struct NessaCard<Content: View>: View {
       .padding(padding)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(
-        NessaColor.surface,
+        isSelected ? NessaColor.control : NessaColor.surface,
         in: RoundedRectangle(cornerRadius: radius, style: .continuous)
       )
   }

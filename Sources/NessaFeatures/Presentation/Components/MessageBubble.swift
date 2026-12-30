@@ -37,8 +37,8 @@ private struct TextMessageContent: View {
       if outgoing { Text(.init(text)) } else { MessageMarkdown(text) }
     }
       .font(MessagesStyle.body)
-      .foregroundStyle(MessagesStyle.foreground)
-      .tint(outgoing ? MessagesStyle.foreground : MessagesStyle.link)
+      .foregroundStyle(outgoing ? MessagesStyle.outgoingInk : MessagesStyle.foreground)
+      .tint(outgoing ? MessagesStyle.outgoingInk : MessagesStyle.link)
       .nessaTextSelection(enabled: selectable)
       .padding(.horizontal, MessagesStyle.bubbleHorizontalInset)
       .padding(.vertical, MessagesStyle.bubbleInset)

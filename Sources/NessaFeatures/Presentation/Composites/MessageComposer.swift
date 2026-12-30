@@ -338,6 +338,7 @@ struct MessageComposer: View {
       Image(systemName: "arrow.up").font(MessagesStyle.title)
         // Its circle keeps one size.
         .dynamicTypeSize(.large)
+        .foregroundStyle(ready ? MessagesStyle.outgoingInk : MessagesStyle.secondary)
         .frame(width: size, height: size)
         .background(
           ready ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(MessagesStyle.control),

@@ -132,7 +132,22 @@ public enum NessaColor {
 
   // MARK: - Dynamic Color Builder
 
-  private static func dynamic(
+  /// A color the computer chose for words on a dark ground. In the light appearance it is
+  /// darkened, never recolored, until it reads on white.
+  static func words(red: UInt8, green: UInt8, blue: UInt8) -> Color {
+    let parts = [red, green, blue].map { Double($0) / 255 }
+    let shares: [Double] = [0.2126, 0.7152, 0.0722]
+    let light = zip(shares, parts).reduce(0.0) { sum, part in sum + part.0 * pow(part.1, 2.2) }
+    let step = light > readableLight ? pow(readableLight / light, 1 / 2.2) : 1
+    func hex(_ step: Double) -> UInt {
+      parts.reduce(UInt(0)) { whole, part in whole * 256 + UInt((part * step * 255).rounded()) }
+    }
+    return dynamic(dark: hex(1), light: hex(step))
+  }
+  /// The most light a word may give off and still stand 4.5 to 1 against white.
+  private static let readableLight = 0.18
+
+  static func dynamic(
     dark: UInt,
     darkOpacity: Double = 1,
     light: UInt,

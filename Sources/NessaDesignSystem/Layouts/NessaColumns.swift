@@ -122,19 +122,31 @@ public struct NessaDetailColumn<Title: View, Content: View>: View {
 /// What stands in the bar's leading corner beside Back, bare: no glass of its own, and nothing
 /// left in the principal place.
 public struct NessaLeadingBarItem<Content: View>: ToolbarContent {
+  private let maxWidth: CGFloat
   private let content: Content
-  public init(@ViewBuilder content: () -> Content) { self.content = content() }
+  public init(
+    maxWidth: CGFloat = MessagesStyle.barTitleMaxWidth, @ViewBuilder content: () -> Content
+  ) {
+    self.maxWidth = maxWidth
+    self.content = content()
+  }
+
+  /// At its own width up to a cap: a bar item is otherwise measured narrow and the title cut
+  /// to "A…", while an uncapped long title crowds the bar's buttons into an overflow menu.
+  private var sized: some View {
+    content.frame(maxWidth: maxWidth, alignment: .leading).fixedSize()
+  }
 
   public var body: some ToolbarContent {
     #if os(iOS)
       if #available(iOS 26.0, *) {
-        ToolbarItem(placement: .topBarLeading) { content }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .topBarLeading) { sized }.sharedBackgroundVisibility(.hidden)
       } else {
-        ToolbarItem(placement: .topBarLeading) { content }
+        ToolbarItem(placement: .topBarLeading) { sized }
       }
       ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
     #else
-      ToolbarItem(placement: .navigation) { content }
+      ToolbarItem(placement: .navigation) { sized }
     #endif
   }
 }

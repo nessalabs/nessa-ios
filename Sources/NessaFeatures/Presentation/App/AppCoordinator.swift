@@ -104,6 +104,10 @@ struct AppCoordinator: View {
     ShellChooser(shell: $shell, windowSize: $windowSize) { activeShell, fullSize in
       shellContent(for: activeShell, size: fullSize)
     }
+    // What a sheet covers stays where it is while someone types in the sheet.
+    .ignoresSafeArea(
+      .keyboard, edges: navigation.newChat != nil || showingSearch ? .bottom : []
+    )
     .preferredColorScheme(activeAppearance.colorScheme)
     .tint(NessaColor.ink)
     .sheet(isPresented: $showingSearch) {
@@ -121,6 +125,7 @@ struct AppCoordinator: View {
       if let owner = gateways.destination(for: request.gateway) {
         NewChatScreen(
           context: newChatContext(at: owner), project: request.project, draft: request.draft,
+          writesAtOnce: shell == .phone,
           onStarted: openStarted
         )
         .presentationBackground(NessaColor.sheet)

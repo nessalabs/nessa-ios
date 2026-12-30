@@ -19,7 +19,7 @@ struct ProjectPlacesRow: View {
       NessaProjectTabs<ProjectPageTab?>.Item(id: nil, title: "Coordinator", icon: .chat)
     ]
     for tab in tabs {
-      items.append(.init(id: tab, title: tab.title, icon: tab == .threads ? .chats : tab.icon))
+      items.append(.init(id: tab, title: tab.title, icon: tab.icon))
     }
     return items
   }

@@ -2,10 +2,12 @@ import NessaDesignSystem
 import SwiftUI
 
 /// Starting a chat: its first message, and under it where it runs, who does it and what it may
-/// do. A sheet over whatever is open.
+/// do. A sheet over whatever is open. `writesAtOnce` brings the keyboard up with it, for a
+/// screen tall enough to show the choices above it.
 struct NewChatScreen: View {
   private let context: WorkContext
   private let draft: String?
+  private let writesAtOnce: Bool
   private let onStarted: (GatewayItemID, NessaChannel?) -> Void
   /// The computer the chat runs on; the place's own until another is chosen.
   @State private var gateway: GatewayID
@@ -24,11 +26,12 @@ struct NewChatScreen: View {
   }
 
   init(
-    context: WorkContext, project: String?, draft: String?,
+    context: WorkContext, project: String?, draft: String?, writesAtOnce: Bool,
     onStarted: @escaping (GatewayItemID, NessaChannel?) -> Void
   ) {
     self.context = context
     self.draft = draft
+    self.writesAtOnce = writesAtOnce
     self.onStarted = onStarted
     _gateway = State(initialValue: context.gateway)
     _model = State(
@@ -194,7 +197,7 @@ struct NewChatScreen: View {
         sending: store.busy, connected: store.connected, attachmentPolicy: store.attachmentPolicy,
         submissionAllowed: store.canCreateChat && model.settled,
         placeholder: "What should be done?",
-        autoFocus: true, endsEditingOnSend: true, layout: .box, readyToSend: $ready,
+        autoFocus: writesAtOnce, endsEditingOnSend: true, layout: .box, readyToSend: $ready,
         onMention: mentions ? { sheet = .mention } : nil, onSend: start)
     }
   }

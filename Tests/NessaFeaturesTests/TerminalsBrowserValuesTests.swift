@@ -96,7 +96,10 @@ import Testing
     .init(id: "2", title: "Swift Docs", address: "https://swift.org/documentation", open: false, visitedAtMs: 1_699_990_000_000),
   ]
 
-  let all = BrowserScreenValues.build(from: entries)
+  let all = BrowserScreenValues.build(
+    from: entries, now: Date(timeIntervalSince1970: 1_700_000_000))
+  // How long ago, as in every other list.
+  #expect(all.visitedPages.map(\.timeText) == ["2h"])
   #expect(all.openPages.map(\.id) == ["1"])
   #expect(all.visitedPages.map(\.id) == ["2"])
 

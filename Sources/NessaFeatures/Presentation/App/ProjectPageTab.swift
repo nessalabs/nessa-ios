@@ -17,7 +17,7 @@ enum ProjectPageTab: String, CaseIterable, Hashable, Sendable {
 
   var icon: NessaIconName {
     switch self {
-    case .threads: .chat
+    case .threads: .chats
     case .tasks: .tasks
     case .files: .folder
     case .github: .pull

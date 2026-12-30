@@ -129,7 +129,7 @@ struct TasksScreen: View {
     Button {
       actions.openTask(task.id)
     } label: {
-      NessaCard {
+      NessaCard(isSelected: task.isSelected) {
         HStack(alignment: .top, spacing: NessaSpacing.sm) {
           taskAvatar(for: task)
 
@@ -153,13 +153,6 @@ struct TasksScreen: View {
               .lineLimit(1)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
-        }
-      }
-      .overlay {
-        if task.isSelected {
-          RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
-            .fill(NessaColor.selected.opacity(0.45))
-            .allowsHitTesting(false)
         }
       }
     }

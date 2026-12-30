@@ -52,7 +52,7 @@ public struct NessaPrimaryButtonStyle: ButtonStyle {
     let pressed = configuration.isPressed && isEnabled
     configuration.label
       .font(MessagesStyle.title)
-      .foregroundStyle(isEnabled ? NessaColor.foreground : NessaColor.mutedForeground)
+      .foregroundStyle(isEnabled ? MessagesStyle.outgoingInk : NessaColor.mutedForeground)
       .padding(.horizontal, NessaSpacing.lg)
       .frame(minHeight: MessagesStyle.controlHeight)
       .background(

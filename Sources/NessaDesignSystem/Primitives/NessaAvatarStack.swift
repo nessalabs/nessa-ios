@@ -56,7 +56,8 @@ public struct NessaAvatarStack: View {
     let visible = Array(items.prefix(maxVisible))
     let overflow = max(items.count - visible.count, 0)
     let avatarSize = metrics.stackedAvatarSize
-    let overlap = (avatarSize * 0.28).rounded()
+    // Little enough that an icon's edge, and the gap around it, never cuts the next one's mark.
+    let overlap = (avatarSize * 0.12).rounded()
     let gap = NessaSpacing.xxs / 2
 
     return HStack(spacing: NessaSpacing.xs) {

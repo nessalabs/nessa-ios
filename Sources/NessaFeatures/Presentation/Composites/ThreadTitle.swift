@@ -70,10 +70,8 @@ private struct ChatBarTitle: ToolbarContent {
   let hidden: Bool
 
   var body: some ToolbarContent {
-    NessaLeadingBarItem {
+    NessaLeadingBarItem(maxWidth: width) {
       title
-        .frame(maxWidth: width, alignment: .leading)
-        .fixedSize()
         .opacity(hidden ? 0 : 1)
         .disabled(hidden)
     }

@@ -16,18 +16,15 @@ struct BarTitle: ToolbarContent {
   }
 
   var body: some ToolbarContent {
-    NessaLeadingBarItem { BarTitleText(text: text, detail: detail, maxWidth: maxWidth) }
+    NessaLeadingBarItem(maxWidth: maxWidth) { BarTitleText(text: text, detail: detail) }
   }
 }
 
 private struct BarTitleText: View {
   let text: String
   let detail: String?
-  let maxWidth: CGFloat
 
   var body: some View {
-    // At its own width up to a cap: a bar item is otherwise measured narrow and the title cut
-    // to "A…", while an uncapped long title crowds the bar's buttons into an overflow menu.
     VStack(alignment: .leading, spacing: 0) {
       Text(text).font(detail == nil ? MessagesStyle.barTitle : MessagesStyle.headerName)
         .foregroundStyle(MessagesStyle.foreground)
@@ -36,8 +33,6 @@ private struct BarTitleText: View {
       }
     }
     .lineLimit(1)
-    .frame(maxWidth: maxWidth, alignment: .leading)
-    .fixedSize()
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
   }

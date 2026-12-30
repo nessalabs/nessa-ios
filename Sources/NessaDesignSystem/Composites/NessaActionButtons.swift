@@ -80,7 +80,7 @@ public struct NessaActionButtons: View {
     case .edge:
       icon(action, lit: action.chosen ? NessaColor.ink : NessaColor.quietInk)
         .frame(width: WorkScreenStyle.edgeMark, height: WorkScreenStyle.edgeMark)
-        .background(action.chosen ? NessaColor.lit : .clear, in: Circle())
+        .background(action.chosen ? NessaColor.optionChosen : .clear, in: Circle())
         .frame(width: WorkStyle.tabHeight)
         .frame(minHeight: WorkScreenStyle.edgeMark, maxHeight: WorkStyle.tabHeight)
         .contentShape(Rectangle())

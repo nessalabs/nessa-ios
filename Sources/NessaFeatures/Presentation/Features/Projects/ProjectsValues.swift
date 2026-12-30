@@ -29,6 +29,16 @@ struct ProjectRowValue: Identifiable, Sendable, Equatable {
     self.isSelected = isSelected
   }
 
+  /// How many of its agents work, and how many of them wait for an answer.
+  static func summary(of agents: [TodayChatRowValue]) -> String {
+    let asking = agents.filter { $0.state == .asks }.count
+    let working = agents.count - asking
+    var parts: [String] = []
+    if working > 0 { parts.append("\(working) working") }
+    if asking > 0 { parts.append(asking == 1 ? "1 question" : "\(asking) questions") }
+    return parts.joined(separator: ", ")
+  }
+
   var avatarStackItems: [NessaAvatarStack.Item] {
     workingAgents.map(\.avatarStackItem)
   }

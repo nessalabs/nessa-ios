@@ -21,11 +21,11 @@ public enum CodeStyle {
   public static let chosenInk = NessaColor.accentInk
   /// Under words that are looked for, over a chosen line's ground too.
   public static let foundFill = NessaColor.accent.opacity(0.45)
-  public static let chosenNumberInk = Color(hex: 0x8CC3FF)
-  public static let removedNumberInk = Color(hex: 0xFF8F8A)
-  public static let keywordInk = Color(hex: 0x8AB4FF)
-  public static let stringInk = Color(hex: 0xB7E08A)
-  public static let numeralInk = Color(hex: 0xF2B27A)
-  public static let callInk = Color(hex: 0x7FD1FF)
+  public static let chosenNumberInk = NessaColor.dynamic(dark: 0x8CC3FF, light: 0x0058C4)
+  public static let removedNumberInk = NessaColor.dynamic(dark: 0xFF8F8A, light: 0xC8382F)
+  public static let keywordInk = NessaColor.dynamic(dark: 0x8AB4FF, light: 0x1F5FBF)
+  public static let stringInk = NessaColor.dynamic(dark: 0xB7E08A, light: 0x3F7A1E)
+  public static let numeralInk = NessaColor.dynamic(dark: 0xF2B27A, light: 0x9A5714)
+  public static let callInk = NessaColor.dynamic(dark: 0x7FD1FF, light: 0x0B6E99)
   public static let commentInk = WorkStyle.faintInk
 }
