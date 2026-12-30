@@ -34,8 +34,9 @@ public struct NessaSheetFrame<Content: View>: View {
       content
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    // The system's sheet gives the corners; the ground reaches under the home indicator.
-    .background { NessaColor.sheet.ignoresSafeArea() }
+    .frame(maxHeight: .infinity, alignment: .top)
+    // The system's sheet gives the corners, and the ground fills it to its edges.
+    .presentationBackground(NessaColor.sheet)
   }
 
   private var header: some View {

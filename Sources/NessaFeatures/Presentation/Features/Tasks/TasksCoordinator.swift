@@ -63,7 +63,6 @@ struct TasksCoordinator: View {
         onClose: { if !creatingTask { showingNewTask = false } },
         onSubmit: { submitNewTask() }
       )
-      .presentationBackground(NessaColor.ground)
       // What was written, and why it wasn't made, would be gone with the sheet.
       .interactiveDismissDisabled(creatingTask)
     }

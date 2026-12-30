@@ -139,7 +139,6 @@ struct AppCoordinator: View {
         },
         onClose: { showingSearch = false }
       )
-      .presentationBackground(NessaColor.ground)
     }
     .sheet(item: $navigation.newChat) { request in
       if let owner = gateways.destination(for: request.gateway) {
