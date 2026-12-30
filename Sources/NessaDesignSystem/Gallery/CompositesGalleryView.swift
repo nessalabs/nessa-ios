@@ -63,7 +63,7 @@ public struct CompositesGalleryView: View {
 
   private var bottomBarSection: some View {
     let items: [NessaBottomBar<HomeTab>.Item] = [
-      .init(id: .today, title: "Today", icon: .agents, badgeCount: 2),
+      .init(id: .today, title: "Today", icon: .today, badgeCount: 2),
       .init(id: .projects, title: "Projects", icon: .folder),
       .init(id: .tasks, title: "Tasks", icon: .tasks),
       .init(id: .artifacts, title: "Artifacts", icon: .artifact),

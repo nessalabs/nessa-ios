@@ -18,7 +18,7 @@ enum NessaHomeTab: String, CaseIterable, Hashable, Sendable {
 
   var icon: NessaIconName {
     switch self {
-    case .today: .chats
+    case .today: .today
     case .projects: .folder
     case .tasks: .tasks
     case .artifacts: .artifact
