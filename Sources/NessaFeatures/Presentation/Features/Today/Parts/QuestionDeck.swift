@@ -23,10 +23,16 @@ struct QuestionDeck: View {
   @State private var pick: (question: String, option: String)?
   /// The question in front once the person moved on; the first one otherwise.
   @State private var chosenKey: String?
+  /// The one that takes over from the question being answered, which can leave the list before
+  /// its answer is known to be taken.
+  @State private var followingKey: String?
   /// The question whose answer is on its way.
   @State private var busyKey: String?
 
-  private var place: Int { questions.firstIndex { $0.key == chosenKey } ?? 0 }
+  private var place: Int {
+    questions.firstIndex { $0.key == chosenKey } ?? questions.firstIndex { $0.key == followingKey }
+      ?? 0
+  }
 
   var body: some View {
     if !questions.isEmpty {
@@ -155,7 +161,9 @@ struct QuestionDeck: View {
 
   private func send(_ answer: String, to question: TodayQuestionValue) async -> DecisionAnswer {
     let next = DecisionPager.next(after: question.key, in: questions.map(\.key))
+    followingKey = next
     let result = await onAnswer(question, answer)
+    followingKey = nil
     if result == .taken {
       chosenKey = next
       onMoveOn()
