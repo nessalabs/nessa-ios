@@ -69,6 +69,15 @@ public enum MessagesStyle {
   public static let followDistance: CGFloat = 100
   /// How near the top of a chat the reader comes before the messages before it are read.
   public static let earlierReach: CGFloat = 800
+  /// Looking for one message in a chat: how long it goes without a word, how often it looks, how
+  /// long the chat may take to be read again, when it gives up, and how long it then says so.
+  public static let seekQuiet: Double = 0.4
+  public static let seekPause: Double = 0.05
+  public static let seekFresh: Double = 1.5
+  public static let seekLimit: Double = 20
+  public static let seekNotice: Double = 3
+  /// How long a message found this way stays marked.
+  public static let soughtTime: Double = 1.4
   /// How far from the bottom the thread's own follow may rest before it scrolls again.
   public static let pinTolerance: CGFloat = 1
   /// How long a follow scroll may take to come to rest, its spring's settle plus slack.
@@ -127,20 +136,12 @@ public enum MessagesStyle {
   public static let rowSeparatorHeight: CGFloat = 0.5
   /// A control swapping in place grows from this scale.
   public static let swapScale: CGFloat = 0.5
-  /// A deleted or archived row fading out before the rows below close up: a
-  /// micro-interaction.
-  public static let rowFadeOut: Double = 0.12
   /// How long the link is missing before anything is said, and before it is said that the
   /// Mac can't be reached, with Try again.
   public static let reconnectNotice: Double = 5
   public static let reconnectPatience: Double = 15
-  /// How long the list takes to close up after a row leaves, before the row's fade can be
-  /// cleared for wherever it went (the archive, say).
-  public static let rowSettle: Double = 0.35
   public static let sendPressScale: CGFloat = 0.86
   public static let headerPressScale: CGFloat = 0.97
-  /// How an unread row's title stands out from read ones: weight, never a coloured dot.
-  public static let unreadWeight: Font.Weight = .semibold
   /// A hairline between the rows of one card.
   public static let rowDivider: CGFloat = 0.5
   public static let body = Font.system(.body)
@@ -248,10 +249,7 @@ public enum MessagesStyle {
   public static let greetingGap: CGFloat = 16
   /// The round buttons at the home screen's top corners.
   public static let homeButton: CGFloat = 44
-  /// The sidebar's title and its section labels.
-  public static let sidebarTitle = Font.system(.title, design: .serif, weight: .regular)
-  /// The title's margin below the safe area.
-  public static let sidebarTitleTop: CGFloat = NessaSpacing.lg
+  /// A list's section labels and rows on the home screen.
   public static let sidebarSection = Font.system(.footnote)
   public static let sidebarRow = Font.system(.body)
   public static let sidebarRowHeight: CGFloat = 44
@@ -259,21 +257,10 @@ public enum MessagesStyle {
   /// The widest a bar title grows before it truncates, leaving room for the back button and
   /// one trailing control so a long title never pushes them into the overflow menu.
   public static let barTitleMaxWidth: CGFloat = 236
-  /// The filter chips above a list.
-  public static let chipHeight: CGFloat = 34
-  public static let chipInset: CGFloat = 14
-  /// The Agents list: room above each group's label, between a row's icon and text, around
-  /// each row, and either side of a card; and the gap between a row's two lines.
-  public static let agentsSectionGap: CGFloat = 30
-  public static let agentsRowGap: CGFloat = 14
-  public static let agentsRowInset: CGFloat = 13
-  public static let agentsCardGutter: CGFloat = 16
+  /// The gap between a row's two lines.
   public static let rowLineGap: CGFloat = 2
   public static let rowIcon: CGFloat = 20
   public static let permissionRequestLineSpacing: CGFloat = 3
-  /// The New chat pill's plus.
-  public static let newChatIcon: CGFloat = 18
-  public static let newChatIconWeight: CGFloat = 1.8
 }
 
 public struct MessagesGlass: ViewModifier {

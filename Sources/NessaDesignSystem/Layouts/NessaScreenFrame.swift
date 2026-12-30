@@ -43,6 +43,14 @@ extension EnvironmentValues {
   }
 }
 
+extension View {
+  /// The whole of a page, also while there is nothing to show yet: what holds no view leaves
+  /// nothing to hang the page's title on, nor the task that would bring its content.
+  public func nessaFillsPage() -> some View {
+    ZStack { self }.frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
 /// Standard screen title block pairing a primary heading with an optional quiet subtitle.
 public struct NessaScreenTitle: View {
   private let title: String
@@ -91,7 +99,6 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   @Environment(\.nessaMetrics) private var metrics
   @Environment(\.nessaPushed) private var pushed
   @Environment(\.nessaEmbedded) private var embedded
-  @Environment(\.nessaColumnChrome) private var chrome
 
   /// What the menu under a long press on Back calls this screen, also where no bar shows it.
   private let name: String
@@ -121,7 +128,7 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
     Group {
       switch placement {
       case .alone where embedded:
-        framed.toolbar { ToolbarItemGroup(placement: .automatic) { inSystemBar } }
+        framed.toolbar { NessaBarItems { trailing } }
       case .alone where pushed: underSystemBar
       case .alone: page
       case .list:
@@ -142,7 +149,7 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
 
   /// A foot that holds nothing by its type would take the whole height.
   @ViewBuilder private var framed: some View {
-    let filled = content.frame(maxWidth: .infinity, maxHeight: .infinity)
+    let filled = content.nessaFillsPage()
     if Foot.self == EmptyView.self {
       filled
     } else {
@@ -153,12 +160,10 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   private var page: some View {
     VStack(spacing: 0) {
       HStack(spacing: NessaSpacing.xs) {
-        NessaActionButtons(chrome.leading, in: .title)
         named.frame(maxWidth: .infinity, alignment: .leading)
         buttons
       }
-      .padding(.leading, chrome.leading.isEmpty ? metrics.pageMargin : NessaSpacing.xs)
-      .padding(.trailing, metrics.pageMargin)
+      .padding(.horizontal, metrics.pageMargin)
       .padding(.top, NessaSpacing.xs)
       .frame(minHeight: NessaSpacing.minTapTarget)
       .zIndex(1)
@@ -175,11 +180,9 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
       #endif
       .toolbar {
         NessaLeadingBarItem { title }
-        ToolbarItemGroup(placement: .automatic) { inSystemBar }
+        NessaBarItems { trailing }
       }
   }
-
-  private var inSystemBar: some View { trailing.environment(\.nessaInSystemBar, true) }
 
   private var named: some View {
     HStack(spacing: NessaSpacing.xs) {

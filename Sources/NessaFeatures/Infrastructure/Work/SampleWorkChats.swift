@@ -16,6 +16,10 @@ enum SampleWorkChats {
     ]
   }
 
+  private static func name(_ number: Int) -> String {
+    String(format: "00000000-0000-4000-9000-%012d", number)
+  }
+
   private static let made = [
     ChatArtifact(
       artifactId: "art-5", name: "panes.html", title: "Split panes, try it", mediaType: "text/html"),
@@ -28,7 +32,7 @@ enum SampleWorkChats {
     _ number: Int, _ title: String, _ view: (String) -> NessaConversationView,
     ask: OwnerAsk? = nil, channel: String
   ) -> Chat {
-    let id = String(format: "00000000-0000-4000-9000-%012d", number)
+    let id = name(number)
     var view = view(id)
     view.serverNowMs = sampleTime(minutesAgo: 0)
     view.lease = ChatLease(environment: "here")
@@ -144,10 +148,30 @@ enum SampleWorkChats {
     return view
   }
 
+  /// Names other chats every way an agent can: its own words linked to a message, a chat's bare
+  /// id, one nobody has, and the report of a chat it gave work to.
   private static func deciding(_ id: String) -> NessaConversationView {
-    rested(
-      id, "Keep the panes where I left them when I open the app again.",
-      "The panes can be kept in two places. I’ve put the choice to you and wait for it.")
+    let first = said(
+      id + "-1", "Keep the panes where I left them when I open the app again.",
+      [
+        .say(
+          """
+          The panes can be kept in two places.
+
+          - [How a pane gets its width](\(ChatAddress(chat: name(1), turn: .init(id: name(1) + "-1", reply: true)).text)) says why a share is kept, not a width.
+          - The push waits in `\(name(2))`.
+          - An older try, [the pane list](nessa://session/\(name(99))), is gone.
+          """)
+      ])
+    var report = said(
+      id + "-2",
+      "[Thread report] Thread \(name(3)) finished the turn you sent it (execution sample): completed.\n\nThe fifth chat takes the place of the one under it.",
+      [.say("That settles the fifth chat. I’ve put the other choice to you and wait for it.")])
+    report.agent = NessaAgentSource(sessionId: name(3), turnId: "sample")
+    return NessaConversationView(
+      conversationId: id, messages: [first, report], permissions: [], truncated: false,
+      interactionViewError: nil,
+      runtime: NessaRuntime(agent: "claude", workspace: "/sample/nessa-agent"))
   }
   private static let decision = OwnerAsk(
     askId: String(repeating: "4", count: 32), question: "Where should the panes be kept?",
@@ -164,7 +188,8 @@ enum SampleWorkChats {
     background: """
       A pane’s share of the width is kept as a fraction, so it fits any window.
 
-      Kept with the account, a laptop would open the four panes of a wide screen.
+      Kept with the account, a laptop would open the four panes of a wide screen, as in \
+      [the chat about panes](nessa://session/00000000-0000-4000-9000-000000000001).
       """)
 
   private static func wishing(_ id: String) -> NessaConversationView {

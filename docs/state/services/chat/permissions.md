@@ -19,7 +19,7 @@ sources:
     "Sources/NessaFeatures/Domain/AgentsGlance.swift",
     "Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift",
   ]
-sourceRevision: "28efdaaf9eb77b7da31de446557fa7cb18e839e3"
+sourceRevision: "b16483812af081b0a4ec0acc74d88df6724ee0fc"
 diagramLinks: {}
 ---
 
@@ -50,14 +50,14 @@ flowchart TD
   Lost --> Card
 ```
 
-Agents combines announcement evidence with previously read waiting reviews, since
+`AgentsGlance` combines announcement evidence with previously read waiting reviews, since
 a bounded announcement can leave older reviews out. An announcement alone is not
 proof that all other chats have no waiting decisions.
 
 An answer ends as `DecisionAnswer`: taken, or failed with the reason in plain
 words. The card says Sending… and offers no second answer until one of them is
-known. It goes only when the gateway took the answer, and the queue of decisions
-moves on only then. When the reply is lost, the phone reads the conversation
+known. Once the gateway took the answer the card folds away (`NessaFoldingRows`),
+still saying Sending…, and the queue of decisions moves on only then. When the reply is lost, the phone reads the conversation
 again: a review that no longer waits counts as taken, since this answer landed or
 another device answered first. Otherwise the card stays with an alert.
 

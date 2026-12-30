@@ -78,6 +78,7 @@ private struct MessageReaction: ViewModifier {
   @Environment(\.displayScale) private var displayScale
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.messageContext) private var context
+  @Environment(\.chatNames) private var chatNames
   #if os(iOS)
     @State private var capture = MessageCapture()
   #endif
@@ -106,6 +107,7 @@ private struct MessageReaction: ViewModifier {
           let renderer = ImageRenderer(
             content: (preview ?? AnyView(content))
               .environment(\.messageSnapshot, true)
+              .environment(\.chatNames, chatNames)
               // A renderer starts from the light colours, whatever the screen shows.
               .environment(\.colorScheme, colorScheme)
               .fixedSize(horizontal: false, vertical: true)

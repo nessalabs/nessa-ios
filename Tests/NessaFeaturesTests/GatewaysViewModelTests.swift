@@ -2097,7 +2097,10 @@ func labelsAndProjectGroupsOnlyAppearWithTwoOrMoreComputers() async {
   let repoStudio = MockGatewayRepository(
     gatewayID: gwStudio.rawValue,
     conversations: [makeConversation(id: "c1", title: "Studio chat", updatedAtMs: 2_000)],
-    channels: [NessaChannel(channelId: "ch-a", name: "App", folder: "/app")],
+    channels: [
+      NessaChannel(channelId: "ch-a", name: "App", folder: "/app"),
+      NessaChannel(channelId: "ch-c", name: "Core", folder: "/core"),
+    ],
     permissions: ["c1": [makePermission(id: "s1", title: "Approve Studio?")]]
   )
   let repoMacBook = MockGatewayRepository(
@@ -2137,6 +2140,12 @@ func labelsAndProjectGroupsOnlyAppearWithTwoOrMoreComputers() async {
   #expect(gateways.showsComputerLabels == false)
   #expect(gateways.projects.count == 1)
   #expect(gateways.projects[0].headed == false)
+  // A pinned project stands before the others, and goes back once unpinned.
+  #expect(gateways.projects[0].channels.map(\.id.raw) == ["ch-a", "ch-c"])
+  gateways.store(for: gwStudio)?.toggleProjectPin("ch-c")
+  #expect(gateways.projects[0].channels.map(\.id.raw) == ["ch-c", "ch-a"])
+  gateways.store(for: gwStudio)?.toggleProjectPin("ch-c")
+  #expect(gateways.projects[0].channels.map(\.id.raw) == ["ch-a", "ch-c"])
   #expect(gateways.decisions.allSatisfy { $0.computerLabel == nil })
 
   // 2 computers: Mac labels appear and projects split into headed per-Mac groups.
@@ -2279,11 +2288,11 @@ func pathPruningOnForgetAndScopeChangeRemovesOnlyAffectedMacRoutesAndMissingGate
     value: NessaChannel(channelId: "ch-1", name: "API", folder: "/api")
   )
   let initialPath: [NessaRoute] = [
-    .agents,
+    .alerts,
     .chat(id: studioC1, focusComposer: false),
     .channel(macBookProject),
     .chat(id: macBookC1, focusComposer: false),
-    .decision(id: studioC1, project: nil),
+    .decision(id: studioC1),
     .settings,
   ]
 
@@ -2299,7 +2308,7 @@ func pathPruningOnForgetAndScopeChangeRemovesOnlyAffectedMacRoutesAndMissingGate
 
   let prunedAfterForget = NessaRoute.pruning(initialPath, removing: affectedByForget)
   #expect(prunedAfterForget == [
-    .agents,
+    .alerts,
     .channel(macBookProject),
     .chat(id: macBookC1, focusComposer: false),
     .settings,
@@ -2318,9 +2327,9 @@ func pathPruningOnForgetAndScopeChangeRemovesOnlyAffectedMacRoutesAndMissingGate
   #expect(affectedByScopeChange == [gwMacBook])
   let prunedByScope = NessaRoute.pruning(initialPath, removing: affectedByScopeChange)
   #expect(prunedByScope == [
-    .agents,
+    .alerts,
     .chat(id: studioC1, focusComposer: false),
-    .decision(id: studioC1, project: nil),
+    .decision(id: studioC1),
     .settings,
   ])
 }

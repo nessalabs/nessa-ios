@@ -178,6 +178,8 @@ public final class MessagesViewModel {
   let service: MessagingService
   private let credentials: any NessaCredentialStoring
   @ObservationIgnored private var generation = 0
+  /// The connection on which archived chats were read for words that name one.
+  @ObservationIgnored private var soughtNamedChats: Int?
   public private(set) var connectionRevision = 0
   public private(set) var reconnecting = false
   public private(set) var deliveryScopeRevision = 0
@@ -809,8 +811,15 @@ public final class MessagesViewModel {
     preferences.save(unreadChats, forKey: statusKey + ".unread")
     preferences.save(mutedChats, forKey: statusKey + ".muted")
   }
-  /// Reads the gateway's archived chats for the Archived page.
-  public func loadArchived() async {
+  /// Words named a chat no list has, which may be an archived one: those are read, once a
+  /// connection.
+  func findNamedChats() {
+    guard connected, soughtNamedChats != generation else { return }
+    soughtNamedChats = generation
+    Task { await loadArchived(quietly: true) }
+  }
+  /// Reads the gateway's archived chats. `quietly` where nobody asked for them.
+  public func loadArchived(quietly: Bool = false) async {
     guard connected else { return }
     let expected = generation
     do {
@@ -823,7 +832,7 @@ public final class MessagesViewModel {
       let missing = archivedConversations.filter { !listed.contains($0.id) }
       if !missing.isEmpty { conversations += missing }
     } catch {
-      guard generation == expected else { return }
+      guard generation == expected, !quietly else { return }
       self.error = error.localizedDescription
     }
   }
@@ -954,6 +963,13 @@ public final class MessagesViewModel {
   }
   public func chatName(_ id: String) -> String {
     conversations.first { $0.id == id }?.title ?? agentName(for: id)
+  }
+  /// The chat that words name by `id`; nil for one this person can't open.
+  func namedChat(_ id: String) -> NamedChat? {
+    guard !isDeleting(id), let row = conversations.first(where: { $0.id == id }) else { return nil }
+    let title = row.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return NamedChat(
+      id: id, title: title.isEmpty ? agentName(for: id) : title, agent: knownAgent(for: id))
   }
   public func hasConversation(_ agent: String) -> Bool { existingConversationID(for: agent) != nil }
   public func deleteConversation(for agent: String) async {

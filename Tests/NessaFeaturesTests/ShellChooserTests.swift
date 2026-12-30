@@ -16,15 +16,28 @@ struct ShellChooserTests {
     #expect(shell.metrics == .phone)
   }
 
-  @Test func closedDuoWindowChoosesClosedDuoShell() {
+  @Test func closedDuoWindowHasItsBarOnTheRight() {
     let shell = AppShellKind.choose(
       size: CGSize(width: 466, height: 678),
       insets: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84)
     )
-    #expect(shell == .closedDuo)
+    #expect(shell == .sideBar(.trailing))
     #expect(!shell.isWorkspace)
     #expect(!shell.supportsSidebarBeside)
     #expect(shell.metrics == .phone)
+  }
+
+  /// In split view the system keeps the side away from the other app.
+  @Test func eitherHalfOfAnOpenedDuoHasItsBarOnTheOuterSide() {
+    let half = CGSize(width: 475, height: 669)
+    #expect(
+      AppShellKind.choose(
+        size: half, insets: EdgeInsets(top: 0, leading: 84, bottom: 34, trailing: 0))
+        == .sideBar(.leading))
+    #expect(
+      AppShellKind.choose(
+        size: half, insets: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84))
+        == .sideBar(.trailing))
   }
 
   @Test func uprightOpenDuoChoosesUprightWorkspaceShell() {
@@ -57,7 +70,8 @@ struct ShellChooserTests {
 
     #expect(AppShellKind.choose(size: CGSize(width: 599, height: 800), insets: noTrailing) == .phone)
     #expect(
-      AppShellKind.choose(size: CGSize(width: 599, height: 800), insets: duoTrailing) == .closedDuo
+      AppShellKind.choose(size: CGSize(width: 599, height: 800), insets: duoTrailing)
+        == .sideBar(.trailing)
     )
     #expect(AppShellKind.choose(size: CGSize(width: 800, height: 599), insets: noTrailing) == .phone)
 

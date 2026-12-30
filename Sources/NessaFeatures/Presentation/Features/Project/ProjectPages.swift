@@ -1,32 +1,55 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// A project's places on a phone, as one row of icons: its coordinator first, then its chats
-/// and the rest. On an opened Duo they stand on the right edge instead.
+/// A project's places one page wide: its coordinator first, then its chats and the rest. They
+/// stand in the window's outer edge where the system keeps one for controls, and otherwise in one
+/// row over the page. On an opened Duo they are part of its own right edge.
+enum ProjectPlaces {
+  typealias Item = NessaProjectTabs<ProjectPageTab?>.Item
+
+  /// Nil is the coordinator.
+  static func items(_ tabs: [ProjectPageTab]) -> [Item] {
+    [Item(id: nil, title: "Coordinator", icon: .chat)]
+      + tabs.map { Item(id: $0, title: $0.title, icon: $0.icon) }
+  }
+}
+
 struct ProjectPlacesRow: View {
   let tabs: [ProjectPageTab]
-  /// Nil is the coordinator.
   @Binding var selection: ProjectPageTab?
   @Environment(\.nessaMetrics) private var metrics
 
   var body: some View {
-    NessaProjectTabs(items: items, selection: $selection)
+    NessaProjectTabs(items: ProjectPlaces.items(tabs), selection: $selection)
       .padding(.horizontal, metrics.pageMargin)
-  }
-
-  private var items: [NessaProjectTabs<ProjectPageTab?>.Item] {
-    var items = [
-      NessaProjectTabs<ProjectPageTab?>.Item(id: nil, title: "Coordinator", icon: .chat)
-    ]
-    for tab in tabs {
-      items.append(.init(id: tab, title: tab.title, icon: tab.icon))
-    }
-    return items
   }
 }
 
-/// One of those places under the row, on a phone. The coordinator is a chat, so it is a screen
-/// of its own with the same row at its top.
+/// A project's places around its coordinator's chat; nil on an opened Duo.
+struct PlacesAround: ViewModifier {
+  let tabs: [ProjectPageTab]?
+  let onSelect: (ProjectPageTab?) -> Void
+
+  func body(content: Content) -> some View {
+    if let tabs {
+      let selection = Binding<ProjectPageTab?>(get: { nil }, set: onSelect)
+      NessaBarEdgeReader { edge in
+        content
+          .messagesBar(edge: .top) {
+            if edge == nil { ProjectPlacesRow(tabs: tabs, selection: selection) }
+          }
+          .toolbar {
+            if edge != nil { NessaEdgeTabs(items: ProjectPlaces.items(tabs), selection: selection) }
+          }
+      }
+    } else {
+      content
+    }
+  }
+}
+
+/// One of those places. The coordinator is a chat, so it is a screen of its own with the same
+/// places around it.
 struct ProjectPages<Page: View>: View {
   let name: String
   let tabs: [ProjectPageTab]
@@ -35,15 +58,22 @@ struct ProjectPages<Page: View>: View {
   @ViewBuilder let page: (ProjectPageTab) -> Page
 
   var body: some View {
-    NessaScreenFrame(name) {
-      EmptyView()
-    } content: {
-      VStack(spacing: NessaSpacing.xs) {
-        ProjectPlacesRow(tabs: tabs, selection: Binding(get: { tab }, set: onSelect))
-        page(tab)
-          .id(tab)
-          .environment(\.nessaEmbedded, true)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+    let selection = Binding<ProjectPageTab?>(get: { tab }, set: onSelect)
+    NessaBarEdgeReader { edge in
+      // The edge has room for icons only, so the title says which place this is.
+      NessaScreenFrame(name, detail: edge == nil ? nil : tab.title) {
+        EmptyView()
+      } content: {
+        VStack(spacing: NessaSpacing.xs) {
+          if edge == nil { ProjectPlacesRow(tabs: tabs, selection: selection) }
+          page(tab)
+            .id(tab)
+            .environment(\.nessaEmbedded, true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+      .toolbar {
+        if edge != nil { NessaEdgeTabs(items: ProjectPlaces.items(tabs), selection: selection) }
       }
     }
   }

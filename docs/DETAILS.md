@@ -5,7 +5,7 @@ how it is built, and what is left.
 
 ## Current behavior
 
-Open conversations from a project, Agents or a channel, start a conversation on the gateway's
+Open conversations from Today, a project or a channel, start a conversation on the gateway's
 default agent, send text, receive live list and thread updates, and answer pending
 permission reviews with the exact offered options. A chat's view lists each waiting review
 by its key alone; the phone reads what each one asks with `reviews.read`
@@ -59,7 +59,7 @@ compile but fails credential storage with errSecMissingEntitlement (-34018).
 
 ## Archive and delete chats
 
-Press and hold a chat in any list for **Archive** and **Delete**; in Agents a swipe to the left offers them too. Each asks in an alert first; Delete permanently deletes that conversation through the gateway. Archived chats are listed under **Settings → Archived chats**, where a swipe unarchives one. Remote notification delivery is not implemented.
+Press and hold a chat in any list for **Archive** and **Delete**. Each asks in an alert first; Delete permanently deletes that conversation through the gateway. Archived chats are listed under **Settings → Archived chats**, where a swipe unarchives one. Remote notification delivery is not implemented.
 
 ## Alerts and the Lock Screen card
 
@@ -83,7 +83,7 @@ Source layout:
 - `Composition/`: dependency wiring and build-mode selection.
 - `Presentation/ViewModels/`: observable screen state and async action coordination.
 - `Presentation/Features/`: Today, projects, tasks, artifacts, new chat, search and settings, each a screen that draws and a coordinator that decides.
-- `Presentation/Pages/`: Agents, thread, decision, account, devices and connection.
+- `Presentation/Pages/`: thread, decision, account, devices and connection.
 - `Presentation/Composites/`: feature sections such as headers, permission cards, composer and attachment tray.
 - `Presentation/Components/`: leaf controls, bubbles, avatars and platform picker bridges.
 - `NessaDesignSystem/`: shared visual tokens, shapes, glass and scroll-dependent header blur.

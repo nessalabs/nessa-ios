@@ -84,23 +84,6 @@ private actor FailingAnswers: MessagingRepository {
       == .failed(DecisionAnswer.notConnected))
 }
 
-@Test @MainActor func projectsOfOneNameOnOneComputerAreSeparateFilters() throws {
-  let gateway = try #require(GatewayID(rawValue: "mac"))
-  func waiting(_ chat: String, project: String) -> GatewaysViewModel.MergedDecision {
-    .init(
-      id: GatewayItemID(gateway: gateway, raw: chat), permission: nil,
-      source: DecisionSource(
-        chatName: chat, agentName: "Claude", projectName: "app", projectID: project,
-        updatedAtMs: nil, preview: nil),
-      computerLabel: nil)
-  }
-  let filters = DecisionsView.uniqueProjects([
-    waiting("a", project: "ch_1"), waiting("b", project: "ch_2"), waiting("c", project: "ch_1"),
-  ])
-  #expect(filters.map(\.id.raw) == ["ch_1", "ch_2"])
-  #expect(filters.map(\.title) == ["app", "app (2)"])
-}
-
 @Test @MainActor func projectActivityMatchesReadingEachProjectOnItsOwn() async throws {
   let (model, _, _) = try await ready(FailingAnswers())
   let activity = model.projectActivity()

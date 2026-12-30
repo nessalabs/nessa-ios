@@ -12,6 +12,8 @@ struct ProjectPlaceView: View {
     case .changedFile(let chat, let path):
       ChangedFileScreen(context: context, chat: chat, path: path)
     case .changeNotes(let chat): ChangeNotesScreen(context: context, chat: chat)
+    case .question(let chat, let review):
+      QuestionScreen(context: context, chat: chat, review: review)
     case .file(let project, let path, let line):
       FileScreen(context: context, project: project, path: path, line: line)
     case .pull(let item, let project):

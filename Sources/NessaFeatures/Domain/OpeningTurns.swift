@@ -20,7 +20,8 @@ public enum OpeningTurns {
 extension NessaTurn {
   /// How many lines its words take at least. What else it shows only makes it taller.
   public var leastLines: Int {
-    ([userText] + joined.map(\.userText) + displayBubbles.map(\.text)).reduce(0) { $0 + Self.leastLines(of: $1) }
+    // A report shows one line, whatever it says.
+    ([report == nil ? userText : ""] + joined.map(\.userText) + displayBubbles.map(\.text)).reduce(0) { $0 + Self.leastLines(of: $1) }
   }
 
   private static func leastLines(of text: String) -> Int {

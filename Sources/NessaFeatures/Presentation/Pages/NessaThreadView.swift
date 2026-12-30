@@ -10,6 +10,9 @@ struct NessaThreadView: View {
   @State private var dictation: DictationViewModel
   let autoFocusComposer: Bool
   let titleOverride: String?
+  /// The message a link to this chat asks for, and what is told once it was looked for.
+  let sought: SoughtMessage?
+  let onSought: (SoughtMessage) -> Void
   /// Opens what the chat's steps name: its changed files and the places beside it.
   let work: WorkContext?
   init(
@@ -17,6 +20,7 @@ struct NessaThreadView: View {
     gatewayEntry: GatewayEntryKey? = nil,
     dictation: DictationViewModel, autoFocusComposer: Bool = false, fadesIn: Bool = false,
     titleOverride: String? = nil,
+    sought: SoughtMessage? = nil, onSought: @escaping (SoughtMessage) -> Void = { _ in },
     work: WorkContext? = nil
   ) {
     self.store = store
@@ -28,6 +32,8 @@ struct NessaThreadView: View {
     // instead of showing them in one frame.
     _revealed = State(initialValue: !fadesIn)
     self.titleOverride = titleOverride
+    self.sought = sought
+    self.onSought = onSought
     self.work = work
     _dictation = State(initialValue: dictation)
   }
@@ -40,7 +46,6 @@ struct NessaThreadView: View {
   @State private var opened: OpenedSteps?
   /// The files the chat's work changed, as last read.
   @State private var changes: ChangeList?
-  @State private var activeDecision: NessaPermission?
   @State private var hasLoadedHistory = false
   /// How many rows at the start still wait to be drawn; nil until the chat has any.
   @State private var undrawn: Int?
@@ -53,6 +58,14 @@ struct NessaThreadView: View {
   @State private var awayFromLatest = false
   /// The messages have faded in, for a chat that opened in Home's place (see `fadesIn`).
   @State private var revealed: Bool
+  /// How the look for a sought message goes; nil when none does, or the reader moved on.
+  @State private var seeking: Seeking?
+  /// Which look that is, so one that was called off leaves a newer one alone.
+  @State private var seeker: UUID?
+  /// The chat may be open twice, over itself: only the one in view looks for a message.
+  @State private var inView = false
+  /// The message last found, in place and marked.
+  @State private var found: ChatAddress.Turn?
   @State private var layoutClock = LayoutSettleClock()
   private static let bottomMarker = "thread-bottom"
   nonisolated private static func scrollRange(_ geometry: ScrollGeometry) -> CGFloat {
@@ -61,7 +74,6 @@ struct NessaThreadView: View {
       topInset: geometry.contentInsets.top)
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.nessaScreenPlacement) private var column
   /// What the reader sees: the gateway's view, the turns read before it, and each message the
   /// gateway sent again as one.
   private var current: NessaConversationView? {
@@ -120,6 +132,71 @@ struct NessaThreadView: View {
     filling = false
     if layoutClock.offset < MessagesStyle.earlierReach { readEarlier() }
   }
+  private enum Seeking { case started, slow, missing }
+  /// Brings the message a link asked for into view. Among messages not read yet, they are read
+  /// until it is there; the chat stays at its newest where it can't be found.
+  private func seek() async {
+    guard let sought else { return }
+    defer { onSought(sought) }
+    let began = Date()
+    let look = UUID()
+    seeker = look
+    seeking = .started
+    // The thread stops following its newest message meanwhile.
+    readerScrolled = true
+    while !Task.isCancelled, let now = seeking {
+      let waited = Date().timeIntervalSince(began)
+      if let current {
+        let ended =
+          !current.earlier || store.earlierFailed(conversationID) || !store.connected
+        // A turn read only from its middle on may still lack the very message.
+        if let turn = current.messages.first(where: { $0.holds(sought.turn.id) }),
+          turn.isWhole || ended || waited > MessagesStyle.seekLimit
+        {
+          await show(sought.turn)
+          break
+        }
+        if ended {
+          // What is held may be older than the message: the chat is being read again.
+          if waited > MessagesStyle.seekFresh { break }
+        } else {
+          drawAll()
+          if !store.loadingEarlier(conversationID) { store.loadEarlier(conversationID) }
+        }
+      }
+      if waited > MessagesStyle.seekLimit { break }
+      if now == .started, waited > MessagesStyle.seekQuiet { seeking = .slow }
+      try? await Task.sleep(for: .seconds(MessagesStyle.seekPause))
+    }
+    if Task.isCancelled, seeker == look, seeking != nil {
+      seeking = nil
+      readerScrolled = false
+    }
+    guard !Task.isCancelled, seeking != nil else { return }
+    seeking = .missing
+    readerScrolled = false
+    follow(animated: false)
+    try? await Task.sleep(for: .seconds(MessagesStyle.seekNotice))
+    seeking = nil
+  }
+  private func show(_ turn: ChatAddress.Turn) async {
+    found = turn
+    drawAll()
+    // Laid out first: a scroll to a row not drawn yet goes nowhere.
+    try? await Task.sleep(for: .seconds(MessagesStyle.seekPause * 2))
+    guard !Task.isCancelled, seeking != nil else { return }
+    seeking = nil
+    let opening = Date() < layoutClock.openedAt.addingTimeInterval(MessagesStyle.openSettleTime)
+    layoutClock.followUntil = Date().addingTimeInterval(MessagesStyle.followSettleTime)
+    withAnimation(opening || reduceMotion ? nil : MessagesStyle.jumpToLatestAnimation) {
+      position.scrollTo(id: SoughtMark.id, anchor: .top)
+    }
+  }
+  private func drawAll() {
+    guard undrawn != 0 else { return }
+    if undrawnRows(of: rows) != 0 { layoutClock.prepended = true }
+    undrawn = 0
+  }
   private func shows(_ turn: NessaTurn, _ replies: ConversationReplies) -> Bool {
     turn.showsSomething(
       messages: replies.messages(in: turn.id).count,
@@ -158,9 +235,7 @@ struct NessaThreadView: View {
   private var ownChanges: ChangeList? { ofProject ? nil : shownChanges }
   private var ofProject: Bool { titleOverride != nil || store.isCoordinator(conversationID) }
   /// What waits for leave or a decision. The agent's own ask holds up no turn of it.
-  private var reviews: [NessaPermission] {
-    (current?.permissions ?? []) + [store.ask(in: conversationID)].compactMap(\.self)
-  }
+  private var reviews: [NessaPermission] { store.reviews(in: conversationID) }
   /// The agent stands still until the person answers.
   private var waiting: Bool {
     current?.permissions.isEmpty == false || current?.asked.isEmpty == false
@@ -288,36 +363,21 @@ struct NessaThreadView: View {
         actions: headerActions, hidden: messageContext.selection != nil))
     .task(id: changesKey) { await readChanges() }
     .task(id: current != nil) { await drawOlder() }
+    .task(id: inView ? sought : nil) { if inView { await seek() } }
     .environment(\.filePreviews, files)
     .filePreview(files)
-    .navigationDestination(item: $activeDecision) { permission in
-      DecisionDetailView(
-        permission: permission,
-        source: store.decisionSource(for: conversationID),
-        background: store.decisionBackground(for: conversationID),
-        onAnswer: { option in
-          let answer = await store.answer(permission, option: option, in: conversationID)
-          if answer == .taken { activeDecision = nil }
-          return answer
-        }
-      )
-      .nessaChevronBackButton()
-      // In an opened Duo's column no bar holds the way back.
-      .environment(
-        \.nessaColumnChrome,
-        NessaColumnChrome(
-          leading: column == .detail
-            ? [NessaAction("Back", icon: .chevronLeft) { activeDecision = nil }] : []))
-    }
-    // The details sheet and a decision opened from the chat cover the composer: its keyboard
-    // goes down first rather than staying over them or rising again on return.
+    // The details sheet covers the composer: its keyboard goes down first rather than staying
+    // over it or rising again on return.
     .nessaDismissesKeyboard(onChangeOf: details)
-    .nessaDismissesKeyboard(onChangeOf: activeDecision?.id)
     .onAppear {
+      inView = true
       composer.live(on: store.drafts, as: conversationID)
       outgoing.onScreen(conversationID, entry: gatewayEntry, true)
     }
-    .onDisappear { outgoing.onScreen(conversationID, entry: gatewayEntry, false) }
+    .onDisappear {
+      inView = false
+      outgoing.onScreen(conversationID, entry: gatewayEntry, false)
+    }
     // A chat the gateway hasn't made yet has nothing to watch; watching starts once it has.
     .task(id: WatchKey(revision: store.connectionRevision, made: !unmade)) {
       guard !unmade else { return }
@@ -445,6 +505,7 @@ struct NessaThreadView: View {
           case .interacting:
             readerScrolled = true
             layoutClock.readerDriving = true
+            seeking = nil
           case .idle:
             let gap = Self.scrollRange(context.geometry) - context.geometry.contentOffset.y
             let away = gap > MessagesStyle.followDistance
@@ -534,6 +595,20 @@ struct NessaThreadView: View {
         // and set the thread following itself). It shows only when the reader has left the
         // newest message, the pin's own state.
         .messagesFooterGround()
+        .overlay(alignment: .top) {
+          ZStack {
+            if let seeking, seeking != .started {
+              MessagesStatusPill(
+                seeking == .slow
+                  ? "Looking for the message…" : "That message isn’t in this chat anymore",
+                working: seeking == .slow
+              )
+              .transition(.opacity)
+            }
+          }
+          .animation(reduceMotion ? nil : NessaMotion.standard(), value: seeking)
+          .padding(.top, NessaSpacing.xs)
+        }
         .overlay(alignment: .bottomTrailing) {
           ZStack {
             if readerScrolled && awayFromLatest {
@@ -598,7 +673,7 @@ struct NessaThreadView: View {
   ) -> some View {
     ChatTurnView(
       turn: turn, conversationID: conversationID, store: store, replies: replies,
-      answering: answering, waiting: waiting,
+      answering: answering, waiting: waiting, sought: found,
       reply: { composer.reply = $0 }, open: { opened = .run(turn: turn.id, run: $0.id) }
     ) {
       if last {
@@ -615,25 +690,31 @@ struct NessaThreadView: View {
 
   /// Everything that waits on the person, answered in place.
   @ViewBuilder private var asks: some View {
-    ForEach(reviews) { permission in
+    let arrival = MessagesStyle.bubbleInsertion(outgoing: false)
+    NessaFoldingRows(reviews, spacing: StepsStyle.gap, arrival: arrival) { permission in
       ReviewCard(
         permission: permission,
         changes: work == nil ? nil : shownChanges, openChanges: openChanges,
         due: permission.deadline.flatMap { store.phoneTime($0.dueAtMs, in: conversationID) },
-        onSay: say, onRead: { activeDecision = permission }
+        onSay: say, onRead: work == nil ? nil : { read(permission) }
       ) { option in
         await store.answer(permission, option: option, in: conversationID)
       }
-      .transition(MessagesStyle.bubbleInsertion(outgoing: false))
     }
     .disabled(!store.connected)
-    ForEach(current?.asked ?? []) { question in
+    NessaFoldingRows(current?.asked ?? [], spacing: StepsStyle.gap, arrival: arrival) { question in
       QuestionCard(question: question) { choices in
         await store.answer(question, choices: choices, in: conversationID)
       }
-      .transition(MessagesStyle.bubbleInsertion(outgoing: false))
     }
     .disabled(!store.connected)
+  }
+
+  /// Opens a question on a page of its own. The keyboard goes down first, or it would rise again
+  /// on return.
+  private func read(_ permission: NessaPermission) {
+    NessaKeyboard.dismiss()
+    work?.open(.question(chat: conversationID, review: permission.review))
   }
 
   /// The person's words on what they refused, as a message of theirs.

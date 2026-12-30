@@ -21,7 +21,7 @@ import Testing
 }
 
 @Test @MainActor func categoryLabelsReadAsKinds() {
-  #expect(DecisionCategoryPill.label(for: "shell") == "Command")
-  #expect(DecisionCategoryPill.label(for: "Migration") == "Migration")
-  #expect(DecisionCategoryPill.label(for: "deploy") == "Deploy")
+  #expect(DecisionCategory.label(for: "shell") == "Command")
+  #expect(DecisionCategory.label(for: "Migration") == "Migration")
+  #expect(DecisionCategory.label(for: "deploy") == "Deploy")
 }

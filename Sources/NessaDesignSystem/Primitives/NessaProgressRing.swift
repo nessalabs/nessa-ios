@@ -19,7 +19,7 @@ public struct NessaProgressRing: View {
   }
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var isSpinning = false
+  @Environment(\.scenePhase) private var scenePhase
 
   private let mode: Mode
   private let lineWidth: CGFloat
@@ -56,16 +56,20 @@ public struct NessaProgressRing: View {
           .animation(reduceMotion ? nil : NessaMotion.standard(), value: clamped)
 
       case .indeterminate:
-        Circle()
-          .trim(from: 0, to: 0.28)
-          .stroke(
-            progressColor,
-            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-          )
-          .rotationEffect(.degrees(isSpinning && !reduceMotion ? 270 : -90))
-          .id(reduceMotion)
-          .onAppear { updateSpinning() }
-          .onChange(of: reduceMotion) { _, _ in updateSpinning() }
+        // Turned by the clock and not by an animation: every ring keeps the same even pace,
+        // whatever else moves or is drawn anew around it.
+        TimelineView(
+          .animation(minimumInterval: 1.0 / 60, paused: reduceMotion || scenePhase != .active)
+        ) { time in
+          Circle()
+            .trim(from: 0, to: 0.28)
+            .stroke(
+              progressColor,
+              style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+            )
+            .rotationEffect(reduceMotion ? .degrees(-90) : Self.turn(at: time.date))
+            .transaction { $0.animation = nil }
+        }
       }
     }
     .accessibilityElement(children: .ignore)
@@ -73,15 +77,13 @@ public struct NessaProgressRing: View {
     .accessibilityValue(accessibilityValueText)
   }
 
-  private func updateSpinning() {
-    guard mode == .indeterminate, !reduceMotion else {
-      isSpinning = false
-      return
-    }
-    isSpinning = false
-    withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
-      isSpinning = true
-    }
+  /// How long one calm turn takes.
+  static let turnSeconds: TimeInterval = 2.4
+
+  static func turn(at date: Date) -> Angle {
+    let passed = date.timeIntervalSinceReferenceDate
+      .truncatingRemainder(dividingBy: turnSeconds)
+    return .degrees(passed / turnSeconds * 360)
   }
 
   private var accessibilityValueText: String {

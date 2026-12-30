@@ -25,8 +25,8 @@ public struct NessaFilterSection: Identifiable {
   }
 }
 
-/// The filter button of a list: one icon beside the title, lit while the list is narrowed. Each
-/// section is a menu of its own, so a long list of projects takes no room on the screen.
+/// The filter button of a list: one icon beside the title, lit while the list is narrowed. Of
+/// several sections each is a menu of its own, so a long list of projects takes no room.
 public struct NessaFilterMenu: View {
   @Environment(\.nessaMetrics) private var metrics
 
@@ -44,20 +44,30 @@ public struct NessaFilterMenu: View {
     }
   }
 
+  /// The only section needs no menu of its own.
+  private var isSingle: Bool { sections.count == 1 }
+
+  private func choices(of section: NessaFilterSection) -> some View {
+    Picker(section.title, selection: section.selection) {
+      Text(section.all).tag(String?.none)
+      ForEach(section.options) { option in
+        Text(option.title).tag(String?.some(option.id))
+      }
+    }
+  }
+
   public var body: some View {
     Menu {
       ForEach(sections) { section in
         if !section.options.isEmpty {
-          Picker(section.title, selection: section.selection) {
-            Text(section.all).tag(String?.none)
-            ForEach(section.options) { option in
-              Text(option.title).tag(String?.some(option.id))
-            }
+          if isSingle {
+            choices(of: section).pickerStyle(.inline)
+          } else {
+            choices(of: section).pickerStyle(.menu)
           }
-          .pickerStyle(.menu)
         }
       }
-      if !active.isEmpty {
+      if !active.isEmpty, !isSingle {
         Divider()
         Button("Clear filters") {
           for section in sections { section.selection.wrappedValue = nil }

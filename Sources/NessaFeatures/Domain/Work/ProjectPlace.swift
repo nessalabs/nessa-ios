@@ -10,6 +10,8 @@ public enum ProjectPlace: Hashable, Sendable {
   case changedFile(chat: String, path: String)
   /// The person’s unsent notes on a chat’s changes.
   case changeNotes(chat: String)
+  /// One question a chat’s agent waits on, read in full.
+  case question(chat: String, review: String)
   case file(project: String, path: String, line: Int? = nil)
   /// `project` is the one it was opened from: a chat about it starts there.
   case pull(GitHubItem, project: String? = nil)

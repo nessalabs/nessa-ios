@@ -63,7 +63,7 @@ public struct NessaGalleryView: View {
 
           galleryLink(
             title: "Layouts",
-            detail: "Screen frame, phone shell, workspace shell, and closed Duo shell"
+            detail: "Screen frame, tab shell, and workspace shell"
           ) {
             LayoutsGalleryView()
           }

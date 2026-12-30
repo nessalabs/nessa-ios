@@ -16,7 +16,7 @@ public struct NessaEdgeRail: View {
     VStack(spacing: 0) {
       VStack(spacing: WorkScreenStyle.railGap) { NessaActionButtons(places, in: .edge) }
         .accessibilityElement(children: .contain)
-      Spacer(minLength: 0)
+      Spacer(minLength: actions.isEmpty ? 0 : NessaSpacing.sm)
       VStack(spacing: WorkScreenStyle.railGap) { NessaActionButtons(actions, in: .edge) }
         .accessibilityElement(children: .contain)
     }

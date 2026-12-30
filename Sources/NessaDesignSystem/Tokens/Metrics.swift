@@ -50,10 +50,6 @@ public struct NessaMetrics: Sendable, Equatable {
   public let projectTabStripHeight: CGFloat
   /// Width of the Duo's right-edge side icon column (`0` on phone, `44` on Duo).
   public let sideIconSize: CGFloat
-  /// Height of the bottom tab bar (`56` on phone, `0` on Duo).
-  public let bottomBarHeight: CGFloat
-  /// Diameter of the round New button beside the bottom bar (`56` on phone, `0` on Duo).
-  public let newButtonSize: CGFloat
   public let sheetRadius: CGFloat
   /// Minimum interactive press target in points (`44`).
   public let minTapTarget: CGFloat
@@ -86,8 +82,6 @@ public struct NessaMetrics: Sendable, Equatable {
     projectTabHeight: CGFloat,
     projectTabStripHeight: CGFloat,
     sideIconSize: CGFloat,
-    bottomBarHeight: CGFloat,
-    newButtonSize: CGFloat,
     sheetRadius: CGFloat,
     minTapTarget: CGFloat = NessaSpacing.minTapTarget
   ) {
@@ -118,8 +112,6 @@ public struct NessaMetrics: Sendable, Equatable {
     self.projectTabHeight = projectTabHeight
     self.projectTabStripHeight = projectTabStripHeight
     self.sideIconSize = sideIconSize
-    self.bottomBarHeight = bottomBarHeight
-    self.newButtonSize = newButtonSize
     self.sheetRadius = sheetRadius
     self.minTapTarget = minTapTarget
   }
@@ -153,8 +145,6 @@ public struct NessaMetrics: Sendable, Equatable {
     projectTabHeight: 36,
     projectTabStripHeight: 42,
     sideIconSize: 0,
-    bottomBarHeight: 56,
-    newButtonSize: 56,
     sheetRadius: 29
   )
 
@@ -187,8 +177,6 @@ public struct NessaMetrics: Sendable, Equatable {
     projectTabHeight: 44,
     projectTabStripHeight: 44,
     sideIconSize: 44,
-    bottomBarHeight: 0,
-    newButtonSize: 0,
     sheetRadius: 24
   )
 }

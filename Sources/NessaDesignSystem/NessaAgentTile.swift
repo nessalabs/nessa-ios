@@ -24,6 +24,9 @@ public struct NessaAgentTile: View {
           Text(letter.uppercased())
             .font(.system(size: size * NessaAgentTileStyle.letter, weight: .semibold))
             .foregroundStyle(art.ink)
+        } else {
+          // Not known yet, as in the lists.
+          NessaIcon(.agents, size: size * NessaAgentTileStyle.unknown).foregroundStyle(art.ink)
         }
       }
       .frame(width: size, height: size)
@@ -31,12 +34,29 @@ public struct NessaAgentTile: View {
   }
 }
 
+extension NessaAgentTile {
+  /// The tile inside a line of words, before those it belongs to.
+  public static func inline(agent: String?, size: CGFloat) -> Text {
+    guard
+      let tile = NessaPicture.of([agent ?? "", "\(size)"], content: { Self(agent: agent, size: size) })
+    else { return Text(verbatim: "") }
+    // Words stand on their line; the tile sits around their middle. The space never breaks.
+    return Text(tile).baselineOffset(-size * NessaAgentTileStyle.drop)
+      .accessibilityLabel(Text(verbatim: "Chat")) + Text(verbatim: "\u{202F}")
+  }
+}
+
 public enum NessaAgentTileStyle {
   /// In a list, and beside the two lines of a chat's title.
   public static let row: CGFloat = 28
   public static let title: CGFloat = 32
+  /// Inside a line of a chat's words.
+  public static let inline: CGFloat = 15
+  public static let inlineCaption: CGFloat = 12
+  static let drop: CGFloat = 0.14
   static let corner: CGFloat = 0.28
   static let letter: CGFloat = 0.46
+  static let unknown: CGFloat = 0.62
 }
 
 /// What one agent's tile is drawn from. Each path is read once.

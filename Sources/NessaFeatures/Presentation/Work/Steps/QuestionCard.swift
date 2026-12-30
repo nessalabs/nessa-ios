@@ -65,9 +65,11 @@ struct QuestionCard: View {
     NessaKeyboard.dismiss()
     sending = true
     Task {
-      let result = await onAnswer(answer.choices)
-      sending = false
-      if case .failed(let words) = result { failure = words }
+      // Taken, the card goes: it must not look open again before it has.
+      if case .failed(let words) = await onAnswer(answer.choices) {
+        sending = false
+        failure = words
+      }
     }
   }
 }
@@ -92,7 +94,6 @@ struct GrantLines: View {
 /// on its own page.
 struct DecisionCard: View {
   let permission: NessaPermission
-  var source: AskSource?
   let onRead: (() -> Void)?
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   private let decision: NessaDecision
@@ -100,19 +101,19 @@ struct DecisionCard: View {
   @State private var isBusy = false
 
   init(
-    permission: NessaPermission, source: AskSource? = nil, onRead: (() -> Void)?,
+    permission: NessaPermission, onRead: (() -> Void)?,
     onAnswer: @escaping (NessaPermission.Option) async -> DecisionAnswer
   ) {
     self.permission = permission
-    self.source = source
     self.onRead = onRead
     self.onAnswer = onAnswer
-    decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
+    let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
+    self.decision = decision
+    _chosen = State(initialValue: decision.suggestedChoice?.id)
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: StepsStyle.stepGap) {
-      if let source { source }
       AskTitle(title: decision.question, detail: decision.summary ?? (decision.grants.isEmpty ? nil : decision.reason))
       GrantLines(decision.grants)
       ForEach(Array(decision.choices.enumerated()), id: \.element.id) { index, choice in
@@ -127,7 +128,7 @@ struct DecisionCard: View {
       .disabled(isBusy)
       AnswerBar(
         answers: decision.choices.map { .init(id: $0.id, title: $0.label) }, picked: chosen,
-        suggested: decision.suggestedChoice?.id, place: .card, isBusy: $isBusy,
+        place: .card, isBusy: $isBusy,
         onPick: { chosen = $0 }, onSend: send)
       if let onRead,
         decision.background != nil || (decision.reason != nil && decision.grants.isEmpty)

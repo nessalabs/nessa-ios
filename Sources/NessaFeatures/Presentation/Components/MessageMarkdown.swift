@@ -40,12 +40,12 @@ struct MarkdownBlockView: View {
   @ViewBuilder private var content: some View {
     switch block.kind {
     case .heading(let level):
-      Text(block.text)
+      ChatText(block.text)
         .font(headingFont(level))
         .foregroundStyle(MessagesStyle.foreground)
         .padding(.top, editorial && !isFirst ? NessaDocumentStyle.headingTopSpacing : 0)
     case .paragraph:
-      Text(block.text)
+      ChatText(block.text)
         .foregroundStyle(editorial ? NessaDocumentStyle.bodyInk : MessagesStyle.foreground)
         .lineSpacing(editorial ? NessaDocumentStyle.lineSpacing : 0)
     case .listItem(let ordinal, let depth):
@@ -53,7 +53,7 @@ struct MarkdownBlockView: View {
         Text(ordinal.map { "\($0)." } ?? (depth > 1 ? "◦" : "•"))
           .monospacedDigit()
           .foregroundStyle(MessagesStyle.secondary)
-        Text(block.text)
+        ChatText(block.text)
           .foregroundStyle(editorial ? NessaDocumentStyle.bodyInk : MessagesStyle.foreground)
           .lineSpacing(editorial ? NessaDocumentStyle.lineSpacing : 0)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -66,7 +66,7 @@ struct MarkdownBlockView: View {
           .font(MessagesStyle.markdownTaskBox)
           .foregroundStyle(
             done && editorial ? NessaDocumentStyle.taskDoneInk : MessagesStyle.secondary)
-        Text(block.text)
+        ChatText(block.text)
           .strikethrough(done && editorial, color: MessagesStyle.secondary)
           .foregroundStyle(done ? MessagesStyle.secondary : MessagesStyle.foreground)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,21 +85,35 @@ struct MarkdownBlockView: View {
     case .quote:
       HStack(spacing: MessagesStyle.markdownMarkerGap) {
         Capsule().fill(MessagesStyle.secondary).frame(width: MessagesStyle.markdownQuoteBar)
-        Text(block.text).foregroundStyle(MessagesStyle.secondary)
+        ChatText(block.text).foregroundStyle(MessagesStyle.secondary)
       }
       .fixedSize(horizontal: false, vertical: true)
     case .rule:
       Rectangle().fill(MessagesStyle.separator).frame(height: MessagesStyle.markdownRule)
     case .table(let columns, let header):
       MarkdownTable(rows: block.rows, columns: columns, header: header)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(block.text))
+        .modifier(TableReading(label: block.text, leads: block.rows.joined().contains(where: ChatWords.leads)))
     }
   }
 
   private func headingFont(_ level: Int) -> Font {
     if levelledHeadings { return TextFileStyle.heading(level) }
     return editorial ? NessaDocumentStyle.heading : MessagesStyle.markdownHeading(level)
+  }
+}
+
+/// A table is read out as one text, except where something in it can be opened: then cell by
+/// cell, as shown.
+private struct TableReading: ViewModifier {
+  let label: AttributedString
+  let leads: Bool
+
+  func body(content: Content) -> some View {
+    if leads {
+      content.accessibilityElement(children: .contain)
+    } else {
+      content.accessibilityElement(children: .ignore).accessibilityLabel(Text(label))
+    }
   }
 }
 
@@ -119,7 +133,7 @@ private struct MarkdownTable: View {
         ForEach(rows.indices, id: \.self) { row in
           GridRow {
             ForEach(rows[row].indices, id: \.self) { column in
-              Text(rows[row][column])
+              ChatText(rows[row][column])
                 .font(MessagesStyle.markdownTableText)
                 .fontWeight(header && row == 0 ? .semibold : .regular)
                 .multilineTextAlignment(textAlignment(column))

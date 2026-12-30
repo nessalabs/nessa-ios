@@ -351,8 +351,6 @@ private struct MetricsSection: View {
       MetricRow(label: "projectTabHeight", phone: formatPoints(p.projectTabHeight), duo: formatPoints(d.projectTabHeight)),
       MetricRow(label: "projectTabStripHeight", phone: formatPoints(p.projectTabStripHeight), duo: formatPoints(d.projectTabStripHeight)),
       MetricRow(label: "sideIconSize", phone: formatPoints(p.sideIconSize), duo: formatPoints(d.sideIconSize)),
-      MetricRow(label: "bottomBarHeight", phone: formatPoints(p.bottomBarHeight), duo: formatPoints(d.bottomBarHeight)),
-      MetricRow(label: "newButtonSize", phone: formatPoints(p.newButtonSize), duo: formatPoints(d.newButtonSize)),
       MetricRow(label: "sheetRadius", phone: formatPoints(p.sheetRadius), duo: formatPoints(d.sheetRadius)),
       MetricRow(label: "minTapTarget", phone: formatPoints(p.minTapTarget), duo: formatPoints(d.minTapTarget)),
     ]

@@ -20,6 +20,25 @@ enum ComputerDisplay {
     return DeviceStatus.label(status)
   }
 
+  /// The computers as a list's filter, for the tabs, which have no sidebar to choose one in.
+  @MainActor static func filterSection(of gateways: GatewaysViewModel) -> NessaFilterSection {
+    NessaFilterSection(
+      "Computer", all: "Every computer",
+      options: gateways.computers.map { computer in
+        let status = nonConnectedStatus(computer.status)
+        return .init(
+          id: computer.gatewayID.rawValue,
+          title: status.map { "\(computer.label) (\($0))" } ?? computer.label)
+      },
+      selection: Binding(
+        get: {
+          guard case .one(let id) = gateways.shownFilter else { return nil }
+          return id.rawValue
+        },
+        set: { gateways.setFilter($0.flatMap(GatewayID.init(rawValue:)).map(ComputerFilter.one) ?? .all) }
+      ))
+  }
+
   /// Plain switcher label for the active filter: `"All"` or the chosen computer's name.
   static func filterLabel(for filter: ComputerFilter, computers: [Computer]) -> String {
     switch filter {
@@ -53,10 +72,10 @@ struct ComputerMenuRow: View {
 }
 
 /// Plain-text switcher ("All ▾" / "<computer name> ▾") opening an anchored SwiftUI Menu.
-/// Shared by the sidebar and Tasks header. Only shown when 2 or more computers are present.
+/// The title of an opened Duo's sidebar. Only shown when 2 or more computers are present.
 struct ComputerFilterMenu: View {
   var gateways: GatewaysViewModel
-  var font: Font = MessagesStyle.sidebarTitle
+  let font: Font
 
   private var shownFilter: ComputerFilter { gateways.shownFilter }
   private var computers: [Computer] { gateways.computers }

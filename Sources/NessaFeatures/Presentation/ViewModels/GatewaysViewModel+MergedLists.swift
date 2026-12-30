@@ -101,6 +101,7 @@ extension GatewaysViewModel {
         let gatewayID: GatewayID
         let connectionRevision: Int
         let channels: [NessaChannel]
+        let pinned: [String]
       }
       let computers: [Computer]
       let filter: ComputerFilter
@@ -355,7 +356,8 @@ extension GatewaysViewModel {
         MergedListCaches.ProjectsStamp.Entry(
           gatewayID: entry.gatewayID,
           connectionRevision: entry.store.connectionRevision,
-          channels: entry.store.channels
+          channels: entry.store.channels,
+          pinned: entry.store.pinnedProjects
         )
       }
     )
@@ -365,9 +367,11 @@ extension GatewaysViewModel {
 
     var allChannels: [GatewayItem<NessaChannel>] = []
     for entry in stamp.entries {
-      for channel in entry.channels {
-        allChannels.append(GatewayItem(gateway: entry.gatewayID, value: channel))
-      }
+      let pinned = Set(entry.pinned)
+      let channels =
+        entry.channels.filter { pinned.contains($0.channelId) }
+        + entry.channels.filter { !pinned.contains($0.channelId) }
+      allChannels += channels.map { GatewayItem(gateway: entry.gatewayID, value: $0) }
     }
     let grouped = Computers.projectGroups(
       allChannels,

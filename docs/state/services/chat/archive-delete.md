@@ -8,7 +8,6 @@ parent: "chat"
 sources:
   [
     "Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift",
-    "Sources/NessaFeatures/Presentation/Pages/AgentsView.swift",
     "Sources/NessaFeatures/Presentation/Composites/ChatRow.swift",
     "Sources/NessaFeatures/Presentation/Pages/ArchivedChatsView.swift",
     "Sources/NessaFeatures/Application/MessagingService.swift",
@@ -34,7 +33,7 @@ diagramDetails:
 
 # Archive or delete a chat
 
-Press and hold a chat in any list, or swipe one in Agents, and confirm Archive or Delete. Archive moves it out of
+Press and hold a chat in any list and confirm Archive or Delete. Archive moves it out of
 the normal inbox; Settings → Archived chats lets you open or unarchive it. Delete
 asks the gateway to remove the conversation. These are remote operations, not
 just local row removal.
@@ -71,14 +70,14 @@ restart recovery procedure for uncertain deletion promised by this atlas.
 
 `PhoneConversationDeletion` is a durable intent API with Check and Retry, exact
 receipt matching and a single admitted operation. The composition container
-constructs it, but `makeMessagesViewModel` does not inject it and the normal swipe
+constructs it, but `makeMessagesViewModel` does not inject it and the normal
 path calls `MessagingService.delete`. Thus its tests do **not** establish that
-swipe-delete uses a durable deletion journal. Its standalone behavior is explained
+deleting from a list uses a durable deletion journal. Its standalone behavior is explained
 in [durable management APIs](../history/management-apis.md).
 
 The actual view-model, optimistic deletion and standalone deletion tests ran in
 the Swift suite. The diagram is source-reviewed; no direct model is claimed for
-the normal swipe path or remote erasure.
+the normal path or remote erasure.
 
 ## A hidden pending row is not deletion proof
 
@@ -91,5 +90,5 @@ request. Only the current connection generation may apply its result locally.
 The phone rechecks rather than assuming rollback. Inbox absence is insufficient
 because archived chats are absent too. The legacy path needs an exact
 conversation-not-found read; uncertain reads retain local data. The native path
-refreshes retained display. The normal swipe route has no promised durable
+refreshes retained display. The normal route has no promised durable
 Check/Retry flow across app restart.

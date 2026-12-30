@@ -57,25 +57,3 @@ struct ListCard<Marks: View>: View {
     }
   }
 }
-
-/// A question that waits, in a list beside which it is read and answered: only what it asks, the
-/// chat it is in and whose it is.
-struct WaitingCard: View {
-  let permission: NessaPermission
-  let source: DecisionSource
-  let agent: String?
-  let computerLabel: String?
-  let chosen: Bool
-
-  var body: some View {
-    let facts = [source.chatName, computerLabel].compactMap(\.self)
-    ListCard(
-      title: permission.headline, facts: facts, updatedAtMs: source.updatedAtMs, chosen: chosen
-    ) {
-      if let agent { NessaAgentTile(agent: agent, size: TasksStyle.avatar) }
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(([permission.headline] + facts + [source.agentName]).joined(separator: ", "))
-    .accessibilityAddTraits(chosen ? .isSelected : [])
-  }
-}

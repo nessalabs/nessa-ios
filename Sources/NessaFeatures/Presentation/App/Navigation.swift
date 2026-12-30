@@ -19,12 +19,14 @@ struct NewChatRequest: Identifiable, Equatable {
   var projectTabs: [GatewayItemID: ProjectPageTab] = [:]
   /// The decision a pager moved on to by itself, and the one it was opened at.
   var paged: (from: GatewayItemID, to: GatewayItemID)?
+  /// The message a link just followed asks for, until its chat has looked for it.
+  var sought: SoughtMessage?
   /// The question an opened Duo shows beside Today's own page.
   private(set) var todayQuestion: GatewayItemID?
   /// What waited when that was last settled.
   @ObservationIgnored private var todaySettled = TodayQuestions(
     waiting: [], isRead: false, beside: false)
-  /// Whether the slide-over sidebar drawer is uncovered (phone / closed Duo / upright Duo).
+  /// Whether the slide-over sidebar drawer is uncovered (upright Duo).
   var sidebarOpen = false
   /// Whether the docked sidebar is shown beside the columns on a landscape workspace.
   var sidebarBeside = true
@@ -82,7 +84,7 @@ struct NewChatRequest: Identifiable, Equatable {
       paths.active,
       rooted: paths.tab != .projects || paths.active.isEmpty,
       opensAt: paths.tab == .today
-        ? todayQuestion.map { .decision(id: $0, project: nil) } : nil,
+        ? todayQuestion.map { .decision(id: $0) } : nil,
       projectTab: { [projectTabs] in projectTabs[$0] ?? .threads },
       remembered: { paths.remembered(for: $0, tab: $1) },
       project: project
@@ -104,7 +106,7 @@ struct NewChatRequest: Identifiable, Equatable {
 
   /// The decision currently open beside a list.
   func asked(in shown: NessaRoute?) -> GatewayItemID? {
-    guard case .decision(let id, _) = shown else { return nil }
+    guard case .decision(let id) = shown else { return nil }
     return paged?.from == id ? paged?.to : id
   }
 
@@ -123,7 +125,7 @@ struct NewChatRequest: Identifiable, Equatable {
   func settleTodayQuestion(for new: TodayQuestions) {
     let old = todaySettled
     todaySettled = new
-    let read = asked(in: todayQuestion.map { .decision(id: $0, project: nil) })
+    let read = asked(in: todayQuestion.map { .decision(id: $0) })
     guard let read else {
       todayQuestion = new.isRead ? new.waiting.first : nil
       return
@@ -174,6 +176,21 @@ struct NewChatRequest: Identifiable, Equatable {
     } else {
       paths[tab].append(route)
     }
+  }
+
+  /// Opens the chat a link in `route` leads to over `route`, so Back returns there even where the
+  /// chat is open further down, or where the path didn't name `route` yet: an opened Duo shows a
+  /// question beside Today by itself. A chat linking to itself stays.
+  func follow(
+    chat id: GatewayItemID, from route: NessaRoute, in tab: NessaHomeTab,
+    after base: [NessaRoute]? = nil, wide: Bool
+  ) {
+    guard route.conversationID != id else { return }
+    var path = base ?? paths[tab]
+    if path.last == route { path.removeLast() }
+    // Columns make the page anew on the way back, so it has to open at the question it moved on to.
+    let source = wide ? asked(in: route).map(NessaRoute.decision(id:)) ?? route : route
+    navigate(to: path + [source, .chat(id: id, focusComposer: false)], in: tab)
   }
 
   /// Shows `next` where `route` is on top, without a slide.
@@ -296,12 +313,11 @@ struct NewChatRequest: Identifiable, Equatable {
     }
   }
 
-  func openSidebar(wide: Bool, sidebarFits: Bool, reduceMotion: Bool) {
-    if wide && sidebarFits {
-      withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) { sidebarBeside = true }
-      return
+  /// Shows an opened Duo's sidebar: beside the columns where it `fits`, else over them.
+  func openSidebar(fits: Bool, reduceMotion: Bool) {
+    withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) {
+      if fits { sidebarBeside = true } else { sidebarOpen = true }
     }
-    withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) { sidebarOpen = true }
   }
 
   func closeSidebar(reduceMotion: Bool) {
@@ -373,46 +389,48 @@ struct RouteDestinationView: View {
   }
 
   var body: some View {
+    let owner = route.gatewayID.flatMap { gateways.destination(for: $0) }
+    screen.leadsToChats(of: owner?.store) { address in
+      if let owner { follow(address, at: owner) }
+    }
+  }
+
+  /// Opens the chat words lead to, over what they stand in, so Back returns there.
+  private func follow(_ address: ChatAddress, at owner: GatewaysViewModel.Destination) {
+    let chat = GatewayItemID(gateway: owner.gateway, raw: address.chat)
+    navigation.sought = address.turn.map { SoughtMessage(chat: chat, turn: $0) }
+    navigation.follow(chat: chat, from: route, in: tab, after: base, wide: isWideWorkspace)
+  }
+
+  @ViewBuilder private var screen: some View {
     switch route {
     case .chat(let id, let focusComposer, let inPlace):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
         NessaThreadView(
           store: owner.store, outgoing: outgoing, conversationID: id.raw,
           gatewayEntry: owner.entry, dictation: dependencies.makeDictationViewModel(),
-          autoFocusComposer: focusComposer, fadesIn: inPlace, work: work(at: owner)
+          autoFocusComposer: focusComposer, fadesIn: inPlace,
+          sought: navigation.sought?.chat == id ? navigation.sought : nil,
+          onSought: { if navigation.sought == $0 { navigation.sought = nil } },
+          work: work(at: owner)
         )
       }
 
-    case .decisions:
-      DecisionsView(
-        gateways: gateways,
-        onOpen: { id in navigation.append(.chat(id: id, focusComposer: false), in: tab, after: base) },
-        onInspect: { id, project in
-          navigation.append(.decision(id: id, project: project), in: tab, after: base)
-        },
-        shown: navigation.asked(in: shown)
-      )
-
-    case .decision(let id, let project):
+    case .decision(let id):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { _ in
-        // Opening the chat replaces the pager, so going back returns to the inbox.
+        // Opening the chat replaces the pager, so going back returns to Today.
         DecisionPager(
-          gateways: gateways, startID: id, project: project,
+          gateways: gateways, startID: id,
           onShow: { navigation.paged = (id, $0) },
-          onDone: { navigation.paths.replaceTop(route, with: nil, in: tab) }
+          onDone: { navigation.paths.replaceTop(route, with: nil, in: tab) },
+          onFollow: { address, gateway in
+            if let owner = gateways.destination(for: gateway) { follow(address, at: owner) }
+          }
         ) { opened in
           navigation.paths.removeLast(in: tab)
           navigation.append(.chat(id: opened, focusComposer: false), in: tab, after: base)
         }
       }
-
-    case .agents:
-      AgentsView(
-        gateways: gateways,
-        onOpen: { id in navigation.append(.chat(id: id, focusComposer: false), in: tab, after: base) },
-        onRead: { id in navigation.append(.decision(id: id, project: nil), in: tab, after: base) },
-        shown: navigation.asked(in: shown) ?? shown?.conversationID
-      )
 
     case .task(let id):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
@@ -466,7 +484,7 @@ struct RouteDestinationView: View {
           work: work(at: owner)
         )
         .modifier(
-          PlacesAbove(tabs: isWideWorkspace ? nil : projectTabs(of: item, at: owner)) {
+          PlacesAround(tabs: isWideWorkspace ? nil : projectTabs(of: item, at: owner)) {
             navigation.turn(route, to: $0, of: item, in: tab)
           })
       }
@@ -659,21 +677,5 @@ struct RouteDestinationView: View {
         }
       }
     )
-  }
-}
-
-/// The row of a project's places over its coordinator chat, on a phone.
-private struct PlacesAbove: ViewModifier {
-  let tabs: [ProjectPageTab]?
-  let onSelect: (ProjectPageTab?) -> Void
-
-  func body(content: Content) -> some View {
-    if let tabs {
-      content.messagesBar(edge: .top) {
-        ProjectPlacesRow(tabs: tabs, selection: Binding(get: { nil }, set: onSelect))
-      }
-    } else {
-      content
-    }
   }
 }

@@ -39,7 +39,7 @@ private struct TextMessageContent: View {
   var body: some View {
     // An agent writes markdown with headings and lists; a person's own text stays inline.
     Group {
-      if outgoing { Text(.init(text)) } else { MessageMarkdown(text) }
+      if outgoing { ChatText(MarkdownBlocks.inline(text)) } else { MessageMarkdown(text) }
     }
       .font(MessagesStyle.body)
       .foregroundStyle(outgoing ? MessagesStyle.outgoingInk : MessagesStyle.foreground)

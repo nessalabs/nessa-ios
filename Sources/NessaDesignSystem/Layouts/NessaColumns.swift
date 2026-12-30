@@ -64,7 +64,7 @@ public struct NessaListColumn<Title: View, Trailing: View, Content: View>: View 
       .padding(.leading, chrome.leading.isEmpty ? metrics.pageMargin : NessaSpacing.xs)
       .padding(.trailing, NessaSpacing.xs)
       .modifier(ColumnTitleLine())
-      content.frame(maxWidth: .infinity, maxHeight: .infinity)
+      content.nessaFillsPage()
     }
     .background(NessaColor.ground)
     .ignoresSafeArea(.container, edges: .top)

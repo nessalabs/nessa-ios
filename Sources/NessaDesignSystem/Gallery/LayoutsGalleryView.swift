@@ -1,7 +1,7 @@
 #if DEBUG
 import SwiftUI
 
-/// Debug-only gallery showing `NessaScreenFrame` and all three layout shells
+/// Debug-only gallery showing `NessaScreenFrame` and the layout shells
 /// with colored placeholder blocks in every slot.
 public struct LayoutsGalleryView: View {
   private enum Demo: String, CaseIterable, Identifiable {
@@ -9,7 +9,6 @@ public struct LayoutsGalleryView: View {
     case landscape = "Duo"
     case upright = "Upright"
     case expanded = "Expanded"
-    case closedDuo = "Closed Duo"
 
     var id: String { rawValue }
   }
@@ -18,6 +17,7 @@ public struct LayoutsGalleryView: View {
   @State private var sidebarShown = true
   @State private var drawerOpen = false
   @State private var showsBar = true
+  @State private var tab = "Today"
 
   public init() {}
 
@@ -52,7 +52,7 @@ public struct LayoutsGalleryView: View {
   private var controlsBar: some View {
     HStack(spacing: NessaSpacing.md) {
       switch demo {
-      case .phone, .closedDuo:
+      case .phone:
         Toggle("Show bar", isOn: $showsBar)
           .nessaFont(.secondLine)
           .tint(NessaColor.accent)
@@ -77,16 +77,17 @@ public struct LayoutsGalleryView: View {
   private var previewStage: some View {
     switch demo {
     case .phone:
-      NessaPhoneShell(showsBottomBar: showsBar) {
-        NessaScreenFrame("Today", isTabTitle: true) {
+      NessaTabShell(
+        items: ["Today", "Projects", "Tasks"].map { .init(id: $0, title: $0, icon: .folder) },
+        selection: $tab, onNew: {}
+      ) { tab in
+        NessaScreenFrame(tab, isTabTitle: true) {
           NessaIconButton(.search, variant: .filled, accessibilityLabel: "Search") {}
         } content: {
-          SlotBlock(title: "Content", subtitle: "Phone (.alone)", tint: NessaColor.accent)
+          SlotBlock(title: "Content", subtitle: "One page wide (.alone)", tint: NessaColor.accent)
             .padding(NessaSpacing.md)
         }
-      } bottomBar: {
-        SlotBlock(title: "BottomBar (56 pt)", subtitle: nil, tint: NessaColor.added)
-          .frame(height: NessaMetrics.phone.bottomBarHeight)
+        .nessaTabBarHidden(!showsBar)
       }
 
     case .landscape:
@@ -151,17 +152,6 @@ public struct LayoutsGalleryView: View {
             .padding(NessaSpacing.sm)
         }
       }
-
-    case .closedDuo:
-      NessaClosedDuoShell(showsSideBar: showsBar) {
-        NessaScreenFrame("Today", isTabTitle: true) {
-          SlotBlock(title: "Content", subtitle: "Full height (.alone)", tint: NessaColor.accent)
-            .padding(NessaSpacing.md)
-        }
-      } sideBar: {
-        SlotBlock(title: "SideBar", subtitle: "Below 196 pt clock", tint: NessaColor.added)
-      }
-      .environment(\.nessaScreenInsets, EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84))
     }
   }
 }

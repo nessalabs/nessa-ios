@@ -11,10 +11,6 @@ public struct CompositesGalleryView: View {
     var metrics: NessaMetrics { self == .phone ? .phone : .duo }
   }
 
-  private enum HomeTab: Hashable {
-    case today, projects, tasks, artifacts
-  }
-
   private enum ProjectPlace: Hashable {
     case coordinator, chats, files, github, terminal, browser, handoffs
   }
@@ -28,7 +24,6 @@ public struct CompositesGalleryView: View {
   }
 
   @State private var metricsChoice: MetricsChoice
-  @State private var homeTab: HomeTab = .today
   @State private var projectPlace: ProjectPlace = .coordinator
   @State private var sidePlace: ProjectPlace = .chats
   @State private var sheetExpanded = false
@@ -43,7 +38,6 @@ public struct CompositesGalleryView: View {
       VStack(alignment: .leading, spacing: metricsChoice.metrics.groupGap) {
         NessaSegments(options: MetricsChoice.allCases, selection: $metricsChoice) { $0.rawValue }
 
-        bottomBarSection
         projectTabsSection
         sideIconsSection
         propertyListSection
@@ -60,20 +54,6 @@ public struct CompositesGalleryView: View {
   }
 
   // MARK: - Sections
-
-  private var bottomBarSection: some View {
-    let items: [NessaBottomBar<HomeTab>.Item] = [
-      .init(id: .today, title: "Today", icon: .today, badgeCount: 2),
-      .init(id: .projects, title: "Projects", icon: .folder),
-      .init(id: .tasks, title: "Tasks", icon: .tasks),
-      .init(id: .artifacts, title: "Artifacts", icon: .artifact),
-    ]
-
-    return VStack(alignment: .leading, spacing: NessaSpacing.sm) {
-      NessaGroupTitle("Bottom bar")
-      NessaBottomBar(items: items, selection: $homeTab) {}
-    }
-  }
 
   private var projectTabsSection: some View {
     let items: [NessaProjectTabs<ProjectPlace>.Item] = [
@@ -194,7 +174,7 @@ public struct CompositesGalleryView: View {
       }
       NessaAnswerBar(
         answers: options.map { .init(id: $0.id, title: $0.title) }, picked: selectedOption,
-        suggested: "keep", phase: .choosing, onPick: { selectedOption = $0 }, onGo: {}, onUndo: {})
+        phase: .choosing, onPick: { selectedOption = $0 }, onGo: {}, onUndo: {})
     }
   }
 }

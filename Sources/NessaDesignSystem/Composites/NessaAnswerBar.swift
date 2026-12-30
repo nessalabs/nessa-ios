@@ -3,10 +3,11 @@ import SwiftUI
 /// What an answer bar stands on: over a page it floats on glass, on a card it is part of it.
 public enum NessaAnswerBarPlace: Sendable { case page, card }
 
-/// The bar under a question: one button that goes with the answer named on it, and a letter for
+/// The bar under a question: one button that goes with the answer picked, and a letter for
 /// each answer. A letter only picks. What was sent off can be taken back while it is `held`.
 ///
-/// The letters are the ones ``NessaOptionList`` puts on its cards, which say each answer in full.
+/// The bar names an answer by its letter alone, however long its title: ``NessaOptionList`` says
+/// each in full beside the same letter.
 public struct NessaAnswerBar<ID: Hashable>: View {
   public struct Answer: Identifiable {
     public let id: ID
@@ -20,32 +21,30 @@ public struct NessaAnswerBar<ID: Hashable>: View {
 
   public enum Phase: Equatable {
     case choosing
-    /// About to be sent, with the answer's name.
-    case held(String)
+    /// About to be sent.
+    case held(ID)
     case sending
   }
 
   private let answers: [Answer]
   private let picked: ID?
-  private let suggested: ID?
   private let phase: Phase
   private let place: NessaAnswerBarPlace
   private let onPick: (ID) -> Void
   private let onGo: () -> Void
   private let onUndo: () -> Void
   @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// - Parameters:
-  ///   - picked: The answer the person picked.
-  ///   - suggested: The answer the button goes with until one is picked.
+  ///   - picked: The answer the button goes with.
   public init(
-    answers: [Answer], picked: ID?, suggested: ID?, phase: Phase,
+    answers: [Answer], picked: ID?, phase: Phase,
     on place: NessaAnswerBarPlace = .page,
     onPick: @escaping (ID) -> Void, onGo: @escaping () -> Void, onUndo: @escaping () -> Void
   ) {
     self.answers = answers
     self.picked = picked
-    self.suggested = suggested
     self.phase = phase
     self.place = place
     self.onPick = onPick
@@ -73,9 +72,9 @@ public struct NessaAnswerBar<ID: Hashable>: View {
           // The cards above pick as well, so a crowd of answers gives up its letters first.
           goButton
         }
-      case .held(let title):
+      case .held(let id):
         HStack(spacing: NessaSpacing.xs) {
-          Text("Sending \(Text(title).fontWeight(.semibold))")
+          Text("Sending \(Text(letter(of: id)).fontWeight(.semibold))")
             .foregroundStyle(NessaColor.ink)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -97,26 +96,28 @@ public struct NessaAnswerBar<ID: Hashable>: View {
           .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget)
       }
     }
+    .transition(.opacity)
+    .animation(reduceMotion ? nil : NessaMotion.standard(), value: phase)
     .nessaFont(.text)
     // One line of a set height: past this size the words would no longer fit in it.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
   private var going: Int? {
-    answers.firstIndex { $0.id == (picked ?? suggested) }
+    answers.firstIndex { $0.id == picked }
+  }
+
+  private func letter(of id: ID) -> String {
+    answers.firstIndex { $0.id == id }.map(NessaOptionLetter.at) ?? ""
   }
 
   private var goButton: some View {
     Button(action: onGo) {
       Group {
         if let going {
-          let title = answers[going].title
-          ViewThatFits(in: .horizontal) {
-            goWords(title)
-            goWords(NessaOptionLetter.at(going))
-          }
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("Go with \(title)")
+          let letter = NessaOptionLetter.at(going)
+          Text("Go with \(Text(letter).fontWeight(.semibold))")
+            .accessibilityLabel("Go with \(letter), \(answers[going].title)")
         } else {
           Text("Pick an answer")
         }
@@ -138,10 +139,6 @@ public struct NessaAnswerBar<ID: Hashable>: View {
     .disabled(going == nil)
   }
 
-  private func goWords(_ title: String) -> some View {
-    Text("Go with \(Text(title).fontWeight(.semibold))")
-  }
-
   private var letters: some View {
     HStack(spacing: 0) {
       ForEach(Array(answers.enumerated()), id: \.element.id) { index, answer in
@@ -149,18 +146,9 @@ public struct NessaAnswerBar<ID: Hashable>: View {
         Button { onPick(answer.id) } label: {
           Text(NessaOptionLetter.at(index))
             .fontWeight(.semibold)
-            .foregroundStyle(
-              isPicked
-                ? NessaColor.ground
-                : answer.id == suggested ? NessaColor.ink : NessaColor.quietInk)
+            .foregroundStyle(isPicked ? NessaColor.ground : NessaColor.quietInk)
             .frame(width: NessaAnswerBarStyle.letter, height: NessaAnswerBarStyle.letter)
             .background(isPicked ? NessaColor.ink : .clear, in: Circle())
-            .overlay {
-              if picked == nil, answer.id == suggested {
-                Circle().strokeBorder(
-                  NessaColor.quietInk, lineWidth: NessaAnswerBarStyle.suggestedLine)
-              }
-            }
             .frame(width: metrics.minTapTarget, height: metrics.minTapTarget)
             .contentShape(Rectangle())
         }
@@ -175,13 +163,12 @@ public struct NessaAnswerBar<ID: Hashable>: View {
 private enum NessaAnswerBarStyle {
   static let leastGoWidth: CGFloat = 132
   static let letter: CGFloat = 34
-  static let suggestedLine: CGFloat = 1
 }
 
 // MARK: - Previews
 
 private struct NessaAnswerBarPreview: View {
-  @State private var picked: String?
+  @State private var picked: String? = "a"
   @State private var held = false
   private let answers: [NessaAnswerBar<String>.Answer] = [
     .init(id: "a", title: "Keep it"), .init(id: "b", title: "Wait for the server schema update"),
@@ -191,10 +178,11 @@ private struct NessaAnswerBarPreview: View {
   var body: some View {
     VStack(spacing: NessaSpacing.md) {
       NessaAnswerBar(
-        answers: answers, picked: picked, suggested: "a", phase: held ? .held("Keep it") : .choosing,
+        answers: answers, picked: picked,
+        phase: held ? .held(picked ?? "a") : .choosing,
         onPick: { picked = $0 }, onGo: { held = true }, onUndo: { held = false })
       NessaAnswerBar(
-        answers: answers, picked: nil, suggested: nil, phase: .choosing, onPick: { _ in },
+        answers: answers, picked: nil, phase: .choosing, onPick: { _ in },
         onGo: {}, onUndo: {})
     }
     .padding(NessaSpacing.md)

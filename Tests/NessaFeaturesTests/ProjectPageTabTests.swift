@@ -24,12 +24,37 @@ private let project = GatewayItem(
   #expect(ProjectPageTab.shown(.threads, of: some) == .threads)
 }
 
+@MainActor @Test func aLinkOpensItsChatOverTheLinkSoBackReturnsThere() {
+  let first = NessaRoute.chat(id: GatewayItemID(gateway: studio, raw: "c1"), focusComposer: false)
+  let second = NessaRoute.chat(id: GatewayItemID(gateway: studio, raw: "c2"), focusComposer: false)
+  let question = NessaRoute.place(.question(chat: "c1", review: "r1"), on: studio)
+  let id = GatewayItemID(gateway: studio, raw: "c1")
+  func followed(from route: NessaRoute, in path: [NessaRoute]) -> [NessaRoute] {
+    let navigation = AppNavigation()
+    navigation.paths[.today] = path
+    navigation.follow(chat: id, from: route, in: .today, wide: false)
+    return navigation.paths[.today]
+  }
+  // Also where the chat is open further down, or the link stands in a question it asked.
+  #expect(followed(from: second, in: [first, second]) == [first, second, first])
+  #expect(followed(from: question, in: [first, question]) == [first, question, first])
+  // A chat linking to its own message only goes to it.
+  #expect(followed(from: first, in: [second, first]) == [second, first])
+}
+
 @Test func openingAChatGoesBackToItWhenItIsAlreadyOpen() {
   let chat = GatewayItemID(gateway: studio, raw: "c1")
   let open = NessaRoute.chat(id: chat, focusComposer: true)
   let changes = NessaRoute.place(.changes(chat: "c1"), on: studio)
   let notes = NessaRoute.place(.changeNotes(chat: "c1"), on: studio)
   #expect(NessaRoute.opening(chat: chat, in: [open, changes, notes]) == [open])
+  let question = NessaRoute.place(.question(chat: "c1", review: "r1"), on: studio)
+  let linked = GatewayItemID(gateway: studio, raw: "c2")
+  #expect(
+    NessaRoute.opening(chat: linked, in: [open, question]) == [
+      open, question, .chat(id: linked, focusComposer: false),
+    ])
+  #expect(question.isAbout(chat: chat) && !question.isAbout(chat: linked))
   let elsewhere = GatewayItemID(gateway: macBook, raw: "c1")
   #expect(
     NessaRoute.opening(chat: elsewhere, in: [open]) == [

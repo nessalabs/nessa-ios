@@ -40,16 +40,15 @@ public struct NessaIconButton: View {
   }
 
   public var body: some View {
-    Button(action: action) {
+    Group {
       if inSystemBar {
-        // The bar rounds a bare icon itself and stretches one that brings its size.
-        NessaIcon(icon, size: WorkStyle.tabIcon)
-          .foregroundStyle(variant == .selected ? NessaColor.accentInk : NessaColor.ink)
+        Button(action: action) {
+          NessaBarLabel(name: accessibilityLabel, icon: icon)
+        }
       } else {
-        round
+        Button(action: action) { round }.buttonStyle(.nessaPress)
       }
     }
-    .buttonStyle(.nessaPress)
     .accessibilityLabel(accessibilityLabel)
     .accessibilityAddTraits(variant == .selected ? .isSelected : [])
   }

@@ -123,6 +123,9 @@ func aChatThatCouldNotBeMadeHandsItsMessageBackOnceNobodyIsLooking() async throw
     HomeFirstMessage(text: "Hello", attachments: []), channel: nil, store: model)
   outgoing.onScreen(id, true)
   await settle { outgoing.messages.first?.state != .sending }
+  // Opened over itself by a link and closed again, it is still on screen underneath.
+  outgoing.onScreen(id, true)
+  outgoing.onScreen(id, false)
   // While its chat is on screen the message stays there, marked unsent.
   #expect(outgoing.messages.count == 1)
   #expect(outgoing.takeReturned(channel: nil) == nil)

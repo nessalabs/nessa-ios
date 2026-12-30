@@ -19,12 +19,20 @@ struct QuestionDeck: View {
   /// The deck's first line, for the page to scroll back to.
   enum Place: Hashable { case top }
 
-  @State private var selectedOptionID: String?
+  /// What the person picked on a question; its recommended answer until then.
+  @State private var pick: (question: String, option: String)?
   /// The question in front once the person moved on; the first one otherwise.
   @State private var chosenKey: String?
-  @State private var isBusy = false
+  /// The one that takes over from the question being answered, which can leave the list before
+  /// its answer is known to be taken.
+  @State private var followingKey: String?
+  /// The question whose answer is on its way.
+  @State private var busyKey: String?
 
-  private var place: Int { questions.firstIndex { $0.key == chosenKey } ?? 0 }
+  private var place: Int {
+    questions.firstIndex { $0.key == chosenKey } ?? questions.firstIndex { $0.key == followingKey }
+      ?? 0
+  }
 
   var body: some View {
     if !questions.isEmpty {
@@ -41,7 +49,7 @@ struct QuestionDeck: View {
             ) {
               chosenKey = questions[(place + 1) % questions.count].key
             }
-            .disabled(isBusy)
+            .disabled(busyKey == current.key)
           }
         }
         .id(Place.top)
@@ -59,29 +67,27 @@ struct QuestionDeck: View {
 
           frontCard(current)
             .id(current.key)
-            .transition(
-              .asymmetric(
-                insertion: .move(edge: .bottom).combined(with: .opacity),
-                removal: .move(edge: .top).combined(with: .opacity)
-              )
-            )
+            .transition(NessaMotion.stepOn)
         }
         .padding(.bottom, questions.count > 1 ? NessaSpacing.xs : 0)
       }
-      .animation(reduceMotion ? nil : NessaMotion.morph, value: current.key)
-      .onChange(of: current.key) { _, _ in
-        selectedOptionID = nil
-        isBusy = false
-      }
+      .animation(reduceMotion ? nil : NessaMotion.step, value: current.key)
       // One being answered stays in front when another arrives.
-      .onChange(of: isBusy || selectedOptionID != nil) { _, answering in
+      .onChange(of: busyKey == current.key || pick?.question == current.key) { _, answering in
         if answering { chosenKey = current.key }
       }
     }
   }
 
   private func frontCard(_ question: TodayQuestionValue) -> some View {
-    NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.cardPadding) {
+    let picked = pick?.question == question.key ? pick?.option : question.suggestedOptionID
+    let isBusy = Binding(
+      get: { busyKey == question.key },
+      set: { busy in
+        if busy { busyKey = question.key } else if busyKey == question.key { busyKey = nil }
+      })
+    func choose(_ option: String?) { pick = option.map { (question.key, $0) } }
+    return NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.cardPadding) {
       VStack(alignment: .leading, spacing: NessaSpacing.sm) {
         HStack(alignment: .center, spacing: NessaSpacing.sm) {
           NessaAgentAvatar(agent: question.agent, badge: .asks)
@@ -132,14 +138,13 @@ struct QuestionDeck: View {
               )
             },
             isLettered: true,
-            selection: $selectedOptionID
+            selection: Binding(get: { picked }, set: { choose($0) })
           )
-          .disabled(isBusy)
+          .disabled(isBusy.wrappedValue)
 
           AnswerBar(
             answers: question.options.map { .init(id: $0.id, title: $0.title) },
-            picked: selectedOptionID, suggested: question.suggestedOptionID, place: .card,
-            isBusy: $isBusy, onPick: { selectedOptionID = $0 }
+            picked: picked, place: .card, isBusy: isBusy, onPick: { choose($0) }
           ) { answer in
             await send(answer, to: question)
           }
@@ -156,7 +161,9 @@ struct QuestionDeck: View {
 
   private func send(_ answer: String, to question: TodayQuestionValue) async -> DecisionAnswer {
     let next = DecisionPager.next(after: question.key, in: questions.map(\.key))
+    followingKey = next
     let result = await onAnswer(question, answer)
+    followingKey = nil
     if result == .taken {
       chosenKey = next
       onMoveOn()

@@ -257,6 +257,26 @@ private actor ScriptedReviews: MessagingRepository, ReviewNoticeSource {
   #expect(model.waitingPermission(in: "00000000-0000-4000-8000-000000000009") == nil)
 }
 
+@Test @MainActor func wordsCanNameAnArchivedChat() async throws {
+  let repository = MockRepository()
+  func connected() async -> MessagesViewModel {
+    let model = MessagesViewModel(
+      service: MessagingService(repository: repository), credentials: InMemoryCredentialStore(),
+      preferences: InMemoryChatPreferences())
+    await model.connect(address: "mock://one", credential: "", instance: "phone")
+    return model
+  }
+  let archived = "00000000-0000-4000-8000-000000000001"
+  await (await connected()).setArchived(true, conversationID: archived)
+  let model = await connected()
+  let inbox = Task { await model.watchInbox() }
+  defer { inbox.cancel() }
+  try await eventually { !model.conversations.isEmpty }
+  #expect(model.namedChat(archived) == nil)
+  model.findNamedChats()
+  try await eventually { model.namedChat(archived) != nil }
+}
+
 @Test @MainActor func anArchivedChatStaysOutOfAgentsWhenTheListChangesAfter() async throws {
   let model = MessagesViewModel(
     service: MessagingService(repository: MockRepository()), credentials: InMemoryCredentialStore(),

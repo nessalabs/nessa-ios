@@ -24,7 +24,7 @@ sources:
     "Sources/NessaFeatures/Presentation/Pages/NessaMessagesView.swift",
     "Sources/NessaFeatures/Domain/AgentsGlance.swift",
   ]
-sourceRevision: "3c2a2273015d9d9c39dfc42b19ea155130224ea5"
+sourceRevision: "071917987d693d06dbcb25bb115b60419abf150d"
 diagramLinks: {}
 ---
 
@@ -35,8 +35,11 @@ app-wide stores, connection lifecycle, sheets, alerts, and the persisted
 `NessaAppearance` preference (**System**, **Light**, or **Dark**) applied at the root.
 `AppNavigation` holds in-memory routing state (`HomePaths`, active project place tabs,
 sidebar state, and Duo detail expansion), while `ShellChooser` measures window size and
-keyboard-stripped safe-area insets to choose `NessaPhoneShell`, `NessaClosedDuoShell`, or
-`NessaWorkspaceShell` without branching on device names.
+keyboard-stripped safe-area insets to choose `NessaTabShell` or
+`NessaWorkspaceShell` without branching on device names. `NessaTabShell`, for windows
+one page wide, is the system's own tab bar: at the foot of a phone, and in the outer edge of a
+closed Duo or of either half of an opened one in split view. An opened page puts the tabs away,
+except on the left edge, where nothing else stands. New chat is the button at the bar's end.
 
 Top-level navigation has four persistent tabs — **Today**, **Projects**, **Tasks**, and
 **Artifacts** — each backed by a pure v2 feature screen and coordinator (`TodayCoordinator`,
@@ -44,10 +47,12 @@ Top-level navigation has four persistent tabs — **Today**, **Projects**, **Tas
 navigation stack in `HomePaths`. Reselecting the active tab pops back to its root;
 switching tabs preserves each tab's stack. If a live phone has no linked desktop and no
 usable connection, Today offers pairing. Search (`SearchCoordinator`) searches across
-chats, projects, and computers from Today and Projects. The sidebar opens from the button left of
-a tab's title or a drag from the left edge, and stands beside the page on an opened Duo. It
-(`WorkspaceSidebar`) opens Today, Tasks, Artifacts, each project, the chats in no project,
-and Settings (`SettingsCoordinator`, including `AppearanceScreen`). Press and hold a chat in
+chats, projects, and computers from Today and Projects. Beside the tabs there is no sidebar:
+Settings (`SettingsCoordinator`, including `AppearanceScreen`) open from Today, which with
+several computers also has the choice of whose work all tabs show. An opened Duo has no tabs
+and a sidebar instead (`WorkspaceSidebar`), with Today, Tasks, Artifacts, each project, the
+chats in no project, the choice of computer and Settings. A pinned project stands before the
+others in both. Press and hold a chat in
 any list to archive or delete it (`ChatMenus`); a project's coordinator stays with its project.
 A chat that is gone leaves every tab with all that was opened from it. New chat is one sheet
 (`NewChatScreen`, asked for through `AppNavigation.newChat`), whichever screen asks for it.
@@ -61,7 +66,10 @@ Today opens beside its first waiting question (`AppNavigation.settleTodayQuestio
 computer's first announcement is read (`GatewaysViewModel.waitsAreRead`), so no other question
 shows before it; a computer out of reach for some seconds is not waited for. It stays while it waits and is followed by the next. The right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
 A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone the
-same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
+same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Where the system
+keeps the window's outer edge for controls (a closed Duo, or half of an opened one) they stand
+there instead of the tabs (`NessaEdgeTabs`), below Back and the page's own buttons
+(`NessaBarItems`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
 **Browser**, and **Handoffs** — start empty (`NessaEmptyPlace`) instead of forcing the
 coordinator chat beside every list, and `HomePaths` remembers the last opened detail per
 `(project, place)`.
@@ -76,24 +84,29 @@ message comes back the next time New chat opens, with its computer and project.
 ```mermaid
 flowchart TD
   App[AppCoordinator + ShellChooser] --> Tabs["Tabs (Today, Projects, Tasks, Artifacts)"]
-  App --> Sidebar[Sidebar]
+  App --> Sidebar[Sidebar, on an opened Duo]
   Tabs --> Today[Today: Questions + Working now]
   Tabs --> Projects[Projects + Not in a project]
   Tabs --> Tasks[Tasks across projects]
   Tabs --> Artifacts[Artifacts across projects]
   Projects --> Project[Project: Coordinator, Chats, Files, GitHub, Terminal, Browser, Handoffs]
-  Sidebar --> NewChat[New chat sheet]
+  Tabs --> NewChat[New chat sheet]
+  Today --> Settings
+  Sidebar --> NewChat
   Sidebar --> Settings[Settings + Appearance]
   NewChat --> Thread[NessaThreadView]
 ```
 
 A decision lists every answer with a letter, on its page (`DecisionDetailView`), on Today's card
-and on the card in its chat. The bar under them (`AnswerBar`) goes with the recommended answer until another is picked by its letter or its
-card; nothing is preselected for leave to run a tool, or where an answer grants the agent more
-from then on. An answer gone with waits four seconds, in which Undo takes it back; leaving
-it or the app sends it at once.
+and on the card in its chat. The bar under them (`AnswerBar`) goes with the answer picked by its letter or its card, named by that letter. The recommended one
+is picked from the start; nothing is preselected for leave to run a tool, or where an answer grants the agent more
+from then on. An answer gone with waits one second, in which Undo takes it back; leaving
+it or the app sends it at once. "Read more" on a card in a chat opens the page as a place of its own
+(`ProjectPlace.question`), so a chat its words lead to goes over it and Back returns to it.
+A linked chat always opens over the link, also where it is open further down already
+(`AppNavigation.follow`), and over a question an opened Duo shows beside Today by itself.
 
-Agents combines listed chats with known waiting permission reviews. An announcement
+`AgentsGlance` combines listed chats with known waiting permission reviews. An announcement
 can omit an older review, so a previously read waiting review still matters.
 A chat with no explicit channel is in no channel: it is listed under "Not in a project".
 Opening a row uses the conversation ID; multiple conversations may belong to one agent.
