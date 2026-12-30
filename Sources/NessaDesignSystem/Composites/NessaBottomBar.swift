@@ -61,19 +61,21 @@ public struct NessaBottomBar<Tab: Hashable>: View {
             }
           } label: {
             VStack(spacing: 2) {
-              ZStack(alignment: .topTrailing) {
-                NessaIcon(item.icon, size: 20)
-                if item.badgeCount > 0 {
-                  Text("\(item.badgeCount)")
-                    .font(.system(size: 10, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(NessaColor.ground)
-                    .padding(.horizontal, 4)
-                    .frame(minWidth: 16, minHeight: 16)
-                    .background(NessaColor.ink, in: Capsule())
-                    .offset(x: 9, y: -5)
+              NessaIcon(item.icon, size: NessaIconStyle.row)
+                // Starts at the icon's corner and grows away from it.
+                .overlay(alignment: .topLeading) {
+                  if item.badgeCount > 0 {
+                    Text("\(item.badgeCount)")
+                      .font(.system(size: 10, weight: .semibold))
+                      .monospacedDigit()
+                      .foregroundStyle(NessaColor.ground)
+                      .padding(.horizontal, 4)
+                      .frame(minWidth: 16, minHeight: 16)
+                      .background(NessaColor.ink, in: Capsule())
+                      .fixedSize()
+                      .offset(x: NessaIconStyle.row - 3, y: -4)
+                  }
                 }
-              }
 
               Text(item.title)
                 .nessaFont(.age)
@@ -124,7 +126,7 @@ private struct NessaBottomBarPreview: View {
 
   private var items: [NessaBottomBar<DemoTab>.Item] {
     [
-      .init(id: .today, title: "Today", icon: .agents, badgeCount: 2),
+      .init(id: .today, title: "Today", icon: .today, badgeCount: 2),
       .init(id: .projects, title: "Projects", icon: .folder),
       .init(id: .tasks, title: "Tasks", icon: .tasks),
       .init(id: .artifacts, title: "Artifacts", icon: .artifact),

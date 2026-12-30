@@ -338,13 +338,13 @@ struct NessaIconShape: Shape {
       p.addLine(to: pt(10.2, 18.8))
     case .today:
       p.addArc(
-        center: pt(12, 15.5), radius: 4 * unit, startAngle: .degrees(180), endAngle: .degrees(0),
+        center: pt(12, 15.6), radius: 5 * unit, startAngle: .degrees(180), endAngle: .degrees(0),
         clockwise: false)
-      line((3.5, 15.5), (20.5, 15.5))
-      line((7, 19), (17, 19))
-      line((12, 5), (12, 8))
-      line((5.6, 8.6), (7.4, 10.4))
-      line((18.4, 8.6), (16.6, 10.4))
+      line((3.5, 15.6), (20.5, 15.6))
+      line((7.5, 19.4), (16.5, 19.4))
+      line((12, 4.6), (12, 7.2))
+      line((4.9, 8.5), (6.7, 10.3))
+      line((19.1, 8.5), (17.3, 10.3))
     case .person:
       circle(12, 8.5, 3.6)
       p.move(to: pt(5, 19.5))
