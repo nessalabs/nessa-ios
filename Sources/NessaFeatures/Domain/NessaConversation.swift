@@ -205,10 +205,12 @@ public struct NessaTurn: Codable, Identifiable, Sendable, Equatable {
   /// How many of that turn's events came before this message: a part at this offset or later
   /// came after it.
   public var steeringOffset: Int? = nil
+  /// The chat whose agent wrote this message; none for the person's own.
+  public var agent: NessaAgentSource? = nil
   private enum CodingKeys: String, CodingKey {
     case executionId = "turnId", userText, status, error, parts, attachments, files, uploads
     case startsAt, resumedFrom, resumeAttempt, retryOwed, retryAtMs, tries
-    case steeringTarget, steeringOffset
+    case steeringTarget, steeringOffset, agent
   }
   /// `turns`, each with those of `tools` it called.
   static func giving(_ tools: [NessaTool], to turns: [NessaTurn]) -> [NessaTurn] {

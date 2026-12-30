@@ -65,6 +65,15 @@ enum MarkdownBlocks {
     return blocks
   }
 
+  /// A person's own message: its lines as they were typed, with only inline styles read.
+  static func inline(_ markdown: String) -> AttributedString {
+    let options = AttributedString.MarkdownParsingOptions(
+      interpretedSyntax: .inlineOnlyPreservingWhitespace,
+      failurePolicy: .returnPartiallyParsedIfPossible)
+    return (try? AttributedString(markdown: markdown, options: options))
+      ?? AttributedString(markdown)
+  }
+
   /// Reads `markdown` whole, keeping nothing.
   static func read(_ markdown: String) -> [MarkdownBlock] {
     let options = AttributedString.MarkdownParsingOptions(

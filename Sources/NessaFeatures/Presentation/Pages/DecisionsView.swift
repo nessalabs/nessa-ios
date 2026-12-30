@@ -237,6 +237,8 @@ struct DecisionPager: View {
   let onShow: (GatewayItemID) -> Void
   /// Nothing waits any more.
   let onDone: () -> Void
+  /// Words in a question lead to a chat on the question's gateway.
+  let onFollow: (ChatAddress, GatewayID) -> Void
   let onOpenThread: (GatewayItemID) -> Void
   @State private var current: GatewayItemID
   /// The review the gateway took from here in each chat, kept out of the queue until the store
@@ -254,12 +256,14 @@ struct DecisionPager: View {
   init(
     gateways: GatewaysViewModel, startID: GatewayItemID, project: GatewayItemID?,
     onShow: @escaping (GatewayItemID) -> Void, onDone: @escaping () -> Void,
+    onFollow: @escaping (ChatAddress, GatewayID) -> Void,
     onOpenThread: @escaping (GatewayItemID) -> Void
   ) {
     self.gateways = gateways
     self.project = project
     self.onShow = onShow
     self.onDone = onDone
+    self.onFollow = onFollow
     self.onOpenThread = onOpenThread
     _current = State(initialValue: startID)
   }
@@ -300,6 +304,7 @@ struct DecisionPager: View {
     let queue = queue
     ZStack {
       page(current, queue: queue)
+        .leadsToChats(of: gateways.store(for: current.gateway)) { onFollow($0, current.gateway) }
         .id(current)
         .transition(NessaMotion.stepOn)
     }

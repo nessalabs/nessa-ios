@@ -69,6 +69,14 @@ public enum MessagesStyle {
   public static let followDistance: CGFloat = 100
   /// How near the top of a chat the reader comes before the messages before it are read.
   public static let earlierReach: CGFloat = 800
+  /// Looking for one message in a chat: how long it goes without a word, how often it looks, when
+  /// it gives up, and how long it then says so.
+  public static let seekQuiet: Double = 0.4
+  public static let seekPause: Double = 0.05
+  public static let seekLimit: Double = 20
+  public static let seekNotice: Double = 3
+  /// How long a message found this way stays marked.
+  public static let soughtTime: Double = 1.4
   /// How far from the bottom the thread's own follow may rest before it scrolls again.
   public static let pinTolerance: CGFloat = 1
   /// How long a follow scroll may take to come to rest, its spring's settle plus slack.

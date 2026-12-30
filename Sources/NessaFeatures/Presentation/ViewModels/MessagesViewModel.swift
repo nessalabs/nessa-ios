@@ -955,6 +955,11 @@ public final class MessagesViewModel {
   public func chatName(_ id: String) -> String {
     conversations.first { $0.id == id }?.title ?? agentName(for: id)
   }
+  /// The chat that words name by `id`; nil for one this person can't open.
+  func namedChat(_ id: String) -> NamedChat? {
+    guard !isDeleting(id), let row = conversations.first(where: { $0.id == id }) else { return nil }
+    return NamedChat(id: id, title: row.title ?? agentName(for: id), agent: knownAgent(for: id))
+  }
   public func hasConversation(_ agent: String) -> Bool { existingConversationID(for: agent) != nil }
   public func deleteConversation(for agent: String) async {
     let token = UUID()

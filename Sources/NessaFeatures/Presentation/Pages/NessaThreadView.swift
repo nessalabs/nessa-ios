@@ -10,6 +10,9 @@ struct NessaThreadView: View {
   @State private var dictation: DictationViewModel
   let autoFocusComposer: Bool
   let titleOverride: String?
+  /// The message a link to this chat asks for, and what is told once it was looked for.
+  let sought: SoughtMessage?
+  let onSought: (SoughtMessage) -> Void
   /// Opens what the chat's steps name: its changed files and the places beside it.
   let work: WorkContext?
   init(
@@ -17,6 +20,7 @@ struct NessaThreadView: View {
     gatewayEntry: GatewayEntryKey? = nil,
     dictation: DictationViewModel, autoFocusComposer: Bool = false, fadesIn: Bool = false,
     titleOverride: String? = nil,
+    sought: SoughtMessage? = nil, onSought: @escaping (SoughtMessage) -> Void = { _ in },
     work: WorkContext? = nil
   ) {
     self.store = store
@@ -28,6 +32,8 @@ struct NessaThreadView: View {
     // instead of showing them in one frame.
     _revealed = State(initialValue: !fadesIn)
     self.titleOverride = titleOverride
+    self.sought = sought
+    self.onSought = onSought
     self.work = work
     _dictation = State(initialValue: dictation)
   }
@@ -53,6 +59,10 @@ struct NessaThreadView: View {
   @State private var awayFromLatest = false
   /// The messages have faded in, for a chat that opened in Home's place (see `fadesIn`).
   @State private var revealed: Bool
+  /// How the look for a sought message goes; nil when none does, or the reader moved on.
+  @State private var seeking: Seeking?
+  /// The message last found, in place and marked.
+  @State private var found: ChatAddress.Turn?
   @State private var layoutClock = LayoutSettleClock()
   private static let bottomMarker = "thread-bottom"
   nonisolated private static func scrollRange(_ geometry: ScrollGeometry) -> CGFloat {
@@ -119,6 +129,56 @@ struct NessaThreadView: View {
     guard !Task.isCancelled else { return }
     filling = false
     if layoutClock.offset < MessagesStyle.earlierReach { readEarlier() }
+  }
+  private enum Seeking { case started, slow, missing }
+  /// Brings the message a link asked for into view. Among messages not read yet, they are read
+  /// until it is there; the chat stays at its newest where it can't be found.
+  private func seek() async {
+    guard let sought else { return }
+    defer { onSought(sought) }
+    let began = Date()
+    seeking = .started
+    // The thread stops following its newest message meanwhile.
+    readerScrolled = true
+    while !Task.isCancelled, let now = seeking {
+      let waited = Date().timeIntervalSince(began)
+      if let current {
+        if current.messages.contains(where: { $0.holds(sought.turn.id) }) {
+          await show(sought.turn)
+          return
+        }
+        if !current.earlier || store.earlierFailed(conversationID) || !store.connected { break }
+        drawAll()
+        if !store.loadingEarlier(conversationID) { store.loadEarlier(conversationID) }
+      }
+      if waited > MessagesStyle.seekLimit { break }
+      if now == .started, waited > MessagesStyle.seekQuiet { seeking = .slow }
+      try? await Task.sleep(for: .seconds(MessagesStyle.seekPause))
+    }
+    guard !Task.isCancelled, seeking != nil else { return }
+    seeking = .missing
+    readerScrolled = false
+    follow(animated: false)
+    try? await Task.sleep(for: .seconds(MessagesStyle.seekNotice))
+    seeking = nil
+  }
+  private func show(_ turn: ChatAddress.Turn) async {
+    found = turn
+    drawAll()
+    // Laid out first: a scroll to a row not drawn yet goes nowhere.
+    try? await Task.sleep(for: .seconds(MessagesStyle.seekPause * 2))
+    guard !Task.isCancelled, seeking != nil else { return }
+    seeking = nil
+    let opening = Date() < layoutClock.openedAt.addingTimeInterval(MessagesStyle.openSettleTime)
+    layoutClock.followUntil = Date().addingTimeInterval(MessagesStyle.followSettleTime)
+    withAnimation(opening || reduceMotion ? nil : MessagesStyle.jumpToLatestAnimation) {
+      position.scrollTo(id: SoughtMark.id, anchor: .top)
+    }
+  }
+  private func drawAll() {
+    guard undrawn != 0 else { return }
+    if undrawnRows(of: rows) != 0 { layoutClock.prepended = true }
+    undrawn = 0
   }
   private func shows(_ turn: NessaTurn, _ replies: ConversationReplies) -> Bool {
     turn.showsSomething(
@@ -288,6 +348,7 @@ struct NessaThreadView: View {
         actions: headerActions, hidden: messageContext.selection != nil))
     .task(id: changesKey) { await readChanges() }
     .task(id: current != nil) { await drawOlder() }
+    .task(id: sought) { await seek() }
     .environment(\.filePreviews, files)
     .filePreview(files)
     .navigationDestination(item: $activeDecision) { permission in
@@ -445,6 +506,7 @@ struct NessaThreadView: View {
           case .interacting:
             readerScrolled = true
             layoutClock.readerDriving = true
+            seeking = nil
           case .idle:
             let gap = Self.scrollRange(context.geometry) - context.geometry.contentOffset.y
             let away = gap > MessagesStyle.followDistance
@@ -534,6 +596,20 @@ struct NessaThreadView: View {
         // and set the thread following itself). It shows only when the reader has left the
         // newest message, the pin's own state.
         .messagesFooterGround()
+        .overlay(alignment: .top) {
+          ZStack {
+            if let seeking, seeking != .started {
+              MessagesStatusPill(
+                seeking == .slow
+                  ? "Looking for the message…" : "That message isn’t in this chat anymore",
+                working: seeking == .slow
+              )
+              .transition(.opacity)
+            }
+          }
+          .animation(reduceMotion ? nil : NessaMotion.standard(), value: seeking)
+          .padding(.top, NessaSpacing.xs)
+        }
         .overlay(alignment: .bottomTrailing) {
           ZStack {
             if readerScrolled && awayFromLatest {
@@ -598,7 +674,7 @@ struct NessaThreadView: View {
   ) -> some View {
     ChatTurnView(
       turn: turn, conversationID: conversationID, store: store, replies: replies,
-      answering: answering, waiting: waiting,
+      answering: answering, waiting: waiting, sought: found,
       reply: { composer.reply = $0 }, open: { opened = .run(turn: turn.id, run: $0.id) }
     ) {
       if last {

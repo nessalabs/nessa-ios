@@ -45,6 +45,18 @@ original metadata rather than pretending there is a local executable path.
 [Media](../media/README.md) explains why a remote photo can have an unavailable
 placeholder even when its message exists.
 
+A reply can name another chat. A full chat id shows as that chat's title of now, and words an
+agent linked to `nessa://session/<chat>` stay as written; both follow the chat's agent
+(`ChatWords`). Tapping one opens the chat over the one it is named in, so Back returns. An
+address with `/turn/<turn>` also brings that message into view and marks it for a moment:
+older turns are read until it is there, and where it can't be found the chat stays at its newest
+message and says so. A chat this person can't open leaves plain words, and no `nessa:` address
+reaches the browser. A tap only opens; it sends and changes nothing.
+
+A message another chat's agent wrote says which chat. The gateway's report of how a chat it was
+given work ended is one line with that chat, read only where the gateway names the same chat and
+turn as its writer (`ThreadReport`).
+
 Source and Swift tests cover reply projection, preferences, markdown blocks,
 scroll arithmetic and photo swipe decisions. The current run did not exercise
 a simulator's gestures, VoiceOver or visual layout. No TLA proof is claimed for

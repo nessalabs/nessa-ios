@@ -13,6 +13,8 @@ struct ChatTurnView<Foot: View>: View {
   let answering: Bool
   /// It goes on only once the person answers, so nothing is being done now.
   let waiting: Bool
+  /// The message a link asked for, in this turn or another.
+  var sought: ChatAddress.Turn? = nil
   let reply: (MessageReply) -> Void
   let open: (StepRun) -> Void
   /// What stands between the turn's last words and what the agent does now.
@@ -67,16 +69,41 @@ struct ChatTurnView<Foot: View>: View {
     }
   }
 
-  /// The person's side of a turn.
-  private func said(by turn: NessaTurn) -> some View {
-    ForEach(replies.messages(in: turn.id).filter(\.outgoing)) { message($0) }
+  /// The person's side of a turn, or what stands there where another chat wrote it.
+  @ViewBuilder private func said(by turn: NessaTurn) -> some View {
+    if let report = turn.report {
+      ChatLine(before: "Agent report from ", chat: report.chat, after: " \(report.outcome.verb)")
+        .frame(maxWidth: .infinity)
+        .modifier(SoughtMark(on: soughtMessage != nil && soughtMessage == firstSaid(in: turn)))
+    } else {
+      if let source = turn.agent {
+        ChatLine(before: "Sent by an agent in ", chat: source.sessionId)
+          .frame(maxWidth: .infinity, alignment: .trailing)
+      }
+      ForEach(replies.messages(in: turn.id).filter(\.outgoing)) { message($0) }
+    }
+  }
+
+  private func firstSaid(in turn: NessaTurn) -> String? {
+    replies.messages(in: turn.id).first(where: \.outgoing)?.id
+  }
+
+  /// The message sought here. A turn with only one side has it there, whichever was asked for.
+  private var soughtMessage: String? {
+    guard let sought, turn.holds(sought.id) else { return nil }
+    let asked = ([turn] + turn.joined).first { $0.executions.contains(sought.id) }
+      .flatMap(firstSaid)
+    let answered = replies.messages(in: turn.id).first { !$0.outgoing }?.id
+    return sought.reply ? answered ?? asked : asked ?? answered
   }
 
   private func message(_ message: ConversationMessage) -> some View {
     ConversationMessageView(
       message: message, conversationID: conversationID, store: store,
       parent: replies.parent(of: message), replyCount: replies.count(for: message.id),
-      arrivesWithTurn: true, onReply: reply, onOpenThread: reply)
+      arrivesWithTurn: true, onReply: reply, onOpenThread: reply
+    )
+    .modifier(SoughtMark(on: message.id == soughtMessage))
   }
 
   /// The step being taken now, and the run it is in.

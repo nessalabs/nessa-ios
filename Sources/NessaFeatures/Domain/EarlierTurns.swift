@@ -111,6 +111,7 @@ public struct EarlierTurns: Sendable, Equatable {
     whole.attachments = last.attachments
     whole.files = last.files
     whole.uploads = last.uploads
+    whole.agent = last.agent
     whole.startsAt = last.startsAt
     return older.dropLast() + [whole] + newer.dropFirst()
   }

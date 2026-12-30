@@ -19,6 +19,8 @@ struct NewChatRequest: Identifiable, Equatable {
   var projectTabs: [GatewayItemID: ProjectPageTab] = [:]
   /// The decision a pager moved on to by itself, and the one it was opened at.
   var paged: (from: GatewayItemID, to: GatewayItemID)?
+  /// The message a link just followed asks for, until its chat has looked for it.
+  var sought: SoughtMessage?
   /// The question an opened Duo shows beside Today's own page.
   private(set) var todayQuestion: GatewayItemID?
   /// What waited when that was last settled.
@@ -373,13 +375,30 @@ struct RouteDestinationView: View {
   }
 
   var body: some View {
+    let owner = route.gatewayID.flatMap { gateways.destination(for: $0) }
+    screen.leadsToChats(of: owner?.store) { address in
+      if let owner { follow(address, at: owner) }
+    }
+  }
+
+  /// Opens the chat words lead to, over what they stand in, so Back returns there.
+  private func follow(_ address: ChatAddress, at owner: GatewaysViewModel.Destination) {
+    let chat = GatewayItemID(gateway: owner.gateway, raw: address.chat)
+    navigation.sought = address.turn.map { SoughtMessage(chat: chat, turn: $0) }
+    work(at: owner).openChat(address.chat)
+  }
+
+  @ViewBuilder private var screen: some View {
     switch route {
     case .chat(let id, let focusComposer, let inPlace):
       GatewayRouteContent(destination: gateways.destination(for: id.gateway)) { owner in
         NessaThreadView(
           store: owner.store, outgoing: outgoing, conversationID: id.raw,
           gatewayEntry: owner.entry, dictation: dependencies.makeDictationViewModel(),
-          autoFocusComposer: focusComposer, fadesIn: inPlace, work: work(at: owner)
+          autoFocusComposer: focusComposer, fadesIn: inPlace,
+          sought: navigation.sought?.chat == id ? navigation.sought : nil,
+          onSought: { if navigation.sought == $0 { navigation.sought = nil } },
+          work: work(at: owner)
         )
       }
 
@@ -399,7 +418,10 @@ struct RouteDestinationView: View {
         DecisionPager(
           gateways: gateways, startID: id, project: project,
           onShow: { navigation.paged = (id, $0) },
-          onDone: { navigation.paths.replaceTop(route, with: nil, in: tab) }
+          onDone: { navigation.paths.replaceTop(route, with: nil, in: tab) },
+          onFollow: { address, gateway in
+            if let owner = gateways.destination(for: gateway) { follow(address, at: owner) }
+          }
         ) { opened in
           navigation.paths.removeLast(in: tab)
           navigation.append(.chat(id: opened, focusComposer: false), in: tab, after: base)

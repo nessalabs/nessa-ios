@@ -101,30 +101,11 @@ private struct NessaIconImage: View {
   init(_ name: NessaIconName) { self.name = name }
 
   var body: some View {
-    #if canImport(UIKit)
-      if let picture = Self.picture(of: name) {
-        Image(uiImage: picture).renderingMode(.template)
-      }
-    #else
-      NessaIcon(name)
-    #endif
+    NessaPicture.of(name) { NessaIcon(name, size: Self.size).foregroundStyle(.black) }?
+      .renderingMode(.template)
   }
 
-  #if canImport(UIKit)
-    @MainActor private static var pictures: [NessaIconName: UIImage] = [:]
-
-    @MainActor private static func picture(of name: NessaIconName) -> UIImage? {
-      if let drawn = pictures[name] { return drawn }
-      let renderer = ImageRenderer(content: NessaIcon(name, size: size).foregroundStyle(.black))
-      // The sharpest screen; the others scale it down.
-      renderer.scale = 3
-      let picture = renderer.uiImage
-      pictures[name] = picture
-      return picture
-    }
-
-    private static let size: CGFloat = 24
-  #endif
+  private static let size: CGFloat = 24
 }
 
 /// The system's count is red; ours is as quiet as every other one.
