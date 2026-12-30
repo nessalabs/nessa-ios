@@ -2435,8 +2435,11 @@ public final class MessagesViewModel {
   public func watchReviews() async {
     let expected = generation
     guard connected else { return }
-    guard let stream = await service.waitingReviews() else {
-      if generation == expected { reviewsRead = true }
+    let announced = await service.waitingReviews()
+    // A newer run may have started meanwhile: it owns the announcements now.
+    guard generation == expected, !Task.isCancelled else { return }
+    guard let stream = announced else {
+      reviewsRead = true
       return
     }
     let watch = UUID()
