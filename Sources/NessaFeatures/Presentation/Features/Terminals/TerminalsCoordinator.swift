@@ -164,7 +164,7 @@ struct TerminalsCoordinator: View {
     activeModel = TerminalModel(
       id: id,
       port: context.place.work.terminals,
-      commands: context.place.commands
+      commands: TerminalCommands.of(context.place.gateway)
     )
   }
 
