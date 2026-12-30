@@ -80,8 +80,7 @@ public struct NessaOptionList<OptionID: Hashable>: View {
             }
             // Every line in full, also in a sheet shorter than its answers.
             .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: NessaSpacing.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             selectionIndicator(isSelected: isSelected)
               .padding(.top, 2)

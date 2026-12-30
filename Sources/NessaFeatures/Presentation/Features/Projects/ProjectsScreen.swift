@@ -103,7 +103,7 @@ struct ProjectsScreen: View {
           NessaAvatarStack(
             items: project.avatarStackItems,
             maxVisible: ProjectRowValue.maxStackedAvatars,
-            accessibilityLabel: "\(project.workingAgents.count) working agents in \(project.name)"
+            accessibilityLabel: "\(project.detail) in \(project.name)"
           ) {
             toggleExpanded(project.id)
           }
