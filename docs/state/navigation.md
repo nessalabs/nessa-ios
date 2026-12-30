@@ -24,7 +24,7 @@ sources:
     "Sources/NessaFeatures/Presentation/Pages/NessaMessagesView.swift",
     "Sources/NessaFeatures/Domain/AgentsGlance.swift",
   ]
-sourceRevision: "487114a11dc2a9c4d5c9d6d10bac720aa3684b5c"
+sourceRevision: "3c2a2273015d9d9c39dfc42b19ea155130224ea5"
 diagramLinks: {}
 ---
 
