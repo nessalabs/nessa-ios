@@ -13,6 +13,11 @@ struct QuestionDeck: View {
   let questions: [TodayQuestionValue]
   let onOpenQuestion: (TodayQuestionValue) -> Void
   let onAnswer: (TodayQuestionValue, String) async -> DecisionAnswer
+  /// An answer was taken and the next question is in front.
+  let onMoveOn: () -> Void
+
+  /// The deck's first line, for the page to scroll back to.
+  enum Place: Hashable { case top }
 
   @State private var selectedOptionID: String?
   /// The question in front once the person moved on; the first one otherwise.
@@ -39,6 +44,7 @@ struct QuestionDeck: View {
             .disabled(isBusy)
           }
         }
+        .id(Place.top)
 
         ZStack(alignment: .bottom) {
           if questions.count > 1 {
@@ -151,7 +157,10 @@ struct QuestionDeck: View {
   private func send(_ answer: String, to question: TodayQuestionValue) async -> DecisionAnswer {
     let next = DecisionPager.next(after: question.key, in: questions.map(\.key))
     let result = await onAnswer(question, answer)
-    if result == .taken { chosenKey = next }
+    if result == .taken {
+      chosenKey = next
+      onMoveOn()
+    }
     return result
   }
 }

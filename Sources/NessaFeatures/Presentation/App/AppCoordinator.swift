@@ -69,10 +69,9 @@ struct AppCoordinator: View {
   private var todayQuestions: AppNavigation.TodayQuestions {
     let decisions = needsPairing ? [] : gateways.decisions
     return AppNavigation.TodayQuestions(
-      listed: decisions.map(\.id),
       waiting: decisions.filter { $0.permission != nil }.map(\.id),
-      complete: decisions.allSatisfy {
-        gateways.store(for: $0.id.gateway)?.waitingReviews != nil
+      isRead: decisions.allSatisfy {
+        gateways.store(for: $0.id.gateway)?.waitsAreRead ?? true
       },
       beside: wide && navigation.paths.tab == .today && navigation.paths.active.isEmpty)
   }

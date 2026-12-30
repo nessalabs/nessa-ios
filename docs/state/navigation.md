@@ -57,9 +57,9 @@ stack into list and detail columns so folding, opening, or rotating preserves th
 place. There the tab's own page stands as the list, the sidebar steps aside for Settings, and
 what opens takes one half while the list, with the sidebar where it is shown, takes the other
 (`NessaWorkspaceLayout`); with the sidebar away, a list beside something open is narrower.
-Today opens beside its first waiting question (`AppNavigation.settleTodayQuestion`), which stays
-while it waits and is followed by the next; one that waited before it but is
-listed or read later still opens. The right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
+Today opens beside its first waiting question (`AppNavigation.settleTodayQuestion`) once each
+computer's first announcement is read (`MessagesViewModel.waitsAreRead`), so no other question
+shows before it. It stays while it waits and is followed by the next. The right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
 A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone the
 same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
 **Browser**, and **Handoffs** — start empty (`NessaEmptyPlace`) instead of forcing the

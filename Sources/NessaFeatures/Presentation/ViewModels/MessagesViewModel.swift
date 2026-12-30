@@ -66,6 +66,7 @@ public final class MessagesViewModel {
   public var connected = false {
     didSet {
       guard connected != oldValue else { return }
+      reviewsRead = false
       if connected { linkWait.end() } else if foreground { linkWait.begin() }
     }
   }
@@ -90,6 +91,10 @@ public final class MessagesViewModel {
   /// The reviews the connection last announced as waiting; nil before the first
   /// announcement and once the connection ends.
   public private(set) var waitingReviews: WaitingReviews?
+  /// Whether this connection's first announcement came and its chats were read for it.
+  private var reviewsRead = false
+  /// Whether everything that waited when the connection was made is read, as far as it can be.
+  var waitsAreRead: Bool { connected ? reviewsRead : !isConnecting }
   /// The reviews `watchReviews` already read a chat for, each with the chat's last change.
   @ObservationIgnored private var reviewReadsTried: Set<String> = []
   /// Counts announcements, so reads one queued give way to a newer one.
@@ -2428,7 +2433,11 @@ public final class MessagesViewModel {
   /// without cards.
   public func watchReviews() async {
     let expected = generation
-    guard connected, let stream = await service.waitingReviews() else { return }
+    guard connected else { return }
+    guard let stream = await service.waitingReviews() else {
+      if generation == expected { reviewsRead = true }
+      return
+    }
     let watch = UUID()
     reviewWatch = watch
     reviewReadsTried = []
@@ -2464,7 +2473,6 @@ public final class MessagesViewModel {
           read(id, for: "left out " + WaitingReviews.Review.key(id, permission))
         }
       }
-      guard !chats.isEmpty else { continue }
       reads = Task { [weak self, reads, chats] in
         // One read at a time: the last announcement's reads go first.
         await reads?.value
@@ -2476,10 +2484,16 @@ public final class MessagesViewModel {
           self.reviewReadsTried.formUnion(chat.keys)
           await self.readWaiting(chat.id, generation: expected)
         }
+        guard let self, self.reviewWatch == watch, self.reviewAnnouncements == announcement
+        else { return }
+        self.reviewsRead = true
       }
     }
     // The connection ended: what it announced no longer holds.
-    if generation == expected, reviewWatch == watch, !Task.isCancelled { waitingReviews = nil }
+    if generation == expected, reviewWatch == watch, !Task.isCancelled {
+      waitingReviews = nil
+      reviewsRead = true
+    }
   }
   /// Reads a chat only so its waiting reviews show as they are. Unlike opening it, this
   /// leaves the chat unread, gives way to any other read of it, and a chat that cannot be

@@ -163,6 +163,26 @@ private actor ScriptedReviews: MessagingRepository, ReviewNoticeSource {
   #expect(model.agentsGlance.ids(.needsYou) == [id])
 }
 
+@Test @MainActor func whatWaitsIsReadOnceTheFirstAnnouncementIs() async throws {
+  let repository = ScriptedReviews()
+  let model = MessagesViewModel(
+    service: MessagingService(repository: repository), credentials: InMemoryCredentialStore(),
+    preferences: InMemoryChatPreferences())
+  await model.connect(address: "mock://one", credential: "", instance: "phone")
+  let watching = Task { await model.watchReviews() }
+  defer { watching.cancel() }
+  try await eventually { await repository.listening }
+  #expect(!model.waitsAreRead)
+  let id = "00000000-0000-4000-8000-000000000002"
+  await repository.announce([
+    .init(
+      conversationId: id, executionId: "\(id)-1", permissionId: "announced", tool: "bash",
+      title: nil)
+  ])
+  try await eventually { model.waitsAreRead }
+  #expect(model.waitingPermission(in: id) != nil)
+}
+
 @Test @MainActor func theAgentsCardAsksAboutTheReviewTheGatewayAnnounced() async throws {
   let repository = ScriptedReviews()
   let model = MessagesViewModel(

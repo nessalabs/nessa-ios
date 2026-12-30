@@ -41,7 +41,7 @@ struct AskChoice: View {
 
   var body: some View {
     Button(action: choose) {
-      HStack(spacing: StepsStyle.stepGap) {
+      HStack(alignment: letter == nil ? .center : .top, spacing: StepsStyle.stepGap) {
         if let letter { NessaLetterTile(letter) }
         VStack(alignment: .leading, spacing: MessagesStyle.rowLineGap) {
           Text(title).font(StepsStyle.choice).foregroundStyle(WorkStyle.ink)
