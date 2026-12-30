@@ -226,9 +226,11 @@ private func rooted(_ path: [NessaRoute]) -> WorkspaceColumns {
   navigation.openPlace(.files, of: project, reduceMotion: true)
   navigation.openPlace(.browser, of: project, reduceMotion: true)
   #expect(detail() == next)
-  navigation.append(next, in: .projects, after: [threads])
+  // Shown from memory alone, it can be replaced and closed all the same.
+  navigation.replace(next, with: page, in: .projects)
+  #expect(detail() == page)
   navigation.detailExpanded = true
-  navigation.close(next, in: .projects)
+  navigation.close(page, in: .projects)
   #expect(detail() == nil)
   #expect(!navigation.detailExpanded)
 }

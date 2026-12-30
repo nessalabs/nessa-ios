@@ -125,18 +125,25 @@ struct NewChatRequest: Identifiable, Equatable {
     var still = Transaction()
     still.disablesAnimations = true
     withTransaction(still) {
-      if case .projectThreads(let project) = paths[tab].dropLast().last, paths[tab].last == route {
-        paths.remember(next, for: project.id, tab: activeProjectTab(for: project.id))
-      }
+      remember(next, insteadOf: route, in: tab)
       paths.replaceTop(route, with: next, in: tab)
+    }
+  }
+
+  /// A project's place opens at `next` where it would have opened at `route`, also while `route`
+  /// is shown only because the place remembered it.
+  private func remember(_ next: NessaRoute?, insteadOf route: NessaRoute, in tab: NessaHomeTab) {
+    for case .projectThreads(let project) in paths[tab].suffix(2) {
+      let place = activeProjectTab(for: project.id)
+      if paths.remembered(for: project.id, tab: place) == route {
+        paths.remember(next, for: project.id, tab: place)
+      }
     }
   }
 
   /// Leaves `route` for good: its place no longer opens at it.
   func close(_ route: NessaRoute, in tab: NessaHomeTab) {
-    if case .projectThreads(let project) = paths[tab].dropLast().last, paths[tab].last == route {
-      paths.remember(nil, for: project.id, tab: activeProjectTab(for: project.id))
-    }
+    remember(nil, insteadOf: route, in: tab)
     detailExpanded = false
     paths.replaceTop(route, with: nil, in: tab)
   }
