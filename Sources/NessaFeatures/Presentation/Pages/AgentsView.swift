@@ -42,16 +42,7 @@ struct AgentsView: View {
     List {
       Group {
         chips(counts, showing: showing)
-        ForEach(entries, id: \.gatewayID) { entry in
-          if entry.store.pendingLoadError != nil {
-            PendingDeliveryUnavailable(store: entry.store)
-          }
-          ForEach(entry.store.pendingCreations, id: \.requestID) { command in
-            PendingCommandActions(command: command, store: entry.store) { createdID in
-              onOpen(GatewayItemID(gateway: entry.gatewayID, raw: createdID))
-            }
-          }
-        }
+        UndeliveredChats(gateways: gateways, onOpen: onOpen)
         ForEach(AgentsGroup.allCases, id: \.self) { group in
           let ids = glance.ids(group).filter { !leaving.contains($0) }
           if !ids.isEmpty && (showing == nil || showing == group) {
@@ -100,21 +91,12 @@ struct AgentsView: View {
     .environment(\.defaultMinListRowHeight, 0)
     .contentMargins(.bottom, NessaSpacing.xl, for: .scrollContent)
     .onChange(of: showing) { _, now in if now == nil { group = nil } }
-    .refreshable {
+    .nessaPullToRefresh {
       await gateways.refreshAll()
     }
-    // A question about a chat goes with the Mac that holds it: once that Mac drops, nothing
-    // it asked can be done, whichever Mac is current.
-    .onChange(of: askingPossible) { _, possible in if !possible { asking = nil } }
     // An alert, centred with its own Cancel: a confirmation dialog on iOS 26 is a popover
     // anchored to the list, pointing at none of the rows that asked.
-    .alert(asking?.title ?? "", isPresented: askingShown, presenting: asking) { ask in
-      Button(ask.verb, role: ask.action == .delete ? .destructive : nil) { perform(ask) }
-        .disabled(!canPerform(ask))
-      Button("Cancel", role: .cancel) {}
-    } message: { ask in
-      if ask.action == .delete { Text("This can't be undone.") }
-    }
+    .chatRemovalAlert($asking, in: gateways, perform: perform)
     .messagesScrollEdges()
     .messagesAmbientGround()
     .messagesBar(edge: .bottom) {
@@ -123,9 +105,7 @@ struct AgentsView: View {
     }
     // The title sits in the bar beside the back button, not as a large title under it, so
     // the list starts higher.
-    .navigationTitle("Agents")
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle("Agents") }
+    .screenBar("Agents")
   }
 
   /// Each asks first; nothing goes on one swipe.
@@ -143,22 +123,6 @@ struct AgentsView: View {
       .disabled(!gateways.canArchive(id))
   }
 
-  private func canPerform(_ ask: ChatRemoval) -> Bool {
-    switch ask.action {
-    case .delete: return gateways.canDelete(ask.id)
-    case .archive: return gateways.canArchive(ask.id)
-    }
-  }
-
-  /// The open question can still be done on the Mac that holds its chat.
-  private var askingPossible: Bool {
-    asking.map(canPerform) ?? true
-  }
-
-  private var askingShown: Binding<Bool> {
-    Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })
-  }
-
   private func ask(_ id: GatewayItemID, _ action: ChatRemoval.Action) {
     // Asked on the next turn of the run loop, after the swipe that asked has begun closing:
     // presented in the same update, the alert could be dropped.
@@ -166,7 +130,7 @@ struct AgentsView: View {
   }
 
   private func perform(_ ask: ChatRemoval) {
-    guard canPerform(ask) else { return }
+    guard ask.possible(in: gateways) else { return }
     let id = ask.id
     // Fades the row out where it stands, then takes it away. Timed rather than waiting on the
     // fade's completion, which can fire at once when the list redraws the row.
@@ -306,13 +270,4 @@ struct AgentsView: View {
     case .finished, .earlier: return conversation?.preview ?? "New conversation"
     }
   }
-}
-
-/// A chat waiting on the alert, and what will happen to it.
-private struct ChatRemoval {
-  enum Action { case delete, archive }
-  let id: GatewayItemID
-  let action: Action
-  var verb: String { action == .delete ? "Delete" : "Archive" }
-  var title: String { "\(verb) this chat?" }
 }

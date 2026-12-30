@@ -17,49 +17,48 @@ public enum StepsStyle {
   public static let rowLeading: CGFloat = 16
   public static let rowTrailing: CGFloat = 14
 
-  public static let sheetFill = Color(hex: 0x1C1C1E)
+  public static let sheetFill = NessaColor.sheet
   public static let sheetTitle = Font.system(.title3, weight: .semibold)
-  public static let sheetInset: CGFloat = 20
-  public static let closeFill = Color(hex: 0x2C2C2E)
+  public static let sheetInset: CGFloat = NessaSpacing.pageMargin
+  public static let closeFill = NessaColor.control
   public static let step = Font.system(.callout)
   public static let stepTime = Font.system(.footnote).monospacedDigit()
-  public static let stepGap: CGFloat = 12
+  public static let stepGap: CGFloat = NessaSpacing.sm
   public static let stepPadding: CGFloat = 11
 
   /// Exact text: a command, a call's answer, a changed file.
-  public static let exactFill = NessaColor.background
-  public static let exactRadius: CGFloat = 14
-  public static let exact = Font.system(.footnote, design: .monospaced)
-  public static let exactLeading: CGFloat = 4
+  public static let exactFill = NessaColor.control
+  public static let exactRadius: CGFloat = NessaRadius.row
+  public static let exact = NessaType.mono
+  public static let exactLeading: CGFloat = NessaSpacing.xxs
   public static let exactHorizontal: CGFloat = 14
-  public static let exactVertical: CGFloat = 12
+  public static let exactVertical: CGFloat = NessaSpacing.sm
   /// A long one shows this much until the person asks for the rest.
   public static let exactLines = 14
   public static let exactCharacters = 900
   public static let changedLines = 40
 
-  public static let cardFill = NessaColor.card
+  public static let cardFill = NessaColor.surface
   public static let cardRadius: CGFloat = 26
   public static let cardInset: CGFloat = 18
   public static let cardGap: CGFloat = 14
   public static let cardTitle = Font.system(.headline)
-  public static let cardRowFill = Color(hex: 0x232325)
+  public static let cardRowFill = NessaColor.selected
   public static let commitHeight: CGFloat = 32
   public static let commitHash = Font.system(.caption, design: .monospaced)
 
   public static let choice = Font.system(.callout, weight: .semibold)
   public static let choiceDetail = Font.system(.footnote)
-  public static let choiceFill = Color(hex: 0x1F1F21)
-  public static let chosenFill = Color(hex: 0x2C2C2E)
+  public static let choiceFill = NessaColor.option
+  public static let chosenFill = NessaColor.optionChosen
   public static let choiceHeight: CGFloat = 64
   public static let choiceRadius: CGFloat = 18
   public static let choicePadding: CGFloat = 10
-  public static let fieldRadius: CGFloat = 16
+  public static let fieldRadius: CGFloat = NessaRadius.card
   public static let fieldHeight: CGFloat = 46
   public static let fieldLines = 1...6
 
-  /// The chat's name beside Back, with one action at the bar's other end, or two.
-  public static let titleWidth: CGFloat = 236
+  /// A name beside Back where two actions stand at the other end of the bar.
   public static let titleWidthCrowded: CGFloat = 184
   public static let titleGap: CGFloat = 10
 }

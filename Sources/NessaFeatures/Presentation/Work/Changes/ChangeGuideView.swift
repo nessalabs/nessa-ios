@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The guide's pages in reading order: what the change is, its parts, and the smaller changes.
 struct GuidePages {
-  enum Page: Equatable {
+  enum Page: Hashable {
     case overview
     case part(Int)
     case smaller
@@ -24,6 +24,27 @@ struct GuidePages {
     case .part(let index):
       ("Part \(index + 1) of \(guide.parts.count)", "\(index + 1). \(guide.parts[index].title)")
     case .smaller: ("Smaller changes", "Smaller changes")
+    }
+  }
+
+  /// What the button on the page at `index` says; nil on the last one.
+  func onward(from index: Int) -> String? {
+    guard index + 1 < count else { return nil }
+    if pages[index + 1] == .smaller { return "Smaller changes" }
+    return index == 0 ? "Start" : "Next part"
+  }
+
+  /// The page whose code is read beside `page`: the overview has none and leads to the first part.
+  func code(beside page: Page) -> Page { page == .overview && count > 1 ? pages[1] : page }
+
+  /// The files a page is about, a part's in one group without a title.
+  func groups(_ page: Page, of guide: ChangeGuide, in list: ChangeList)
+    -> [ChangeGuide.Smaller.Group]
+  {
+    switch page {
+    case .overview: []
+    case .part(let index): [.init(title: "", files: guide.parts[index].files)]
+    case .smaller: guide.smallerGroups(in: list)
     }
   }
 }
@@ -53,50 +74,76 @@ struct GuidePageMenu: View {
   }
 }
 
-/// One page of the guide: its words, then the lines they are about.
+/// One page of the guide: its words, then the lines they are about. On an opened Duo the words
+/// stand on the left and the lines on the right.
 struct ChangeGuideView: View {
+  enum Showing { case everything, words, code }
+
   let review: ChangeReview
   let guide: ChangeGuide
   let list: ChangeList
-  let open: (String) -> Void
+  var showing = Showing.everything
+  /// What a file's name leads to: the whole file, or its lines beside the words.
+  let open: (ChangeGuide.File) -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let page = GuidePages(guide)[review.guidePage]
+    let pages = GuidePages(guide)
+    let page = showing == .code ? pages.code(beside: pages[review.guidePage]) : pages[review.guidePage]
+    ScrollViewReader { reader in
+      scroll(page, pages.groups(page, of: guide, in: list))
+        .onChange(of: review.guideSpot, initial: true) { _, spot in
+          guard showing == .code, let spot else { return }
+          withAnimation(reduceMotion ? nil : NessaMotion.standard()) {
+            reader.scrollTo(spot, anchor: .top)
+          }
+          review.guideSpot = nil
+        }
+    }
+    .id(page)
+    .transition(.opacity)
+    .animation(reduceMotion ? nil : NessaMotion.standard(), value: page)
+  }
+
+  private func scroll(_ page: GuidePages.Page, _ groups: [ChangeGuide.Smaller.Group]) -> some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        if review.guideIsOlder {
-          Text("Written before the latest changes")
-            .font(WorkStyle.group).foregroundStyle(WorkStyle.faintInk)
-            .padding(.horizontal, WorkStyle.horizontal)
-            .padding(.bottom, NessaSpacing.xs)
-        }
-        switch page {
-        case .overview:
-          words(guide.title, guide.summary)
-          points
-        case .part(let index):
-          words(guide.parts[index].title, guide.parts[index].text)
-          files(guide.parts[index].files)
-        case .smaller:
-          words("Smaller changes", guide.smaller?.summary ?? "")
-          let groups = guide.smallerGroups(in: list)
-          ForEach(groups.indices, id: \.self) { index in
+        if showing != .code { heading(page) }
+        ForEach(groups.indices, id: \.self) { index in
+          if !groups[index].title.isEmpty {
             Text(groups[index].title)
               .font(WorkStyle.button).foregroundStyle(WorkStyle.ink)
               .padding(.horizontal, WorkStyle.horizontal)
               .padding(.top, NessaSpacing.md)
               .accessibilityAddTraits(.isHeader)
-            files(groups[index].files)
+          }
+          ForEach(groups[index].files, id: \.self) { file in
+            GuideFileSection(
+              review: review, file: file, showsCode: showing != .words, open: { open(file) })
           }
         }
       }
       .padding(.vertical, NessaSpacing.xs)
     }
     .messagesScrollEdges()
-    .id(review.guidePage)
-    .transition(.opacity)
-    .animation(reduceMotion ? nil : NessaMotion.standard(), value: review.guidePage)
+  }
+
+  @ViewBuilder private func heading(_ page: GuidePages.Page) -> some View {
+    if review.guideIsOlder {
+      Text("Written before the latest changes")
+        .font(WorkStyle.group).foregroundStyle(WorkStyle.faintInk)
+        .padding(.horizontal, WorkStyle.horizontal)
+        .padding(.bottom, NessaSpacing.xs)
+    }
+    switch page {
+    case .overview:
+      words(guide.title, guide.summary)
+      points
+    case .part(let index):
+      words(guide.parts[index].title, guide.parts[index].text)
+    case .smaller:
+      words("Smaller changes", guide.smaller?.summary ?? "")
+    }
   }
 
   private func words(_ title: String, _ text: String) -> some View {
@@ -127,18 +174,13 @@ struct ChangeGuideView: View {
     .padding(.horizontal, WorkStyle.horizontal)
     .padding(.top, NessaSpacing.sm)
   }
-
-  private func files(_ files: [ChangeGuide.File]) -> some View {
-    ForEach(files.indices, id: \.self) { index in
-      GuideFileSection(review: review, file: files[index], open: { open(files[index].path) })
-    }
-  }
 }
 
-/// One file of a part: its name, which opens it, and the lines the guide points at.
+/// One file of a part: its name, and the lines the guide points at where they are not beside it.
 private struct GuideFileSection: View {
   let review: ChangeReview
   let file: ChangeGuide.File
+  let showsCode: Bool
   let open: () -> Void
   /// Longer than this a file is read on its own screen.
   private static let lines = 60
@@ -168,10 +210,14 @@ private struct GuideFileSection: View {
       }
       .buttonStyle(.nessaPress)
       .disabled(changed == nil)
-      if changed != nil { code } else { word("No longer changed") }
+      if changed == nil {
+        word("No longer changed")
+      } else if showsCode {
+        code
+      }
     }
     .padding(.top, NessaSpacing.xs)
-    .task(id: changed?.sides) { await review.load(file.path) }
+    .task(id: changed?.sides) { if showsCode { await review.load(file.path) } }
   }
 
   @ViewBuilder private var code: some View {

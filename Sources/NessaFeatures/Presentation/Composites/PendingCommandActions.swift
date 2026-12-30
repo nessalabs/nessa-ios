@@ -51,6 +51,31 @@ struct PhoneDeliveryRow: View {
     }
   }
 }
+/// Chats made here that no computer has taken yet, each to check or send again.
+struct UndeliveredChats: View {
+  let gateways: GatewaysViewModel
+  let onOpen: (GatewayItemID) -> Void
+
+  static func any(in gateways: GatewaysViewModel) -> Bool {
+    gateways.filteredActiveEntries.contains {
+      $0.store.pendingLoadError != nil || !$0.store.pendingCreations.isEmpty
+    }
+  }
+
+  var body: some View {
+    ForEach(gateways.filteredActiveEntries, id: \.gatewayID) { entry in
+      if entry.store.pendingLoadError != nil {
+        PendingDeliveryUnavailable(store: entry.store)
+      }
+      ForEach(entry.store.pendingCreations, id: \.requestID) { command in
+        PendingCommandActions(command: command, store: entry.store) { createdID in
+          onOpen(GatewayItemID(gateway: entry.gatewayID, raw: createdID))
+        }
+      }
+    }
+  }
+}
+
 struct PendingDeliveryUnavailable: View {
   var store: MessagesViewModel
   var body: some View {

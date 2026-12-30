@@ -6,7 +6,7 @@ struct ChangesScreen: View {
   private let context: WorkContext
   private let chat: String
   @State private var review: ChangeReview
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
 
   init(context: WorkContext, chat: String) {
     self.context = context
@@ -29,14 +29,34 @@ struct ChangesScreen: View {
       if review.list?.files.isEmpty == false { foot }
     }
     .follows(review, in: context)
-    .onChange(of: opensFile, initial: true) { _, opens in
-      if opens, let file = review.order.start(review.reviewed) { open(file.path) }
+    .onChange(of: reading, initial: true) { old, new in
+      if new.ready, !context.opened || old.ready && old != new { openBeside() }
     }
   }
 
-  /// On an opened Duo the changes are read beside the list, where the chat stood.
-  private var opensFile: Bool {
-    column == .list && !context.opened && review.list?.files.isEmpty == false
+  /// What is read from the list: its files, or a page of the guide.
+  private struct Reading: Equatable {
+    let ready: Bool
+    let guidePage: Int?
+  }
+  private var reading: Reading {
+    Reading(
+      ready: column == .list && review.list?.files.isEmpty == false,
+      guidePage: review.showsGuide && review.guide != nil ? review.guidePage : nil)
+  }
+
+  /// On an opened Duo the code is read beside the list, where the chat stood: what the guide's
+  /// page is about, or the first file to review.
+  private func openBeside() {
+    if reading.guidePage != nil {
+      showGuideCode()
+    } else if let file = review.order.start(review.reviewed) {
+      open(file.path)
+    }
+  }
+  private func showGuideCode() {
+    let place = ProjectPlace.changeGuide(chat: chat)
+    if context.shown != place { context.open(place) }
   }
 
   private var state: Loaded<ChangeList> {
@@ -55,7 +75,14 @@ struct ChangesScreen: View {
       heading(list)
         .padding(.horizontal, WorkStyle.rowInset + NessaSpacing.xs)
       if review.showsGuide, let guide = review.guide {
-        ChangeGuideView(review: review, guide: guide, list: list, open: open)
+        if column == .list {
+          ChangeGuideView(review: review, guide: guide, list: list, showing: .words) { file in
+            review.guideSpot = file
+            showGuideCode()
+          }
+        } else {
+          ChangeGuideView(review: review, guide: guide, list: list) { open($0.path) }
+        }
       } else {
         ChangedFilesList(review: review, list: list, shown: shown, open: open)
       }
@@ -109,10 +136,10 @@ struct ChangesScreen: View {
 
   @ViewBuilder private var foot: some View {
     if review.showsGuide, let guide = review.guide {
-      let last = review.guidePage >= GuidePages(guide).count - 1
+      let onward = GuidePages(guide).onward(from: review.guidePage)
       let next: (title: String, run: () -> Void) = (
-        last ? "Files" : review.guidePage == 0 ? "Start" : "Next part",
-        { if last { review.showsGuide = false } else { review.guidePage += 1 } }
+        onward ?? "Files",
+        { if onward == nil { review.showsGuide = false } else { review.guidePage += 1 } }
       )
       if column == .list {
         Button(next.title, action: next.run).buttonStyle(WorkButtonStyle(primary: true)).workFoot()
@@ -130,17 +157,17 @@ struct ChangesScreen: View {
     }
   }
 
-  private var actions: [WorkAction] {
+  private var actions: [NessaAction] {
     guard review.list?.files.isEmpty == false else { return [] }
     let all = review.reviewedCount == review.order.files.count
     return [
-      WorkAction(
+      NessaAction(
         "More", icon: .more,
         menu: [
-          WorkAction(all ? "Mark all as not reviewed" : "Mark all as reviewed", icon: .check) {
+          NessaAction(all ? "Mark all as not reviewed" : "Mark all as reviewed", icon: .check) {
             review.mark(review.order.files, reviewed: !all)
           },
-          WorkAction("Read again", icon: .reload) { Task { await review.refresh() } },
+          NessaAction("Read again", icon: .reload) { Task { await review.refresh() } },
         ])
     ]
   }
@@ -175,7 +202,7 @@ private struct ChangedFilesList: View {
       .padding(.bottom, NessaSpacing.xs)
     }
     .messagesScrollEdges()
-    .refreshable { await review.refresh() }
+    .nessaPullToRefresh { await review.refresh() }
   }
 }
 

@@ -163,11 +163,7 @@ struct TerminalComposer: View {
       .disabled(dictation.active)
       .font(TerminalStyle.commandFont)
       .lineLimit(1...6)
-      .autocorrectionDisabled()
-      #if os(iOS)
-        .textInputAutocapitalization(.never)
-        .keyboardType(.asciiCapable)
-      #endif
+      .commandInput()
       .submitLabel(.send)
       .padding(.vertical, NessaSpacing.sm)
       trailing
@@ -205,6 +201,7 @@ struct TerminalComposer: View {
         Image(systemName: "arrow.up").font(MessagesStyle.title)
           // Its circle keeps one size.
           .dynamicTypeSize(.large)
+          .foregroundStyle(MessagesStyle.outgoingInk)
           .frame(width: MessagesStyle.sendButton, height: MessagesStyle.sendButton)
           .background(MessagesStyle.outgoingFill, in: Circle())
       }

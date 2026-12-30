@@ -39,7 +39,7 @@ outcomes and the supported Retry action.
 
 | What you want to do                                      | Read next                                             |
 | -------------------------------------------------------- | ----------------------------------------------------- |
-| Open the app, find an agent or channel, start a chat     | [Screens and navigation](navigation.md)               |
+| Open the app, find a project or chat, start a chat      | [Screens and navigation](navigation.md)               |
 | Pair with a Mac or change connection                     | [Connections](services/connection/README.md)          |
 | Send, retry, stop, reply or answer a permission request  | [Chat](services/chat/README.md)                       |
 | Archive or delete a conversation                         | [Archive and delete](services/chat/archive-delete.md) |

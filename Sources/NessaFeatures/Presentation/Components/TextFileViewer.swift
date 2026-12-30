@@ -24,7 +24,6 @@ struct TextFileViewer: View {
           }
         }
     }
-    .preferredColorScheme(.dark)
   }
 }
 

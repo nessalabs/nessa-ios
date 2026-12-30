@@ -3,25 +3,13 @@ import SwiftUI
 /// A project's artifacts: pictures of the things themselves, two beside each other, each over
 /// its name and age.
 public enum ArtifactsStyle {
-  public static let picture: CGFloat = 112
-  /// In an opened Duo's narrower list.
-  public static let smallPicture: CGFloat = 80
-  /// Alone in its row, at the largest text sizes.
-  public static let widePicture: CGFloat = 180
-  public static let pictureRadius: CGFloat = 14
-  /// The light ring around the one open beside the list, and its distance from the picture.
-  public static let ring: CGFloat = 2
-  public static let ringInk = NessaColor.foreground
-  public static let columnGap: CGFloat = NessaSpacing.sm
-  public static let rowGap: CGFloat = NessaSpacing.md
-  public static let nameGap: CGFloat = 7
-  public static let nameInset: CGFloat = 2
-  public static let title = Font.system(.subheadline, weight: .medium)
   public static let detail = Font.system(.footnote)
-  /// The words that choose what is listed, each opening a menu.
-  public static let choice = Font.system(.subheadline)
-  public static let choiceGap: CGFloat = 20
   public static let choiceMark: CGFloat = 15
+  /// The narrowest a tile gets before there is one column less.
+  public static let tileWidth: CGFloat = 156
+  public static let tilePicture: CGFloat = 104
+  /// The icon standing in for a picture.
+  public static let tileIcon: CGFloat = 26
 }
 
 /// A drawing that says what sort of thing an artifact is, where there is no picture of the thing

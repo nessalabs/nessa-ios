@@ -57,13 +57,13 @@ struct PullFileScreen: View {
     return "\(index + 1) of \(files.count)"
   }
 
-  private var actions: [WorkAction] {
+  private var actions: [NessaAction] {
     guard let files = model.files.value, files.count > 1, let index else { return [] }
     return [
-      WorkAction("Previous file", icon: .chevronLeft, enabled: index > 0) {
+      NessaAction("Previous file", icon: .chevronLeft, enabled: index > 0) {
         context.replace(.pullFile(item, path: files[index - 1].path))
       },
-      WorkAction("Next file", icon: .chevronRight, enabled: index + 1 < files.count) {
+      NessaAction("Next file", icon: .chevronRight, enabled: index + 1 < files.count) {
         context.replace(.pullFile(item, path: files[index + 1].path))
       },
     ]

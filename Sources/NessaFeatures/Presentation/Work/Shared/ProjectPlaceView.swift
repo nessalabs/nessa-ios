@@ -8,6 +8,7 @@ struct ProjectPlaceView: View {
   var body: some View {
     switch place {
     case .changes(let chat): ChangesScreen(context: context, chat: chat)
+    case .changeGuide(let chat): ChangeGuideScreen(context: context, chat: chat)
     case .changedFile(let chat, let path):
       ChangedFileScreen(context: context, chat: chat, path: path)
     case .changeNotes(let chat): ChangeNotesScreen(context: context, chat: chat)
@@ -27,8 +28,8 @@ struct ProjectPlaceView: View {
       BrowserScreen(context: context, project: project, address: address)
     case .handoff(let id, let project):
       HandoffScreen(context: context, id: id, project: project)
-    case .newChat(let project, let draft):
-      NewChatScreen(context: context, project: project, draft: draft)
+    // A sheet of its own over whatever is open (`AppNavigation.newChat`).
+    case .newChat: EmptyView()
     }
   }
 }

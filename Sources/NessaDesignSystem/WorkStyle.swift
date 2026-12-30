@@ -8,127 +8,36 @@ public enum WorkStyle {
   public static let rowInset: CGFloat = 10
   public static let rowHeight: CGFloat = 56
   public static let rowGap: CGFloat = NessaSpacing.sm
-  public static let rowRadius: CGFloat = 14
+  public static let rowRadius: CGFloat = NessaRadius.row
   public static let rowIcon: CGFloat = 20
   public static let rowTitle = Font.system(.subheadline, weight: .medium)
   public static let rowDetail = Font.system(.footnote)
   public static let group = Font.system(.footnote)
   public static let body = Font.system(.subheadline)
   public static let heading = Font.system(.title3, weight: .semibold)
-  public static let ink = NessaColor.foreground
-  public static let quietInk = NessaColor.mutedForeground
+  public static let ink = NessaColor.ink
+  public static let quietInk = NessaColor.quietInk
   /// Ages, counts and group names.
-  public static let faintInk = Color(hex: 0x8E8E93)
+  public static let faintInk = NessaColor.quietInk
   /// The row whose thing is open beside the list, on an opened Duo.
-  public static let chosenFill = Color(hex: 0x232325)
+  public static let chosenFill = NessaColor.selected
   /// A card, a field or a message on the ground.
-  public static let cardFill = NessaColor.card
-  public static let fieldFill = Color(hex: 0x1C1C1E)
-  public static let cardRadius: CGFloat = 18
-  public static let fieldRadius: CGFloat = 14
-  public static let fieldHeight: CGFloat = 44
+  public static let cardFill = NessaColor.surface
+  public static let fieldFill = NessaColor.surface
+  public static let cardRadius: CGFloat = NessaRadius.card
+  public static let fieldRadius: CGFloat = NessaRadius.row
+  public static let fieldHeight: CGFloat = NessaSpacing.minTapTarget
   public static let buttonHeight: CGFloat = 50
   public static let button = Font.system(.callout, weight: .semibold)
-  public static let addedInk = Color(hex: 0x57C27A)
-  public static let removedInk = Color(hex: 0xF0716B)
-  public static let addedFill = addedInk.opacity(0.13)
-  public static let removedFill = removedInk.opacity(0.13)
+  public static let addedInk = NessaColor.added
+  public static let removedInk = NessaColor.removed
+  public static let addedFill = NessaColor.addedWash
+  public static let removedFill = NessaColor.removedWash
   public static let chosenLineFill = NessaColor.accent.opacity(0.22)
-  public static let tabHeight: CGFloat = 44
+  public static let tabHeight: CGFloat = NessaSpacing.minTapTarget
   public static let tabIcon: CGFloat = 21
   public static let tabGap: CGFloat = 14
-  /// The row's own margin, past which nothing is hidden.
-  public static let tabInset = horizontal - tabGap / 2
-  public static let tabFade: CGFloat = 28
   public static let tabTitle = Font.system(.callout, weight: .semibold)
-}
-
-/// A project's pages as icons, only the open one with its name. It scrolls where the column is
-/// narrower than the row, and keeps the open one in its middle, clear
-/// of the faded edges.
-public struct NessaIconTabs<ID: Hashable>: View {
-  public struct Item: Identifiable {
-    public let id: ID
-    public let icon: NessaIconName
-    public let title: String
-    public init(id: ID, icon: NessaIconName, title: String) {
-      self.id = id
-      self.icon = icon
-      self.title = title
-    }
-  }
-  private let items: [Item]
-  @Binding private var selection: ID
-  @State private var more = (before: false, after: false)
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  public init(_ items: [Item], selection: Binding<ID>) {
-    self.items = items
-    _selection = selection
-  }
-
-  public var body: some View {
-    ScrollViewReader { reader in
-      ScrollView(.horizontal) {
-        HStack(spacing: 0) {
-          ForEach(items) { item in
-            let chosen = item.id == selection
-            Button {
-              withAnimation(reduceMotion ? nil : NessaMotion.morph) { selection = item.id }
-            } label: {
-              HStack(spacing: NessaSpacing.xs) {
-                NessaIcon(item.icon, size: WorkStyle.tabIcon)
-                if chosen { Text(item.title).font(WorkStyle.tabTitle).lineLimit(1).fixedSize() }
-              }
-              .foregroundStyle(chosen ? WorkStyle.ink : WorkStyle.quietInk)
-              .padding(.horizontal, WorkStyle.tabGap / 2)
-              .frame(minHeight: WorkStyle.tabHeight)
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(.nessaPress)
-            .accessibilityLabel(item.title)
-            .accessibilityAddTraits(chosen ? .isSelected : [])
-            .id(item.id)
-          }
-        }
-        .padding(.horizontal, WorkStyle.tabInset)
-      }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .onScrollGeometryChange(for: [Bool].self) { geometry in
-        [
-          geometry.visibleRect.minX > WorkStyle.tabInset,
-          geometry.visibleRect.maxX < geometry.contentSize.width - WorkStyle.tabInset,
-        ]
-      } action: { _, hidden in
-        more = (hidden[0], hidden[1])
-      }
-      // The open tab's name makes it wider once it is chosen.
-      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, _ in
-        reader.scrollTo(selection, anchor: .center)
-      }
-      // Icons past an edge fade there, so the row reads as one that goes on.
-      .mask {
-        HStack(spacing: 0) {
-          fade(more.before, from: .leading)
-          Rectangle()
-          fade(more.after, from: .trailing)
-        }
-      }
-      .onChange(of: selection, initial: true) { _, chosen in
-        withAnimation(reduceMotion ? nil : NessaMotion.standard()) { reader.scrollTo(chosen, anchor: .center) }
-      }
-    }
-    .sensoryFeedback(.selection, trigger: selection)
-  }
-
-  private func fade(_ on: Bool, from edge: UnitPoint) -> some View {
-    LinearGradient(
-      colors: [.black.opacity(on ? 0 : 1), .black], startPoint: edge,
-      endPoint: edge == .leading ? .trailing : .leading
-    )
-    .frame(width: WorkStyle.tabFade)
-  }
 }
 
 /// A list's quiet group name.
@@ -198,21 +107,7 @@ public struct WorkRow<Mark: View>: View {
   }
 }
 
-extension View {
-  /// Lights the row of the thing open beside its list, `outset` past the row's own sides.
-  public func workChosen(_ chosen: Bool, outset: CGFloat = NessaSpacing.xs) -> some View {
-    background {
-      if chosen {
-        RoundedRectangle(cornerRadius: WorkStyle.rowRadius, style: .continuous)
-          .fill(WorkStyle.chosenFill)
-          .padding(.horizontal, -outset)
-      }
-    }
-    .accessibilityAddTraits(chosen ? .isSelected : [])
-  }
-}
-
-/// A screen's one or two large actions, side by side at one size; `primary` is the light one.
+/// A screen's one or two large actions, side by side at one size; `primary` is the blue one.
 public struct WorkButtonStyle: ButtonStyle {
   private let primary: Bool
   @Environment(\.isEnabled) private var enabled
@@ -222,11 +117,15 @@ public struct WorkButtonStyle: ButtonStyle {
       .font(WorkStyle.button)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
-      .foregroundStyle(primary ? NessaColor.background : WorkStyle.ink)
+      .foregroundStyle(
+        !enabled ? NessaColor.quietInk : primary ? MessagesStyle.outgoingInk : WorkStyle.ink)
       .padding(.horizontal, NessaSpacing.md)
       .frame(maxWidth: .infinity, minHeight: WorkStyle.buttonHeight)
-      .background(primary ? NessaColor.foreground : NessaColor.muted, in: Capsule())
-      .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+      .background(
+        primary && enabled
+          ? AnyShapeStyle(MessagesStyle.outgoingFill) : AnyShapeStyle(NessaColor.control),
+        in: Capsule())
+      .opacity(enabled && configuration.isPressed ? NessaMotion.pressOpacity : 1)
       .animation(NessaMotion.press, value: configuration.isPressed)
   }
 }
@@ -354,5 +253,7 @@ public enum WorkScreenStyle {
   public static func railTop(_ insets: EdgeInsets) -> CGFloat {
     insets.trailing > 0 ? clockHeight : max(titleTop + titleHeight, insets.top)
   }
-  public static let railGap: CGFloat = 10
+  public static let railGap: CGFloat = 2
+  /// The lit circle around an icon on the right edge.
+  public static let edgeMark: CGFloat = 36
 }

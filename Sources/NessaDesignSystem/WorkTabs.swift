@@ -68,5 +68,5 @@ public enum WorkTabsStyle {
   /// Between a tab and the ground it stands on.
   public static let edge: CGFloat = 3
   public static let litRadius: CGFloat = 11
-  public static let litFill = Color(hex: 0x3A3A3C)
+  public static let litFill = NessaColor.lit
 }

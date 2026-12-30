@@ -140,6 +140,7 @@ import Observation
     if exitStatus != display.exitStatus { exitStatus = display.exitStatus }
     if phase != .shown { phase = .shown }
     keepEchoed()
+    if let first = commands.takeFirst(of: id) { run(first) }
   }
 
   private func keepEchoed() {
@@ -218,6 +219,12 @@ import Observation
 /// memory: a command can hold a secret.
 @MainActor @Observable final class TerminalCommands {
   var history = CommandHistory()
+  @ObservationIgnored private var firsts: [String: String] = [:]
+
+  /// Keeps what a new terminal is to run until it is shown, where a command that doesn't get
+  /// through comes back.
+  func runFirst(_ command: String, in terminal: String) { firsts[terminal] = command }
+  func takeFirst(of terminal: String) -> String? { firsts.removeValue(forKey: terminal) }
 
   private static var held: [GatewayID: TerminalCommands] = [:]
   static func of(_ gateway: GatewayID) -> TerminalCommands {

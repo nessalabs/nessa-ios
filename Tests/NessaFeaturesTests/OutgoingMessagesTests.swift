@@ -134,6 +134,25 @@ func aChatThatCouldNotBeMadeHandsItsMessageBackOnceNobodyIsLooking() async throw
 }
 
 @Test @MainActor
+func aMessageHandedBackIsFoundWithTheProjectItWasMeantFor() async throws {
+  typealias Key = OutgoingMessagesViewModel.ReturnedKey
+  let model = MessagesViewModel(
+    service: MessagingService(repository: MockRepository()),
+    credentials: InMemoryCredentialStore(), preferences: InMemoryChatPreferences())
+  let outgoing = OutgoingMessagesViewModel()
+  let id = outgoing.start(
+    HomeFirstMessage(text: "Fix it", attachments: []), channel: "ios", store: model)
+  await settle { outgoing.messages.first?.state != .sending }
+  outgoing.onScreen(id, false)
+  let none = Key(entry: nil, channel: "")
+  let project = Key(entry: nil, channel: "ios")
+  #expect(outgoing.returnedKey(for: none, among: { _ in true }) == project)
+  #expect(outgoing.returnedKey(for: project, among: { _ in false }) == project)
+  // Its computer isn't here.
+  #expect(outgoing.returnedKey(for: none, among: { _ in false }) == nil)
+}
+
+@Test @MainActor
 func aSentMessageKeepsOneIdentityWhileSendingAndAfter() async throws {
   let model = await connectedModel()
   let outgoing = OutgoingMessagesViewModel()

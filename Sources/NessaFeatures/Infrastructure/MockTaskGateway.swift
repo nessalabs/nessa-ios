@@ -10,8 +10,10 @@ public actor MockTaskGateway: NessaTaskGateway {
   private var nextNumber = 220
   /// The person using the phone, as the fixture's timelines name them.
   static let owner = NessaTaskActor(kind: .person, id: "owner")
-  /// The fixture's first chat, which leads the work it hands out.
-  static let lead = "00000000-0000-4000-8000-000000000001"
+  /// The fixture's chat of that number, which leads the work handed to it.
+  private static func chat(_ number: Int) -> String {
+    String(format: "00000000-0000-4000-8000-%012d", number)
+  }
   static let helper = "00000000-0000-4000-8000-000000000002"
 
   /// Development keeps every task method.
@@ -20,14 +22,14 @@ public actor MockTaskGateway: NessaTaskGateway {
   public init(now: Date = .now) {
     let base = now.timeIntervalSince1970 * 1000
     func ago(_ minutes: Double) -> Double { base - minutes * 60_000 }
-    let lead = NessaTaskActor(kind: .thread, id: Self.lead)
     for seed in Self.fixture {
+      let lead = NessaTaskActor(kind: .thread, id: Self.chat(seed.chat))
       sequence += 1
       let id = String(format: "iss_%032x", seed.number)
       let task = NessaTask(
         id: id, number: seed.number, projectID: seed.project, title: seed.title,
         status: seed.status, priority: seed.priority, labels: seed.labels,
-        leadThreadID: seed.led ? Self.lead : nil, createdBy: Self.owner,
+        leadThreadID: seed.led ? lead.id : nil, createdBy: Self.owner,
         createdAtMs: ago(seed.age * 3), updatedAtMs: ago(seed.age), version: 1,
         changeSeq: sequence, entryCount: 0)
       var entries = [
@@ -39,7 +41,7 @@ public actor MockTaskGateway: NessaTaskGateway {
         entries.append(
           NessaTaskEntry(
             id: "ent_\(id.dropFirst(4))h", atMs: ago(seed.age * 2), author: Self.owner,
-            content: .event(NessaTaskEvent(change: .handedTo, threadID: Self.lead))))
+            content: .event(NessaTaskEvent(change: .handedTo, threadID: lead.id))))
       }
       if seed.status != .todo && seed.status != .backlog {
         entries.append(
@@ -168,6 +170,8 @@ public actor MockTaskGateway: NessaTaskGateway {
     let priority: NessaTaskPriority
     var labels: [String] = []
     var led = false
+    /// The chat that leads it, where one does.
+    var chat = 1
     /// Minutes since it last changed.
     let age: Double
     var description = ""
@@ -177,7 +181,7 @@ public actor MockTaskGateway: NessaTaskGateway {
   private static let fixture: [Seed] = [
     Seed(
       number: 211, project: NessaChannel.defaultID, title: "Phone sign-in with Nessa Cloud",
-      status: .working, priority: .urgent, labels: ["pairing"], led: true, age: 120,
+      status: .working, priority: .urgent, labels: ["pairing"], led: true, chat: 2, age: 120,
       description: """
         A phone signed in to the same Nessa account finds the Mac and asks to connect. The \
         owner approves it once on the Mac, and after that they reconnect on their own.
@@ -196,7 +200,7 @@ public actor MockTaskGateway: NessaTaskGateway {
       ]),
     Seed(
       number: 215, project: NessaChannel.defaultID, title: "Drop the repeated Tasks header",
-      status: .working, priority: .medium, led: true, age: 300,
+      status: .working, priority: .medium, led: true, chat: 3, age: 300,
       description: "The Tasks page repeats its title under the bar. Keep the bar's title only."),
     Seed(
       number: 209, project: NessaChannel.defaultID, title: "Settings redesign on iOS",

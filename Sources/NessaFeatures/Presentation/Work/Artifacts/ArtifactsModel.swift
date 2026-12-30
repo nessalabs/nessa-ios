@@ -10,8 +10,10 @@ import Observation
   private(set) var filter = ArtifactFilter()
   /// Reading the next page failed; it waits to be asked again.
   private(set) var stuck = false
-  @ObservationIgnored private var next: String?
+  private var next: String?
   @ObservationIgnored private var paging = false
+  /// Whether there are more after the ones read.
+  var hasMore: Bool { next != nil }
   /// Goes up with every first page asked for, so an answer that was overtaken is dropped.
   @ObservationIgnored private var turn = 0
 

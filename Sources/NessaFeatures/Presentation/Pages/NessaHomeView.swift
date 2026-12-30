@@ -7,10 +7,6 @@ struct HomeFirstMessage: Equatable {
   let attachments: [DraftAttachment]
 }
 
-/// Top-level persistent bottom tabs for the app shell.
-enum NessaHomeTab: Hashable {
-  case chat, projects
-}
 
 /// The screen the app opens on: a greeting and a composer. Sending starts a new chat with
 /// that message; the sidebar holds every chat there already is.
@@ -32,7 +28,7 @@ struct NessaHomeView: View {
   let onOpenChat: (GatewayItemID, Bool) -> Void
   /// Opens a project chosen from Home's Projects tab.
   let onOpenProject: (GatewayItem<NessaChannel>) -> Void
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
   @State private var searchingProjects = false
   @State private var projectQuery = ""
   @State private var reply: MessageReply?
@@ -78,9 +74,9 @@ struct NessaHomeView: View {
             .padding(.bottom, NessaSpacing.xs)
           }
         }
-        .opacity(tab == .chat ? 1 : 0)
-        .allowsHitTesting(tab == .chat)
-        .accessibilityHidden(tab != .chat)
+        .opacity(tab == .today ? 1 : 0)
+        .allowsHitTesting(tab == .today)
+        .accessibilityHidden(tab != .today)
       if !needsPairing {
         projectsContent
           .opacity(tab == .projects ? 1 : 0)
@@ -133,7 +129,7 @@ struct NessaHomeView: View {
     .messagesBar(edge: .bottom) { bottomBar }
     // Hidden, but named: a screen opened from Home lists it by name in the back button's
     // long-press history menu, while that back button stays a bare chevron.
-    .navigationTitle(NessaScreenTitle.home)
+    .navigationTitle(ScreenName.home)
     .nessaChevronBackButton()
     #if os(iOS)
       .toolbar(.hidden, for: .navigationBar)
@@ -148,7 +144,7 @@ struct NessaHomeView: View {
   }
 
   @ViewBuilder private var bottomBar: some View {
-    if tab == .chat && !needsPairing {
+    if tab == .today && !needsPairing {
       homeComposerStack
         .padding(.bottom, NessaSpacing.xs)
         // A dark ground under the composer keeps it clear of what scrolls behind it.

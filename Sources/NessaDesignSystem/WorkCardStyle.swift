@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The card of working chats on the Lock Screen and in the Dynamic Island.
 public enum WorkCardStyle {
-  public static let ground = Color(hex: 0x1B2127)
+  public static let ground = NessaColor.surface
   public static let title = Font.system(.subheadline, weight: .semibold)
   public static let words = Font.system(.footnote)
   public static let time = Font.system(.subheadline).monospacedDigit()

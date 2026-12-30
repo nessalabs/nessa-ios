@@ -6,6 +6,7 @@ struct StepsSheetFrame<Rows: View>: View {
   let title: String
   @ViewBuilder let rows: Rows
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.nessaClosePanel) private var closePanel
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
@@ -21,7 +22,7 @@ struct StepsSheetFrame<Rows: View>: View {
           .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityAddTraits(.isHeader)
-        Button { dismiss() } label: {
+        Button { if let closePanel { closePanel() } else { dismiss() } } label: {
           NessaIcon(.close, size: WorkStyle.rowIcon)
             .frame(width: WorkStyle.tabHeight, height: WorkStyle.tabHeight)
             .background(StepsStyle.closeFill, in: Circle())

@@ -32,6 +32,12 @@ import Observation
   public private(set) var account: CloudAccount?
   /// This phone was signed out from elsewhere, until it signs in again.
   public private(set) var endedElsewhere = false
+  /// Why nobody is signed in, when that isn't what the person asked for.
+  var signInTrouble: String? {
+    if let problem { return Self.sentence(problem) }
+    if case .failed(let failure) = phase { return Self.sentence(failure) }
+    return endedElsewhere ? Self.endedElsewhereSentence : nil
+  }
   /// The devices the person is signed in on, as listed last.
   public private(set) var devices: [CloudDevice] = []
   /// Why the devices could not be read last, until they are.

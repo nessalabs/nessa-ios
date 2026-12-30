@@ -25,7 +25,7 @@ private struct ChangedFileReader: View {
   /// note from the one to the other.
   @State private var editing: UUID?
   @State private var anchor: Int?
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(context: WorkContext, chat: String, path: String) {
@@ -209,31 +209,31 @@ private struct ChangedFileReader: View {
     }
   }
 
-  private var actions: [WorkAction] {
+  private var actions: [NessaAction] {
     guard file != nil else { return [] }
     let index = review.order.index(of: path) ?? 0
-    let more = WorkAction(
+    let more = NessaAction(
       "More", icon: .more,
       menu: [
-        WorkAction("Previous file", icon: .chevronLeft, enabled: index > 0) {
+        NessaAction("Previous file", icon: .chevronLeft, enabled: index > 0) {
           show(review.order.files[max(index - 1, 0)])
         },
-        WorkAction("Show the whole file", icon: .file, enabled: review.code(of: path) != nil) {
+        NessaAction("Show the whole file", icon: .file, enabled: review.code(of: path) != nil) {
           guard var code = review.code(of: path) else { return }
           code.openAll()
           review.setCode(code, of: path)
         },
-        WorkAction("Copy path", icon: .copy) {
+        NessaAction("Copy path", icon: .copy) {
           #if os(iOS)
             UIPasteboard.general.string = path
           #endif
         },
-        WorkAction("Read again", icon: .reload, run: readAgain),
+        NessaAction("Read again", icon: .reload, run: readAgain),
       ])
     guard column == .detail else { return [more] }
     return [
-      WorkAction("Reviewed", icon: .check, chosen: isReviewed, run: toggleReviewed),
-      WorkAction("Next file", icon: .chevronRight, enabled: next != nil) { show(next) },
+      NessaAction("Reviewed", icon: .check, chosen: isReviewed, run: toggleReviewed),
+      NessaAction("Next file", icon: .chevronRight, enabled: next != nil) { show(next) },
       more,
     ]
   }

@@ -5,7 +5,7 @@ public enum WorkStartStyle {
   public static let rowHeight: CGFloat = 52
   public static let rowIcon: CGFloat = 20
   public static let rowTitle = Font.system(.callout)
-  public static let line = NessaColor.foreground.opacity(0.08)
+  public static let line = NessaColor.hairline
   public static let valueWidth: CGFloat = 200
   public static let chevron: CGFloat = 16
   public static let boxRadius: CGFloat = 26

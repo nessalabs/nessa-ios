@@ -334,6 +334,14 @@ extension GatewaysViewModel {
     return merged
   }
 
+  /// The computers shown by `shownFilter` that have chats in no project, in `computers` order.
+  var gatewaysWithLooseChats: [GatewayID] {
+    let found = filteredActiveEntries.filter { !$0.store.looseConversations.isEmpty }
+      .map(\.gatewayID)
+    let known = computers.map(\.gatewayID).filter { found.contains($0) }
+    return known + found.filter { !known.contains($0) }
+  }
+
   /// Merged projects grouped by computer when 2+ computers are present and filter is `.all`,
   /// memoized per entry `connectionRevision`, channel list, and `shownFilter`.
   public var projects: [ProjectGroup<GatewayItem<NessaChannel>>] {
@@ -599,12 +607,27 @@ extension GatewaysViewModel {
       await reconnectCurrent()
       return
     }
-    for entry in connected {
-      do {
-        try await entry.store.refreshList()
-      } catch {
-        entry.store.error = error.localizedDescription
-      }
+    for entry in connected { await readList(of: entry.store) }
+  }
+
+  /// Pull-to-refresh on a page of one computer: reads its chats again, or reconnects it,
+  /// whatever the other computers do.
+  func refresh(_ gateway: GatewayID) async {
+    guard let owner = destination(for: gateway) else { return }
+    if owner.store.connected {
+      await readList(of: owner.store)
+    } else if let key = owner.entry {
+      await reconnect(key)
+    } else {
+      await reconnectCurrent()
+    }
+  }
+
+  private func readList(of store: MessagesViewModel) async {
+    do {
+      try await store.refreshList()
+    } catch {
+      store.error = error.localizedDescription
     }
   }
 
@@ -667,5 +690,19 @@ extension GatewaysViewModel {
     if snapshot.status == .connected { score += 2 }
     if snapshot.status.isActiveSession { score += 1 }
     return score
+  }
+}
+
+extension GatewaysViewModel {
+  /// Every computer's archived chats, for telling one of many apart at once.
+  var archivedChats: Set<GatewayItemID> { chats { $0.archivedChats } }
+  /// Every computer's chats with a reply that wasn't looked at.
+  var unreadChats: Set<GatewayItemID> { chats { $0.unreadChats } }
+
+  private func chats(_ ids: (MessagesViewModel) -> [String]) -> Set<GatewayItemID> {
+    Set(
+      activeDestinations.flatMap { owner in
+        ids(owner.store).map { GatewayItemID(gateway: owner.gateway, raw: $0) }
+      })
   }
 }

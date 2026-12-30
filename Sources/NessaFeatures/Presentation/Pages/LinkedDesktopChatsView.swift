@@ -67,10 +67,8 @@ struct LinkedDesktopChatsView: View {
     .environment(\.defaultMinListRowHeight, 0)
     .messagesScrollEdges()
     .messagesAmbientGround()
-    .navigationTitle(title)
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle(title) }
-    .refreshable { await store.refreshChats(for: desktopID) }
+    .screenBar(title)
+    .nessaPullToRefresh { await store.refreshChats(for: desktopID) }
     .task(id: desktopID) { await store.refreshChats(for: desktopID) }
     .foregroundStyle(MessagesStyle.foreground)
   }
@@ -125,9 +123,7 @@ struct LinkedDesktopThreadView: View {
     .messagesScrollEdges()
     .messagesAmbientGround()
     .foregroundStyle(MessagesStyle.foreground)
-    .navigationTitle(title)
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle(title) }
+    .screenBar(title)
     .task {
       loading = true
       failed = false

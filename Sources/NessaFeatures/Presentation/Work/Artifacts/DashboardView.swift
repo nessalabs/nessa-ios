@@ -145,7 +145,7 @@ private struct DashboardNumbers: View {
     let metric = reading.dashboard.metric(item.metric)
     let value = reading.dashboard.words(item.metric, in: reading.results)
     let whole = item.of.map { reading.dashboard.words($0, in: reading.results) }
-    return VStack(alignment: .leading, spacing: 2) {
+    return VStack(alignment: .leading, spacing: NessaSpacing.hair) {
       HStack(alignment: .firstTextBaseline, spacing: NessaSpacing.xxs) {
         Text(value).font(DashboardStyle.number).foregroundStyle(WorkStyle.ink)
         if let whole {
@@ -240,7 +240,7 @@ private struct DashboardDonut: View {
           Spacer(minLength: NessaSpacing.xs)
           Text(share.words).font(DashboardStyle.rowNumber).foregroundStyle(WorkStyle.ink)
         }
-        .padding(.vertical, NessaSpacing.xxs + 2)
+        .padding(.vertical, NessaSpacing.xxs + NessaSpacing.hair)
         .accessibilityElement(children: .combine)
       }
     }
@@ -302,7 +302,7 @@ private struct DashboardBars: View {
     let most = Double(max(parts.map(\.value).max() ?? 1, 1))
     LazyVStack(spacing: DashboardStyle.partGap) {
       ForEach(parts) { part in
-        VStack(spacing: NessaSpacing.xxs + 2) {
+        VStack(spacing: NessaSpacing.xxs + NessaSpacing.hair) {
           HStack(alignment: .firstTextBaseline) {
             Text(dated ? DashboardCopy.day(part.key) : part.key)
               .font(DashboardStyle.row).foregroundStyle(WorkStyle.ink)

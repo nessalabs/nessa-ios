@@ -16,81 +16,33 @@ struct BarTitle: ToolbarContent {
   }
 
   var body: some ToolbarContent {
-    LeadingBarItem { BarTitleText(text: text, detail: detail, maxWidth: maxWidth) }
-  }
-}
-
-private struct BarTitleText: View {
-  let text: String
-  let detail: String?
-  let maxWidth: CGFloat
-  @Environment(\.listTitleWidth) private var listWidth
-
-  var body: some View {
-    // At its own width up to a cap: a bar item is otherwise measured narrow and the title cut
-    // to "A…", while an uncapped long title crowds the bar's buttons into an overflow menu.
-    VStack(alignment: .leading, spacing: 0) {
-      Text(text).font(detail == nil ? MessagesStyle.barTitle : MessagesStyle.headerName)
-        .foregroundStyle(MessagesStyle.foreground)
-      if let detail {
-        Text(detail).font(MessagesStyle.caption).foregroundStyle(MessagesStyle.secondary)
-      }
-    }
-    .lineLimit(1)
-    .frame(
-      maxWidth: min(maxWidth, listWidth ?? maxWidth), alignment: .leading
-    )
-    .fixedSize()
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
-  }
-}
-
-/// What stands in the bar's leading corner beside Back, bare: no glass of its own, and nothing
-/// left in the principal place.
-struct LeadingBarItem<Content: View>: ToolbarContent {
-  @ViewBuilder let content: Content
-
-  var body: some ToolbarContent {
-    #if os(iOS)
-      if #available(iOS 26.0, *) {
-        ToolbarItem(placement: .topBarLeading) { item }.sharedBackgroundVisibility(.hidden)
-      } else {
-        ToolbarItem(placement: .topBarLeading) { item }
-      }
-      ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-    #else
-      ToolbarItem(placement: .navigation) { item }
-    #endif
-  }
-
-  private var item: some View { ColumnLed { content } }
-}
-
-/// What an opened Duo's column adds, for a screen whose title is not in the bar's corner.
-struct ColumnBarItem: ToolbarContent {
-  let actions: [WorkAction]
-
-  var body: some ToolbarContent {
-    if !actions.isEmpty {
-      ToolbarItemGroup(placement: .navigation) { WorkActionButtons(actions, inBar: true) }
+    NessaLeadingBarItem(maxWidth: maxWidth) {
+      NessaScreenTitle(text, detail: detail).environment(\.nessaPushed, true)
     }
   }
 }
 
-/// What an opened Duo's column adds, in front of the bar's own content.
-private struct ColumnLed<Content: View>: View {
-  @ViewBuilder let content: Content
-  @Environment(\.columnActions) private var actions
+extension View {
+  /// The page's name where it stands: in the phone's own bar beside Back, or on the title line
+  /// of its column on an opened Duo.
+  func screenBar(_ title: String) -> some View { modifier(ScreenBar(title: title)) }
+}
 
-  var body: some View {
-    if actions.isEmpty {
+private struct ScreenBar: ViewModifier {
+  let title: String
+  @Environment(\.nessaScreenPlacement) private var column
+
+  func body(content: Content) -> some View {
+    switch column {
+    case .alone:
       content
-    } else {
-      HStack(spacing: 0) {
-        WorkActionButtons(actions, width: WorkScreenStyle.listAction)
-        content.padding(.leading, NessaSpacing.xxs)
-      }
+        .navigationTitle(title)
+        .nessaInlineNavigationTitle()
+        .toolbar { BarTitle(title) }
+    case .list:
+      NessaListColumn { NessaScreenTitle(title) } trailing: { EmptyView() } content: { content }
+    case .detail:
+      NessaDetailColumn { NessaScreenTitle(title) } content: { content }
     }
   }
 }

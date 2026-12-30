@@ -43,6 +43,8 @@ import Observation
   var sending = false
   var showsGuide = false
   var guidePage = 0
+  /// A file chosen in the guide's words, for the code beside them to come to.
+  var guideSpot: ChangeGuide.File?
   private var reads: [String: Read] = [:]
 
   let chat: String

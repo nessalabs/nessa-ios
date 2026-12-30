@@ -10,7 +10,7 @@ struct TerminalScreen: View {
   @State private var renaming = false
   @State private var name = ""
   @State private var closing = false
-  @Environment(\.workColumn) private var column
+  @Environment(\.nessaScreenPlacement) private var column
   @Environment(\.scenePhase) private var scenePhase
 
   init(context: WorkContext, id: String) {
@@ -65,20 +65,20 @@ struct TerminalScreen: View {
   /// A phone put away lets go of the terminal and comes back to it whole.
   private var live: Bool { context.store.connected && scenePhase != .background }
 
-  private var actions: [WorkAction] {
-    let copy = WorkAction("Copy output", icon: .copy) { NessaPasteboard.copy(model.text) }
-    let rename = WorkAction("Rename", icon: .compose, enabled: model.info != nil) {
+  private var actions: [NessaAction] {
+    let copy = NessaAction("Copy output", icon: .copy) { NessaPasteboard.copy(model.text) }
+    let rename = NessaAction("Rename", icon: .compose, enabled: model.info != nil) {
       name = model.info?.title ?? ""
       renaming = true
     }
-    let end = WorkAction("Close terminal", icon: .close) {
+    let end = NessaAction("Close terminal", icon: .close) {
       if model.ended { close() } else { closing = true }
     }
     // Beside its list there is room for copying on its own.
     guard column == .detail else {
-      return [WorkAction("More", icon: .more, menu: [copy, rename, end])]
+      return [NessaAction("More", icon: .more, menu: [copy, rename, end])]
     }
-    return [copy, WorkAction("More", icon: .more, menu: [rename, end])]
+    return [copy, NessaAction("More", icon: .more, menu: [rename, end])]
   }
 
   private func resize(to next: TerminalFit) {

@@ -5,6 +5,8 @@ import Foundation
 /// the thing beside it.
 public enum ProjectPlace: Hashable, Sendable {
   case changes(chat: String)
+  /// The code the open page of the agent's guide is about, read beside its words.
+  case changeGuide(chat: String)
   case changedFile(chat: String, path: String)
   /// The person’s unsent notes on a chat’s changes.
   case changeNotes(chat: String)

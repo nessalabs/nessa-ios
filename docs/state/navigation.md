@@ -3,62 +3,102 @@ id: "navigation"
 title: "Find and open a chat"
 kind: "feature"
 status: "implemented"
-summary: "The home composer creates a chat; the sidebar groups existing chats and settings."
+summary: "AppCoordinator, AppNavigation, and ShellChooser coordinate four top-level tabs, v2 feature screens, per-place workspace memory, and System/Light/Dark appearance."
 parent: "nessa-ios"
 sources:
   [
+    "Sources/NessaFeatures/Presentation/App/AppCoordinator.swift",
+    "Sources/NessaFeatures/Presentation/App/Navigation.swift",
+    "Sources/NessaFeatures/Presentation/App/ShellChooser.swift",
+    "Sources/NessaFeatures/Presentation/App/HomePaths.swift",
+    "Sources/NessaFeatures/Presentation/App/WorkspaceColumns.swift",
+    "Sources/NessaFeatures/Presentation/App/NessaRoute.swift",
+    "Sources/NessaFeatures/Presentation/Features/Workspace/WorkspaceSidebar.swift",
+    "Sources/NessaFeatures/Presentation/Features/Today/TodayCoordinator.swift",
+    "Sources/NessaFeatures/Presentation/Features/Projects/ProjectsCoordinator.swift",
+    "Sources/NessaFeatures/Presentation/Features/Project/ProjectCoordinator.swift",
+    "Sources/NessaFeatures/Presentation/Features/Tasks/TasksCoordinator.swift",
+    "Sources/NessaFeatures/Presentation/Features/Artifacts/ArtifactsCoordinator.swift",
+    "Sources/NessaFeatures/Presentation/Features/Settings/SettingsCoordinator.swift",
+    "Sources/NessaFeatures/Presentation/Features/Settings/AppearanceScreen.swift",
     "Sources/NessaFeatures/Presentation/Pages/NessaMessagesView.swift",
-    "Sources/NessaFeatures/Presentation/Pages/NessaHomeView.swift",
-    "Sources/NessaFeatures/Presentation/Pages/ChannelChatsView.swift",
-    "Sources/NessaFeatures/Presentation/Pages/AgentsView.swift",
-    "Sources/NessaFeatures/Presentation/Pages/NessaSidebar.swift",
     "Sources/NessaFeatures/Domain/AgentsGlance.swift",
   ]
-sourceRevision: "8a027f07ecc1b27fb63502852648cb467e308720"
+sourceRevision: "9408eba304ca21fb2248d00e6121aa09c0f13e6d"
 diagramLinks: {}
 ---
 
 # Find a chat and move between screens
 
-The home screen opens with a greeting and a message field. If a live phone has no
-linked desktop and no usable connection, it offers pairing. The sidebar opens
-Agents, individual channels, a new chat, and Settings. A channel contains chats;
-it is not another gateway connection.
+`NessaMessagesView` is a thin entry point delegating to `AppCoordinator`, which owns
+app-wide stores, connection lifecycle, sheets, alerts, and the persisted
+`NessaAppearance` preference (**System**, **Light**, or **Dark**) applied at the root.
+`AppNavigation` holds in-memory routing state (`HomePaths`, active project place tabs,
+sidebar state, and Duo detail expansion), while `ShellChooser` measures window size and
+keyboard-stripped safe-area insets to choose `NessaPhoneShell`, `NessaClosedDuoShell`, or
+`NessaWorkspaceShell` without branching on device names.
 
-When you send from Home or a channel, the screen first creates a conversation,
-then opens its thread and hands the captured text and attachments to that
-thread's composer. Creating a chat and sending its first message are separate
-operations. An empty created chat can therefore exist even if the later send fails.
-The first-message handoff is in-memory navigation state, not a durable outbox.
+Top-level navigation has four persistent tabs — **Today**, **Projects**, **Tasks**, and
+**Artifacts** — each backed by a pure v2 feature screen and coordinator (`TodayCoordinator`,
+`ProjectsCoordinator`, `TasksCoordinator`, `ArtifactsCoordinator`) with its own independent
+navigation stack in `HomePaths`. Reselecting the active tab pops back to its root;
+switching tabs preserves each tab's stack. If a live phone has no linked desktop and no
+usable connection, Today offers pairing. Search (`SearchCoordinator`) searches across
+chats, projects, and computers from Today and Projects. The sidebar opens from the button left of
+a tab's title or a drag from the left edge, and stands beside the page on an opened Duo. It
+(`WorkspaceSidebar`) opens Today, Tasks, Artifacts, each project, the chats in no project,
+and Settings (`SettingsCoordinator`, including `AppearanceScreen`). Press and hold a chat in
+any list to archive or delete it (`ChatMenus`); a project's coordinator stays with its project.
+A chat that is gone leaves every tab with all that was opened from it. New chat is one sheet
+(`NewChatScreen`, asked for through `AppNavigation.newChat`), whichever screen asks for it.
+
+On wide workspaces (`WorkspaceStyle.fits`), `WorkspaceColumns` projects the active tab's
+stack into list and detail columns so folding, opening, or rotating preserves the person's
+place. There the tab's own page stands as the list, the sidebar steps aside for Settings, and
+the right edge (`NessaEdgeRail`) holds the places of the project the opened thing belongs to.
+A project (`ProjectCoordinator`) lists its coordinator first and opens on it. On a phone the
+same places are one row of icons, the coordinator first (`ProjectPlacesRow`). Non-chat project places — **Files**, **GitHub**, **Terminal**,
+**Browser**, and **Handoffs** — start empty (`NessaEmptyPlace`) instead of forcing the
+coordinator chat beside every list, and `HomePaths` remembers the last opened detail per
+`(project, place)`.
+
+When you start from New chat, `OutgoingMessagesViewModel` names the conversation at once, its
+thread (`NessaThreadView`) opens with the message in it, and the chat is made and the message
+sent behind it. Creating a chat and sending its first message are separate operations, so an
+empty created chat can exist even if the later send fails. The first message is held in
+memory, not in a durable outbox. If the chat can't be made and nobody is looking at it, the
+message comes back the next time New chat opens, with its computer and project.
 
 ```mermaid
 flowchart TD
-  Home[Home] --> Sidebar[Sidebar]
-  Sidebar --> Agents[Agents grouped by attention]
-  Sidebar --> Channel[Channel chats]
-  Sidebar --> Settings[Connection and archived chats]
-  Home --> Create[Create chat]
-  Channel --> Create
-  Create --> Thread[Thread receives first draft]
-  Agents --> Thread
-  Thread --> Send[Send through chat owner]
+  App[AppCoordinator + ShellChooser] --> Tabs["Tabs (Today, Projects, Tasks, Artifacts)"]
+  App --> Sidebar[Sidebar]
+  Tabs --> Today[Today: Questions + Working now]
+  Tabs --> Projects[Projects + Not in a project]
+  Tabs --> Tasks[Tasks across projects]
+  Tabs --> Artifacts[Artifacts across projects]
+  Projects --> Project[Project: Coordinator, Chats, Files, GitHub, Terminal, Browser, Handoffs]
+  Sidebar --> NewChat[New chat sheet]
+  Sidebar --> Settings[Settings + Appearance]
+  NewChat --> Thread[NessaThreadView]
 ```
 
 Agents combines listed chats with known waiting permission reviews. An announcement
 can omit an older review, so a previously read waiting review still matters.
-A chat with no explicit channel is in no channel: it is listed with the chats, not
-under a project. Opening a
-row uses the conversation ID; multiple conversations may belong to one agent.
-Agent details summarize its identity, available models and associated information;
-they do not register a new external provider.
+A chat with no explicit channel is in no channel: it is listed under "Not in a project".
+Opening a row uses the conversation ID; multiple conversations may belong to one agent.
 
-Navigation uses a stack. The sidebar replaces that stack; a back gesture removes
-one destination. Changing the delivery scope returns to Home so a thread from
-an old connection is not kept as the active destination. Backgrounding the app
-asks the connection owner to retire; becoming active asks it to resume under the
-saved automatic-connection setting. This is not a promise about OS force-kill.
+Navigation uses a stack per tab. The sidebar replaces the active stack, except that Settings
+open over it and Back leads to what was open; a back gesture
+removes one destination. Changing the delivery scope prunes only routes and per-place
+memory belonging to the affected gateways so a thread from an old connection is not kept
+as the active destination. New chat closes when that happens to the computer chosen in it. Backgrounding the app asks the connection owner to retire;
+becoming active asks it to resume under the saved automatic-connection setting. This is
+not a promise about OS force-kill.
 
 [Connection](services/connection/session.md) owns network recovery.
 [Create and send](services/chat/delivery.md) owns durable request identity.
-Navigation and the first-message handoff are source-reviewed here, without a
-separate TLA model or an executed UI navigation test.
+Navigation, feature value projections, and appearance state are source-reviewed here,
+with Swift Testing unit suites covering `HomePaths`, `WorkspaceColumns`, `ProjectPageTab`,
+`ShellChooser`, `TodayProjectsValues`, `WorkspaceSidebarValues`, `TasksArtifactsValues`,
+`ProjectPlacesValues`, `TerminalsBrowserValues`, and `SettingsValues`.

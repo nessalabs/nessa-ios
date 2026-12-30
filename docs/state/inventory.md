@@ -24,7 +24,7 @@ other behavior is explicitly source/test evidence rather than a borrowed proof.
 
 | Feature or owner                                                                       | Verification disposition            | Main source owner                                                                |
 | -------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------- |
-| [Find a chat and move between screens](navigation.md)                                  | Source review; no direct model      | `Sources/NessaFeatures/Presentation/Pages/NessaMessagesView.swift`               |
+| [Find a chat and move between screens](navigation.md)                                  | Source review; no direct model      | `Sources/NessaFeatures/Presentation/App/AppCoordinator.swift`                    |
 | [Chat and delivery](services/chat/README.md)                                           | Index                               | `Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift`          |
 | [Send a message and recover uncertain delivery](services/chat/delivery.md)             | Direct model: `OutboxRecovery`      | `Sources/NessaFeatures/Application/PhoneOutbox.swift`                            |
 | [Keep edits made while a send is finishing](services/chat/draft.md)                    | Direct model: `DraftOwnership`      | `Sources/NessaFeatures/Presentation/ViewModels/ComposerDraftViewModel.swift`     |

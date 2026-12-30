@@ -2,7 +2,7 @@ import NessaDesignSystem
 import SwiftUI
 
 /// One project's workspace: lands directly in the project's coordinator chat (the one the
-/// gateway names for it), with the project's threads one tap away in the top bar.
+/// gateway names for it), with the project's other places one tap away.
 struct ChannelChatsView: View {
   var store: MessagesViewModel
   let channel: NessaChannel
@@ -26,8 +26,6 @@ struct ChannelChatsView: View {
 
   var body: some View {
     let allChats = store.conversations(inChannel: channel.id)
-    let threads = store.threads(in: channel)
-    let hasWaiting = threads.contains { store.waits(in: $0.id) }
     // The gateway's coordinator once it exists; a chat just started here before the
     // project's list has it; a guess only from a gateway that names none.
     let named = channel.coordinator
@@ -46,12 +44,11 @@ struct ChannelChatsView: View {
           dictation: dictation,
           autoFocusComposer: false,
           titleOverride: channel.name,
-          projectThreads: (count: threads.count, waiting: hasWaiting, action: onShowThreads),
           work: work
         )
         .id(coordinator)
       } else {
-        emptyCoordinatorView(threads: threads.count, waiting: hasWaiting)
+        emptyCoordinatorView
       }
     }
     .onChange(of: coordinator, initial: true) { _, id in
@@ -74,7 +71,7 @@ struct ChannelChatsView: View {
     return chats.first
   }
 
-  private func emptyCoordinatorView(threads: Int, waiting: Bool) -> some View {
+  private var emptyCoordinatorView: some View {
     VStack(spacing: NessaSpacing.md) {
       Spacer(minLength: 0)
       NessaIcon(.folder, size: MessagesStyle.homeButton)
@@ -98,14 +95,7 @@ struct ChannelChatsView: View {
         placeholder: "Message \(channel.name)",
         onStart: { coordinatorID = onStart($0, channel.coordinator) })
     }
-    .navigationTitle(channel.name)
-    .nessaInlineNavigationTitle()
-    .toolbar {
-      BarTitle(channel.name)
-      ToolbarItem(placement: .automatic) {
-        ProjectThreadsButton(count: threads, waiting: waiting, action: onShowThreads)
-      }
-    }
+    .screenBar(channel.name)
   }
 
 }

@@ -29,7 +29,7 @@ struct PullScreen: View {
             context.open(.pullFiles(item))
           }
         }
-        .refreshable { await read() }
+        .nessaPullToRefresh { await read() }
         .messagesScrollEdges()
       }
     } foot: {
@@ -59,11 +59,11 @@ struct PullScreen: View {
     await said
   }
 
-  private var actions: [WorkAction] {
+  private var actions: [NessaAction] {
     guard let detail = model.detail.value else { return [] }
     return [
-      WorkAction("Comment", icon: .chat) { commenting = true },
-      WorkAction("Open on GitHub", icon: .link, enabled: detail.pull.url != nil) {
+      NessaAction("Comment", icon: .chat) { commenting = true },
+      NessaAction("Open on GitHub", icon: .link, enabled: detail.pull.url != nil) {
         if let url = detail.pull.url { openURL(url) }
       },
     ]
@@ -218,7 +218,6 @@ private struct CommentSheet: View {
       }
     }
     .presentationDetents([.medium, .large])
-    .preferredColorScheme(.dark)
     .onAppear { focused = true }
   }
 }

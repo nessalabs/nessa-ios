@@ -1,16 +1,23 @@
 import NessaDesignSystem
 import SwiftUI
 
-/// Starting a chat: where it runs, who does it, what it may do, and its first message.
+/// Starting a chat: its first message, and under it where it runs, who does it and what it may
+/// do. A sheet over whatever is open. `writesAtOnce` brings the keyboard up with it, for a
+/// screen tall enough to show the choices above it.
 struct NewChatScreen: View {
   private let context: WorkContext
   private let draft: String?
-  /// The computer the chat runs on; the place's own until another is chosen.
-  @State private var gateway: GatewayID
+  private let writesAtOnce: Bool
+  private let onStarted: (GatewayItemID, NessaChannel?) -> Void
+  /// The computer the chat runs on.
+  @Binding private var gateway: GatewayID
   @State private var model: NewChatModel
   @State private var composer = ComposerDraftViewModel()
   @State private var dictation: DictationViewModel
   @State private var sheet: Sheet?
+  /// The message can go: something is written, and the computer takes it.
+  @State private var ready = false
+  @Environment(\.nessaMetrics) private var metrics
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private enum Sheet: String, Identifiable {
@@ -18,10 +25,16 @@ struct NewChatScreen: View {
     var id: String { rawValue }
   }
 
-  init(context: WorkContext, project: String?, draft: String?) {
+  init(
+    context: WorkContext, gateway: Binding<GatewayID>, project: String?, draft: String?,
+    writesAtOnce: Bool,
+    onStarted: @escaping (GatewayItemID, NessaChannel?) -> Void
+  ) {
     self.context = context
     self.draft = draft
-    _gateway = State(initialValue: context.gateway)
+    self.writesAtOnce = writesAtOnce
+    self.onStarted = onStarted
+    _gateway = gateway
     _model = State(
       initialValue: NewChatModel(
         store: context.store, starting: context.work.starting, project: project))
@@ -35,22 +48,32 @@ struct NewChatScreen: View {
 
   var body: some View {
     let choices = model.choices
-    WorkScreen(title: "New chat") {
-      GeometryReader { room in
-        ScrollView {
-          rows(choices)
-            .padding(.horizontal, WorkStyle.horizontal)
-            .padding(.vertical, NessaSpacing.xs)
-            // Beside the message when there is room, from the first choice when there isn't.
-            .frame(minHeight: room.size.height, alignment: .bottom)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .nessaDragDismissesKeyboard()
-        .messagesScrollEdges()
+    VStack(spacing: 0) {
+      HStack(spacing: NessaSpacing.xs) {
+        NessaScreenTitle("New chat").frame(maxWidth: .infinity, alignment: .leading)
+        NessaIconButton(
+          .close, variant: .filled, accessibilityLabel: "Close", action: context.close)
       }
-    } foot: {
-      foot(choices)
+      .padding(.horizontal, metrics.pageMargin)
+      .padding(.vertical, NessaSpacing.sm)
+      ScrollView {
+        VStack(spacing: NessaSpacing.md) {
+          message(choices)
+          rows(choices)
+            .padding(.horizontal, NessaSpacing.xs)
+            .workStartBox()
+            .padding(.horizontal, MessagesStyle.horizontal)
+        }
+        .padding(.bottom, NessaSpacing.md)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .nessaDragDismissesKeyboard()
+      NessaMainButton("Start", action: start)
+        .disabled(!ready)
+        .padding(.horizontal, metrics.pageMargin)
+        .padding(.vertical, NessaSpacing.sm)
     }
+    .background(NessaColor.sheet)
     .onAppear(perform: takeUpDraft)
     .task(id: Reading(gateway: gateway, project: choices.project?.id)) {
       await model.readBranches()
@@ -163,7 +186,8 @@ struct NewChatScreen: View {
     }
   }
 
-  private func foot(_ choices: WorkStartForm) -> some View {
+  /// The first message, large and on top: it is what the sheet is about.
+  private func message(_ choices: WorkStartForm) -> some View {
     let store = model.store
     let mentions = choices.project != nil && (place.work.files != nil || place.work.github != nil)
     return VStack(spacing: NessaSpacing.xs) {
@@ -173,8 +197,8 @@ struct NewChatScreen: View {
         recipient: choices.agent?.displayName ?? "Nessa", dictation: dictation,
         sending: store.busy, connected: store.connected, attachmentPolicy: store.attachmentPolicy,
         submissionAllowed: store.canCreateChat && model.settled,
-        placeholder: "What should \(choices.agent?.displayName ?? "Nessa") do?",
-        autoFocus: true, endsEditingOnSend: true, layout: .box,
+        placeholder: "What should be done?",
+        autoFocus: writesAtOnce, endsEditingOnSend: true, layout: .box, readyToSend: $ready,
         onMention: mentions ? { sheet = .mention } : nil, onSend: start)
     }
   }
@@ -184,7 +208,39 @@ struct NewChatScreen: View {
       if composer.text.isEmpty { composer.text = draft }
     } else {
       composer.live(on: model.store.drafts, as: draftName)
+      takeBackReturned()
     }
+  }
+
+  /// A first message whose chat couldn't be made comes back to be sent again, with the computer
+  /// and the project it was meant for.
+  private func takeBackReturned() {
+    guard composer.text.isEmpty, composer.attachments.isEmpty else { return }
+    let outgoing = context.outgoing
+    let computers = [gateway] + context.computers().map(\.gatewayID).filter { $0 != gateway }
+    /// The computer it was meant for, while its project is there and nothing else is written for it.
+    func owner(of key: OutgoingMessagesViewModel.ReturnedKey) -> GatewayID? {
+      computers.first { id in
+        guard let there = id == context.gateway ? context : context.on(id),
+          there.entry == key.entry
+        else { return false }
+        return (key.channel.isEmpty
+          || there.store.channels.contains { $0.channelId == key.channel })
+          && there.store.drafts.draft(DraftShelf.newChat(in: key.channel)) == DraftShelf.Draft()
+      }
+    }
+    let here = OutgoingMessagesViewModel.ReturnedKey(
+      entry: place.entry, channel: model.choices.project?.id ?? "")
+    guard let key = outgoing.returnedKey(for: here, among: { owner(of: $0) != nil }),
+      let computer = owner(of: key)
+    else { return }
+    if computer != gateway { move(to: computer) }
+    move(to: model.store.channels.first { $0.channelId == key.channel })
+    guard composer.text.isEmpty, composer.attachments.isEmpty,
+      let first = outgoing.takeReturned(channel: key.channel, entry: key.entry)
+    else { return }
+    composer.text = first.text
+    composer.attachments = first.attachments
   }
 
   private var draftName: String { DraftShelf.newChat(in: model.choices.project?.id ?? "") }
@@ -214,12 +270,12 @@ struct NewChatScreen: View {
   /// The message moves to the new chat, which opens at once and shows whether it got through.
   private func start() {
     let first = HomeFirstMessage(text: composer.text, attachments: composer.attachments)
-    let place = place
+    let (place, project) = (place, model.choices.project)
     let id = context.outgoing.start(
       first, as: model.take(), entry: place.entry, store: model.store)
     composer.text = ""
     composer.attachments = []
-    context.close()
-    place.openChat(id)
+    NessaKeyboard.dismiss()
+    onStarted(GatewayItemID(gateway: place.gateway, raw: id), project)
   }
 }

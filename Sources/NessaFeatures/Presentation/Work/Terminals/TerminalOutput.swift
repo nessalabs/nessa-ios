@@ -196,9 +196,15 @@ struct TerminalRowView: View, Equatable {
     var text = AttributedString(run.text)
     let ink = run.ink
     guard ink != .plain else { return text }
-    var front = ink.foreground.map(color) ?? TerminalStyle.ink
-    var back = ink.background.map(color)
-    if ink.inverse { (front, back) = (back ?? TerminalStyle.ground, front) }
+    let grounded = ink.background != nil || ink.inverse
+    let words = ink.inverse ? ink.background : ink.foreground
+    let ground = ink.inverse ? ink.foreground : ink.background
+    let back = ground.map(color) ?? (ink.inverse ? TerminalStyle.ink : nil)
+    // Words without a color of their own have to be read on the ground they were given.
+    var front =
+      words.map { grounded ? color($0) : wordInk($0) }
+      ?? ground.map { TerminalStyle.ink(onRed: $0.red, green: $0.green, blue: $0.blue) }
+      ?? (ink.inverse ? TerminalStyle.ground : TerminalStyle.ink)
     if ink.faint { front = front.opacity(TerminalStyle.faintOpacity) }
     if ink.hidden { front = .clear }
     text.foregroundColor = front
@@ -213,6 +219,9 @@ struct TerminalRowView: View, Equatable {
     return text
   }
 
+  private static func wordInk(_ color: TerminalColor) -> Color {
+    TerminalStyle.wordInk(red: color.red, green: color.green, blue: color.blue)
+  }
   private static func color(_ color: TerminalColor) -> Color {
     TerminalStyle.color(red: color.red, green: color.green, blue: color.blue)
   }

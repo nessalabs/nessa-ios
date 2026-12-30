@@ -39,7 +39,7 @@ struct IssueScreen: View {
           .padding(.bottom, NessaSpacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await read() }
+        .nessaPullToRefresh { await read() }
         .messagesScrollEdges()
       }
     } foot: {
@@ -85,18 +85,18 @@ struct IssueScreen: View {
     ) { Task { await comments.send() } }
   }
 
-  private var actions: [WorkAction] {
-    var actions: [WorkAction] = []
+  private var actions: [NessaAction] {
+    var actions: [NessaAction] = []
     if project != nil {
       actions.append(
-        WorkAction("Start a chat about this", icon: .compose) {
+        NessaAction("Start a chat about this", icon: .compose) {
           context.open(
             .newChat(
               project: project,
               draft: GitHubText.question("", about: item, pull: false, title: issue?.title)))
         })
     }
-    if let url = issue?.url { actions.append(WorkAction("Open on GitHub", icon: .link) { openURL(url) }) }
+    if let url = issue?.url { actions.append(NessaAction("Open on GitHub", icon: .link) { openURL(url) }) }
     return actions
   }
 

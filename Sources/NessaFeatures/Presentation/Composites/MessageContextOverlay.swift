@@ -144,22 +144,31 @@ private struct MessageContextStage<Palette: View, Actions: View, Selector: View>
         (selected.reply == nil ? 0 : 1) + (selected.copy == nil ? 0 : 1)
         + (selected.shareText == nil && selected.reaction == nil ? 0 : 1)
       let menuHeight = CGFloat(actionCount) * MessagesStyle.actionRowHeight
-      let topRoom = MessagesStyle.reactionPaletteHeight + NessaSpacing.sm
       let bottomRoom = menuHeight + NessaSpacing.md
+      let width = min(selected.frame.width, geometry.size.width - inset * 2)
+      let originalX = selected.frame.midX - geometry.frame(in: .global).minX
+      let x = min(max(originalX, inset + width / 2), geometry.size.width - inset - width / 2)
+      let selectorHalf = MessagesStyle.reactionPaletteControl / 2
+      let besideX =
+        selected.outgoing
+        ? x - width / 2 - MessagesStyle.reactionSelectorGap - selectorHalf
+        : x + width / 2 + MessagesStyle.reactionSelectorGap + selectorHalf
+      let fitsBeside =
+        besideX >= inset + selectorHalf && besideX <= geometry.size.width - inset - selectorHalf
+      let topRoom =
+        MessagesStyle.reactionPaletteHeight + NessaSpacing.sm
+        + (fitsBeside ? 0 : MessagesStyle.reactionSelectorHeight + NessaSpacing.xxs)
       let maxHeight = max(
         MessagesStyle.controlHeight,
         geometry.size.height - topInset
           - MessagesStyle.messageContextBottomInset - topRoom - bottomRoom)
       let height = min(selected.imageSize.height, maxHeight)
-      let width = min(selected.frame.width, geometry.size.width - inset * 2)
       let sourceTop = selected.frame.minY - geometry.frame(in: .global).minY
-      let originalX = selected.frame.midX - geometry.frame(in: .global).minX
       let top = min(
         max(sourceTop, topInset + topRoom),
         geometry.size.height - MessagesStyle.messageContextBottomInset - height - bottomRoom)
       // One longer than its preview has no whole shape on screen to glide from.
       let originalTop = height < selected.frame.height ? top : sourceTop
-      let x = min(max(originalX, inset + width / 2), geometry.size.width - inset - width / 2)
       // As wide as a whole number of reactions, so none rests cut in half at the edge.
       let paletteItem = MessagesStyle.reactionPaletteControl + MessagesStyle.reactionPaletteSpacing
       let paletteRoom = min(MessagesStyle.reactionPickerWidth, geometry.size.width - inset * 2)
@@ -188,20 +197,17 @@ private struct MessageContextStage<Palette: View, Actions: View, Selector: View>
         .scaleEffect(revealed || reduceMotion ? 1 : MessagesStyle.contextPopScale, anchor: .bottom)
         .opacity(revealed ? 1 : 0)
         .position(x: paletteX, y: top - NessaSpacing.sm - MessagesStyle.reactionPaletteHeight / 2)
-      let selectorHalf = MessagesStyle.reactionPaletteControl / 2
+      // Beside the message, or above the reactions at its corner when it leaves no room there.
       let selectorX =
-        selected.outgoing
-        ? max(
-          inset + selectorHalf, x - width / 2 - MessagesStyle.reactionSelectorGap - selectorHalf)
-        : min(
-          geometry.size.width - inset - selectorHalf,
-          x + width / 2 + MessagesStyle.reactionSelectorGap + selectorHalf)
+        fitsBeside ? besideX : selected.outgoing ? inset + selectorHalf : x + width / 2 - selectorHalf
+      let selectorTop =
+        fitsBeside ? top : top - topRoom + NessaSpacing.xxs
       selector.frame(
         width: MessagesStyle.reactionPaletteControl, height: MessagesStyle.reactionSelectorHeight
       )
       .scaleEffect(revealed || reduceMotion ? 1 : MessagesStyle.contextPopScale, anchor: .top)
       .opacity(revealed ? 1 : 0)
-      .position(x: selectorX, y: top + MessagesStyle.reactionSelectorHeight / 2)
+      .position(x: selectorX, y: selectorTop + MessagesStyle.reactionSelectorHeight / 2)
       if actionCount > 0 {
         actions.frame(width: MessagesStyle.actionMenuWidth, height: menuHeight)
           .background(

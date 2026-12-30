@@ -9,12 +9,13 @@ sources:
   [
     "Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift",
     "Sources/NessaFeatures/Presentation/Pages/AgentsView.swift",
+    "Sources/NessaFeatures/Presentation/Composites/ChatRow.swift",
     "Sources/NessaFeatures/Presentation/Pages/ArchivedChatsView.swift",
     "Sources/NessaFeatures/Application/MessagingService.swift",
     "Sources/NessaFeatures/Application/PhoneConversationDeletion.swift",
     "Sources/NessaFeatures/Composition/NessaDependencies.swift",
   ]
-sourceRevision: "8a027f07ecc1b27fb63502852648cb467e308720"
+sourceRevision: "da3a6aa09897f61a75bed752dd61c66526c685bf"
 diagramLinks: {}
 diagramDetails:
   [
@@ -33,7 +34,7 @@ diagramDetails:
 
 # Archive or delete a chat
 
-From Agents, swipe a chat and confirm Archive or Delete. Archive moves it out of
+Press and hold a chat in any list, or swipe one in Agents, and confirm Archive or Delete. Archive moves it out of
 the normal inbox; Settings → Archived chats lets you open or unarchive it. Delete
 asks the gateway to remove the conversation. These are remote operations, not
 just local row removal.

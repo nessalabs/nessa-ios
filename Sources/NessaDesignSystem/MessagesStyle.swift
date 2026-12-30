@@ -3,7 +3,7 @@ import SwiftUI
 /// Measurements in points, taken from the 440-point-wide Messages references.
 public enum MessagesStyle {
   /// Archiving is quiet and undoable: a neutral grey, never a hue.
-  public static let archiveAction = Color(hex: 0x636366)
+  public static let archiveAction = Color(hex: 0x6B6B6E)
   public static let tapbackPinkLight = Color(hex: 0xFFB3DB)
   public static let tapbackPink = Color(hex: 0xFA3A96)
   public static let tapbackBackground = Color(hex: 0x18A4ED)
@@ -17,15 +17,12 @@ public enum MessagesStyle {
   public static let photoSwipeExit: CGFloat = 1.3
   public static let photoSwipeAnimation = Animation.easeOut(duration: 0.20)
   public static let photoSwipeReturnAnimation = Animation.spring(duration: 0.25, bounce: 0.12)
-  public static let tapbackYellowLight = Color(hex: 0xFFDD78)
-  public static let tapbackYellow = Color(hex: 0xFCA728)
   public static let tapbackCyanLight = Color(hex: 0x79E8FF)
   public static let tapbackCyan = Color(hex: 0x009DEB)
   public static let tapbackRedLight = Color(hex: 0xFFAD96)
   public static let tapbackRed = Color(hex: 0xFF4138)
   public static let tapbackPurpleLight = Color(hex: 0xD8B1FF)
   public static let tapbackPurple = Color(hex: 0x9761D8)
-  public static let tapbackSymbolFont = Font.system(size: 26, weight: .bold)
   public static let tapbackLetters = Font.system(size: 14, weight: .black, design: .rounded)
   public static let tapbackPunctuation = Font.system(size: 30, weight: .black, design: .rounded)
   public static let tapbackBadgeWidth: CGFloat = 42
@@ -49,7 +46,6 @@ public enum MessagesStyle {
   public static let reactionSelectorGap: CGFloat = 10
   public static let reactionSelectorFace = Font.system(size: 23, weight: .medium)
   public static let reactionFont = Font.system(size: 24)
-  public static let reactionBadgeFont = Font.system(size: 16)
   public static let reactionPickerWidth: CGFloat = 400
   public static let reactionPaletteControl: CGFloat = 44
   public static let reactionPaletteSpacing: CGFloat = 6
@@ -109,24 +105,26 @@ public enum MessagesStyle {
   public static let photoHeight: CGFloat = 340
   public static let photoPlaceholderHeight: CGFloat = 160
   public static let photoRadius: CGFloat = 20
-  public static let headerBlurOpacity: Double = 0.9
-  public static let background = NessaColor.background
+  public static let background = NessaColor.ground
   public static let danger = NessaColor.destructive
-  public static let incoming = NessaColor.card
+  public static let incoming = NessaColor.surface
   public static let outgoing = NessaColor.accent
+  /// Words and icons on ``outgoingFill``, which is as deep in the light appearance.
+  public static let outgoingInk = NessaColor.onAccent
   /// The sent bubble lit from above: the accent settling into a deeper step at its foot.
   public static let outgoingFill = LinearGradient(
     colors: [NessaColor.accent, NessaColor.accentDeep], startPoint: .top, endPoint: .bottom)
   public static let link = NessaColor.accentInk
-  public static let secondary = NessaColor.mutedForeground
-  public static let separator = NessaColor.muted
-  public static let foreground = NessaColor.foreground
-  public static let control = NessaColor.muted
+  public static let secondary = NessaColor.quietInk
+  public static let separator = NessaColor.control
+  public static let foreground = NessaColor.ink
+  public static let control = NessaColor.control
   /// The chat header's ground takes this much below the bar to be gone.
   public static let headerFade: CGFloat = 24
   /// The bottom bar's ground reaches this far above the bar.
   public static let footerRise: CGFloat = 40
   public static let rowSeparator = NessaColor.hairline
+  public static let rowSeparatorHeight: CGFloat = 0.5
   /// A control swapping in place grows from this scale.
   public static let swapScale: CGFloat = 0.5
   /// A deleted or archived row fading out before the rows below close up: a
@@ -153,9 +151,9 @@ public enum MessagesStyle {
   public static let markdownQuoteBar: CGFloat = 3
   public static let markdownCodeRadius: CGFloat = 8
   public static let markdownCodeInset: CGFloat = 8
-  public static let markdownCodeFill = NessaColor.foreground.opacity(0.06)
+  public static let markdownCodeFill = NessaColor.ink.opacity(0.06)
   public static let markdownRule: CGFloat = 0.5
-  public static let markdownCode = Font.system(.footnote, design: .monospaced)
+  public static let markdownCode = NessaType.mono
   /// A task item's box in a reply's list.
   public static let markdownTaskBox = Font.system(.subheadline)
   /// A table's cells: a step below the body so a few columns fit the bubble.
@@ -172,19 +170,15 @@ public enum MessagesStyle {
     default: return Font.system(.body, weight: .semibold)
     }
   }
-  public static let detailsTitle = Font.system(.title, weight: .bold)
   public static let headerName = Font.system(.subheadline, weight: .semibold)
   public static let title = Font.system(.body, weight: .semibold)
   public static let preview = Font.system(.subheadline)
   public static let caption = Font.system(.caption)
   public static let icon = Font.system(size: 21, weight: .regular)
-  public static let pinControlSize: CGFloat = 32
-  public static let pinControlIcon = Font.system(size: 15, weight: .semibold)
   public static let smallIcon = Font.system(size: 12, weight: .semibold)
   public static let horizontal: CGFloat = 20
   public static let previewWidth: CGFloat = 340
   public static let previewHeight: CGFloat = 480
-  public static let detailsAvatar: CGFloat = 64
   public static let sendButton: CGFloat = 30
   /// The square inside the composer's Stop button.
   public static let stopGlyph: CGFloat = 10
@@ -258,22 +252,13 @@ public enum MessagesStyle {
   public static let sidebarTitle = Font.system(.title, design: .serif, weight: .regular)
   /// The title's margin below the safe area.
   public static let sidebarTitleTop: CGFloat = NessaSpacing.lg
-  /// The settings page's rows and the gap above each group of them.
-  public static let settingsRowHeight: CGFloat = 52
-  public static let settingsGroupGap: CGFloat = NessaSpacing.lg
   public static let sidebarSection = Font.system(.footnote)
   public static let sidebarRow = Font.system(.body)
   public static let sidebarRowHeight: CGFloat = 44
   public static let sidebarIcon: CGFloat = 22
-  /// A screen's title set in its bar beside the back button, as Agents does.
-  public static let barTitle = Font.system(.title2, weight: .bold)
   /// The widest a bar title grows before it truncates, leaving room for the back button and
   /// one trailing control so a long title never pushes them into the overflow menu.
-  public static let barTitleMaxWidth: CGFloat = 220
-  /// The same in an opened Duo's list column, which is narrower than a phone.
-  public static let listTitleMaxWidth: CGFloat = 104
-  /// The same once the sidebar is put away and the list is wider.
-  public static let wideListTitleMaxWidth: CGFloat = 140
+  public static let barTitleMaxWidth: CGFloat = 236
   /// The filter chips above a list.
   public static let chipHeight: CGFloat = 34
   public static let chipInset: CGFloat = 14
@@ -297,7 +282,7 @@ public struct MessagesGlass: ViewModifier {
       content.glassEffect(.regular, in: Capsule())
     } else {
       content.background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.12), lineWidth: 0.5))
+        .overlay(Capsule().stroke(NessaColor.hairline, lineWidth: 0.5))
     }
   }
 }
@@ -309,7 +294,7 @@ public struct MessagesComposerSurface: ViewModifier {
       content.glassEffect(.regular, in: shape)
     } else {
       content.background(.ultraThinMaterial, in: shape)
-        .overlay(shape.stroke(.white.opacity(0.12), lineWidth: 0.5))
+        .overlay(shape.stroke(NessaColor.hairline, lineWidth: 0.5))
     }
   }
 }

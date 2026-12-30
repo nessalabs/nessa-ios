@@ -1,0 +1,159 @@
+import NessaDesignSystem
+import SwiftUI
+
+/// Stacked deck of waiting agent questions on Today.
+///
+/// The front card is ready to answer immediately; answering slides the next question up, and
+/// one can wait while the next is looked at.
+/// Renders nothing when `questions` is empty.
+struct QuestionDeck: View {
+  @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  let questions: [TodayQuestionValue]
+  let onOpenQuestion: (TodayQuestionValue) -> Void
+  let onAnswer: (TodayQuestionValue, String) async -> DecisionAnswer
+
+  @State private var selectedOptionID: String?
+  /// The question in front once the person moved on; the first one otherwise.
+  @State private var chosenKey: String?
+  @State private var sending = false
+  @State private var failure: String?
+
+  private var place: Int { questions.firstIndex { $0.key == chosenKey } ?? 0 }
+
+  var body: some View {
+    if !questions.isEmpty {
+      let place = place
+      let current = questions[place]
+      VStack(alignment: .leading, spacing: NessaSpacing.xs) {
+        HStack(spacing: NessaSpacing.xs) {
+          NessaGroupTitle("Needs you", count: questions.count)
+          Spacer(minLength: 0)
+          if questions.count > 1 {
+            NessaCountLabel("\(place + 1) of \(questions.count)", style: .pill)
+            NessaIconButton(
+              .chevronRight, variant: .quiet, accessibilityLabel: "Next question"
+            ) {
+              chosenKey = questions[(place + 1) % questions.count].key
+            }
+            .disabled(sending)
+          }
+        }
+
+        ZStack(alignment: .bottom) {
+          if questions.count > 1 {
+            NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.md) {
+              Color.clear.frame(height: NessaSpacing.md)
+            }
+            .scaleEffect(x: NessaCardBehindStyle.scale, y: 1, anchor: .bottom)
+            .offset(y: NessaSpacing.xs)
+            .opacity(NessaCardBehindStyle.opacity)
+            .accessibilityHidden(true)
+          }
+
+          frontCard(current)
+            .id(current.key)
+            .transition(
+              .asymmetric(
+                insertion: .move(edge: .bottom).combined(with: .opacity),
+                removal: .move(edge: .top).combined(with: .opacity)
+              )
+            )
+        }
+        .padding(.bottom, questions.count > 1 ? NessaSpacing.xs : 0)
+      }
+      .animation(reduceMotion ? nil : NessaMotion.morph, value: current.key)
+      .onChange(of: current.key) { _, _ in
+        selectedOptionID = nil
+      }
+      // One being answered stays in front when another arrives.
+      .onChange(of: selectedOptionID) { _, picked in if picked != nil { chosenKey = current.key } }
+      .answerFailureAlert($failure)
+    }
+  }
+
+  private func frontCard(_ question: TodayQuestionValue) -> some View {
+    NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.cardPadding) {
+      VStack(alignment: .leading, spacing: NessaSpacing.sm) {
+        HStack(alignment: .center, spacing: NessaSpacing.sm) {
+          NessaAgentAvatar(agent: question.agent, badge: .asks)
+
+          VStack(alignment: .leading, spacing: NessaSpacing.xxs) {
+            Text(question.title)
+              .nessaFont(.textSemibold)
+              .foregroundStyle(NessaColor.ink)
+              // The question itself is never cut short.
+              .fixedSize(horizontal: false, vertical: true)
+            Text(question.sourceLabel)
+              .nessaFont(.age)
+              .foregroundStyle(NessaColor.quietInk)
+              .lineLimit(1)
+          }
+
+          Spacer(minLength: NessaSpacing.xs)
+
+          if question.review != nil {
+            NessaIconButton(
+              .file,
+              variant: .filled,
+              accessibilityLabel: "Open full question"
+            ) {
+              onOpenQuestion(question)
+            }
+          }
+        }
+
+        if !question.prompt.isEmpty {
+          Text(question.prompt)
+            .nessaFont(.question)
+            .foregroundStyle(NessaColor.ink)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let request = question.request { RequestContents(request: request) }
+        GrantLines(question.grants)
+
+        if !question.options.isEmpty {
+          NessaOptionList(
+            options: question.options.map { option in
+              NessaOptionList<String>.Option(
+                id: option.id,
+                title: option.title,
+                rationale: option.rationale,
+                isRecommended: option.isRecommended
+              )
+            },
+            selection: $selectedOptionID
+          )
+          .disabled(sending)
+
+          NessaMainButton(sending ? "Sending…" : "Send answer", variant: .primary) {
+            answer(question)
+          }
+          .disabled(selectedOptionID == nil || sending)
+        } else {
+          NessaMainButton(
+            question.review == nil ? "Answer in the chat" : "Open question", variant: .quiet
+          ) {
+            onOpenQuestion(question)
+          }
+        }
+      }
+    }
+  }
+
+  private func answer(_ question: TodayQuestionValue) {
+    guard let selectedOptionID, !sending else { return }
+    let next = DecisionPager.next(after: question.key, in: questions.map(\.key))
+    sending = true
+    Task {
+      let answer = await onAnswer(question, selectedOptionID)
+      sending = false
+      switch answer {
+      case .failed(let words): failure = words
+      case .taken: chosenKey = next
+      }
+    }
+  }
+}

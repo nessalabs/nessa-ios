@@ -39,38 +39,6 @@ import SwiftUI
   let active: Bool
 }
 
-/// Where a work screen stands: alone on a phone, or in one of an opened Duo's columns.
-enum WorkColumn { case alone, list, detail }
-private struct WorkColumnKey: EnvironmentKey { static let defaultValue = WorkColumn.alone }
-extension EnvironmentValues {
-  var workColumn: WorkColumn {
-    get { self[WorkColumnKey.self] }
-    set { self[WorkColumnKey.self] = newValue }
-  }
-}
-
-private struct ListTitleWidthKey: EnvironmentKey { static let defaultValue: CGFloat? = nil }
-extension EnvironmentValues {
-  /// The widest a title grows in an opened Duo's list column; nil anywhere else.
-  var listTitleWidth: CGFloat? {
-    get { self[ListTitleWidthKey.self] }
-    set { self[ListTitleWidthKey.self] = newValue }
-  }
-}
-
-private struct ColumnActionsKey: EnvironmentKey {
-  static var defaultValue: [WorkAction] { [] }
-}
-extension EnvironmentValues {
-  /// What an opened Duo's column adds to the screen in it: one step back, and showing the
-  /// sidebar. A `WorkScreen` in the detail column puts them first on its right edge; every other
-  /// screen has them in its bar.
-  var columnActions: [WorkAction] {
-    get { self[ColumnActionsKey.self] }
-    set { self[ColumnActionsKey.self] = newValue }
-  }
-}
-
 /// One read of something, as a screen shows it.
 enum Loaded<Value> {
   case loading

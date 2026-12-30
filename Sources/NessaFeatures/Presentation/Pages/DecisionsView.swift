@@ -62,7 +62,7 @@ struct DecisionsView: View {
       .padding(.top, NessaSpacing.xs)
       .padding(.bottom, NessaSpacing.xl)
     }
-    .refreshable {
+    .nessaPullToRefresh {
       await gateways.refreshAll()
     }
     .messagesScrollEdges()
@@ -72,9 +72,7 @@ struct DecisionsView: View {
         .padding(.bottom, MessagesStyle.bottomInset)
     }
     .foregroundStyle(MessagesStyle.foreground)
-    .navigationTitle("Decisions")
-    .nessaInlineNavigationTitle()
-    .toolbar { BarTitle("Decisions") }
+    .screenBar("Decisions")
     .onChange(of: waiting.map(\.id)) {
       if let selectedProject, !projects.contains(where: { $0.id == selectedProject }) {
         self.selectedProject = nil
@@ -332,9 +330,7 @@ struct DecisionPager: View {
       } else {
         ScrollView { DecisionsView.emptyState }
           .padding(.horizontal, MessagesStyle.horizontal)
-          .navigationTitle("Decisions")
-          .nessaInlineNavigationTitle()
-          .toolbar { BarTitle("Decisions") }
+          .screenBar("Decisions")
       }
     } else {
       DisconnectedGatewayView()
