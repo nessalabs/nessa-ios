@@ -5,12 +5,12 @@ how it is built, and what is left.
 
 ## Current behavior
 
-Open conversations from Agents or a channel, start a conversation on the gateway's
+Open conversations from a project, Agents or a channel, start a conversation on the gateway's
 default agent, send text, receive live list and thread updates, and answer pending
 permission reviews with the exact offered options. A chat's view lists each waiting review
 by its key alone; the phone reads what each one asks with `reviews.read`
 once per review (`WaitingDetails`) and names that key in its answer.
-Credentials are stored in this device's Keychain. The interface matches the supplied dark Messages references with glass controls,
+Credentials are stored in this device's Keychain. The interface comes in dark and light with glass controls,
 blue outgoing bubbles, and gray incoming bubbles.
 Debug builds use the injected MockRepository by default; Release builds use the real gateway.
 The inherited screens, Nostr transport, and crypto dependencies have been removed.
@@ -59,7 +59,7 @@ compile but fails credential storage with errSecMissingEntitlement (-34018).
 
 ## Archive and delete chats
 
-In Agents, swipe a chat left for **Archive** and **Delete**. Each asks in an alert first; Delete permanently deletes that conversation through the gateway. Archived chats are listed under **Settings → Archived chats**, where a swipe unarchives one. Remote notification delivery is not implemented.
+Press and hold a chat in any list for **Archive** and **Delete**; in Agents a swipe to the left offers them too. Each asks in an alert first; Delete permanently deletes that conversation through the gateway. Archived chats are listed under **Settings → Archived chats**, where a swipe unarchives one. Remote notification delivery is not implemented.
 
 ## Alerts and the Lock Screen card
 
@@ -82,7 +82,8 @@ Source layout:
 - `Infrastructure/`: WebSocket repository, attachment HTTP transport, mock repository, Keychain and preferences adapters.
 - `Composition/`: dependency wiring and build-mode selection.
 - `Presentation/ViewModels/`: observable screen state and async action coordination.
-- `Presentation/Pages/`: home, Agents, channel, thread, details, connection and navigation composition.
+- `Presentation/Features/`: Today, projects, tasks, artifacts, new chat, search and settings, each a screen that draws and a coordinator that decides.
+- `Presentation/Pages/`: Agents, thread, decision, account, devices and connection.
 - `Presentation/Composites/`: feature sections such as headers, permission cards, composer and attachment tray.
 - `Presentation/Components/`: leaf controls, bubbles, avatars and platform picker bridges.
 - `NessaDesignSystem/`: shared visual tokens, shapes, glass and scroll-dependent header blur.

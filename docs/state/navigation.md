@@ -24,7 +24,7 @@ sources:
     "Sources/NessaFeatures/Presentation/Pages/NessaMessagesView.swift",
     "Sources/NessaFeatures/Domain/AgentsGlance.swift",
   ]
-sourceRevision: "597ecc1"
+sourceRevision: "bba0283d6fbafd9c530ef1778e20c3968fa80e8f"
 diagramLinks: {}
 ---
 
@@ -44,9 +44,11 @@ Top-level navigation has four persistent tabs — **Today**, **Projects**, **Tas
 navigation stack in `HomePaths`. Reselecting the active tab pops back to its root;
 switching tabs preserves each tab's stack. If a live phone has no linked desktop and no
 usable connection, Today offers pairing. Search (`SearchCoordinator`) searches across
-chats, projects, and computers from Today and Projects. The sidebar of an opened Duo
+chats, projects, and computers from Today and Projects. The sidebar opens from the button left of
+a tab's title or a drag from the left edge, and stands beside the page on an opened Duo. It
 (`WorkspaceSidebar`) opens Today, Tasks, Artifacts, each project, the chats in no project,
-and Settings (`SettingsCoordinator`, including `AppearanceScreen`). New chat is one sheet
+and Settings (`SettingsCoordinator`, including `AppearanceScreen`). Press and hold a chat in
+any list to archive or delete it (`ChatMenus`). New chat is one sheet
 (`NewChatScreen`, asked for through `AppNavigation.newChat`), whichever screen asks for it.
 
 On wide workspaces (`WorkspaceStyle.fits`), `WorkspaceColumns` projects the active tab's

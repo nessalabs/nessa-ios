@@ -30,7 +30,7 @@ limits affect what a reader can safely conclude from the map.
 | Remote photo retrieval is absent                                                                  | A valid message may show a local unavailable-image placeholder.                     |
 | Reactions, unread and mute preferences are local                                                  | Another device does not automatically receive them; mute is not push configuration. |
 | Audio attachments, general agent questions, push and full transcript pagination remain unfinished | Dictation and permission cards must not be presented as those features.             |
-| First Home/channel message is passed through in-memory navigation                                 | The words typed are saved until they are sent; a message on its way is not.          |
+| First message of a new chat is passed through in-memory navigation                                 | The words typed are saved until they are sent; a message on its way is not.          |
 
 The source README has broad historical statements about fresh native evidence
 before sending and drafts remaining until success. The current composition and
