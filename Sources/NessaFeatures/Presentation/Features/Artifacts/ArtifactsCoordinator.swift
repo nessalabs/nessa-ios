@@ -87,7 +87,8 @@ struct ArtifactsCoordinator: View {
     let isShown: Bool
     let filter: ComputerFilter
     let scopeRevisions: [GatewayID: Int]
-    let projectCount: Int
+    /// By name, which the tiles and the filter say.
+    let projects: [GatewayItemID: String]
     /// What wasn’t read while a computer was away is read once it is back.
     let connected: Set<GatewayID>
   }
@@ -97,7 +98,9 @@ struct ArtifactsCoordinator: View {
       isShown: isShown,
       filter: gateways.shownFilter,
       scopeRevisions: gateways.gatewayScopeRevisions,
-      projectCount: gateways.projects.flatMap(\.channels).count,
+      projects: Dictionary(
+        gateways.projects.flatMap(\.channels).map { ($0.id, $0.value.name) },
+        uniquingKeysWith: { first, _ in first }),
       connected: Set(gateways.activeDestinations.filter { $0.store.connected }.map(\.gateway))
     )
   }
