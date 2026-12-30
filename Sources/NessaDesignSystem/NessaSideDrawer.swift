@@ -43,12 +43,8 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   let openWidth: CGFloat?
   let sidebar: Sidebar
   let content: Content
-  /// How far the finger has moved the drawer while it is down. Let go without crossing
-  /// over, it springs back rather than jumping.
-  @GestureState(resetTransaction: Transaction(animation: NessaDrawerStyle.motion))
-  private var push: CGFloat = 0
-  /// The same for a drag in from the edge, which opens the drawer.
-  @State private var pull: CGFloat = 0
+  /// How far the finger has moved the drawer while it is down.
+  @State private var drag: CGFloat = 0
   /// Where the drawer rests, 0 or 1. Every move to rest goes through `settle`.
   @State private var settled: CGFloat
   /// Whether the sidebar is in the tree: from the moment the drawer starts to open (by a drag
@@ -59,7 +55,6 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
   /// The height between the safe areas without the keyboard's; nil until measured.
   @State private var clearHeight: CGFloat?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.layoutDirection) private var layoutDirection
 
   public init(
     isOpen: Binding<Bool>, edgeDragEnabled: Bool = true, openWidth: CGFloat? = nil,
@@ -131,19 +126,18 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       .frame(width: full.width, height: full.height, alignment: .topLeading)
       .contentShape(Rectangle())
       .modifier(
-        NessaEdgeDrag(
-          isEnabled: edgeDragEnabled && !isOpen, reach: NessaDrawerStyle.edgeGrab,
+        NessaSideDrag(
+          // Open, it can be pushed shut from anywhere.
+          isEnabled: edgeDragEnabled || isOpen, reach: isOpen ? nil : NessaDrawerStyle.edgeGrab,
           onMove: { travel in
             if !live { uncover() }
-            pull = travel
+            drag = travel
           },
           onEnd: { travel, velocity in
             land(travel: travel, velocity: velocity, width: width)
           },
-          onCancel: { if pull != 0 { settle(open: isOpen) } })
+          onCancel: { if drag != 0 { settle(open: isOpen) } })
       )
-      // Open, any sideways drag pushes it shut, from anywhere.
-      .simultaneousGesture(pushGesture(width: width), including: isOpen ? .all : .subviews)
       .ignoresSafeArea(.container)
     }
     .background {
@@ -161,7 +155,7 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       guard closings > 0 else { return }
       try? await Task.sleep(for: NessaDrawerStyle.linger)
       // Opened again, or picked up by a new drag, while it waited: the sidebar stays.
-      guard !Task.isCancelled, !isOpen, pull == 0 else { return }
+      guard !Task.isCancelled, !isOpen, drag == 0 else { return }
       live = false
     }
   }
@@ -180,32 +174,13 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
     if open { uncover() }
     withAnimation(reduceMotion ? nil : NessaDrawerStyle.motion) {
       settled = open ? 1 : 0
-      pull = 0
+      drag = 0
     }
     if !open { closings += 1 }
   }
 
   private func progress(width: CGFloat) -> CGFloat {
-    min(max(settled + (push + pull) / width, 0), 1)
-  }
-
-  private func pushGesture(width: CGFloat) -> some Gesture {
-    let sign: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
-    return DragGesture(minimumDistance: 12, coordinateSpace: .local)
-      .updating($push) { value, state, _ in
-        guard isOpen, isSideways(value) else { return }
-        state = value.translation.width * sign
-      }
-      .onEnded { value in
-        guard isOpen, isSideways(value) else { return }
-        land(
-          travel: value.translation.width * sign, velocity: value.velocity.width * sign,
-          width: width)
-      }
-  }
-
-  private func isSideways(_ value: DragGesture.Value) -> Bool {
-    abs(value.translation.width) > abs(value.translation.height)
+    min(max(settled + drag / width, 0), 1)
   }
 
   /// A drag let go: the drawer settles in the direction of a flick, else by how far it came.
