@@ -86,6 +86,10 @@ public struct NessaDecision: Equatable, Sendable {
     return choices[recommendedIndex]
   }
 
+  /// The answer that may be gone with unpicked. What an answer lets the agent do from then on
+  /// is given by the person, never by default.
+  public var suggestedChoice: Choice? { grants.isEmpty ? recommendedChoice : nil }
+
   /// Parses an `OwnerAsk`-shaped JSON payload when present inside
   /// `permission.argumentsJson`, otherwise adapts a plain `NessaPermission`.
   public static func from(permission: NessaPermission, fallbackBackground: String?) -> NessaDecision {

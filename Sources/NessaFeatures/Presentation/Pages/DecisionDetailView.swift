@@ -5,9 +5,6 @@ import SwiftUI
 /// Markdown background and what the agent checked. The bar at the foot answers at any point while
 /// reading: it goes with the recommended answer, or with the one picked by its letter or its card.
 struct DecisionDetailView: View {
-  /// How long an answer can be taken back before it is sent, as on the desktop.
-  static let undoTime = Duration.seconds(4)
-
   let source: DecisionSource
   let queuePosition: (current: Int, total: Int)?
   let onOpenThread: (() -> Void)?
@@ -15,19 +12,9 @@ struct DecisionDetailView: View {
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   private let decision: NessaDecision
   @State private var form: DecisionFormModel
-  /// The answer gone with, until its time to take it back is over.
-  @State private var held: Held?
-  @State private var sending = false
-  @State private var failure: String?
+  @State private var isBusy = false
   @Environment(\.nessaMetrics) private var metrics
-  @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  private struct Held: Equatable {
-    let id = UUID()
-    let option: NessaPermission.Option
-    let title: String
-  }
 
   init(
     permission: NessaPermission, source: DecisionSource, background: String?,
@@ -49,29 +36,23 @@ struct DecisionDetailView: View {
         page
       } foot: {
         if let question = form.current {
-          NessaAnswerBar(
+          AnswerBar(
             answers: question.choices.map { .init(id: $0.id, title: $0.label) },
-            picked: form.picked, suggested: form.suggested, phase: phase,
+            picked: form.picked, suggested: form.suggested, isBusy: $isBusy,
             onPick: { id in
               form.pick(id)
               withAnimation(reduceMotion ? nil : NessaMotion.standard()) { scroll.scrollTo(id) }
             },
-            onGo: go, onUndo: { held = nil }
+            // The wire answers a decision with one option (its one `OwnerAsk` question), so the
+            // form built from it returns exactly one.
+            onGo: { _ in form.go()?.first?.id },
+            onSend: send
           )
           .padding(.vertical, NessaSpacing.xxs)
           .workFoot()
         }
       }
     }
-    .sensoryFeedback(.selection, trigger: form.answers)
-    .task(id: held) {
-      guard held != nil, (try? await Task.sleep(for: Self.undoTime)) != nil else { return }
-      sendHeld()
-    }
-    // Gone with is gone with: leaving the page or the app only ends the time to take it back.
-    .onDisappear(perform: sendHeld)
-    .onChange(of: scenePhase) { _, phase in if phase == .background { sendHeld() } }
-    .answerFailureAlert($failure)
     .foregroundStyle(MessagesStyle.foreground)
   }
 
@@ -90,7 +71,7 @@ struct DecisionDetailView: View {
             }
           }
         }
-        answers.disabled(held != nil || sending)
+        answers.disabled(isBusy)
         if let body = decision.background, !body.isEmpty {
           MessageMarkdown(body, editorial: true)
             .font(NessaDocumentStyle.body)
@@ -163,29 +144,11 @@ struct DecisionDetailView: View {
     onOpenThread.map { [NessaAction("Open chat", icon: .chats, run: $0)] } ?? []
   }
 
-  private var phase: NessaAnswerBar<String>.Phase {
-    if sending { return .sending }
-    return held.map { .held($0.title) } ?? .choosing
-  }
-
-  private func go() {
-    // The wire answers a decision with one option (its one `OwnerAsk` question), so the form
-    // built from it returns exactly one.
-    guard held == nil, !sending, let option = form.go()?.first else { return }
-    held = Held(
-      option: option,
-      title: decision.choices.first { $0.option.id == option.id }?.label ?? option.label)
-  }
-
-  private func sendHeld() {
-    guard let option = held?.option else { return }
-    held = nil
-    sending = true
-    Task {
-      let answer = await onAnswer(option)
-      sending = false
-      if case .failed(let words) = answer { failure = words }
+  private func send(_ answer: String) async -> DecisionAnswer {
+    guard let option = decision.choices.first(where: { $0.id == answer })?.option else {
+      return .taken
     }
+    return await onAnswer(option)
   }
 
   private func header(_ decision: NessaDecision) -> some View {

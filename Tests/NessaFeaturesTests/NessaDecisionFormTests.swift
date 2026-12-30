@@ -208,3 +208,28 @@ private let threeQuestions = [
   #expect(!NessaRoute.opensInPlace(from: [started], to: []))
   #expect(!NessaRoute.opensInPlace(from: [], to: [.decisions]))
 }
+
+// MARK: - The answer gone with unpicked
+
+@Test func onlyARecommendationThatGrantsNothingIsGoneWithUnpicked() {
+  func value(grants: [String], recommended: Bool) -> TodayQuestionValue {
+    TodayQuestionValue(
+      id: GatewayItemID(gateway: GatewayID(rawValue: "gw-1")!, raw: "c1"), title: "Which?",
+      prompt: "", sourceLabel: "", agent: nil, grants: grants,
+      options: [
+        TodayQuestionOptionValue(id: "a", title: "A"),
+        TodayQuestionOptionValue(id: "b", title: "B", isRecommended: recommended),
+      ])
+  }
+  #expect(value(grants: [], recommended: true).suggestedOptionID == "b")
+  #expect(value(grants: [], recommended: false).suggestedOptionID == nil)
+  #expect(value(grants: ["Runs commands"], recommended: true).suggestedOptionID == nil)
+
+  func decision(grants: [String]) -> NessaDecision {
+    NessaDecision(
+      question: "Which?", summary: nil, background: nil, steps: [], recommendedIndex: 0,
+      reason: nil, choices: [choice("a")], toolName: "ask", commandOrSpec: nil, grants: grants)
+  }
+  #expect(decision(grants: []).suggestedChoice?.id == "a")
+  #expect(decision(grants: ["Runs commands"]).suggestedChoice == nil)
+}

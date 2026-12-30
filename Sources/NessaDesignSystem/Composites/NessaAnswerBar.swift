@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// What an answer bar stands on: over a page it floats on glass, on a card it is part of it.
+public enum NessaAnswerBarPlace: Sendable { case page, card }
+
 /// The bar under a question: one button that goes with the answer named on it, and a letter for
 /// each answer. A letter only picks. What was sent off can be taken back while it is `held`.
 ///
@@ -26,6 +29,7 @@ public struct NessaAnswerBar<ID: Hashable>: View {
   private let picked: ID?
   private let suggested: ID?
   private let phase: Phase
+  private let place: NessaAnswerBarPlace
   private let onPick: (ID) -> Void
   private let onGo: () -> Void
   private let onUndo: () -> Void
@@ -36,18 +40,28 @@ public struct NessaAnswerBar<ID: Hashable>: View {
   ///   - suggested: The answer the button goes with until one is picked.
   public init(
     answers: [Answer], picked: ID?, suggested: ID?, phase: Phase,
+    on place: NessaAnswerBarPlace = .page,
     onPick: @escaping (ID) -> Void, onGo: @escaping () -> Void, onUndo: @escaping () -> Void
   ) {
     self.answers = answers
     self.picked = picked
     self.suggested = suggested
     self.phase = phase
+    self.place = place
     self.onPick = onPick
     self.onGo = onGo
     self.onUndo = onUndo
   }
 
   public var body: some View {
+    if place == .page {
+      line.padding(NessaSpacing.xxs).modifier(MessagesGlass())
+    } else {
+      line
+    }
+  }
+
+  private var line: some View {
     Group {
       switch phase {
       case .choosing:
@@ -86,8 +100,6 @@ public struct NessaAnswerBar<ID: Hashable>: View {
     .nessaFont(.text)
     // One line of a set height: past this size the words would no longer fit in it.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .padding(NessaSpacing.xxs)
-    .modifier(MessagesGlass())
   }
 
   private var going: Int? {

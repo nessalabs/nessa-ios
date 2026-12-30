@@ -97,8 +97,7 @@ struct DecisionCard: View {
   let onAnswer: (NessaPermission.Option) async -> DecisionAnswer
   private let decision: NessaDecision
   @State private var chosen: String?
-  @State private var sending = false
-  @State private var failure: String?
+  @State private var isBusy = false
 
   init(
     permission: NessaPermission, source: AskSource? = nil, onRead: (() -> Void)?,
@@ -108,9 +107,7 @@ struct DecisionCard: View {
     self.source = source
     self.onRead = onRead
     self.onAnswer = onAnswer
-    let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
-    self.decision = decision
-    _chosen = State(initialValue: decision.grants.isEmpty ? decision.recommendedChoice?.id : nil)
+    decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
   }
 
   var body: some View {
@@ -118,14 +115,20 @@ struct DecisionCard: View {
       if let source { source }
       AskTitle(title: decision.question, detail: decision.summary ?? (decision.grants.isEmpty ? nil : decision.reason))
       GrantLines(decision.grants)
-      ForEach(decision.choices) { choice in
-        AskChoice(title: choice.label, detail: choice.consequence, chosen: chosen == choice.id) {
+      ForEach(Array(decision.choices.enumerated()), id: \.element.id) { index, choice in
+        AskChoice(
+          letter: NessaOptionLetter.at(index), title: choice.label,
+          isRecommended: index == decision.recommendedIndex, detail: choice.consequence,
+          chosen: chosen == choice.id
+        ) {
           chosen = choice.id
         }
       }
-      Button(sending ? "Sending…" : "Send answer", action: send)
-        .buttonStyle(WorkButtonStyle(primary: true))
-        .disabled(chosen == nil)
+      .disabled(isBusy)
+      AnswerBar(
+        answers: decision.choices.map { .init(id: $0.id, title: $0.label) }, picked: chosen,
+        suggested: decision.suggestedChoice?.id, place: .card, isBusy: $isBusy,
+        onPick: { chosen = $0 }, onSend: send)
       if let onRead,
         decision.background != nil || (decision.reason != nil && decision.grants.isEmpty)
           || !decision.steps.isEmpty
@@ -133,21 +136,13 @@ struct DecisionCard: View {
         AskQuietButton(title: "Read more", action: onRead)
       }
     }
-    .disabled(sending)
     .askCard()
-    .sensoryFeedback(.selection, trigger: chosen)
-    .answerFailureAlert($failure)
   }
 
-  private func send() {
-    guard !sending, let option = decision.choices.first(where: { $0.id == chosen })?.option else {
-      return
+  private func send(_ answer: String) async -> DecisionAnswer {
+    guard let option = decision.choices.first(where: { $0.id == answer })?.option else {
+      return .taken
     }
-    sending = true
-    Task {
-      let result = await onAnswer(option)
-      sending = false
-      if case .failed(let words) = result { failure = words }
-    }
+    return await onAnswer(option)
   }
 }

@@ -131,6 +131,12 @@ struct TodayQuestionValue: Identifiable, Sendable, Equatable {
     self.options = options
   }
 
+  /// The answer that may be gone with unpicked: never where one lets the agent do more from then
+  /// on.
+  var suggestedOptionID: String? {
+    grants.isEmpty ? options.first(where: \.isRecommended)?.id : nil
+  }
+
   /// Names this very question: the next one in the same chat has another key.
   var key: String { [id.token, review ?? ""].joined(separator: "|") }
 

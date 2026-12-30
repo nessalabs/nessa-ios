@@ -31,7 +31,10 @@ struct AskTitle: View {
 
 /// One answer to choose. Choosing sends nothing.
 struct AskChoice: View {
+  /// The letter an ``AnswerBar`` under the choices picks it by.
+  var letter: String? = nil
   let title: String
+  var isRecommended = false
   let detail: String?
   let chosen: Bool
   let choose: () -> Void
@@ -39,8 +42,10 @@ struct AskChoice: View {
   var body: some View {
     Button(action: choose) {
       HStack(spacing: StepsStyle.stepGap) {
+        if let letter { NessaLetterTile(letter) }
         VStack(alignment: .leading, spacing: MessagesStyle.rowLineGap) {
           Text(title).font(StepsStyle.choice).foregroundStyle(WorkStyle.ink)
+          if isRecommended { NessaCountLabel("Recommended", style: .pill) }
           if let detail, !detail.isEmpty {
             Text(detail).font(StepsStyle.choiceDetail).foregroundStyle(WorkStyle.quietInk)
           }

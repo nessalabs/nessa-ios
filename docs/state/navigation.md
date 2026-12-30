@@ -86,11 +86,11 @@ flowchart TD
   NewChat --> Thread[NessaThreadView]
 ```
 
-A question's page (`DecisionDetailView`) lists every answer with a letter. Its bar
-(`NessaAnswerBar`) goes with the recommended answer until another is picked by its letter or its
+A decision lists every answer with a letter, on its page (`DecisionDetailView`), on Today's card
+and on the card in its chat. The bar under them (`AnswerBar`) goes with the recommended answer until another is picked by its letter or its
 card; nothing is preselected for leave to run a tool, or where an answer grants the agent more
-from then on. An answer gone with waits four seconds, in which Undo takes it back; leaving the
-page or the app sends it at once.
+from then on. An answer gone with waits four seconds, in which Undo takes it back; leaving
+it or the app sends it at once.
 
 Agents combines listed chats with known waiting permission reviews. An announcement
 can omit an older review, so a previously read waiting review still matters.
