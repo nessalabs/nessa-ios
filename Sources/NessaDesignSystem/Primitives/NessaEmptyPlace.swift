@@ -1,0 +1,94 @@
+import SwiftUI
+
+/// Centered empty state with an icon, short title, optional quiet subtitle,
+/// and an optional ``NessaMainButton`` action.
+public struct NessaEmptyPlace: View {
+  private let icon: NessaIconName
+  private let title: String
+  private let subtitle: String?
+  private let actionTitle: String?
+  private let action: (() -> Void)?
+
+  public init(
+    icon: NessaIconName,
+    title: String,
+    subtitle: String? = nil,
+    actionTitle: String? = nil,
+    action: (() -> Void)? = nil
+  ) {
+    self.icon = icon
+    self.title = title
+    self.subtitle = subtitle
+    self.actionTitle = actionTitle
+    self.action = action
+  }
+
+  public var body: some View {
+    VStack(spacing: NessaSpacing.sm) {
+      NessaIcon(icon, size: 32, weight: 1.4)
+        .foregroundStyle(NessaColor.quietInk)
+
+      VStack(spacing: NessaSpacing.xxs) {
+        Text(title)
+          .nessaFont(.textSemibold)
+          .foregroundStyle(NessaColor.ink)
+          .multilineTextAlignment(.center)
+
+        if let subtitle, !subtitle.isEmpty {
+          Text(subtitle)
+            .nessaFont(.secondLine)
+            .foregroundStyle(NessaColor.quietInk)
+            .multilineTextAlignment(.center)
+        }
+      }
+
+      if let actionTitle, let action {
+        NessaMainButton(actionTitle, variant: .quiet, isFullWidth: false, action: action)
+          .padding(.top, NessaSpacing.xs)
+      }
+    }
+    .padding(NessaSpacing.xl)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+// MARK: - Previews
+
+#Preview("EmptyPlace — Dark") {
+  NessaEmptyPlace(
+    icon: .terminal,
+    title: "No terminals yet",
+    subtitle: "Start a terminal to run commands on your workstation.",
+    actionTitle: "New terminal"
+  ) {}
+  .background(NessaColor.ground)
+  .preferredColorScheme(.dark)
+}
+
+#Preview("EmptyPlace — Light") {
+  NessaEmptyPlace(
+    icon: .file,
+    title: "Open a file",
+    subtitle: "Choose a file from the list to inspect its contents."
+  )
+  .background(NessaColor.ground)
+  .preferredColorScheme(.light)
+}
+
+#Preview("EmptyPlace — Minimal") {
+  NessaEmptyPlace(icon: .artifact, title: "Nothing here yet")
+    .background(NessaColor.ground)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("EmptyPlace — Accessibility XXL") {
+  NessaEmptyPlace(
+    icon: .pull,
+    title: "No open pull requests",
+    subtitle: "Pull requests for this repository will appear here as soon as agents push a branch.",
+    actionTitle: "Reload"
+  ) {}
+  .background(NessaColor.ground)
+  .environment(\.dynamicTypeSize, .accessibility3)
+  .preferredColorScheme(.dark)
+}
