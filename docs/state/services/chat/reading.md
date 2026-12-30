@@ -15,7 +15,7 @@ sources:
     "Sources/NessaFeatures/Domain/ConversationReplies.swift",
     "Sources/NessaFeatures/Presentation/ViewModels/MessagesViewModel.swift",
   ]
-sourceRevision: "8a027f07ecc1b27fb63502852648cb467e308720"
+sourceRevision: "b16483812af081b0a4ec0acc74d88df6724ee0fc"
 diagramLinks: {}
 ---
 
