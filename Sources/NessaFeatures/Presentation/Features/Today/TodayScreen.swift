@@ -7,6 +7,7 @@ import SwiftUI
 /// Pure drawing view: takes only ``TodayValues`` and ``TodayActions``.
 struct TodayScreen<Undelivered: View>: View {
   @Environment(\.nessaMetrics) private var metrics
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   let values: TodayValues
   let actions: TodayActions
@@ -33,47 +34,54 @@ struct TodayScreen<Undelivered: View>: View {
           refresh: actions.refresh
         )
       } else {
-        ScrollView {
-          VStack(alignment: .leading, spacing: metrics.groupGap) {
-            undelivered.padding(.horizontal, -metrics.pageMargin)
-            if values.questionsBeside {
-              NessaFoldingGroup(
-                title: "Needs you",
-                items: values.questions,
-                initialLimit: TodayValues.questionsInitialLimit,
-                isFoldable: false,
-                showAllLabel: { _ in "Show more" }
-              ) { question in
-                QuestionRow(question: question, chosen: question.id == values.shownQuestionID) {
-                  actions.openQuestion(question)
+        ScrollViewReader { scroll in
+          ScrollView {
+            VStack(alignment: .leading, spacing: metrics.groupGap) {
+              undelivered.padding(.horizontal, -metrics.pageMargin)
+              if values.questionsBeside {
+                NessaFoldingGroup(
+                  title: "Needs you",
+                  items: values.questions,
+                  initialLimit: TodayValues.questionsInitialLimit,
+                  isFoldable: false,
+                  showAllLabel: { _ in "Show more" }
+                ) { question in
+                  QuestionRow(question: question, chosen: question.id == values.shownQuestionID) {
+                    actions.openQuestion(question)
+                  }
+                }
+              } else if values.showsQuestionsSection {
+                QuestionDeck(
+                  questions: values.questions,
+                  onOpenQuestion: actions.openQuestion,
+                  onAnswer: actions.answerQuestion,
+                  onMoveOn: {
+                    withAnimation(reduceMotion ? nil : NessaMotion.morph) {
+                      scroll.scrollTo(QuestionDeck.Place.top)
+                    }
+                  }
+                )
+              }
+
+              if !values.working.isEmpty {
+                NessaFoldingGroup(
+                  title: "Working now",
+                  items: values.working,
+                  initialLimit: TodayValues.workingInitialLimit,
+                  isFoldable: false,
+                  showAllLabel: { _ in "Show more" }
+                ) { row in
+                  ChatRow(chat: row) { actions.openChat(row.id) }
                 }
               }
-            } else if values.showsQuestionsSection {
-              QuestionDeck(
-                questions: values.questions,
-                onOpenQuestion: actions.openQuestion,
-                onAnswer: actions.answerQuestion
-              )
             }
-
-            if !values.working.isEmpty {
-              NessaFoldingGroup(
-                title: "Working now",
-                items: values.working,
-                initialLimit: TodayValues.workingInitialLimit,
-                isFoldable: false,
-                showAllLabel: { _ in "Show more" }
-              ) { row in
-                ChatRow(chat: row) { actions.openChat(row.id) }
-              }
-            }
+            .padding(.horizontal, metrics.pageMargin)
+            .padding(.top, NessaSpacing.xs)
+            .padding(.bottom, NessaSpacing.xl)
           }
-          .padding(.horizontal, metrics.pageMargin)
-          .padding(.top, NessaSpacing.xs)
-          .padding(.bottom, NessaSpacing.xl)
-        }
-        .nessaPullToRefresh {
-          await actions.refresh()
+          .nessaPullToRefresh {
+            await actions.refresh()
+          }
         }
       }
     }

@@ -82,11 +82,10 @@ struct DecisionDetailView: View {
         }
       }
       .padding(.horizontal, MessagesStyle.horizontal)
-      .padding(.top, NessaSpacing.sm)
       .padding(.bottom, NessaSpacing.xl)
     }
-    // An answer scrolled to by its letter stops above the bar's fade.
-    .safeAreaPadding(.bottom, MessagesStyle.headerFade)
+    // An answer scrolled to by its letter stops clear of the fades under the title and over the bar.
+    .safeAreaPadding(.vertical, MessagesStyle.headerFade)
     .messagesScrollEdges()
     .messagesAmbientGround()
   }

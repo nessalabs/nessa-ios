@@ -97,12 +97,26 @@ private actor ScriptedReviews: MessagingRepository, ReviewNoticeSource {
   private var extra: NessaPermission?
   func holdAnother(_ permission: NessaPermission) { extra = permission }
   private var listener: AsyncStream<WaitingReviews>.Continuation?
+  /// Holds the answer to the first ask for the announcements until `letGo`.
+  private var holdsNext = false
+  private var held: CheckedContinuation<Void, Never>?
+  func holdNextAsk() { holdsNext = true }
+  var holding: Bool { held != nil }
+  func letGo() {
+    held?.resume()
+    held = nil
+  }
   func announce(_ reviews: [WaitingReviews.Review]) {
     listener?.yield(WaitingReviews(reviews: reviews))
   }
   var listening: Bool { listener != nil }
-  func waitingReviews() -> AsyncStream<WaitingReviews> {
+  func waitingReviews() async -> AsyncStream<WaitingReviews> {
     let (stream, continuation) = AsyncStream<WaitingReviews>.makeStream()
+    if holdsNext {
+      holdsNext = false
+      await withCheckedContinuation { held = $0 }
+      return stream
+    }
     listener = continuation
     return stream
   }
@@ -161,6 +175,54 @@ private actor ScriptedReviews: MessagingRepository, ReviewNoticeSource {
   try await Task.sleep(for: .milliseconds(50))
   #expect(await repository.reads == readsBefore + 1)
   #expect(model.agentsGlance.ids(.needsYou) == [id])
+}
+
+@Test @MainActor func whatWaitsIsReadOnceTheFirstAnnouncementIs() async throws {
+  let repository = ScriptedReviews()
+  let model = MessagesViewModel(
+    service: MessagingService(repository: repository), credentials: InMemoryCredentialStore(),
+    preferences: InMemoryChatPreferences())
+  // Not reached yet, and still within the moment it is waited for.
+  #expect(!model.waitsAreRead)
+  await model.connect(address: "mock://one", credential: "", instance: "phone")
+  let watching = Task { await model.watchReviews() }
+  defer { watching.cancel() }
+  try await eventually { await repository.listening }
+  #expect(!model.waitsAreRead)
+  let id = "00000000-0000-4000-8000-000000000002"
+  await repository.announce([
+    .init(
+      conversationId: id, executionId: "\(id)-1", permissionId: "announced", tool: "bash",
+      title: nil)
+  ])
+  try await eventually { model.waitsAreRead }
+  #expect(model.waitingPermission(in: id) != nil)
+}
+
+@Test @MainActor func aWatchAnsweredAfterItWasReplacedTakesNothingOver() async throws {
+  let repository = ScriptedReviews()
+  let model = MessagesViewModel(
+    service: MessagingService(repository: repository), credentials: InMemoryCredentialStore(),
+    preferences: InMemoryChatPreferences())
+  await model.connect(address: "mock://one", credential: "", instance: "phone")
+  await repository.holdNextAsk()
+  let replaced = Task { await model.watchReviews() }
+  try await eventually { await repository.holding }
+  replaced.cancel()
+  let watching = Task { await model.watchReviews() }
+  defer { watching.cancel() }
+  try await eventually { await repository.listening }
+  await repository.letGo()
+  await replaced.value
+  #expect(!model.waitsAreRead)
+  let id = "00000000-0000-4000-8000-000000000002"
+  await repository.announce([
+    .init(
+      conversationId: id, executionId: "\(id)-1", permissionId: "announced", tool: "bash",
+      title: nil)
+  ])
+  try await eventually { model.waitsAreRead }
+  #expect(model.waitingPermission(in: id) != nil)
 }
 
 @Test @MainActor func theAgentsCardAsksAboutTheReviewTheGatewayAnnounced() async throws {

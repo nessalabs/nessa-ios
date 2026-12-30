@@ -69,11 +69,8 @@ struct AppCoordinator: View {
   private var todayQuestions: AppNavigation.TodayQuestions {
     let decisions = needsPairing ? [] : gateways.decisions
     return AppNavigation.TodayQuestions(
-      listed: decisions.map(\.id),
       waiting: decisions.filter { $0.permission != nil }.map(\.id),
-      complete: decisions.allSatisfy {
-        gateways.store(for: $0.id.gateway)?.waitingReviews != nil
-      },
+      isRead: gateways.waitsAreRead,
       beside: wide && navigation.paths.tab == .today && navigation.paths.active.isEmpty)
   }
 
@@ -257,9 +254,9 @@ struct AppCoordinator: View {
       .onChange(of: navigation.showsTasks(beside: columns), initial: true) { _, visible in
         gateways.setTasksVisible(visible)
       }
-      .onChange(of: todayQuestions, initial: true) { old, new in
-        navigation.settleTodayQuestion(from: old, to: new)
-      }
+      // Not onChange: SwiftUI leaves out its last call when the value changes several times in
+      // one frame, as it does while a computer's questions are read.
+      .task(id: todayQuestions) { navigation.settleTodayQuestion(for: todayQuestions) }
       .onChange(of: columns?.detail == nil) { _, closed in
         if closed { navigation.detailExpanded = false }
       }
