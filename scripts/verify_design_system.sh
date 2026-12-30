@@ -49,8 +49,8 @@ fi
 # Enforce NessaDesignSystem internal layer order:
 # Tokens -> Primitives -> Composites -> Layouts
 PRIMITIVES_RE="\\b(NessaIconButton|NessaMainButton|NessaSegments|NessaListRow|NessaCard|NessaField|NessaProgressRing|NessaAgentAvatar|NessaAvatarStack|NessaGroupTitle|NessaCountLabel|NessaEmptyPlace|NessaLoadingPlace|NessaLetterTile)\\b"
-COMPOSITES_RE="\\b(NessaBottomBar|NessaProjectTabs|NessaEdgeRail|NessaActionButtons|NessaAction|NessaFilterMenu|NessaFilterSection|NessaTabStrip|NessaSidebarFrame|NessaSidebarRow|NessaSidebarHeading|NessaPropertyList|NessaPropertyRow|NessaPropertyItem|NessaSheetFrame|NessaFoldingGroup|NessaOptionList|NessaAnswerBar)\\b"
-LAYOUTS_RE="\\b(NessaScreenFrame|NessaScreenPlacement|NessaPhoneShell|NessaWorkspaceShell|NessaWorkspaceLayout|NessaClosedDuoShell|NessaListColumn|NessaDetailColumn|NessaColumnChrome|NessaLeadingBarItem|nessaPanel)\\b"
+COMPOSITES_RE="\\b(NessaProjectTabs|NessaEdgeRail|NessaActionButtons|NessaAction|NessaFilterMenu|NessaFilterSection|NessaTabStrip|NessaSidebarFrame|NessaSidebarRow|NessaSidebarHeading|NessaPropertyList|NessaPropertyRow|NessaPropertyItem|NessaSheetFrame|NessaFoldingGroup|NessaOptionList|NessaAnswerBar)\\b"
+LAYOUTS_RE="\\b(NessaScreenFrame|NessaScreenPlacement|NessaTabShell|NessaWorkspaceShell|NessaWorkspaceLayout|NessaListColumn|NessaDetailColumn|NessaColumnChrome|NessaLeadingBarItem|nessaPanel)\\b"
 
 if [[ -d "$DS/Tokens" ]] && search -n "$PRIMITIVES_RE|$COMPOSITES_RE|$LAYOUTS_RE" "$DS/Tokens"; then
   echo "Design-system layer violation: Tokens/ must not reference Primitives, Composites, or Layouts" >&2

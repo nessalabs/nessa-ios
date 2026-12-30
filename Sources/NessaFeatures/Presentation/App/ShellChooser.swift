@@ -5,22 +5,21 @@ import SwiftUI
 /// Never branches on device names.
 enum AppShellKind: Equatable, Sendable {
   case phone
-  case closedDuo
+  /// The system keeps the window's outer edge for the tabs and a page's own buttons.
+  case sideBar(HorizontalEdge)
   case workspace(upright: Bool)
 
-  /// Minimum trailing safe-area inset that identifies the closed Duo's clock/rail column
-  /// (~84 pt on a ~466 × 678 pt window).
-  static let closedDuoTrailingThreshold: CGFloat = 60
+  /// The least inset at a side that is a column for controls (~84 pt): on a closed Duo at the
+  /// trailing side, and in split view on an opened one at the side away from the other app.
+  static let sideBarThreshold: CGFloat = 60
 
   /// Chooses the appropriate shell for a window of `size` with system `insets`.
   static func choose(size: CGSize, insets: EdgeInsets) -> AppShellKind {
     if WorkspaceStyle.fits(size) {
       return .workspace(upright: size.width < WorkspaceStyle.besideMinimum)
     }
-    if insets.trailing >= closedDuoTrailingThreshold {
-      return .closedDuo
-    }
-    return .phone
+    guard max(insets.leading, insets.trailing) >= sideBarThreshold else { return .phone }
+    return .sideBar(insets.leading > insets.trailing ? .leading : .trailing)
   }
 
   var isWorkspace: Bool {

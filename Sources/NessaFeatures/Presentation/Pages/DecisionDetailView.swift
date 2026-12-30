@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Design-doc reader for one decision: the question, the exact request, every answer in full, the
 /// Markdown background and what the agent checked. The bar at the foot answers at any point while
-/// reading: it goes with the recommended answer, or with the one picked by its letter or its card.
+/// reading: it goes with the answer picked by its letter or its card,
+/// the recommended one from the start.
 struct DecisionDetailView: View {
   let source: DecisionSource
   let queuePosition: (current: Int, total: Int)?
@@ -38,7 +39,7 @@ struct DecisionDetailView: View {
         if let question = form.current {
           AnswerBar(
             answers: question.choices.map { .init(id: $0.id, title: $0.label) },
-            picked: form.picked, suggested: form.suggested, isBusy: $isBusy,
+            picked: form.picked, isBusy: $isBusy,
             onPick: { id in
               form.pick(id)
               withAnimation(reduceMotion ? nil : NessaMotion.standard()) { scroll.scrollTo(id) }

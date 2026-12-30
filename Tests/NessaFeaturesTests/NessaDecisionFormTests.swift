@@ -73,19 +73,19 @@ private let threeQuestions = [
   #expect(decision.questions[0].prompt == "Ship it?")
   #expect(!form.showsTabs)
 
-  // Leave to run something is never gone with by default.
-  #expect(form.suggested == nil && form.go() == nil)
+  // Leave to run something is never picked for the person.
+  #expect(form.picked == nil && form.go() == nil)
   form.pick("deny")
   #expect(form.picked == "deny")
   #expect(form.go() == [permission.options[1]])
 }
 
-@Test func aFormGoesWithTheRecommendedAnswerUntilOneIsPicked() {
+@Test func aFormStartsOnTheRecommendedAnswer() {
   let asked = NessaDecision.Question(
     id: "q", header: nil, prompt: "Which?", choices: [choice("a"), choice("b")],
     recommendedIndex: 1)
   var form = DecisionFormModel(questions: [asked])
-  #expect(form.suggested == "b" && form.picked == nil)
+  #expect(form.picked == "b")
   var unpicked = form
   #expect(unpicked.go()?.map(\.id) == ["b"])
   form.pick("a")
@@ -93,7 +93,7 @@ private let threeQuestions = [
 
   // Where an answer gives the agent more to do from then on, the person picks it.
   var granting = DecisionFormModel(questions: [asked], suggests: false)
-  #expect(granting.suggested == nil && granting.go() == nil)
+  #expect(granting.picked == nil && granting.go() == nil)
   granting.pick("b")
   #expect(granting.go()?.map(\.id) == ["b"])
 }
@@ -209,9 +209,9 @@ private let threeQuestions = [
   #expect(!NessaRoute.opensInPlace(from: [], to: [.decisions]))
 }
 
-// MARK: - The answer gone with unpicked
+// MARK: - The answer picked from the start
 
-@Test func onlyARecommendationThatGrantsNothingIsGoneWithUnpicked() {
+@Test func onlyARecommendationThatGrantsNothingIsPickedFromTheStart() {
   func value(grants: [String], recommended: Bool) -> TodayQuestionValue {
     TodayQuestionValue(
       id: GatewayItemID(gateway: GatewayID(rawValue: "gw-1")!, raw: "c1"), title: "Which?",

@@ -297,70 +297,26 @@ struct AppCoordinator: View {
         ?? WorkspaceColumns([], project: project(of:))
       workspaceShell(resolved, width: size.width, upright: upright)
 
-    case .closedDuo:
+    // One branch, so moving between them keeps every page as it is.
+    case .phone, .sideBar:
       NessaSideDrawer(
         isOpen: sidebarOpenBinding,
         edgeDragEnabled: navigation.paths.active.isEmpty
       ) {
         sidebarPane()
       } content: {
-        NessaClosedDuoShell(showsSideBar: navigation.paths.active.isEmpty && !needsPairing) {
-          tabStacks
-        } sideBar: {
-          closedDuoRail
-        }
-      }
-
-    case .phone:
-      NessaSideDrawer(
-        isOpen: sidebarOpenBinding,
-        edgeDragEnabled: navigation.paths.active.isEmpty
-      ) {
-        sidebarPane()
-      } content: {
-        NessaPhoneShell(showsBottomBar: navigation.paths.active.isEmpty && !needsPairing) {
-          tabStacks
-        } bottomBar: {
-          NessaBottomBar(
-            items: bottomBarItems,
-            selection: tabSelectionBinding,
-            onNew: startNewChat
-          )
+        NessaTabShell(items: tabItems, selection: tabSelectionBinding, onNew: startNewChat) {
+          tabStack(tab: $0)
         }
       }
     }
   }
 
-  private var bottomBarItems: [NessaBottomBar<NessaHomeTab>.Item] {
+  private var tabItems: [NessaTabItem<NessaHomeTab>] {
     let waitingCount = gateways.agentsGlance.count(.needsYou)
     return NessaHomeTab.allCases.map { tab in
-      NessaBottomBar<NessaHomeTab>.Item(
-        id: tab,
-        title: tab.title,
-        icon: tab.icon,
-        badgeCount: tab == .today ? waitingCount : 0
-      )
-    }
-  }
-
-  private var closedDuoRail: some View {
-    VStack(spacing: NessaSpacing.sm) {
-      ForEach(NessaHomeTab.allCases, id: \.self) { tab in
-        NessaIconButton(
-          tab.icon,
-          variant: navigation.paths.tab == tab ? .selected : .quiet,
-          accessibilityLabel: tab.title
-        ) {
-          navigation.selectTab(tab, reduceMotion: reduceMotion)
-        }
-      }
-      Spacer(minLength: 0)
-      NessaIconButton(
-        .compose,
-        variant: .filled,
-        accessibilityLabel: "New chat",
-        action: startNewChat
-      )
+      NessaTabItem(
+        id: tab, title: tab.title, icon: tab.icon, count: tab == .today ? waitingCount : 0)
     }
   }
 
@@ -545,30 +501,14 @@ struct AppCoordinator: View {
     }
   }
 
-  // MARK: - Four Tab Stacks (Phone & Closed Duo)
+  // MARK: - Four Tab Stacks (One Page Wide)
 
   /// Pairing is Today's page, and stands in for every tab until something is opened.
   private var pairsAlone: Bool { needsPairing && navigation.paths.active.isEmpty }
-  private var todayShown: Bool { navigation.paths.tab == .today || pairsAlone }
 
-  private var tabStacks: some View {
-    ZStack {
-      tabStack(tab: .today)
-        .opacity(todayShown ? 1 : 0)
-        .allowsHitTesting(todayShown)
-        .accessibilityHidden(!todayShown)
-
-      if !pairsAlone {
-        ForEach([NessaHomeTab.projects, .tasks, .artifacts], id: \.self) { tab in
-          let isShown = navigation.paths.tab == tab
-          tabStack(tab: tab)
-            .opacity(isShown ? 1 : 0)
-            .allowsHitTesting(isShown)
-            .accessibilityHidden(!isShown)
-        }
-      }
-    }
-  }
+  /// An opened page has the foot to itself, and the edge a Duo's clock stands in. The other edge
+  /// holds nothing else, so there the tabs stay.
+  private var hidesTabsBesidePage: Bool { shell != .sideBar(.leading) }
 
   /// Every tab leads to the sidebar, which a swipe from the edge opens too.
   private var menu: NessaAction {
@@ -580,24 +520,16 @@ struct AppCoordinator: View {
   private func tabStack(tab: NessaHomeTab) -> some View {
     NavigationStack(path: pathBinding(for: tab)) {
       tabRoot(for: tab)
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !needsPairing { overBottomBar } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !needsPairing { connectionNotice } }
+        .nessaTabBarHidden(needsPairing)
         .environment(\.nessaColumnChrome, NessaColumnChrome(leading: needsPairing ? [] : [menu]))
         .navigationDestination(for: NessaRoute.self) { route in
           destination(for: route, in: tab)
             .environment(\.nessaPushed, true)
             .nessaChevronBackButton()
+            .nessaTabBarHidden(hidesTabsBesidePage)
             .onDisappear { left(route) }
         }
-    }
-  }
-
-  /// A lost connection, and the room the phone's bottom bar takes of what ends under it.
-  private var overBottomBar: some View {
-    VStack(spacing: 0) {
-      connectionNotice
-      Color.clear
-        .frame(height: shell == .phone ? NessaMetrics.phone.bottomBarHeight : 0)
-        .allowsHitTesting(false)
     }
   }
 
@@ -781,7 +713,7 @@ struct AppCoordinator: View {
 
   private var tabSelectionBinding: Binding<NessaHomeTab> {
     Binding(
-      get: { navigation.paths.tab },
+      get: { pairsAlone ? .today : navigation.paths.tab },
       set: { navigation.selectTab($0, reduceMotion: reduceMotion) }
     )
   }

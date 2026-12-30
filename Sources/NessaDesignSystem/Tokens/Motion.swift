@@ -30,6 +30,13 @@ public enum NessaMotion {
   public static let enter = Animation.spring(duration: 0.25, bounce: 0.1)
   /// Something changing shape or swapping in place: standard UI.
   public static let morph = Animation.spring(duration: 0.22, bounce: 0.12)
+  /// One question of a run giving way to the next: standard UI, flat.
+  public static let step = Animation.spring(duration: 0.3, bounce: 0)
+  /// The next one drifts in from the side it comes from while the last one fades the other way.
+  public static let stepOn = AnyTransition.asymmetric(
+    insertion: .offset(x: stepShift).combined(with: .opacity),
+    removal: .offset(x: -stepShift).combined(with: .opacity))
+  private static let stepShift: CGFloat = 28
   /// How far a pressed control sinks.
   public static let pressScale: CGFloat = 0.94
   /// How far a disabled control dims.

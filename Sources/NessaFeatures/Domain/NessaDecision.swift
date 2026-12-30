@@ -86,7 +86,7 @@ public struct NessaDecision: Equatable, Sendable {
     return choices[recommendedIndex]
   }
 
-  /// The answer that may be gone with unpicked. What an answer lets the agent do from then on
+  /// The answer picked until the person picks. What an answer lets the agent do from then on
   /// is given by the person, never by default.
   public var suggestedChoice: Choice? { grants.isEmpty ? recommendedChoice : nil }
 

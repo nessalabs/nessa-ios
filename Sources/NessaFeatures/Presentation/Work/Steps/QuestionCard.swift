@@ -107,7 +107,9 @@ struct DecisionCard: View {
     self.source = source
     self.onRead = onRead
     self.onAnswer = onAnswer
-    decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
+    let decision = NessaDecision.from(permission: permission, fallbackBackground: nil)
+    self.decision = decision
+    _chosen = State(initialValue: decision.suggestedChoice?.id)
   }
 
   var body: some View {
@@ -127,7 +129,7 @@ struct DecisionCard: View {
       .disabled(isBusy)
       AnswerBar(
         answers: decision.choices.map { .init(id: $0.id, title: $0.label) }, picked: chosen,
-        suggested: decision.suggestedChoice?.id, place: .card, isBusy: $isBusy,
+        place: .card, isBusy: $isBusy,
         onPick: { chosen = $0 }, onSend: send)
       if let onRead,
         decision.background != nil || (decision.reason != nil && decision.grants.isEmpty)

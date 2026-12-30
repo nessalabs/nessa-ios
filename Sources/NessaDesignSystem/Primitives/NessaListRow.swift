@@ -208,7 +208,7 @@ private struct NessaListRowPreview: View {
 #Preview("ListRow — Long Text") {
   NessaListRow(
     title: "Refactor navigation coordinator and workspace shells to preserve active drafts across folding transitions",
-    detail: "Updated PhoneShell, WorkspaceShell, and ClosedDuoShell with shared HomePaths state",
+    detail: "Updated TabShell and WorkspaceShell with shared HomePaths state",
     trailingText: "12m",
     isSelected: true
   ) {

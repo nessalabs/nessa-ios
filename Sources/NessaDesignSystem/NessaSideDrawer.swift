@@ -80,7 +80,9 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       let full = CGSize(
         width: outer.size.width + insets.leading + insets.trailing,
         height: outer.size.height + insets.top + insets.bottom)
-      let width = openWidth ?? max(full.width - NessaDrawerStyle.peek, 1)
+      // Where the system keeps the leading edge for controls, that whole column stays in view.
+      let peek = max(NessaDrawerStyle.peek, insets.leading)
+      let width = openWidth ?? max(full.width - peek, 1)
       let progress = progress(width: width)
       ZStack(alignment: .leading) {
         if live {

@@ -8,7 +8,7 @@ struct DecisionFormModel: Equatable {
   private(set) var answers: NessaDecisionAnswers
   /// The question in view.
   private(set) var tab = 0
-  /// Whether the agent's recommendation may be gone with unpicked.
+  /// Whether the agent's recommendation is picked from the start.
   private let suggests: Bool
 
   init(questions: [Question], suggests: Bool = true) {
@@ -38,11 +38,10 @@ struct DecisionFormModel: Equatable {
     tab = index
   }
 
-  /// The answer picked for the question in view.
-  var picked: NessaDecision.Choice.ID? { answers.selection(at: tab) }
+  /// The answer picked for the question in view: the recommended one until the person picks.
+  var picked: NessaDecision.Choice.ID? { answers.selection(at: tab) ?? suggested }
 
-  /// The answer the question in view is gone with until one is picked.
-  var suggested: NessaDecision.Choice.ID? {
+  private var suggested: NessaDecision.Choice.ID? {
     guard suggests, let current, let index = current.recommendedIndex,
       current.choices.indices.contains(index)
     else { return nil }
@@ -54,10 +53,10 @@ struct DecisionFormModel: Equatable {
     answers.select(choiceID, at: tab)
   }
 
-  /// Goes with the answer picked, or the suggested one, and moves on to the next question still
+  /// Goes with the answer picked and moves on to the next question still
   /// open (after this one, wrapping). Once none is, returns every answer, to be sent.
   mutating func go() -> [NessaPermission.Option]? {
-    guard let choice = picked ?? suggested else { return nil }
+    guard let choice = picked else { return nil }
     answers.select(choice, at: tab)
     let count = questions.count
     let order = (1...count).map { (tab + $0) % count }

@@ -19,6 +19,7 @@ struct QuestionDeck: View {
   /// The deck's first line, for the page to scroll back to.
   enum Place: Hashable { case top }
 
+  /// What the person picked on the question in front; its recommended answer until then.
   @State private var selectedOptionID: String?
   /// The question in front once the person moved on; the first one otherwise.
   @State private var chosenKey: String?
@@ -59,16 +60,11 @@ struct QuestionDeck: View {
 
           frontCard(current)
             .id(current.key)
-            .transition(
-              .asymmetric(
-                insertion: .move(edge: .bottom).combined(with: .opacity),
-                removal: .move(edge: .top).combined(with: .opacity)
-              )
-            )
+            .transition(NessaMotion.stepOn)
         }
         .padding(.bottom, questions.count > 1 ? NessaSpacing.xs : 0)
       }
-      .animation(reduceMotion ? nil : NessaMotion.morph, value: current.key)
+      .animation(reduceMotion ? nil : NessaMotion.step, value: current.key)
       .onChange(of: current.key) { _, _ in
         selectedOptionID = nil
         isBusy = false
@@ -81,7 +77,8 @@ struct QuestionDeck: View {
   }
 
   private func frontCard(_ question: TodayQuestionValue) -> some View {
-    NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.cardPadding) {
+    let picked = selectedOptionID ?? question.suggestedOptionID
+    return NessaCard(cornerRadius: metrics.questionCardRadius, padding: NessaSpacing.cardPadding) {
       VStack(alignment: .leading, spacing: NessaSpacing.sm) {
         HStack(alignment: .center, spacing: NessaSpacing.sm) {
           NessaAgentAvatar(agent: question.agent, badge: .asks)
@@ -132,14 +129,13 @@ struct QuestionDeck: View {
               )
             },
             isLettered: true,
-            selection: $selectedOptionID
+            selection: Binding(get: { picked }, set: { selectedOptionID = $0 })
           )
           .disabled(isBusy)
 
           AnswerBar(
             answers: question.options.map { .init(id: $0.id, title: $0.title) },
-            picked: selectedOptionID, suggested: question.suggestedOptionID, place: .card,
-            isBusy: $isBusy, onPick: { selectedOptionID = $0 }
+            picked: picked, place: .card, isBusy: $isBusy, onPick: { selectedOptionID = $0 }
           ) { answer in
             await send(answer, to: question)
           }

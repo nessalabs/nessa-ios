@@ -131,7 +131,7 @@ struct TodayQuestionValue: Identifiable, Sendable, Equatable {
     self.options = options
   }
 
-  /// The answer that may be gone with unpicked: never where one lets the agent do more from then
+  /// The answer picked until the person picks: none where one lets the agent do more from then
   /// on.
   var suggestedOptionID: String? {
     grants.isEmpty ? options.first(where: \.isRecommended)?.id : nil

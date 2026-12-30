@@ -56,7 +56,7 @@ struct TodayScreen<Undelivered: View>: View {
                   onOpenQuestion: actions.openQuestion,
                   onAnswer: actions.answerQuestion,
                   onMoveOn: {
-                    withAnimation(reduceMotion ? nil : NessaMotion.morph) {
+                    withAnimation(reduceMotion ? nil : NessaMotion.step) {
                       scroll.scrollTo(QuestionDeck.Place.top)
                     }
                   }

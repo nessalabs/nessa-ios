@@ -35,8 +35,11 @@ app-wide stores, connection lifecycle, sheets, alerts, and the persisted
 `NessaAppearance` preference (**System**, **Light**, or **Dark**) applied at the root.
 `AppNavigation` holds in-memory routing state (`HomePaths`, active project place tabs,
 sidebar state, and Duo detail expansion), while `ShellChooser` measures window size and
-keyboard-stripped safe-area insets to choose `NessaPhoneShell`, `NessaClosedDuoShell`, or
-`NessaWorkspaceShell` without branching on device names.
+keyboard-stripped safe-area insets to choose `NessaTabShell` or
+`NessaWorkspaceShell` without branching on device names. `NessaTabShell`, for windows
+one page wide, is the system's own tab bar: at the foot of a phone, and in the outer edge of a
+closed Duo or of either half of an opened one in split view. An opened page puts the tabs away,
+except on the left edge, where nothing else stands. New chat is the button at the bar's end.
 
 Top-level navigation has four persistent tabs — **Today**, **Projects**, **Tasks**, and
 **Artifacts** — each backed by a pure v2 feature screen and coordinator (`TodayCoordinator`,
@@ -88,9 +91,9 @@ flowchart TD
 ```
 
 A decision lists every answer with a letter, on its page (`DecisionDetailView`), on Today's card
-and on the card in its chat. The bar under them (`AnswerBar`) goes with the recommended answer until another is picked by its letter or its
-card; nothing is preselected for leave to run a tool, or where an answer grants the agent more
-from then on. An answer gone with waits four seconds, in which Undo takes it back; leaving
+and on the card in its chat. The bar under them (`AnswerBar`) goes with the answer picked by its letter or its card, named by that letter. The recommended one
+is picked from the start; nothing is preselected for leave to run a tool, or where an answer grants the agent more
+from then on. An answer gone with waits one second, in which Undo takes it back; leaving
 it or the app sends it at once.
 
 Agents combines listed chats with known waiting permission reviews. An announcement

@@ -264,10 +264,6 @@ struct DecisionPager: View {
     _current = State(initialValue: startID)
   }
 
-  private static let advance = AnyTransition.asymmetric(
-    insertion: .move(edge: .trailing).combined(with: .opacity),
-    removal: .move(edge: .leading).combined(with: .opacity))
-
   /// The decision after `current` in the list as it stands once `current` is gone.
   static func next<ID: Equatable>(after current: ID, in list: [ID]) -> ID? {
     guard let index = list.firstIndex(of: current) else { return list.first }
@@ -305,7 +301,7 @@ struct DecisionPager: View {
     ZStack {
       page(current, queue: queue)
         .id(current)
-        .transition(Self.advance)
+        .transition(NessaMotion.stepOn)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .messagesAmbientGround()
@@ -338,7 +334,7 @@ struct DecisionPager: View {
             if let next = Self.next(after: id, in: before.filter { $0 == id || waiting.contains($0) })
               ?? self.queue.first
             {
-              withAnimation(reduceMotion ? nil : NessaMotion.enter) {
+              withAnimation(reduceMotion ? nil : NessaMotion.step) {
                 current = next
                 answering = nil
               }
