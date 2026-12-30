@@ -133,9 +133,7 @@ struct TerminalsCoordinator: View {
           try? await port.rename(opened.id, to: title)
         }
         if !command.isEmpty {
-          TerminalModel(
-            id: opened.id, port: port, commands: TerminalCommands.of(context.place.gateway)
-          ).run(command)
+          TerminalCommands.of(context.place.gateway).runFirst(command, in: opened.id)
         }
         showingNewSheet = false
         newTitleDraft = ""

@@ -41,9 +41,14 @@ private func frame(_ texts: [String], above: Int = 0) -> TerminalMessage {
   for _ in 0..<400 where !(await what()) { try? await Task.sleep(for: .milliseconds(5)) }
 }
 
-@MainActor private func opened() async -> (TerminalModel, Written, Task<Void, Never>) {
+@MainActor private func opened(
+  first: String? = nil, refusing: Bool = false
+) async -> (TerminalModel, Written, Task<Void, Never>) {
   let port = Written()
-  let model = TerminalModel(id: "t", port: port, commands: TerminalCommands())
+  await port.refuse(refusing)
+  let commands = TerminalCommands()
+  if let first { commands.runFirst(first, in: "t") }
+  let model = TerminalModel(id: "t", port: port, commands: commands)
   let fit = TerminalFit(cols: 20, rows: 2)
   let following = Task { await model.follow(fit: fit) }
   port.told.yield(.ready(fit))
@@ -88,6 +93,23 @@ private func frame(_ texts: [String], above: Int = 0) -> TerminalMessage {
   #expect(model.takeReturned(over: "") == "make")
   #expect(model.takeReturned(over: "") == "make test")
   #expect(model.takeReturned(over: "") == nil)
+  following.cancel()
+}
+
+@MainActor @Test func aNewTerminalRunsItsFirstCommandOnceShown() async {
+  let (model, port, following) = await opened(first: "make")
+  port.told.yield(frame(["a", "c"]))
+  await until { model.lines.last?.row.text == "c" }
+  await until { await !port.typed.isEmpty }
+  #expect(await port.typed == ["make\r"])
+  following.cancel()
+}
+
+@MainActor @Test func aFirstCommandThatDidNotArriveComesBack() async {
+  let (model, _, following) = await opened(first: "make", refusing: true)
+  await until { !model.returned.isEmpty }
+  #expect(model.takeReturned(over: "") == "make")
+  #expect(model.failure != nil)
   following.cancel()
 }
 
