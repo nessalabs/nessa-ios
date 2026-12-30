@@ -88,6 +88,8 @@ struct AppCoordinator: View {
 
   var body: some View {
     followingScreens
+      // No screen or sheet draws a scroll bar.
+      .scrollIndicators(.hidden)
       .dynamicTypeSize(...DynamicTypeSize.accessibility2)
       .sensoryFeedback(.impact(weight: .light), trigger: navigation.paths.active) { old, new in
         new.count < old.count && Array(old.prefix(new.count)) == new

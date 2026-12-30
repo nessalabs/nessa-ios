@@ -173,8 +173,9 @@ private struct StepsAside: ViewModifier {
 
 /// For a screen that draws its own bar.
 struct ColumnBarHidden: ViewModifier {
+  var name = ""
   func body(content: Content) -> some View {
-    content.navigationTitle("")
+    content.navigationTitle(name)
       #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
       #endif

@@ -102,6 +102,8 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   @Environment(\.nessaPushed) private var pushed
   @Environment(\.nessaEmbedded) private var embedded
 
+  /// What the menu under a long press on Back calls this screen, also where no bar shows it.
+  private let name: String
   private let back: (() -> Void)?
   private let title: Title
   private let trailing: Trailing
@@ -109,12 +111,14 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
   private let foot: Foot
 
   public init(
+    name: String,
     back: (() -> Void)? = nil,
     @ViewBuilder title: () -> Title,
     @ViewBuilder trailing: () -> Trailing,
     @ViewBuilder content: () -> Content,
     @ViewBuilder foot: () -> Foot
   ) {
+    self.name = name
     self.back = back
     self.title = title()
     self.trailing = trailing()
@@ -164,12 +168,12 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
       .zIndex(1)
       framed
     }
-    .modifier(ColumnBarHidden())
+    .modifier(ColumnBarHidden(name: name))
   }
 
   private var underSystemBar: some View {
     framed
-      .navigationTitle("")
+      .navigationTitle(name)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -193,38 +197,6 @@ public struct NessaScreenFrame<Title: View, Trailing: View, Content: View, Foot:
 
 // MARK: - Convenience Initializers
 
-extension NessaScreenFrame where Foot == EmptyView {
-  public init(
-    back: (() -> Void)? = nil,
-    @ViewBuilder title: () -> Title,
-    @ViewBuilder trailing: () -> Trailing,
-    @ViewBuilder content: () -> Content
-  ) {
-    self.init(back: back, title: title, trailing: trailing, content: content) { EmptyView() }
-  }
-}
-
-extension NessaScreenFrame where Trailing == EmptyView {
-  public init(
-    back: (() -> Void)? = nil,
-    @ViewBuilder title: () -> Title,
-    @ViewBuilder content: () -> Content,
-    @ViewBuilder foot: () -> Foot
-  ) {
-    self.init(back: back, title: title, trailing: { EmptyView() }, content: content, foot: foot)
-  }
-}
-
-extension NessaScreenFrame where Trailing == EmptyView, Foot == EmptyView {
-  public init(
-    back: (() -> Void)? = nil,
-    @ViewBuilder title: () -> Title,
-    @ViewBuilder content: () -> Content
-  ) {
-    self.init(back: back, title: title, trailing: { EmptyView() }, content: content) { EmptyView() }
-  }
-}
-
 extension NessaScreenFrame where Title == NessaScreenTitle {
   public init(
     _ title: String,
@@ -236,6 +208,7 @@ extension NessaScreenFrame where Title == NessaScreenTitle {
     @ViewBuilder foot: () -> Foot
   ) {
     self.init(
+      name: title,
       back: back,
       title: { NessaScreenTitle(title, detail: detail, isTabTitle: isTabTitle) },
       trailing: trailing,
