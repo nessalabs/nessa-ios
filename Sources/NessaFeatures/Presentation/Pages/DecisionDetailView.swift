@@ -141,7 +141,7 @@ struct DecisionDetailView: View {
   }
 
   private var actions: [NessaAction] {
-    onOpenThread.map { [NessaAction("Open chat", icon: .chats, run: $0)] } ?? []
+    onOpenThread.map { [NessaAction("Open chat", icon: .chat, run: $0)] } ?? []
   }
 
   private func send(_ answer: String) async -> DecisionAnswer {

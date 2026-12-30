@@ -5,17 +5,19 @@ import SwiftUI
 public struct NessaAction: Identifiable {
   public let id: String
   public let icon: NessaIconName
-  public var chosen = false
+  /// Whether it is on, for an action that switches something; nil for one that only does it.
+  public let switched: Bool?
+  public var chosen: Bool { switched == true }
   public var enabled = true
   public let run: () -> Void
   public var menu: [NessaAction] = []
   public init(
-    _ name: String, icon: NessaIconName, chosen: Bool = false, enabled: Bool = true,
+    _ name: String, icon: NessaIconName, chosen: Bool? = nil, enabled: Bool = true,
     run: @escaping () -> Void
   ) {
     self.id = name
     self.icon = icon
-    self.chosen = chosen
+    switched = chosen
     self.enabled = enabled
     self.run = run
   }
@@ -48,7 +50,14 @@ public struct NessaActionButtons: View {
     ForEach(actions) { action in
       Group {
         if action.menu.isEmpty {
-          Button(action: action.run) { label(action) }
+          if place == .bar, action.switched != nil {
+            // The system marks what is on by itself; of a label it takes the picture and the name.
+            Toggle(isOn: Binding(get: { action.chosen }, set: { _ in action.run() })) {
+              label(action)
+            }
+          } else {
+            Button(action: action.run) { label(action) }
+          }
         } else {
           Menu {
             ForEach(action.menu) { item in
@@ -72,7 +81,7 @@ public struct NessaActionButtons: View {
   @ViewBuilder private func label(_ action: NessaAction) -> some View {
     switch place {
     case .bar:
-      NessaBarLabel(name: action.id, icon: action.icon, lit: action.chosen)
+      NessaBarLabel(name: action.id, icon: action.icon)
     case .title:
       icon(action, lit: action.chosen ? NessaColor.accentInk : NessaColor.ink)
         // Columns of an opened Duo have less room.

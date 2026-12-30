@@ -29,10 +29,9 @@ struct NessaIconImage: View {
 struct NessaBarLabel: View {
   let name: String
   let icon: NessaIconName
-  var lit = false
 
   var body: some View {
     Label { Text(name) } icon: { NessaIconImage(icon, size: WorkStyle.tabIcon) }
-      .foregroundStyle(lit ? NessaColor.accentInk : NessaColor.ink)
+      .foregroundStyle(NessaColor.ink)
   }
 }

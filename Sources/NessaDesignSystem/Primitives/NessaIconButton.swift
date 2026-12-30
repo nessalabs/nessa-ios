@@ -43,7 +43,7 @@ public struct NessaIconButton: View {
     Group {
       if inSystemBar {
         Button(action: action) {
-          NessaBarLabel(name: accessibilityLabel, icon: icon, lit: variant == .selected)
+          NessaBarLabel(name: accessibilityLabel, icon: icon)
         }
       } else {
         Button(action: action) { round }.buttonStyle(.nessaPress)
