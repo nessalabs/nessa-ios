@@ -72,6 +72,8 @@ struct NessaThreadView: View {
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.nessaScreenPlacement) private var column
+  @Environment(\.chatNames) private var chatNames
+  @Environment(\.openURL) private var openURL
   /// What the reader sees: the gateway's view, the turns read before it, and each message the
   /// gateway sent again as one.
   private var current: NessaConversationView? {
@@ -367,6 +369,9 @@ struct NessaThreadView: View {
         }
       )
       .nessaChevronBackButton()
+      // A page opened over this one is told anew what its words lead to.
+      .environment(\.chatNames, chatNames)
+      .environment(\.openURL, openURL)
       // In an opened Duo's column no bar holds the way back.
       .environment(
         \.nessaColumnChrome,

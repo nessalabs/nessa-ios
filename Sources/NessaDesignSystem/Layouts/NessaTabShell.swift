@@ -56,8 +56,7 @@ public struct NessaTabShell<ID: Hashable, Page: View>: View {
         }
         .badge(item.count)
       }
-      // The role that stands apart from the others at the bar's end.
-      Tab(value: Choice.new, role: .search) {
+      Tab(value: Choice.new, role: Self.apart) {
         Color.clear
       } label: {
         label(newTitle, icon: .compose)
@@ -65,6 +64,14 @@ public struct NessaTabShell<ID: Hashable, Page: View>: View {
     }
     .environment(\.nessaScreenPlacement, .alone)
     .environment(\.nessaMetrics, .phone)
+  }
+
+  /// The role that stands apart from the others at the bar's end.
+  private static var apart: TabRole {
+    #if compiler(>=6.4)
+      if #available(iOS 27, macOS 27, *) { return .prominent }
+    #endif
+    return .search
   }
 
   private var choice: Binding<Choice> {
@@ -112,9 +119,18 @@ private struct NessaIconImage: View {
 @MainActor private enum NessaTabBadge {
   static func style() {
     #if canImport(UIKit)
-      let item = UITabBarItem.appearance()
-      item.badgeColor = UIColor(NessaColor.ink)
-      item.setBadgeTextAttributes([.foregroundColor: UIColor(NessaColor.ground)], for: .normal)
+      let look = UITabBarAppearance()
+      for item in [
+        look.stackedLayoutAppearance, look.inlineLayoutAppearance,
+        look.compactInlineLayoutAppearance,
+      ] {
+        for state in [item.normal, item.selected] {
+          state.badgeBackgroundColor = UIColor(NessaColor.ink)
+          state.badgeTextAttributes = [.foregroundColor: UIColor(NessaColor.ground)]
+        }
+      }
+      UITabBar.appearance().standardAppearance = look
+      UITabBar.appearance().scrollEdgeAppearance = look
     #endif
   }
 }

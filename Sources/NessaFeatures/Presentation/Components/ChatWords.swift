@@ -45,9 +45,16 @@ extension View {
 struct ChatText: View {
   private let text: AttributedString
   @Environment(\.chatNames) private var chats
-  @ScaledMetric(relativeTo: .body) private var tile = NessaAgentTileStyle.inline
+  @ScaledMetric private var tile: CGFloat
 
-  init(_ text: AttributedString) { self.text = text }
+  /// `tile` is the size of an agent's tile in words of `style`.
+  init(
+    _ text: AttributedString, tile: CGFloat = NessaAgentTileStyle.inline,
+    relativeTo style: Font.TextStyle = .body
+  ) {
+    self.text = text
+    _tile = ScaledMetric(wrappedValue: tile, relativeTo: style)
+  }
 
   var body: some View {
     if ChatWords.nameChats(text) {
@@ -72,7 +79,11 @@ struct ChatLine: View {
   @Environment(\.chatNames) private var chats
 
   var body: some View {
-    ChatText(AttributedString(before + (chats?.named(chat) == nil ? "a chat that’s gone" : chat) + after))
+    let name = chats?.named(chat) == nil ? "a chat that’s gone" : chat
+    ChatText(
+      AttributedString(before + name + after), tile: NessaAgentTileStyle.inlineCaption,
+      relativeTo: .caption
+    )
       .font(MessagesStyle.caption)
       .foregroundStyle(MessagesStyle.secondary)
       .tint(MessagesStyle.foreground)
