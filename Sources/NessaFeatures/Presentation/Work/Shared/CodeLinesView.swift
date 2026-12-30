@@ -68,7 +68,6 @@ struct CodeRows<Under: View>: View {
   var words = ""
   var onTap: ((CodeLine) -> Void)? = nil
   @ViewBuilder let under: (CodeLine) -> Under
-  @ScaledMetric(relativeTo: CodeStyle.numberTextStyle) private var digit = CodeStyle.digitWidth
 
   var body: some View {
     let digits = max(CodeStyle.fewestDigits, String(code.lastNumber).count)
@@ -78,7 +77,7 @@ struct CodeRows<Under: View>: View {
           CodeGapRow(count: line.text, open: code.canOpen(line) ? { code.open(line) } : nil)
         } else {
           CodeLineRow(
-            line: line, numberWidth: digit * CGFloat(digits), chosen: lit(line),
+            line: line, digits: digits, chosen: lit(line),
             words: words, tappable: onTap != nil, pieces: { code.pieces(of: line) }
           )
           .equatable()
@@ -124,7 +123,8 @@ private struct CodeGapRow: View {
 /// Compared by what it draws, so picking a line redraws that line and not the whole screen.
 private struct CodeLineRow: View, Equatable {
   let line: CodeLine
-  let numberWidth: CGFloat
+  /// As many as the longest number has, so all code starts at the same place.
+  let digits: Int
   let chosen: Bool
   let words: String
   let tappable: Bool
@@ -132,16 +132,18 @@ private struct CodeLineRow: View, Equatable {
   @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
-    a.line == b.line && a.numberWidth == b.numberWidth && a.chosen == b.chosen
+    a.line == b.line && a.digits == b.digits && a.chosen == b.chosen
       && a.words == b.words && a.tappable == b.tappable
   }
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: CodeStyle.numberGap) {
-      Text(verbatim: number)
-        .foregroundStyle(numberInk)
+      Text(verbatim: String(repeating: "0", count: digits))
         .fixedSize()
-        .frame(width: numberWidth, alignment: .trailing)
+        .hidden()
+        .overlay(alignment: .trailing) {
+          Text(verbatim: number).foregroundStyle(numberInk).fixedSize()
+        }
       Text(colored).frame(maxWidth: .infinity, alignment: .leading)
     }
     .font(CodeStyle.font)
