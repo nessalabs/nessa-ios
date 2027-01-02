@@ -32,7 +32,7 @@ struct TerminalScreen: View {
         }
       }
     } foot: {
-      if model.phase == .shown, !model.ended {
+      if model.takesInput {
         TerminalComposer(
           model: model, dictation: context.makeDictation(), connected: context.store.connected)
       }
@@ -42,6 +42,10 @@ struct TerminalScreen: View {
       await model.follow(fit: fit)
     }
     .task(id: live) { if live { await model.watch() } }
+    // Its box is gone or can't be typed in, and would leave the keyboard up without it.
+    .onChange(of: model.takesInput && context.store.connected) { _, takes in
+      if !takes { NessaKeyboard.dismiss() }
+    }
     .onChange(of: model.gone) { _, gone in if gone { context.close() } }
     .alert("Rename terminal", isPresented: $renaming) {
       TextField("Name", text: $name)
@@ -68,10 +72,12 @@ struct TerminalScreen: View {
   private var actions: [NessaAction] {
     let copy = NessaAction("Copy output", icon: .copy) { NessaPasteboard.copy(model.text) }
     let rename = NessaAction("Rename", icon: .compose, enabled: model.info != nil) {
+      NessaKeyboard.dismiss()
       name = model.info?.title ?? ""
       renaming = true
     }
     let end = NessaAction("Close terminal", icon: .close) {
+      NessaKeyboard.dismiss()
       if model.ended { close() } else { closing = true }
     }
     // Beside its list there is room for copying on its own.

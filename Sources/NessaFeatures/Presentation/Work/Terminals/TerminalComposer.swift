@@ -51,7 +51,7 @@ struct TerminalComposer: View {
     .onChange(of: scenePhase) { _, phase in if phase == .background { dictation.cancel() } }
     .onDisappear {
       dictation.cancel()
-      focused = false
+      if focused { NessaKeyboard.dismiss() }
     }
     .alert(
       "Dictation",
@@ -104,6 +104,9 @@ struct TerminalComposer: View {
       key("Up", "arrow.up") { model.press(.up) }.buttonRepeatBehavior(.enabled)
       key("Down", "arrow.down") { model.press(.down) }.buttonRepeatBehavior(.enabled)
       key("Stop", "square.fill") { model.press(.interrupt) }
+      if focused {
+        key("Hide keyboard", "keyboard.chevron.compact.down") { NessaKeyboard.dismiss() }
+      }
     }
     .padding(.horizontal, MessagesStyle.horizontal)
   }

@@ -53,7 +53,9 @@ struct TerminalOutput: View {
     .defaultScrollAnchor(.bottomLeading, for: .initialOffset)
     .defaultScrollAnchor(.bottomLeading, for: .sizeChanges)
     .defaultScrollAnchor(.topLeading, for: .alignment)
-    .scrollDismissesKeyboard(.interactively)
+    // Short output leaves nothing to scroll, so a tap does it, too.
+    .nessaDragDismissesKeyboard()
+    .nessaTapDismissesKeyboard()
     // Colored rows would show through a softer edge, behind the title.
     .messagesChatScrollEdges(fade: TerminalStyle.top)
     .onScrollPhaseChange { _, next, context in

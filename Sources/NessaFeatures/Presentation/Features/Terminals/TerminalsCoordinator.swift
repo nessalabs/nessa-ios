@@ -120,6 +120,7 @@ struct TerminalsCoordinator: View {
 
   private func createTerminal() {
     guard let port = context.place.work.terminals, !isCreating else { return }
+    NessaKeyboard.dismiss()
     isCreating = true
     createError = nil
     let title = newTitleDraft.trimmingCharacters(in: .whitespacesAndNewlines)

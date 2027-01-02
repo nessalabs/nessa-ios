@@ -15,6 +15,8 @@ import Observation
   /// The line to keep in view where a program's screen is taller than the room for it.
   private(set) var workedLine: Int?
   private(set) var ended = false
+  /// Whether there is a running terminal to type into.
+  var takesInput: Bool { phase == .shown && !ended }
   private(set) var exitStatus: Int?
   private(set) var info: NessaTerminal?
   /// Set once the computer no longer has it.

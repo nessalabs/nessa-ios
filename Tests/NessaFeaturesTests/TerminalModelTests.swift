@@ -131,3 +131,14 @@ private func frame(_ texts: [String], above: Int = 0) -> TerminalMessage {
   await model.follow(fit: TerminalFit(cols: 80, rows: 24))
   #expect(model.phase == .failed("This terminal is closed."))
 }
+
+@MainActor @Test func onlyARunningTerminalThatIsShownTakesInput() async {
+  let fresh = TerminalModel(id: "t", port: Written(), commands: TerminalCommands())
+  #expect(!fresh.takesInput)
+  let (model, port, following) = await opened()
+  #expect(model.takesInput)
+  port.told.yield(.ended(status: 0))
+  await until { model.ended }
+  #expect(model.ended && !model.takesInput)
+  following.cancel()
+}
