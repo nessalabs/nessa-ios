@@ -5,21 +5,28 @@ import Testing
 
 @Test @MainActor func clearingAlertsNeverHoldsUpTheScreen() async {
   let asked = Asked()
-  let slow = DispatchSemaphore(value: 0)
+  let first = DispatchSemaphore(value: 0)
   let clearing = AlertClearing { ids in
+    // Gives up after ten seconds, so a mistake fails here and doesn't hang.
+    if ids == ["first"] { _ = first.wait(timeout: .now() + 10) }
     asked.add(ids, onMain: Thread.isMainThread)
-    slow.wait()
   }
 
   clearing.clear([])
   clearing.clear(["first"])
   clearing.clear(["second"])
-  // The first call is still unanswered here, and nothing waited for it.
-  slow.signal()
-  slow.signal()
-  await clearing.settled()
+  let settled = Task {
+    await clearing.settled()
+    asked.add(["settled"], onMain: false)
+  }
+  try? await Task.sleep(for: .milliseconds(50))
+  // The phone still hasn't answered the first call: nothing overtook it, and the main thread
+  // went on.
+  #expect(asked.calls.isEmpty)
+  first.signal()
+  await settled.value
 
-  #expect(asked.calls == [["first"], ["second"]])
+  #expect(asked.calls == [["first"], ["second"], ["settled"]])
   #expect(!asked.onMain)
 }
 
