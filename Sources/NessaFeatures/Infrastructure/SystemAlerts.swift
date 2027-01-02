@@ -7,6 +7,11 @@ import Foundation
   /// Alerts through the phone's notification center.
   @MainActor final class SystemAlerts: NSObject, AlertPosting, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
+    private let clearing = AlertClearing { ids in
+      let center = UNUserNotificationCenter.current()
+      center.removePendingNotificationRequests(withIdentifiers: ids)
+      center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
     private var take: (@MainActor (AlertTap) async -> Void)?
     private var wanted: (@MainActor (RemoteAlert) -> Bool)?
     /// The alerts being put together, each by its latest attempt; withdrawn ones are gone.
@@ -46,21 +51,20 @@ import Foundation
       if alert.review != nil, !alert.answers.isEmpty {
         content.categoryIdentifier = await category(for: alert.answers)
       }
+      await clearing.settled()
       guard posting[key] == attempt else { return }
       try? await center.add(
         UNNotificationRequest(identifier: alert.id, content: content, trigger: nil))
-      if posting[key] == nil {
-        center.removeDeliveredNotifications(withIdentifiers: [alert.id])
-      }
+      if posting[key] == nil { clearing.clear([alert.id]) }
       // Only now, so one that Apple brought meanwhile goes too.
       await withdrawRemote([alert.id])
     }
 
     func withdraw(_ ids: [String]) {
+      guard !ids.isEmpty else { return }
       for id in ids { posting[Data(id.utf8)] = nil }
-      center.removePendingNotificationRequests(withIdentifiers: ids)
-      center.removeDeliveredNotifications(withIdentifiers: ids)
-      if !ids.isEmpty { Task { await withdrawRemote(ids) } }
+      clearing.clear(ids)
+      Task { await withdrawRemote(ids) }
     }
 
     /// Apple names its alerts by itself, so they are found by what they are about. Names are
@@ -70,9 +74,7 @@ import Foundation
       let gone = await center.deliveredNotifications().map(\.request).filter {
         Self.remote($0).map { about.contains(Data($0.id.utf8)) } == true
       }
-      if !gone.isEmpty {
-        center.removeDeliveredNotifications(withIdentifiers: gone.map(\.identifier))
-      }
+      clearing.clear(gone.map(\.identifier))
     }
 
     func standing() async -> [String] {
