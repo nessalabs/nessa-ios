@@ -42,7 +42,8 @@ ENUMS = {'PairingOwnerPhase': 'GatewayPairingPhase', 'PairingTerminalCause': 'Ga
          'PairingInitiatorKind': 'GatewayPairingInitiatorKind', 'PairingActivationStop': 'GatewayPairingActivationStop',
          'PairingErrorCode': 'GatewayPairingKnownError', 'PairingEnrollee': 'GatewayPairingEnrollee'}
 META = {'description', 'x-rust-type', 'x-pairing-byte-array', 'x-pairing-manual-code', 'tsType', 'x-maxGrants', 'x-whole', 'x-continues',
-        'contentEncoding', 'x-refuses-null', 'x-keeps-null', 'x-default', 'x-maxTotalBytes'}
+        'contentEncoding', 'x-refuses-null', 'x-keeps-null', 'x-default', 'x-maxTotalBytes',
+        'x-jsonMaxBytes'}
 
 def literal(value):
     return json.dumps(value, ensure_ascii=False)

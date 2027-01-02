@@ -443,7 +443,7 @@ private func channelPage(
   let list = channels.map {
     "{\"projectId\":\"\($0)\",\"name\":\"\($0)\",\"folder\":\"/tmp/\($0)\","
       + "\"agent\":null,\"model\":null,\"approvalMode\":\"ask\",\"notes\":\"\",\"createdAtMs\":1,"
-      + "\"folderMade\":false,\"coordinatorSessionId\":null,\"coordinatorOn\":true,"
+      + "\"folderMade\":false,\"coordinatorSessionId\":null,\"coordinatorOn\":true,\"ownBranches\":false,"
       + "\"owner\":{\"kind\":\"person\",\"id\":\"owner\"},"
       + "\"place\":{\"revision\":0,\"homeBox\":\(box),\"twins\":\(twins)},\"twinOf\":\(root)}"
   }.joined(separator: ",")
