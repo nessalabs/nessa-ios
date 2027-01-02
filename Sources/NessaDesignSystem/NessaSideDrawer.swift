@@ -128,7 +128,8 @@ public struct NessaSideDrawer<Sidebar: View, Content: View>: View {
       .modifier(
         NessaSideDrag(
           // Open, it can be pushed shut from anywhere.
-          isEnabled: edgeDragEnabled || isOpen, reach: isOpen ? nil : NessaDrawerStyle.edgeGrab,
+          isEnabled: edgeDragEnabled || isOpen,
+          start: isOpen ? .anywhere : .edge(NessaDrawerStyle.edgeGrab),
           onMove: { travel in
             if !live { uncover() }
             drag = travel
