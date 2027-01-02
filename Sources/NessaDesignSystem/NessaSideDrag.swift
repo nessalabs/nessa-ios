@@ -71,9 +71,9 @@ struct NessaSideDrag: ViewModifier {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-      var start: Start
+      var start: NessaSideDrag.Start
 
-      init(start: Start) { self.start = start }
+      init(start: NessaSideDrag.Start) { self.start = start }
 
       func gestureRecognizer(
         _ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch
