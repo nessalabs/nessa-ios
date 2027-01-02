@@ -531,6 +531,7 @@ extension RetainedSessionError: LocalizedError {
     case .denied: "Your Mac turned this phone away. Pair it again from Settings."
     case .wrongCode, .expired, .cancelled:
       "This phone's pairing has ended. Pair it again from Settings."
+    case .versionsDiffer: DesktopLinkFailure.versionsDifferSentence
     case .storage: "This phone couldn't keep what it needs to talk to your Mac."
     case .away: "Your Mac is asleep or offline."
     case .signedOut: "Sign in to Nessa again to reach your Mac."

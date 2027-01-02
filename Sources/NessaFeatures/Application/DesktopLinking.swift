@@ -123,11 +123,16 @@ public actor DesktopLinking {
     progress: @Sendable (DesktopLinkPhase) async -> Void = { _ in }
   ) async throws -> LinkedDesktop {
     let gateway = mac.gateway
-    return try await pair(
-      with: gateway, relay: mac.relay, nativeKey: mac.id, audience: nil, progress: progress
-    ) { session in
-      let introduction = try await cloud.introduce(mac, deviceName: deviceName, on: session)
-      return (introduction.receipt, .confirming(gateway, fingerprint: introduction.fingerprint))
+    do {
+      return try await pair(
+        with: gateway, relay: mac.relay, nativeKey: mac.id, audience: nil, progress: progress
+      ) { session in
+        let introduction = try await cloud.introduce(mac, deviceName: deviceName, on: session)
+        return (introduction.receipt, .confirming(gateway, fingerprint: introduction.fingerprint))
+      }
+    } catch DesktopLinkFailure.wrongCode {
+      // No code takes part here: the Mac refused without saying why.
+      throw DesktopLinkFailure.introductionRefused(.unavailable)
     }
   }
 
@@ -460,9 +465,13 @@ public actor DesktopLinking {
       return failure.crypto == .invalidCode || failure.crypto == .invalidProof
         ? .wrongCode : .other("crypto")
     case .wire:
+      // An answer this version cannot read comes from another version of Nessa,
+      // never from a code.
+      guard failure.wire?.kind == .correlation else { return .versionsDiffer }
       switch failure.wire?.correlation {
+      case .invalid: return .versionsDiffer
       case .expired: return .expired
-      case .invalid, .attemptsExhausted, .wrongActor, .staleGeneration: return .wrongCode
+      case .attemptsExhausted, .wrongActor, .staleGeneration: return .wrongCode
       default: return .other("wire")
       }
     case .refused: return .wrongCode

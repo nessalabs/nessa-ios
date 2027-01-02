@@ -296,6 +296,7 @@ import Foundation
     case .noDesktop:
       return "No desktop found on this network. Turn on Native linking in Nessa on your Mac."
     case .wrongCode: return "That code didn't work. Check it and try again."
+    case .versionsDiffer: return DesktopLinkFailure.versionsDifferSentence
     case .expired: return "That code expired. Make a new one on your Mac."
     case .denied: return "Your Mac declined this phone."
     case .cancelled: return "The code was cancelled on your Mac."

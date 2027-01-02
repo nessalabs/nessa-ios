@@ -144,6 +144,8 @@ public enum DesktopLinkFailure: Error, Equatable, Sendable {
   case noDesktop
   /// The desktop did not accept the code: mistyped, misread, or already used.
   case wrongCode
+  /// The desktop runs a version of Nessa whose answer this phone cannot read.
+  case versionsDiffer
   /// The code ran out before it was used or approved.
   case expired
   /// The owner denied this phone on the desktop.
@@ -166,6 +168,9 @@ public enum DesktopLinkFailure: Error, Equatable, Sendable {
   case clockOff
   /// Anything else; the detail is for diagnostics, not for the person.
   case other(String)
+
+  static let versionsDifferSentence =
+    "This phone and your Mac have different versions of Nessa. Update both, then try again."
 }
 
 /// Where pairing with a desktop stands.
