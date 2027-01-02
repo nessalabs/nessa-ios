@@ -40,8 +40,8 @@ public struct ConnectionRecovery: Sendable {
       case .busy, .closed: return true
       case .session:
         switch DesktopLinking.failure(error) {
-        case .denied, .wrongCode, .expired, .cancelled, .storage, .introductionRefused,
-          .signedOut, .clockOff:
+        case .denied, .wrongCode, .versionsDiffer, .expired, .cancelled, .storage,
+          .introductionRefused, .signedOut, .clockOff:
           return false
         case .noDesktop, .away, .unreachable, .cloudUnavailable, .other: return true
         }

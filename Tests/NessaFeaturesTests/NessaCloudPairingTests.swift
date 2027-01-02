@@ -38,14 +38,15 @@ private func statusOf(_ receipt: RetainedEnrollmentReceipt) -> RetainedStatus {
     purgeFailure: nil, receipt: receipt)
 }
 
-private func refusal(_ kind: RetainedEnrollmentFailureKind, _ why: IntroductionRefusal? = nil)
-  -> RetainedSessionError
-{
+private func refusal(
+  _ kind: RetainedEnrollmentFailureKind, _ why: IntroductionRefusal? = nil,
+  wire: RetainedWireFailure? = nil
+) -> RetainedSessionError {
   RetainedSessionError.session(
     RetainedSessionFailure(
       cache: nil,
       enrollment: RetainedEnrollmentFailure(
-        crypto: nil, ioDiagnostic: nil, kind: kind, storage: nil, wire: nil, worker: nil,
+        crypto: nil, ioDiagnostic: nil, kind: kind, storage: nil, wire: wire, worker: nil,
         introduction: why),
       kind: .enrollment, privateState: nil, runtimeDiagnostic: nil))
 }
@@ -271,6 +272,36 @@ private func linking(
       try await linking.introduce(to: studio, deviceName: "x", through: cloud)
     }
     #expect(await store.desktops.isEmpty)
+  }
+}
+
+@MainActor @Test func aMacWithAnotherVersionSaysSoInsteadOfBlamingACode() async {
+  for wire in [
+    RetainedWireFailure(correlation: .invalid, kind: .correlation),
+    RetainedWireFailure(correlation: nil, kind: .invalid),
+    RetainedWireFailure(correlation: nil, kind: .tooLarge),
+  ] {
+    let cloud = Cloud()
+    await cloud.set(introduceFailure: refusal(.wire, wire: wire))
+    let store = Store()
+    let (linking, _) = linking(approving(), store: store)
+    await #expect(throws: DesktopLinkFailure.versionsDiffer) {
+      try await linking.introduce(to: studio, deviceName: "x", through: cloud)
+    }
+    #expect(await store.desktops.isEmpty)
+    #expect(!ConnectionRecovery.retryable(refusal(.wire, wire: wire)))
+  }
+  #expect(
+    DesktopLinkViewModel.sentence(.versionsDiffer)
+      == "This phone and your Mac have different versions of Nessa. Update both, then try again.")
+}
+
+@Test func anIntroductionRefusedWithoutAReasonNeverNamesACode() async {
+  let cloud = Cloud()
+  await cloud.set(introduceFailure: refusal(.refused))
+  let (linking, _) = linking(approving())
+  await #expect(throws: DesktopLinkFailure.introductionRefused(.unavailable)) {
+    try await linking.introduce(to: studio, deviceName: "x", through: cloud)
   }
 }
 
