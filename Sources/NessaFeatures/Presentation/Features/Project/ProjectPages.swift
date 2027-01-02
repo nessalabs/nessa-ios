@@ -28,6 +28,7 @@ struct ProjectPlacesRow: View {
 /// A project's places around its coordinator's chat; nil on an opened Duo.
 struct PlacesAround: ViewModifier {
   let tabs: [ProjectPageTab]?
+  let turn: NessaPageTurn
   let onSelect: (ProjectPageTab?) -> Void
 
   func body(content: Content) -> some View {
@@ -35,6 +36,7 @@ struct PlacesAround: ViewModifier {
       let selection = Binding<ProjectPageTab?>(get: { nil }, set: onSelect)
       NessaBarEdgeReader { edge in
         content
+          .nessaPageSwipe(ProjectPlaces.items(tabs), selection: selection, turn: turn)
           .messagesBar(edge: .top) {
             if edge == nil { ProjectPlacesRow(tabs: tabs, selection: selection) }
           }
@@ -54,6 +56,7 @@ struct ProjectPages<Page: View>: View {
   let name: String
   let tabs: [ProjectPageTab]
   let tab: ProjectPageTab
+  let turn: NessaPageTurn
   let onSelect: (ProjectPageTab?) -> Void
   @ViewBuilder let page: (ProjectPageTab) -> Page
 
@@ -70,6 +73,8 @@ struct ProjectPages<Page: View>: View {
             .id(tab)
             .environment(\.nessaEmbedded, true)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .nessaPageSwipe(ProjectPlaces.items(tabs), selection: selection, turn: turn)
         }
       }
       .toolbar {

@@ -47,20 +47,40 @@ extension View {
 }
 
 private struct DragDismissesKeyboard: ViewModifier {
-  @GestureState private var dragging = false
-
   func body(content: Content) -> some View {
     #if os(iOS)
-      content
-        .scrollDismissesKeyboard(.never)
-        .simultaneousGesture(
-          DragGesture(minimumDistance: 12).updating($dragging) { _, dragging, _ in dragging = true }
-        )
-        .onChange(of: dragging) { _, began in
-          if began { Task { NessaKeyboard.dismiss() } }
-        }
+      content.scrollDismissesKeyboard(.never).gesture(KeyboardDrag())
     #else
       content
     #endif
   }
 }
+
+#if os(iOS)
+  /// Notices a drag and leaves it to whatever it is meant for. A SwiftUI drag running beside the
+  /// content would take the touch from the recognizers around it, such as a swipe between pages.
+  private struct KeyboardDrag: UIGestureRecognizerRepresentable {
+    /// A kind of its own, since a plain pan reads as content that is dragged itself.
+    final class Pan: UIPanGestureRecognizer {}
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> Pan {
+      let pan = Pan()
+      pan.cancelsTouchesInView = false
+      pan.delegate = context.coordinator
+      return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: Pan, context: Context) {
+      if pan.state == .began { Task { NessaKeyboard.dismiss() } }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+      func gestureRecognizer(
+        _ recognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+      ) -> Bool { true }
+    }
+  }
+#endif

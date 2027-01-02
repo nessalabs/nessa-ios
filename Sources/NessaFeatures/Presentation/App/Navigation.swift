@@ -26,6 +26,8 @@ struct NewChatRequest: Identifiable, Equatable {
   /// What waited when that was last settled.
   @ObservationIgnored private var todaySettled = TodayQuestions(
     waiting: [], isRead: false, beside: false)
+  /// The project's place a swipe is turning to.
+  let placeTurn = NessaPageTurn()
   /// Whether the slide-over sidebar drawer is uncovered (upright Duo).
   var sidebarOpen = false
   /// Whether the docked sidebar is shown beside the columns on a landscape workspace.
@@ -470,13 +472,6 @@ struct RouteDestinationView: View {
               entry: owner.entry, store: owner.store
             )
           },
-          onShowThreads: {
-            if isWideWorkspace {
-              navigation.openThreads(of: item, in: tab, after: base)
-            } else {
-              navigation.turn(route, to: .threads, of: item, in: tab)
-            }
-          },
           onShown: { rawID in
             navigation.paths.note(
               project: item.id, opensAt: GatewayItemID(gateway: item.gateway, raw: rawID)
@@ -485,7 +480,10 @@ struct RouteDestinationView: View {
           work: work(at: owner)
         )
         .modifier(
-          PlacesAround(tabs: isWideWorkspace ? nil : projectTabs(of: item, at: owner)) {
+          PlacesAround(
+            tabs: isWideWorkspace ? nil : projectTabs(of: item, at: owner),
+            turn: navigation.placeTurn
+          ) {
             navigation.turn(route, to: $0, of: item, in: tab)
           })
       }
@@ -501,6 +499,7 @@ struct RouteDestinationView: View {
             ProjectPages(
               name: item.value.name, tabs: tabs,
               tab: ProjectPageTab.shown(navigation.activeProjectTab(for: item.id), of: tabs),
+              turn: navigation.placeTurn,
               onSelect: { navigation.turn(route, to: $0, of: item, in: tab) }
             ) { projectPlace($0, of: item, at: owner) }
           }
